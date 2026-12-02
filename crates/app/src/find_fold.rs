@@ -84,21 +84,21 @@ impl RecordFold for FindFold {
         self.scope.problem_kind().is_some()
     }
 
+    fn skips_record(&self, number: u64, bytes: &[u8]) -> bool {
+        let row = RowId::Source(number);
+        self.skips_header(number)
+            || (self.format.encoding().keeps_ascii()
+                && self
+                    .scope
+                    .skips_ascii_record(row, bytes, &self.format.dialect()))
+            || (!self.rows.is_whole() && self.rows.position_of(row).is_none())
+    }
+
     fn record(&mut self, number: u64, record: &WindowRecord) {
-        if self.skips_header(number) {
+        if self.skips_record(number, record.bytes()) {
             return;
         }
         let row = RowId::Source(number);
-        if self.format.encoding().keeps_ascii()
-            && self
-                .scope
-                .skips_ascii_record(row, record.bytes(), &self.format.dialect())
-        {
-            return;
-        }
-        if !self.rows.is_whole() && self.rows.position_of(row).is_none() {
-            return;
-        }
         if let Some(kind) = self.scope.problem_kind() {
             self.problem(
                 number,
@@ -273,6 +273,91 @@ mod tests {
             find("能力", (CellEdits::empty(), rows), FindBound::After(None)),
             None
         );
+    }
+
+    #[test]
+    fn early_prefilter_keeps_edits_unicode_column_order_and_bounds() {
+        use nene_ledger_core::dialect::Dialect;
+        use nene_ledger_core::text_encoding::TextEncoding;
+
+        let text = "id,needle\r\n0,plain\r\n1,needle\r\n2,ＮＥＥＤＬＥ\r\n3,plain\r\n";
+        let mut edits = CellEdits::empty();
+        let _old = edits.set(
+            RowId::Source(1),
+            ColumnId::Source(1),
+            CellValue::Text(String::from("needle")),
+        );
+        for encoding in [TextEncoding::Utf8, TextEncoding::Utf16Le] {
+            let bytes = if encoding == TextEncoding::Utf8 {
+                text.as_bytes().to_vec()
+            } else {
+                text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+            };
+            let format = TextFormat::new(encoding, Dialect::rfc4180());
+            let from = IndexedSource::new(Source::from_bytes(&bytes), SparseIndex::empty(), format);
+            for (query, options) in [
+                ("needle", FindOptions::standard()),
+                ("nee.*le", FindOptions::standard().toggled_regex()),
+            ] {
+                let scope = FindScope::new(
+                    FindQuery::new(query, options),
+                    vec![ColumnId::Source(1), ColumnId::Source(0)],
+                    edits.clone(),
+                );
+                assert_prefilter_bounds(&from, format, &scope);
+                let mut rows = RowOrder::whole();
+                let _removed = rows.remove(1, 2);
+                let mut fold = FindFold::new(
+                    scope,
+                    (format, Some(HeaderRows::single(0))),
+                    rows,
+                    FindBound::After(None),
+                );
+                assert_eq!(
+                    fold_range(&from, RecordRange::new(0, 100).chunks(2), &mut fold, |_| {
+                        ControlFlow::Continue(())
+                    })
+                    .unwrap(),
+                    ControlFlow::Continue(())
+                );
+                assert_eq!(fold.found(), Some((3, 0)));
+            }
+        }
+    }
+
+    fn assert_prefilter_bounds(from: &IndexedSource, format: TextFormat, scope: &FindScope) {
+        // 実際のFindPassと同じく、境より後を探す範囲は境のレコードから始める。
+        let cases = [
+            (FindBound::After(None), 0_u64, 1_u64),
+            (FindBound::After(Some((1, 0))), 1, 2),
+            (FindBound::Before(None), 0, 3),
+            (FindBound::After(Some((2, 0))), 2, 3),
+        ];
+        for (bound, first, expected) in cases {
+            for size in [1_usize, 2, 100] {
+                let mut fold = FindFold::new(
+                    scope.clone(),
+                    (format, Some(HeaderRows::single(0))),
+                    RowOrder::whole(),
+                    bound,
+                );
+                assert_eq!(
+                    fold_range(
+                        from,
+                        RecordRange::new(first, 100).chunks(size),
+                        &mut fold,
+                        |_| ControlFlow::Continue(())
+                    )
+                    .unwrap(),
+                    ControlFlow::Continue(())
+                );
+                assert_eq!(
+                    fold.found(),
+                    Some((expected, 0)),
+                    "{format:?} {bound:?} {size}"
+                );
+            }
+        }
     }
 
     /// 見本 `ragged.csv`（見出し 3 列・2 行目が 2 列・4 行目が 4 列）で、列の数の問いを境 `bound` から探す。塊の大きさに

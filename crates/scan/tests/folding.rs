@@ -219,6 +219,176 @@ mod folding {
         }
     }
 
+    /// 分割前に行を除いても、番号・進み具合・停止位置は原本の番号を使う。
+    struct Skipping {
+        every: u64,
+        stop: Option<u64>,
+        seen: Vec<u64>,
+    }
+
+    impl RecordFold for Skipping {
+        fn skips_record(&self, number: u64, bytes: &[u8]) -> bool {
+            assert!(bytes.starts_with(format!("{number},").as_bytes()));
+            self.every == 0 || !number.is_multiple_of(self.every)
+        }
+
+        fn record(&mut self, number: u64, _record: &WindowRecord) {
+            self.seen.push(number);
+        }
+
+        fn is_done(&self) -> bool {
+            self.stop
+                .is_some_and(|stop| self.seen.last() == Some(&stop))
+        }
+    }
+
+    #[test]
+    fn skipped_records_still_advance_numbers_marks_and_progress() {
+        let plain = from("skip-plain", 3000, SparseIndex::empty());
+        let outcome = build_index(plain.source(), utf8(), BlockSize::MEBIBYTE, |_| {
+            ControlFlow::Continue(())
+        })
+        .unwrap();
+        let index = match outcome {
+            nene_ledger_scan::index_outcome::IndexOutcome::Finished(index) => index,
+            nene_ledger_scan::index_outcome::IndexOutcome::Cancelled => panic!("止めていない"),
+        };
+        let indexed = from("skip-indexed", 3000, index);
+        for source in [&plain, &indexed] {
+            let cases = [0_u64, 1500].into_iter().flat_map(|first| {
+                [7_usize, 1024, 5000]
+                    .into_iter()
+                    .flat_map(move |size| [0_u64, 7].map(|every| (first, size, every)))
+            });
+            for (first, size, every) in cases {
+                assert_skipping(source, first, size, every);
+            }
+        }
+    }
+
+    fn assert_skipping(source: &IndexedSource, first: u64, size: usize, every: u64) {
+        let mut fold = Skipping {
+            every,
+            stop: None,
+            seen: Vec::new(),
+        };
+        let mut reports = Vec::new();
+        let flow = fold_range(
+            source,
+            RecordRange::new(first, 3500).chunks(size),
+            &mut fold,
+            |done| {
+                reports.push(done);
+                ControlFlow::Continue(())
+            },
+        )
+        .unwrap();
+        let expected: Vec<u64> = (first..3000)
+            .filter(|number| every != 0 && number.is_multiple_of(every))
+            .collect();
+        assert_eq!(flow, ControlFlow::Continue(()));
+        assert_eq!(fold.seen, expected);
+        assert_eq!(reports.last(), Some(&(3000 - first)));
+        assert!(reports.windows(2).all(|pair| pair[0] <= pair[1]));
+    }
+
+    #[test]
+    fn skipped_records_keep_early_completion_and_cancellation() {
+        let source = from("skip-stop", 3000, SparseIndex::empty());
+        let mut fold = Skipping {
+            every: 7,
+            stop: Some(1239),
+            seen: Vec::new(),
+        };
+        let flow = fold_range(
+            &source,
+            RecordRange::new(0, 3000).chunks(1024),
+            &mut fold,
+            |_| ControlFlow::Continue(()),
+        )
+        .unwrap();
+        assert_eq!(flow, ControlFlow::Continue(()));
+        assert_eq!(fold.seen, (0..=1239).step_by(7).collect::<Vec<u64>>());
+        let mut cancelled_fold = Skipping {
+            every: 7,
+            stop: None,
+            seen: Vec::new(),
+        };
+        let cancelled_flow = fold_range(
+            &source,
+            RecordRange::new(0, 3000).chunks(7),
+            &mut cancelled_fold,
+            |done| {
+                if done >= 14 {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(cancelled_flow, ControlFlow::Break(()));
+        assert_eq!(cancelled_fold.seen, vec![0, 7]);
+    }
+
+    #[test]
+    fn skipped_short_records_around_long_and_literal_records_keep_their_numbers() {
+        use nene_ledger_core::unclosed_quote::UnclosedQuote;
+        use nene_ledger_scan::index_outcome::IndexOutcome;
+        use nene_ledger_scan::window_record::RECORD_READ_LIMIT;
+
+        for (reading, closed) in [
+            (UnclosedQuote::ToEnd, true),
+            (UnclosedQuote::Literal, true),
+            (UnclosedQuote::Literal, false),
+        ] {
+            let mut bytes = b"0,keep\n1,skip\n2,\"".to_vec();
+            bytes.resize(bytes.len() + RECORD_READ_LIMIT.get() + 32, b'x');
+            if closed {
+                bytes.push(b'"');
+            }
+            bytes.extend_from_slice(b"\n3,skip\n4,keep\n");
+            let format = TextFormat::new(
+                TextEncoding::Utf8,
+                Dialect::rfc4180().with_unclosed_quote(reading),
+            );
+            let source = Source::from_bytes(&bytes);
+            let index = match build_index(&source, format, BlockSize::MEBIBYTE, |_| {
+                ControlFlow::Continue(())
+            })
+            .unwrap()
+            {
+                IndexOutcome::Finished(index) => index,
+                IndexOutcome::Cancelled => panic!("止めていない"),
+            };
+            assert_eq!(index.records(), 5);
+            let from = IndexedSource::new(source, index, format);
+            for size in [1_usize, 2, 3, 10] {
+                let mut fold = Skipping {
+                    every: 2,
+                    stop: None,
+                    seen: Vec::new(),
+                };
+                let mut reports = Vec::new();
+                assert_eq!(
+                    fold_range(
+                        &from,
+                        RecordRange::new(0, 10).chunks(size),
+                        &mut fold,
+                        |done| {
+                            reports.push(done);
+                            ControlFlow::Continue(())
+                        }
+                    )
+                    .unwrap(),
+                    ControlFlow::Continue(())
+                );
+                assert_eq!(fold.seen, vec![0, 2, 4], "{reading:?} {closed} {size}");
+                assert_eq!(reports.last(), Some(&5));
+            }
+        }
+    }
+
     /// レコードの番号 `stop` まで受け取ったら、もう要らないと言う。
     #[derive(Debug, Default)]
     struct Until {

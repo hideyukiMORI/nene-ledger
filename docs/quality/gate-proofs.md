@@ -1716,3 +1716,15 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - scanのLinux・Windows全target clippy（`cargo clippy --locked -p nene-ledger-scan --all-targets`、Windowsは `--target x86_64-pc-windows-gnu`、末尾 `-- -D warnings`）、`cargo fmt --all -- --check`、`make conformance`（506ファイル）、Windows release製品ビルド成功。
 - Windowsの最初の実行補助はスクリプトのパス形式が誤り、テストを開始できなかった。形式を直した後の6群すべての成功を採用し、終了コードだけで成功とは判定していない。
 - 新しい依存・設定形式・`unsafe`・`#[expect]`追加なし。既存の参照照合を使い、属性の有無だけを検査するテストは追加していない。GUI操作・IME・倍率・一般の入力での性能保証は今回の対象外。
+
+## 130. 検索の除外を分割前へ移しても行番号と読み方を保つ（GitHub Issue #629・QLT-008・QLT-013・ADR 0006/0030/0033）
+
+2026-12-03。既存の `FindFold` の除外条件を `RecordFold::skips_record` に共用し、全体を読めた短い行だけ、既存 `windowing` 経路でセル分割・所有コピーより前に判断する。行の境目とセル分割は同じ実装を使う。除外した行も `FoldChunk::advance` で番号・進捗・次の目印へ数える。長い行は `read_one`、構造検査は早期除外なし、通常の読出しは従来の分割を通る。
+
+- `cargo test --locked -p nene-ledger-scan --test folding skipped_records_`：接続前は2件失敗、接続後は2件成功。索引あり・なし、範囲途中、塊の大きさ、全行除外、早期一致・中断を確認。
+- `cargo test --locked -p nene-ledger-scan --test reading --test folding --test encoding`：21＋12＋9件成功。その後追加した `--test folding skipped_short_records_` 1件成功。短い除外行→長い引用行／Literalで読む行→短い行の混在を複数の塊サイズで確認した。既存の長い行・未完成索引・参照照合・分割仕事も成功。
+- `cargo test --locked -p nene-ledger find_fold::tests::` 6件、`structure_tests::` 10件成功。新しい `early_prefilter_keeps_edits_unicode_column_order_and_bounds` は、原本で不一致でも未保存編集にある一致、UTF-16、全角文字、正規表現、列順、削除行、見出し、前後検索を確認。
+- 上記のscan3群とapp2群をWindows targetで `cargo test --no-run --locked --target x86_64-pc-windows-gnu --message-format=json` で作り、Windows上で同じフィルタを指定して実行。21＋13＋9＋6＋10＝59件成功。Linuxも合計59件。テスト専用ドライブの割当ては終了後に解除。
+- scan/appの両OS全target clippy（`cargo clippy --locked -p nene-ledger-scan -p nene-ledger --all-targets`、Windowsは `--target x86_64-pc-windows-gnu`、末尾 `-- -D warnings`）、fmt・conformance（506ファイル）・Windows release製品ビルド成功。混在テスト追加後はそのテストtargetの両OS lintを確認し、製品コード不変の成功を再利用。
+- 読み取り専用の独立レビューで具体的な不具合は見つからず、未検証だった短い行／長い行／Literalの混在を上記の回帰へ追加した。最初の新規検索テストは実際のFindPassと違い境より後を探す範囲を頭から渡して失敗したため、境の行から読む契約へ直した。テストの入れ子・長さ・変数名等のlint指摘も整理して解消し、抑制を追加していない。
+- 依存・設定形式・`unsafe`・`#[expect]`追加なし。性能は [benchmarks 第29節](benchmarks.md) に分離。GUI操作・IME・倍率・人の手応えの検証には置き換えない。
