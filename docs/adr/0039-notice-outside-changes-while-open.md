@@ -36,7 +36,8 @@ FILE-01（外部の変更の検出：原本が変わったら示し、保存を�
   - 外から変わった間は、表を動かす操作も保存も受けない（application `document` の `a_table_changed_outside_stays_put_until_it_is_reloaded`）
   - 書き換えがあれば、読み直しは 2 度目の求めまで待つ（`reloading_over_edits_needs_a_second_request`・`outside_watch` の `an_edited_table_reloads_only_on_the_second_request`）
   - 外から書き換えたファイルに、差分を重ねて上書きする道が無い（store の `a_file_changed_after_opening_is_not_overwritten` は前からある）
-- **planned**: 尋ねる画面（決定 3）と、読み直した後の表が開き直した表と同じことのテスト（今は Xvfb と Windows の exe で見ただけ・gate-proofs 第 106 節）
+- **active**（GitHub Issue #580・gate-proofs 第120節）: F5が使う開き直し・行の読込・表の再構築を、同じ読み方の新規読込と照合する（app `viewer::tests::reload_`）。値・見出し・読み方・古い編集と切り詰め状態の破棄、短くなった原本の新しい索引、開き直せない場合の原本と印の保持をLinux・Windowsで確認。F5の二段階確認と短縮後のカーソルはX11画面で確認。
+- **planned**: 尋ねる画面（決定 3・#552の仕様判断待ち）。
 - **不能（レビュー事項）**: 知らせの文言が、何が起きて何をすればよいかを言えているか（FR-023）
 
 ## 結果
