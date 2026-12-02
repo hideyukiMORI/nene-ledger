@@ -1340,6 +1340,24 @@ Windowsの画面は今回未確認。依存・スキーマ・`#[expect]`追加�
 
 ---
 
+## 113. 書き出し中の保存して閉じるを原本の保存へつなぐ（GitHub Issue #566）
+
+2026-12-02。FR-003 / ARC-001 / ADR 0036 の決定3。
+
+書き出し中に「保存して閉じる」を選んだ場合、成功後は未保存の編集を既存の `DocumentEffect::Save` / `SaveAs` へ渡す。未保存の編集が無ければ閉じる。失敗・取消では閉じる待機を解いて編集を残す。閉じる取消・破棄済みの状態は変更しない。
+
+- `closing_during_export_failure_preserves_edits_and_releases_the_wait` は修正前に `AfterSave` が残る失敗を再現。
+- `cargo test --locked -p nene-ledger-application closing_during_export`：追加4件成功。通常保存へ進んでから終了、新規表の保存先選択と取消、書き出し失敗・取消、閉じる取消・破棄・未編集の終了を確認。
+- applicationの `export`：21件、`closing_`：7件成功。通常の書き出しで差分を消さないこと、従来の保存中の閉じる動作も維持。
+- `cargo test --locked -p nene-ledger-application --target x86_64-pc-windows-gnu --no-run` 後、生成exeをWindowsで直接実行（`closing_during_export`）：4件成功。
+- `cargo clippy --locked -p nene-ledger-application -p nene-ledger --all-targets -- -D warnings`、`cargo clippy --locked -p nene-ledger --target x86_64-pc-windows-gnu --all-targets -- -D warnings`、整形・規約検査（497ファイル）：成功。
+- X11（Xvfb）：100万行を含むUTF-8の原本の1セルを変更し、書き出し中に閉じるボタン→保存を選択。選択後にも書き出し先が未作成・原本未変更であることを確認。書き出し→原本保存→窓終了の後、両ファイルが編集を含み、残る行のバイトが保たれることを確認。性能測定ではない。
+- 読み取り専用の独立レビューで追加指摘なし。原本の保存開始は既存の外部変更検査を通る。
+
+Windowsの画面は今回未確認。依存・スキーマ・`#[expect]`追加なし。成功済みの検証は実装が変わらないPR・統合時に再利用する。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

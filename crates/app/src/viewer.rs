@@ -430,7 +430,10 @@ impl Viewer {
                 return;
             }
             match outcome {
-                Ok(()) => self.document.exported(format),
+                Ok(()) => {
+                    let next = self.document.exported(format);
+                    let _clipboard = self.effect(next);
+                }
                 Err(failure) => self.export_failed(&SavingFailure::Save(failure), format, view),
             }
             return;
