@@ -326,6 +326,7 @@ pub(crate) fn problem_of(failure: &SavingFailure) -> SaveProblem {
             | SaveFailure::Panicked
             // 書き出しだけの失敗。知らせは `export_notice_of` が先に分ける（ここへは来ない）。
             | SaveFailure::UnrepresentableCells { .. }
+            | SaveFailure::RoundtripCells { .. }
             | SaveFailure::SameAsSource,
         ) => SaveProblem::Other,
     }

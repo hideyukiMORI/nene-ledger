@@ -5,6 +5,8 @@
 pub struct ExportFindings {
     count: u64,
     first: Option<(u64, usize)>,
+    roundtrip: u64,
+    roundtrip_first: Option<(u64, usize)>,
 }
 
 impl ExportFindings {
@@ -14,6 +16,8 @@ impl ExportFindings {
         Self {
             count: 0,
             first: None,
+            roundtrip: 0,
+            roundtrip_first: None,
         }
     }
 
@@ -21,6 +25,24 @@ impl ExportFindings {
     pub fn add(&mut self, row: u64, column: usize) {
         self.count = self.count.saturating_add(1);
         self.first = self.first.or(Some((row, column)));
+    }
+
+    /// 往復で変わる可能性のあるセルを数える（表せない字のあるセルとは別）。
+    pub fn add_roundtrip(&mut self, row: u64, column: usize) {
+        self.roundtrip = self.roundtrip.saturating_add(1);
+        self.roundtrip_first = self.roundtrip_first.or(Some((row, column)));
+    }
+
+    /// 往復で変わる可能性のあるセルの数。
+    #[must_use]
+    pub const fn roundtrip_count(&self) -> u64 {
+        self.roundtrip
+    }
+
+    /// 往復で変わる可能性のある最初のセル（表の位置・0始まり）。
+    #[must_use]
+    pub const fn roundtrip_first(&self) -> Option<(u64, usize)> {
+        self.roundtrip_first
     }
 
     /// セルの数。

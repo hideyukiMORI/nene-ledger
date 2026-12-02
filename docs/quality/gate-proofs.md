@@ -1300,6 +1300,29 @@ Windowsの画面・IME・倍率は未確認。長い行の全体検査と外部�
 
 ---
 
+## 111. Shift_JIS書き出しの前に往復で変わる字を知らせる（GitHub Issue #562・ADR 0036 の決定 6）
+
+2026-12-02。JP-02 / SAVE-04 / FR-023 / FR-003 / ARC-001 / QLT-013。
+
+- core の `shift_jis_roundtrip::has_risk` がCP932とJISで写しの異なる6組と、円記号・オーバーラインを閉じた集合で判定する。表せない字の検査と同じ表の走査で対象セル数を数え、表せない字があれば先に拒む。
+- 警告の初期選択は取消。続行の明示後も保存先の印を保ち、外から変わった先には書かない。確認を次の書き出しへ持ち越さない。既存の一時ファイル・置換経路だけを使い、Ctrl+Sは変えない。
+- 検査中の「保存して閉じる」と警告の取消が競合しても、閉じる待機を解いて操作を再開する。閉じ終えた窓は再開しない。
+
+| 対象 | 実行・結果 |
+| --- | --- |
+| 判定 | `cargo test --locked -p nene-ledger-core shift_jis_roundtrip`：1件成功。14字と通常の文字・ASCIIの区別 |
+| 状態・集計・表示 | `cargo test --locked -p nene-ledger-application roundtrip_`：6件成功。編集・追加・見出しを含むセル単位の集計、取消・続行、編集ロックと閉じる競合。閉じる待機が残る回帰は修正前の失敗を再現 |
+| 書き出し | `cargo test --locked -p nene-ledger exporting::tests`：6件成功。新規先・既存先とも確認前は変更なし、明示続行、再度の警告、確認中の保存先変更拒否、表せない字の優先、原本不変 |
+| 関連境界 | application の `palette_`：44件、`export_planning::tests`：6件成功 |
+| Windows上の単体テスト | `cargo test --locked --target x86_64-pc-windows-gnu -p nene-ledger -p nene-ledger-application --no-run` 後、生成したexeをWindowsで直接実行。app `exporting::tests`：6件、application `roundtrip_`：6件成功 |
+| 静的検査 | `cargo clippy --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger --all-targets -- -D warnings`：成功。依存・スキーマ・`#[expect]`の追加なし |
+| X11（Xvfb） | 波ダッシュ側の字と円記号・オーバーライン・マイナスを含む2セルで警告を表示。取消後の編集、明示続行の実ファイル、再書き出し時の再警告、確認中の保存先変更拒否、元ファイルのバイト一致を確認 |
+| 独立レビュー | 読み取り専用。閉じる待機の競合を指摘・修正し、再確認で追加指摘なし |
+
+Windowsの警告画面・IME・倍率は未確認。文字の一覧・置換候補は未実装。別件の短い追加行の書き出し幅は #563。成功済みの検証は実装が変わらないPR・統合時に再利用する。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

@@ -561,6 +561,26 @@ impl Document {
         self.save_progress = None;
     }
 
+    /// 往復文字の確認へ移る。走査中の閉じる要求は保留せず解除し、編集は引き続き止める。
+    /// 既に閉じると決まった窓は再び開かない。
+    pub fn await_export_confirmation(&mut self) -> bool {
+        if self.closing == CloseState::Finished {
+            self.writing = None;
+            return false;
+        }
+        self.closing = CloseState::Open;
+        true
+    }
+
+    /// 書き出し前の確認を取り消し、表を再び編集できるようにする。
+    pub fn cancel_export(&mut self) {
+        self.writing = None;
+        if self.closing != CloseState::Finished {
+            self.closing = CloseState::Open;
+        }
+        self.notice = Some(Notice::Export(ExportNotice::Failed(SaveProblem::Cancelled)));
+    }
+
     /// 形式 `format` で書き出した。題名・未保存の印・履歴・書き換えは変えない（ADR 0036 の決定 3）。
     pub fn exported(&mut self, format: ExportFormat) {
         self.writing = None;
@@ -14985,5 +15005,44 @@ mod tests {
             document.notice,
             Some(Notice::Record(RecordNotice::NeedsSave))
         );
+    }
+    #[test]
+    fn roundtrip_confirmation_keeps_editing_blocked_until_cancelled() {
+        let mut document = indexed_editable();
+        document.begin_exporting();
+        typed(&mut document, "blocked");
+        assert!(!document.has_unsaved());
+        document.cancel_export();
+        typed(&mut document, "accepted");
+        document.apply(Intent::Confirm, normal());
+        assert!(document.has_unsaved());
+    }
+    #[test]
+    fn roundtrip_cancel_releases_a_close_request_made_during_inspection() {
+        let mut document = indexed_editable();
+        document.begin_exporting();
+        assert!(!document.ask_close());
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(document.close_state(), CloseState::AfterSave);
+        document.cancel_export();
+        assert_eq!(document.close_state(), CloseState::Open);
+        typed(&mut document, "editable");
+        document.apply(Intent::Confirm, normal());
+        assert!(document.has_unsaved());
+    }
+
+    #[test]
+    fn roundtrip_warning_releases_close_wait_but_never_reopens_a_finished_window() {
+        let mut document = indexed_editable();
+        document.begin_exporting();
+        document.ask_close();
+        document.apply(Intent::Confirm, normal());
+        assert!(document.await_export_confirmation());
+        assert_eq!(document.close_state(), CloseState::Open);
+        assert!(document.is_saving());
+        document.ask_close();
+        document.apply(Intent::Type('d'), normal());
+        assert!(!document.await_export_confirmation());
+        assert_eq!(document.close_state(), CloseState::Finished);
     }
 }

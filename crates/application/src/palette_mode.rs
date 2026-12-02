@@ -8,6 +8,11 @@ use crate::reading_choice::ReadingChoice;
 /// パレットの段。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteMode {
+    /// `Shift_JIS` の往復で変わる文字を書き出す前の確認。
+    ExportWarning {
+        /// 該当するセルの数。
+        cells: u64,
+    },
     /// 操作の一覧。
     Commands,
     /// 飛ぶ先の行（と列）の番号を打つ段（Issue #54）。
@@ -80,6 +85,7 @@ impl PaletteMode {
             | Self::Keys
             | Self::About
             | Self::Problems { .. }
+            | Self::ExportWarning { .. }
             | Self::Export { .. }
             | Self::Columns { .. }
             | Self::SaveAs { .. } => false,
@@ -92,7 +98,10 @@ impl PaletteMode {
         self.tries_the_selection()
             || matches!(
                 self,
-                Self::Export { .. } | Self::Columns { .. } | Self::Problems { .. }
+                Self::ExportWarning { .. }
+                    | Self::Export { .. }
+                    | Self::Columns { .. }
+                    | Self::Problems { .. }
             )
     }
 }

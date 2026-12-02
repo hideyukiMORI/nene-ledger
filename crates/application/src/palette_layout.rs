@@ -188,6 +188,7 @@ impl PaletteLayout {
             | PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
+            | PaletteMode::ExportWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => return None,
@@ -389,6 +390,7 @@ fn least_rows(mode: PaletteMode) -> u32 {
         | PaletteMode::Themes { .. }
         | PaletteMode::Reading { .. }
         | PaletteMode::Candidates { .. }
+        | PaletteMode::ExportWarning { .. }
         | PaletteMode::Export { .. }
         | PaletteMode::Columns { .. }
         | PaletteMode::SaveAs { .. } => 1,

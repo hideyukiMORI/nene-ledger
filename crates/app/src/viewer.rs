@@ -63,8 +63,10 @@ use nene_ledger_scan::range_job::RangeJob;
 use nene_ledger_scan::range_outcome::RangeOutcome;
 use nene_ledger_scan::scan_failure::ScanFailure;
 use nene_ledger_scan::split_job::SplitJob;
+use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 
+use crate::export_destination::ExportDestination;
 use crate::exporting::start_exporting;
 use crate::find_fold::FindFold;
 use crate::open_palette::OpenPalette;
@@ -121,7 +123,8 @@ pub(crate) struct Viewer {
     /// 裏で回っている保存が名前を付けて保存なら、その保存先（終われば窓がそこを指す・ADR 0028 の決定 5）。
     saving_as: Option<PathBuf>,
     /// 裏で回っている保存が書き出しなら、その形式（終わっても窓は元のファイルのまま・ADR 0036 の決定 3）。
-    exporting: Option<ExportFormat>,
+    exporting: Option<(ExportFormat, ExportDestination)>,
+    pending_export: Option<(ExportFormat, ExportDestination)>,
     /// 直前の意図をパレットが受けたか（パレットの項目を押して閉じた直後の 2 度目の押しを、表のダブルクリックにしない）。
     palette_took_last: bool,
     /// OS の文字の倍率（百分率・起動時に読む・設定の段に掛ける・A11Y-03・GitHub Issue #263）。
@@ -156,6 +159,7 @@ impl Viewer {
             saving: None,
             saving_as: None,
             exporting: None,
+            pending_export: None,
             palette_took_last: false,
             text_scale: 100,
         }
@@ -232,6 +236,11 @@ impl Viewer {
     fn target_outcome(&mut self, outcome: PaletteOutcome, view: WindowView) {
         if let PaletteOutcome::SaveAs { overwrite, export } = outcome {
             self.save_as_entered((overwrite, export), view);
+        } else if outcome == PaletteOutcome::ContinueExport {
+            self.palette = None;
+            if let Some((format, destination)) = self.pending_export.take() {
+                self.start_export_request(destination.confirmed(), format, view);
+            }
         } else if let PaletteOutcome::Export(format) = outcome {
             self.choose_export_target(format, view);
         } else {
@@ -272,16 +281,33 @@ impl Viewer {
 
     /// `path` へ、形式 `format` で書き出しを裏で始める。始められなければ理由を知らせる。
     fn start_exporting(&mut self, path: &Path, format: ExportFormat, view: WindowView) {
+        let destination = match ExportDestination::new(path) {
+            Ok(destination) => destination,
+            Err(failure) => {
+                self.export_failed(&SavingFailure::Save(failure), format, view);
+                return;
+            }
+        };
+        self.start_export_request(destination, format, view);
+    }
+
+    /// 確認した保存先の印を保ったまま、書き出しを始める。
+    fn start_export_request(
+        &mut self,
+        destination: ExportDestination,
+        format: ExportFormat,
+        view: WindowView,
+    ) {
         let started = start_exporting(
             self.document.changes(),
             &self.reader,
-            path,
+            &destination,
             (format.encoding(), format.shape()),
         );
         match started {
             Ok(job) => {
                 self.saving = Some(job);
-                self.exporting = Some(format);
+                self.exporting = Some((format, destination));
                 self.document.begin_exporting();
             }
             Err(failure) => self.export_failed(&failure, format, view),
@@ -306,8 +332,16 @@ impl Viewer {
         }
     }
 
+    /// 確認待ちの書き出しをやめ、表の編集を再び受ける。
+    fn cancel_export_warning(&mut self) {
+        if self.pending_export.take().is_some() {
+            self.document.cancel_export();
+        }
+    }
+
     /// パレットを閉じる。名前を付けて保存の欄なら、保存をやめたことにする（保存して閉じるを選んでいれば閉じない）。
     fn close_palette(&mut self) {
+        self.cancel_export_warning();
         // 書き出す先の欄を閉じても、保存をやめたことにはしない（書き出しは閉じる流れに関わらない）。
         let saving_as = self.palette.as_ref().is_some_and(|open| {
             matches!(
@@ -366,6 +400,23 @@ impl Viewer {
         }
     }
 
+    /// 書き出しの検査結果を示し、保存先の印を確認まで保つ。
+    fn await_export_confirmation(
+        &mut self,
+        count: u64,
+        format: ExportFormat,
+        destination: ExportDestination,
+    ) {
+        if !self.document.await_export_confirmation() {
+            return;
+        }
+        self.pending_export = Some((format, destination));
+        self.palette = Some(OpenPalette::new(
+            CommandPalette::open_export_warning(count),
+            self.preferences.theme().palette(),
+        ));
+    }
+
     /// 裏の保存が終わっていれば、結果を画面に取り込む。成功したら置き換えた後のファイルを開き直す。
     fn finish_saving(&mut self, view: WindowView) {
         let Some(outcome) = self.saving.as_mut().and_then(SaveJob::take_result) else {
@@ -373,7 +424,11 @@ impl Viewer {
         };
         self.saving = None;
         // 書き出しなら、窓は元のファイルのまま（開き直さない・題名も書き換えも変えない・ADR 0036 の決定 3）。
-        if let Some(format) = self.exporting.take() {
+        if let Some((format, destination)) = self.exporting.take() {
+            if let Err(SaveFailure::RoundtripCells { count, .. }) = outcome {
+                self.await_export_confirmation(count, format, destination);
+                return;
+            }
             match outcome {
                 Ok(()) => self.document.exported(format),
                 Err(failure) => self.export_failed(&SavingFailure::Save(failure), format, view),
@@ -978,6 +1033,7 @@ impl Viewer {
             PaletteOutcome::Stay
             | PaletteOutcome::Close
             | PaletteOutcome::SaveAs { .. }
+            | PaletteOutcome::ContinueExport
             | PaletteOutcome::OpenExport
             | PaletteOutcome::Export(_)
             | PaletteOutcome::OpenProblems
@@ -1003,6 +1059,7 @@ impl Viewer {
         match outcome {
             PaletteOutcome::Close => self.close_palette(),
             PaletteOutcome::SaveAs { .. }
+            | PaletteOutcome::ContinueExport
             | PaletteOutcome::OpenExport
             | PaletteOutcome::Export(_) => self.target_outcome(outcome, view),
             PaletteOutcome::OpenProblems => {
@@ -1485,6 +1542,7 @@ impl Session for Viewer {
     }
 
     fn close(&mut self) -> bool {
+        self.cancel_export_warning();
         // 尋ねる画面はパレットより前に出す。
         self.palette = None;
         self.document.ask_close()
