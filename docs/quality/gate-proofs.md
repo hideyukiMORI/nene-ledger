@@ -1474,6 +1474,16 @@ applicationの `the_next_ragged_row_is_searched_like_a_find` と `find_and_repla
 
 ---
 
+## 121. 病的な正規表現の終了を限定したrelease計測で記録する（GitHub Issue #582）
+
+2026-12-03。SEC-04 / QLT-001 / QLT-008 / QLT-014 / ADR 0030・0031。
+
+`python3 tools/bench-pathological-regex.py` は、既存coreテスト `find_query::tests::pathological_patterns_finish_on_long_cells` をreleaseで組み立て、ウォームアップ1回と測定5回だけ実行する。各回が1件成功することを確認し、1回30秒を超えれば失敗する。ビルド時間は測定しない。実測は43.715〜55.441 ms、中央値45.423 ms（テストプロセス全体）。条件・入力・解釈の限界は [benchmarks第22節](benchmarks.md#22-病的な正規表現の既存回帰テストgithub-issue-5822026-12-03sec-04)。
+
+道具の実行・規約検査503ファイル・差分空白検査成功。製品とテストの実装は不変で、全件・Windowsの再検証は行っていない。依存・スキーマ・`#[expect]`追加なし。1GB全体の比較相手との測定とWindowsの実測は本件で完了扱いにしない。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。
