@@ -233,6 +233,7 @@ mod tests {
         let destination = WriteDestination::new(target).map_err(SavingFailure::Save)?;
         start_exporting(changes, &reader, &destination, format)?
             .wait()
+            .map(|_stamp| ())
             .map_err(SavingFailure::Save)
     }
 
@@ -254,6 +255,7 @@ mod tests {
             (encoding, shape(b',', QuotePolicy::AsNeeded, LineEnding::Lf)),
         )?
         .wait()
+        .map(|_stamp| ())
         .map_err(SavingFailure::Save)
     }
 

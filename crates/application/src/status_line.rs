@@ -326,6 +326,7 @@ pub fn notice_status(notice: Notice) -> String {
         ),
         Notice::NothingToCopy => String::from("コピーする行がありません"),
         Notice::Zoom(level) => format!("文字の大きさ {}%", level.percent()),
+        Notice::ReadingMemory(memory) => reading_memory_status(memory),
         Notice::SettingsUnsaved => {
             String::from("設定を保存できませんでした（この起動の間だけ有効）")
         }
@@ -375,6 +376,20 @@ pub fn notice_status(notice: Notice) -> String {
         Notice::Outside(outside) => outside_status(outside),
         Notice::Trim(trimmed) => trim_status(trimmed),
     }
+}
+
+/// 読み方の記憶の失敗。原本の操作の成否とは区別する。
+fn reading_memory_status(memory: crate::reading_memory_notice::ReadingMemoryNotice) -> String {
+    use crate::reading_memory_notice::ReadingMemoryNotice;
+    String::from(match memory {
+        ReadingMemoryNotice::Changed => {
+            "原本が変わったため、記憶した読み方を使わず自動判別しました"
+        }
+        ReadingMemoryNotice::Unavailable => {
+            "読み方の記憶を読めなかったため、自動判別しました（設定は変更しません）"
+        }
+        ReadingMemoryNotice::Unsaved => "読み方を記憶できませんでした（表の操作は完了しています）",
+    })
 }
 
 /// 文字コードで表せない字があって保存できなかった文言（どのセルか・その字のセルの数・GitHub Issue #393）。

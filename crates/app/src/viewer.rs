@@ -32,6 +32,7 @@ use nene_ledger_application::paste_request::PasteRequest;
 use nene_ledger_application::pointer_shape::PointerShape;
 use nene_ledger_application::reading_aspect::ReadingAspect;
 use nene_ledger_application::reading_choice::ReadingChoice;
+use nene_ledger_application::reading_memory_notice::ReadingMemoryNotice;
 use nene_ledger_application::root_command::RootCommand;
 use nene_ledger_application::rows_notice::RowsNotice;
 use nene_ledger_application::save_problem::SaveProblem;
@@ -102,6 +103,7 @@ pub(crate) struct Viewer {
     ticker: Box<dyn Ticker>,
     reader: Reader,
     preferences: Preferences,
+    reading_memory: crate::reading_memory::ReadingMemory,
     palette: Option<OpenPalette>,
     totals: Option<RangeJob<TotalsFold>>,
     /// 原本の構造上の問題を一度の背景走査で数える（ADR 0038）。
@@ -149,6 +151,7 @@ impl Viewer {
             ticker,
             reader,
             preferences,
+            reading_memory: crate::reading_memory::ReadingMemory::without_store(),
             palette: None,
             totals: None,
             structure: None,
@@ -165,6 +168,25 @@ impl Viewer {
             pending_save: None,
             palette_took_last: false,
             text_scale: 100,
+        }
+    }
+
+    pub(crate) fn with_reading_memory(
+        self,
+        reading_memory: crate::reading_memory::ReadingMemory,
+    ) -> Self {
+        Self {
+            reading_memory,
+            ..self
+        }
+    }
+
+    fn remember_reading(&mut self, explicit: bool) {
+        if let Some(notice) = self
+            .reading_memory
+            .remember(&self.reader, &self.document, explicit)
+        {
+            self.document.notify(notice);
         }
     }
 
@@ -461,6 +483,14 @@ impl Viewer {
             return;
         };
         self.saving = None;
+        self.apply_save_result(outcome, view);
+    }
+
+    fn apply_save_result(
+        &mut self,
+        outcome: Result<nene_ledger_application::file_stamp::FileStamp, SaveFailure>,
+        view: WindowView,
+    ) {
         // 書き出しなら、窓は元のファイルのまま（開き直さない・題名も書き換えも変えない・ADR 0036 の決定 3）。
         if let Some((format, destination)) = self.exporting.take() {
             if let Err(SaveFailure::RoundtripCells { count, .. }) = outcome {
@@ -468,7 +498,7 @@ impl Viewer {
                 return;
             }
             match outcome {
-                Ok(()) => {
+                Ok(_stamp) => {
                     let next = self.document.exported(format);
                     let _clipboard = self.effect(next);
                 }
@@ -477,14 +507,25 @@ impl Viewer {
             return;
         }
         let saved_as = self.saving_as.take();
-        if let Err(failure) = outcome {
-            let failure = SavingFailure::Save(failure);
-            warn(&describe(&failure));
-            self.document.save_failed(problem_of(&failure));
-            // 外からの変更で保存できなかったのなら、読み直すまで動かさない（ADR 0039）。
-            self.check_outside();
-            return;
-        }
+        let written = match outcome {
+            Ok(written) => written,
+            Err(failure) => {
+                let failure = SavingFailure::Save(failure);
+                warn(&describe(&failure));
+                self.document.save_failed(problem_of(&failure));
+                // 外からの変更で保存できなかったのなら、読み直すまで動かさない（ADR 0039）。
+                self.check_outside();
+                return;
+            }
+        };
+        self.reopen_after_save(saved_as, written);
+    }
+
+    fn reopen_after_save(
+        &mut self,
+        saved_as: Option<PathBuf>,
+        written: nene_ledger_application::file_stamp::FileStamp,
+    ) {
         // 前の索引の仕事と集計は、置き換える前のファイルのもの。捨ててから開き直す。名前を付けて保存したなら、
         // 開けたときだけ窓は保存先を指す（題名も替える・ADR 0028 の決定 5）。
         self.totals = None;
@@ -503,6 +544,13 @@ impl Viewer {
                     (None, _) => self.document.saved(),
                 };
                 self.effect(reread);
+                if self.reader.opened() == Some(written) {
+                    self.remember_reading(false);
+                } else {
+                    self.reading_memory.forget_qualification();
+                    self.document
+                        .notify(Notice::ReadingMemory(ReadingMemoryNotice::Unsaved));
+                }
             }
             Err(failure) if title.is_some() => {
                 // 保存先には書けたが開けない。窓は前の原本と差分のまま（保存先を指したことにしない）。
@@ -1418,6 +1466,7 @@ impl Viewer {
         if self.saving.is_some() || !self.document.reload_requested() {
             return None;
         }
+        let previous_stamp = self.reader.opened();
         let target = self.document.cursor_target();
         let reading = (
             self.document.format_summary().format(),
@@ -1439,6 +1488,9 @@ impl Viewer {
         (self.totals, self.structure, self.trial) = (None, None, None);
         (self.finding, self.replacing) = (None, None);
         self.document = fresh;
+        if self.reader.opened() != previous_stamp {
+            self.reading_memory.forget_qualification();
+        }
         let moved = self.document.apply(Intent::GoTo(target), view);
         let copied = self.effect(moved);
         self.document
@@ -1460,6 +1512,7 @@ impl Viewer {
                 self.trial = None;
                 self.totals = None;
                 self.structure = None;
+                self.remember_reading(true);
             }
             Err(_failure) => {
                 if let Some(original) = self.trial.take() {
@@ -1890,6 +1943,182 @@ mod tests {
             reader,
             Preferences::load(None).0,
         )
+    }
+
+    fn memory_viewer(name: &str) -> (Viewer, PathBuf, PathBuf) {
+        let path = fixture(name, b"id;name\n1;one\n2;two\n");
+        let settings = path.with_extension("readings");
+        drop(std::fs::remove_file(&settings));
+        let mut viewer = edited_viewer(&path)
+            .with_reading_memory(crate::reading_memory::ReadingMemory::at(settings.clone()));
+        viewer.document = document_from(&viewer.reader, None);
+        (viewer, path, settings)
+    }
+
+    fn memory_reopen(path: &Path, settings: &Path) -> (crate::opening::Opened, Option<Notice>) {
+        let mut memory = crate::reading_memory::ReadingMemory::at(settings.to_path_buf());
+        let source = Source::open(path).unwrap();
+        let profile = memory.restore(
+            path,
+            &source,
+            nene_ledger_store::stamping::stamp_of(path).ok(),
+        );
+        (
+            crate::opening::open_source(path, &source, profile).unwrap(),
+            memory.notice(),
+        )
+    }
+
+    fn finish_memory_save(viewer: &mut Viewer) {
+        assert!(viewer.saving.is_some());
+        for _attempt in 0_u32..1000 {
+            viewer.finish_saving(window());
+            if viewer.saving.is_none() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("save did not finish");
+    }
+
+    fn clean_memory_files(path: &Path, settings: &Path) {
+        std::fs::remove_file(path).unwrap();
+        drop(std::fs::remove_file(settings));
+        drop(std::fs::remove_file(settings.with_extension("lock")));
+    }
+
+    #[test]
+    fn reading_memory_only_committed_choices_survive_reopening() {
+        let (mut viewer, path, settings) = memory_viewer("memory-commit");
+        let original = std::fs::read(&path).unwrap();
+        assert!(viewer.try_reading(ReadingChoice::Delimiter(b';')));
+        assert!(!settings.exists());
+        viewer.document = viewer.trial.take().unwrap();
+        viewer.commit_reading(ReadingChoice::Delimiter(b'\n'));
+        assert!(!settings.exists());
+        viewer.commit_reading(ReadingChoice::Delimiter(b';'));
+        viewer.commit_reading(ReadingChoice::Header(HeaderRows::new(0, 2)));
+        viewer.commit_reading(ReadingChoice::UnclosedQuote(
+            nene_ledger_core::unclosed_quote::UnclosedQuote::Literal,
+        ));
+        let (opened, notice) = memory_reopen(&path, &settings);
+        assert_eq!(notice, None);
+        assert_eq!(opened.summary().format(), viewer.reader.format());
+        assert_eq!(opened.header(), HeaderRows::new(0, 2));
+        assert_eq!(opened.rows()[2].to_strings(), ["2", "two"]);
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        drop(viewer);
+        clean_memory_files(&path, &settings);
+    }
+
+    #[test]
+    fn reading_memory_external_change_and_corruption_fall_back_without_writing() {
+        let (mut viewer, path, settings) = memory_viewer("memory-fallback");
+        viewer.commit_reading(ReadingChoice::Delimiter(b'|'));
+        let remembered = std::fs::read(&settings).unwrap();
+        replace(&path, b"a,b\n3,4\n");
+        let (opened, notice) = memory_reopen(&path, &settings);
+        assert_eq!(
+            notice,
+            Some(Notice::ReadingMemory(ReadingMemoryNotice::Changed))
+        );
+        assert_eq!(opened.summary().format().dialect().delimiter().byte(), b',');
+        assert_eq!(std::fs::read(&settings).unwrap(), remembered);
+        std::fs::write(&settings, b"version = 99\n").unwrap();
+        let (fallback, warning) = memory_reopen(&path, &settings);
+        assert_eq!(
+            warning,
+            Some(Notice::ReadingMemory(ReadingMemoryNotice::Unavailable))
+        );
+        assert_eq!(fallback.rows()[1].to_strings(), ["3", "4"]);
+        assert_eq!(std::fs::read(&settings).unwrap(), b"version = 99\n");
+        drop(viewer);
+        clean_memory_files(&path, &settings);
+    }
+
+    #[test]
+    fn reading_memory_successful_save_and_save_as_follow_the_saved_source() {
+        let (mut viewer, path, settings) = memory_viewer("memory-save");
+        viewer.commit_reading(ReadingChoice::Delimiter(b';'));
+        viewer.document.apply(Intent::Type('x'), window());
+        viewer.document.apply(Intent::Confirm, window());
+        viewer.start_saving();
+        finish_memory_save(&mut viewer);
+        let (opened, notice) = memory_reopen(&path, &settings);
+        assert_eq!(notice, None);
+        assert_eq!(opened.summary().format(), viewer.reader.format());
+        let target = path.with_extension("saved-as");
+        drop(std::fs::remove_file(&target));
+        viewer.start_saving_as(&target);
+        finish_memory_save(&mut viewer);
+        let (saved_as, saved_notice) = memory_reopen(&target, &settings);
+        assert_eq!(saved_notice, None);
+        assert_eq!(saved_as.summary().format(), viewer.reader.format());
+        drop(viewer);
+        std::fs::remove_file(target).unwrap();
+        clean_memory_files(&path, &settings);
+    }
+
+    #[test]
+    fn reading_memory_plain_save_and_export_do_not_create_associations() {
+        let (mut viewer, path, settings) = memory_viewer("memory-no-association");
+        viewer.document.apply(Intent::Type('x'), window());
+        viewer.document.apply(Intent::Confirm, window());
+        viewer.start_saving();
+        finish_memory_save(&mut viewer);
+        assert!(!settings.exists());
+        viewer.commit_reading(ReadingChoice::Delimiter(b';'));
+        let before = std::fs::read(&settings).unwrap();
+        let target = path.with_extension("exported");
+        drop(std::fs::remove_file(&target));
+        viewer.start_exporting(
+            &target,
+            ExportFormat::starting(viewer.reader.format(), None),
+            window(),
+        );
+        finish_memory_save(&mut viewer);
+        assert_eq!(std::fs::read(&settings).unwrap(), before);
+        drop(viewer);
+        std::fs::remove_file(target).unwrap();
+        clean_memory_files(&path, &settings);
+    }
+
+    #[test]
+    fn reading_memory_external_replacement_after_save_does_not_inherit() {
+        let (mut viewer, path, settings) = memory_viewer("memory-save-race");
+        viewer.commit_reading(ReadingChoice::Delimiter(b';'));
+        let before = std::fs::read(&settings).unwrap();
+        viewer.document.apply(Intent::Type('x'), window());
+        viewer.document.apply(Intent::Confirm, window());
+        viewer.start_saving();
+        let outcome = viewer.saving.take().unwrap().wait();
+        assert!(outcome.is_ok());
+        replace(&path, b"external,different,contents\n9,8,7\n");
+        viewer.apply_save_result(outcome, window());
+        assert_eq!(std::fs::read(&settings).unwrap(), before);
+        let (_, notice) = memory_reopen(&path, &settings);
+        assert_eq!(
+            notice,
+            Some(Notice::ReadingMemory(ReadingMemoryNotice::Changed))
+        );
+        drop(viewer);
+        clean_memory_files(&path, &settings);
+    }
+
+    #[test]
+    fn reading_memory_unchanged_reload_keeps_the_save_inheritance() {
+        let (mut viewer, path, settings) = memory_viewer("memory-reload");
+        viewer.commit_reading(ReadingChoice::Delimiter(b';'));
+        viewer.reload(window());
+        viewer.document.apply(Intent::Type('x'), window());
+        viewer.document.apply(Intent::Confirm, window());
+        viewer.start_saving();
+        finish_memory_save(&mut viewer);
+        let (opened, notice) = memory_reopen(&path, &settings);
+        assert_eq!(notice, None);
+        assert_eq!(opened.summary().format(), viewer.reader.format());
+        drop(viewer);
+        clean_memory_files(&path, &settings);
     }
 
     #[test]

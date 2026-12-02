@@ -32,13 +32,13 @@ use crate::temporary_file::create_beside;
 ///
 /// # Errors
 ///
-/// [`SaveFailure`] のとおり。
+/// [`SaveFailure`] のとおり。成功時は同期済みの保存出力の印を返す。
 pub fn save<S, R>(
     target: &Path,
     (plan, encoding, expected): (&SavePlan, TextEncoding, SaveTarget),
     source: &mut S,
     replacing: &R,
-) -> Result<(), SaveFailure>
+) -> Result<FileStamp, SaveFailure>
 where
     S: SourceBytes<Failure = ErrorKind>,
     R: Replacing<Location = Path>,
@@ -61,13 +61,13 @@ where
 ///
 /// # Errors
 ///
-/// [`SaveFailure`] のとおり。
+/// [`SaveFailure`] のとおり。成功時は同期済みの保存出力の印を返す。
 pub fn save_streamed<S, R, P>(
     target: &Path,
     (encoding, expected): (TextEncoding, SaveTarget),
     (source, replacing): (&mut S, &R),
     produce: P,
-) -> Result<(), SaveFailure>
+) -> Result<FileStamp, SaveFailure>
 where
     S: SourceBytes<Failure = ErrorKind>,
     R: Replacing<Location = Path>,
@@ -100,8 +100,10 @@ where
         discard(&temporary);
         return Err(failure);
     }
+    let written = written_stamp(&temporary)?;
     keep_permissions(&temporary, &metadata);
-    replace_with(replacing, temporary, &target)
+    replace_with(replacing, temporary, &target)?;
+    Ok(written)
 }
 
 /// まだ無い `target` に、計画 `plan` を書いて作る（名前を付けて保存・ADR 0028 の決定 5）。
@@ -120,7 +122,7 @@ fn save_absent<S, R, P>(
     encoding: TextEncoding,
     (source, replacing): (&mut S, &R),
     produce: P,
-) -> Result<(), SaveFailure>
+) -> Result<FileStamp, SaveFailure>
 where
     S: SourceBytes<Failure = ErrorKind>,
     R: Replacing<Location = Path>,
@@ -146,12 +148,21 @@ where
         discard(&temporary);
         return Err(failure);
     }
+    let written = written_stamp(&temporary)?;
     std::fs::rename(&temporary, &created).map_err(|_error| SaveFailure::Replace {
         failure: ReplaceFailure::Other,
         temporary,
     })?;
     sync_folder(&folder);
-    Ok(())
+    Ok(written)
+}
+
+/// 置き換える直前の出力の印。後でパスから取ると、外部置換後の印を採用する恐れがある。
+fn written_stamp(temporary: &Path) -> Result<FileStamp, SaveFailure> {
+    stamp_of(temporary).map_err(|failure| {
+        discard(temporary);
+        SaveFailure::Write(failure)
+    })
 }
 
 /// 書き始める前に、フォルダ `folder` のボリュームの空きが、書く量の見積もり `needed` に足りるか（SAVE-02・ADR 0025 の

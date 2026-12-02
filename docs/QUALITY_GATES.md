@@ -243,8 +243,8 @@ lint が見ないもの、つまり**このリポジトリ固有の規約**を�
 `crates/scan/` の `.rs` の production コードで、書き込みで開く API（`OpenOptions` の `.write(` / `.append(` / `.truncate(` / `.create(` / `.create_new(`・`File::create`・書き込み可能な写像）と、開かずに書く・消す・名前を変える `std::fs` の関数（`fs::write` / `fs::remove_file` / `fs::remove_dir*` / `fs::rename` / `fs::copy` / `fs::create_dir*` / `fs::hard_link` / `fs::set_permissions`・Issue #12）を拒む。原本は保存の置き換えまで書かない（ADR 0005）。
 
 - 対応する規則: ARC-001 / ARC-005
-- `crates/store/src/` の本番コードにも同じ検出語を適用する（ADR 0025）。例外は `temporary_file.rs` の `.write(true` / `.create_new(true`、`saving.rs` の `fs::rename` / `fs::remove_file` / `fs::set_permissions`、`rename_replacing.rs` の `fs::rename` だけ。別のAPIや別のファイルには例外を広げない。`store/tests/` と本番ファイル内のテストモジュールは対象外。
-- 機械強制: **active**（`xtask`・[gate-proofs 第123節](quality/gate-proofs.md)）。字句検査なので別名・間接呼び出し・引数の道筋は証明しない。例外内でも一時ファイルだけを書いているかはレビューする。
+- `crates/store/src/` の本番コードにも同じ検出語を適用する（ADR 0025）。例外は `temporary_file.rs` の `.write(true` / `.create_new(true`、`saving.rs` の `fs::rename` / `fs::remove_file` / `fs::set_permissions`、`rename_replacing.rs` の `fs::rename`。ADR0042で責務を追加した `reading_store.rs` は、設定フォルダ作成の `fs::create_dir`、排他lock用の `.write(true` / `.create(true`、専用一時設定の発行・失敗時片付けの `fs::rename` / `fs::remove_file` のみ。`reading_store.rs` でも `fs::write` / `File::create` / append / truncate / copy等は引き続き拒否する。別のAPIや別のファイルには例外を広げない。`store/tests/` と本番ファイル内のテストモジュールは対象外。
+- 機械強制: **active**（`xtask`・[gate-proofs 第123節](quality/gate-proofs.md)）。字句検査なので別名・間接呼び出し・引数の道筋は証明しない。例外内でも保存・設定の本文は一時ファイルだけへ書き、設定のlockは切り詰めず、原本を直接書き換えないことをレビューする（[第142節](quality/gate-proofs.md)）。
 
 ### CNF-016 — 外へ送らず、ほかのプログラムを起こさない
 

@@ -109,6 +109,7 @@ pub mod read_only_notice;
 pub mod reading_aspect;
 pub mod reading_choice;
 pub mod reading_doubt;
+pub mod reading_memory_notice;
 pub mod record_lookup;
 pub mod record_notice;
 mod record_preview;

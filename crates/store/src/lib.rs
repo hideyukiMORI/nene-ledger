@@ -9,6 +9,13 @@ mod file_sink;
 pub mod locating;
 #[cfg(windows)]
 mod lock_probe;
+pub mod reading_failure;
+mod reading_file;
+pub mod reading_lookup;
+mod reading_path;
+pub mod reading_profile;
+pub mod reading_record;
+pub mod reading_store;
 pub mod rename_replacing;
 mod save_control;
 pub mod save_failure;
