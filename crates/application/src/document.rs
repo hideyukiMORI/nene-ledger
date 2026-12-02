@@ -2864,9 +2864,7 @@ impl Document {
                 FindNotice::EditedStructure => {
                     String::from("未保存の変更があります。保存後に検査し直します")
                 }
-                FindNotice::NoRagged => {
-                    String::from("該当する行は見つかりませんでした（長い行は検査対象外）")
-                }
+                FindNotice::NoRagged => String::from("該当する行は見つかりませんでした"),
                 FindNotice::NoShape => String::from("見出しの列数が不明です"),
                 FindNotice::NoUnclosedQuote => String::from("閉じていない引用符はありません"),
             }),
@@ -13892,7 +13890,7 @@ mod tests {
         }
         assert_eq!(
             document.replace_guide().as_deref(),
-            Some("該当する行は見つかりませんでした（長い行は検査対象外）")
+            Some("該当する行は見つかりませんでした")
         );
         // 見出しが無ければ比べられない。
         let mut plain = indexed_editable();

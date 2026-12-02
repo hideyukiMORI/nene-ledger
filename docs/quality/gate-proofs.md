@@ -1450,6 +1450,14 @@ Windows画面は今回未確認。依存・保存スキーマ・`#[expect]`追�
 
 ---
 
+## 119. F8の結果案内を長い行の全体検査と揃える（GitHub Issue #578）
+
+2026-12-03。FR-023 / ADR 0038。`FindNotice::NoRagged` の状態行と検索案内から、#568より前の「長い行は検査対象外」を削除し「該当する行は見つかりませんでした」に揃えた。未検査の説明は構造検査一覧の既存の部分検査表示を使う。
+
+applicationの `the_next_ragged_row_is_searched_like_a_find` と `find_and_replace_guides_fit_the_narrowest_palette` が各1件成功。対象クレートの全target clippy、規約503ファイル、整形・差分空白検査成功。文言のみで検査の実装は不変のため、第114・117節の構造検査結果を再利用し、OS別の検査は再実行していない。依存・スキーマ・`#[expect]`追加なし。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

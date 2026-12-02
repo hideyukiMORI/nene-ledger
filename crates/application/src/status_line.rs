@@ -48,7 +48,7 @@ fn find_status(notice: FindNotice) -> String {
             "正規表現の式が読めないので探しませんでした（Alt+R で文字どおりに）"
         }
         FindNotice::EditedStructure => "未保存の変更があります。保存後に検査し直します",
-        FindNotice::NoRagged => "該当する行は見つかりませんでした（長い行は検査対象外）",
+        FindNotice::NoRagged => "該当する行は見つかりませんでした",
         FindNotice::NoShape => "見出しの列数を確定できないため、列の数を比べられません",
         FindNotice::NoUnclosedQuote => {
             "閉じていない引用符は見つかっていません（索引を作り終えると分かります）"
