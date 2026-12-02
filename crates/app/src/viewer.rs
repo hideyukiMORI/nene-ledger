@@ -183,6 +183,7 @@ impl Viewer {
             Err(failure) => {
                 warn(&describe(&failure));
                 self.document.save_failed(problem_of(&failure));
+                self.check_outside();
             }
         }
     }
@@ -396,6 +397,7 @@ impl Viewer {
             Err(failure) => {
                 warn(&describe(&failure));
                 self.document.save_failed(problem_of(&failure));
+                self.check_outside();
             }
         }
     }
@@ -1826,9 +1828,67 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
+    #[derive(Debug)]
     struct Quiet;
     impl Wakeup for Quiet {
         fn wake(&self) {}
+    }
+
+    impl nene_ledger_application::ticker::Ticker for Quiet {
+        fn start(&self) {}
+        fn stop(&self) {}
+        fn take(&self) -> u64 {
+            0
+        }
+    }
+
+    fn edited_viewer(path: &Path) -> Viewer {
+        let mut reader = reader_at(path);
+        let job = reader.reopen_saved(None).unwrap();
+        let mut document = document_from(&reader, Some(HeaderRows::single(0)));
+        document.apply(Intent::Type('x'), window());
+        document.apply(Intent::Confirm, window());
+        Viewer::new(
+            document,
+            Workers::new(job, Box::new(Quiet)),
+            reader,
+            Preferences::load(None).0,
+        )
+    }
+
+    #[test]
+    fn save_start_failure_opens_outside_question_without_activation() {
+        let path = fixture("save-start", b"id,n\n1,old\n");
+        let mut viewer = edited_viewer(&path);
+        let external = b"id,n\n9,external\n";
+        replace(&path, external);
+        viewer.start_saving();
+        assert!(viewer.saving.is_none());
+        assert!(viewer.document.outside_question());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), external);
+        assert_eq!(
+            viewer.document.apply(Intent::Confirm, window()),
+            DocumentEffect::SaveAs
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn save_as_start_failure_opens_outside_question_without_activation() {
+        let path = fixture("save-as-start", b"id,n\n1,old\n");
+        let mut viewer = edited_viewer(&path);
+        let external = b"id,n\n9,external\n";
+        replace(&path, external);
+        // 外部置換された元の名前を救出先に選んでも上書きせず、確認へ戻る。
+        viewer.start_saving_as(path.clone());
+        assert!(viewer.saving.is_none());
+        assert!(viewer.document.outside_question());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), external);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     fn fixture(name: &str, bytes: &[u8]) -> PathBuf {
