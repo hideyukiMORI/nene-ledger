@@ -27,8 +27,9 @@ use windows::Win32::Graphics::Direct2D::{
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_LINE_METRICS, DWRITE_TEXT_METRICS, DWriteCreateFactory,
-    IDWriteFactory, IDWriteTextFormat, IDWriteTextLayout,
+    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_LINE_METRICS, DWRITE_TEXT_METRICS,
+    DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat,
+    IDWriteTextLayout,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_UNKNOWN;
 use windows::core::w;
@@ -108,7 +109,7 @@ impl Pen {
         zoom: ZoomLevel,
         scale: DisplayScale,
     ) -> Result<GlyphMetrics, Win32Failure> {
-        let format = self.format(content_size(zoom, scale))?;
+        let format = Self::format(&self.words, content_size(zoom, scale))?;
         let (width, height, baseline) = self.line_metrics(&format, "0")?;
         Ok(GlyphMetrics::new(
             to_pixels(f64::from(width)),
@@ -125,7 +126,7 @@ impl Pen {
         zoom: ZoomLevel,
         scale: DisplayScale,
     ) -> Result<CharAdvances, Win32Failure> {
-        let format = self.format(content_size(zoom, scale))?;
+        let format = Self::format(&self.words, content_size(zoom, scale))?;
         let (zero, _, _) = self.line_metrics(&format, "0")?;
         let mut advances = CharAdvances::uniform(to_pixels(f64::from(zero)));
         for character in CharAdvances::measured_characters() {
@@ -149,8 +150,8 @@ impl Pen {
         zoom: ZoomLevel,
         scale: DisplayScale,
     ) -> Result<(), Win32Failure> {
-        let chrome = self.format(content_size(ZoomLevel::hundred(), scale))?;
-        let content = self.format(content_size(zoom, scale))?;
+        let chrome = Self::format(&self.words, content_size(ZoomLevel::hundred(), scale))?;
+        let content = Self::format(&self.words, content_size(zoom, scale))?;
         // SAFETY: 描画は BeginDraw と EndDraw の間だけ。矩形は画素に揃え、字は灰色の AA。
         unsafe {
             self.target.BeginDraw();
@@ -326,7 +327,7 @@ impl Pen {
             return Ok(());
         }
         let brush = self.brush(color)?;
-        let layout = self.layout(format, text)?;
+        let layout = Self::layout(&self.words, format, text)?;
         let (_, _, ascent) = metrics_of(&layout)?;
         let origin = Vector2 {
             X: to_float(baseline.x()),
@@ -347,12 +348,12 @@ impl Pen {
     /// 字の形式（家族と大きさ）。
     #[expect(
         unsafe_code,
-        reason = "RS-010: DirectWrite の CreateTextFormat を呼ぶ（ADR 0002 の 4）"
+        reason = "RS-010: DirectWrite の CreateTextFormat / SetWordWrapping を呼ぶ（ADR 0002 の 4）"
     )]
-    fn format(&self, size: f32) -> Result<IDWriteTextFormat, Win32Failure> {
+    fn format(words: &IDWriteFactory, size: f32) -> Result<IDWriteTextFormat, Win32Failure> {
         // SAFETY: 家族名と地域名は静的な文字列。
         let format = unsafe {
-            self.words.CreateTextFormat(
+            words.CreateTextFormat(
                 FONT_FAMILY,
                 None,
                 DWRITE_FONT_WEIGHT_NORMAL,
@@ -362,6 +363,8 @@ impl Pen {
                 LOCALE,
             )
         }?;
+        // SAFETY: formatは直前に作った有効な書式。改行の配置はapplicationが担い、描画命令は1行。
+        unsafe { format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP) }?;
         Ok(format)
     }
 
@@ -371,16 +374,13 @@ impl Pen {
         reason = "RS-010: DirectWrite の CreateTextLayout を呼ぶ（ADR 0002 の 4）"
     )]
     fn layout(
-        &self,
+        words: &IDWriteFactory,
         format: &IDWriteTextFormat,
         text: &str,
     ) -> Result<IDWriteTextLayout, Win32Failure> {
         let wide: Vec<u16> = text.encode_utf16().collect();
         // SAFETY: wide はこの関数の局所で、呼び出しの間だけ読まれる。
-        let layout = unsafe {
-            self.words
-                .CreateTextLayout(&wide, format, LAYOUT_LIMIT, LAYOUT_LIMIT)
-        }?;
+        let layout = unsafe { words.CreateTextLayout(&wide, format, LAYOUT_LIMIT, LAYOUT_LIMIT) }?;
         Ok(layout)
     }
 
@@ -390,7 +390,7 @@ impl Pen {
         format: &IDWriteTextFormat,
         text: &str,
     ) -> Result<(f32, f32, f32), Win32Failure> {
-        metrics_of(&self.layout(format, text)?)
+        metrics_of(&Self::layout(&self.words, format, text)?)
     }
 }
 
@@ -447,5 +447,41 @@ fn size_u(size: PixelSize) -> D2D_SIZE_U {
     D2D_SIZE_U {
         width: size.width(),
         height: size.height(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[expect(
+        unsafe_code,
+        reason = "RS-010: 回帰テストでも実際のDirectWrite工場から文字配置を作る"
+    )]
+    fn factory() -> IDWriteFactory {
+        // SAFETY: 共有工場を作り、COMの所有は返された型が管理する。
+        unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) }.unwrap()
+    }
+
+    fn assert_one_line(text: &str) {
+        let words = factory();
+        let format = Pen::format(&words, FONT_SIZE).unwrap();
+        let reference = Pen::layout(&words, &format, "x").unwrap();
+        let (_, height, baseline) = metrics_of(&reference).unwrap();
+        let layout = Pen::layout(&words, &format, text).unwrap();
+        let (width, actual_height, actual_baseline) = metrics_of(&layout).unwrap();
+        assert!(width > LAYOUT_LIMIT);
+        assert!((actual_height - height).abs() < f32::EPSILON);
+        assert!((actual_baseline - baseline).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn long_column_name_stays_on_one_line_beyond_the_layout_width() {
+        assert_one_line(&"x".repeat(1_048_576));
+    }
+
+    #[test]
+    fn long_label_with_spaces_does_not_wrap_behind_the_clip() {
+        assert_one_line(&"word ".repeat(25_000));
     }
 }
