@@ -21,6 +21,7 @@ use crate::outside_change::OutsideChange;
 use crate::outside_notice::OutsideNotice;
 use crate::paste_notice::PasteNotice;
 use crate::read_only_notice::ReadOnlyNotice;
+use crate::reading_doubt::ReadingDoubt;
 use crate::replace_notice::ReplaceNotice;
 use crate::rows_notice::RowsNotice;
 use crate::save_problem::SaveProblem;
@@ -368,7 +369,7 @@ pub fn notice_status(notice: Notice) -> String {
         Notice::Columns(columns) => columns_status(columns),
         Notice::EditMissingCell => String::from("この行には、この列のセルがありません"),
         Notice::NoHeaderToRename => String::from(NO_HEADER_TO_RENAME),
-        Notice::DialectUnsure { top, rival } => dialect_unsure_status(top, rival),
+        Notice::ReadingUnsure(doubt) => reading_unsure_status(doubt),
         Notice::Unrepresentable(found) => unrepresentable_status(found),
         Notice::Export(export) => export_status(export),
         Notice::Outside(outside) => outside_status(outside),
@@ -422,6 +423,33 @@ fn saved_status(notice: Notice) -> String {
         "保存しました（{} セル{rows} · {} のまま）",
         group_digits(cells),
         format_status(format)
+    )
+}
+
+/// 文字コードと方言の曖昧さを、同じ通知で示す。
+fn reading_unsure_status(doubt: ReadingDoubt) -> String {
+    match doubt {
+        ReadingDoubt::Encoding(encoding) => encoding_unsure_status(encoding),
+        ReadingDoubt::Dialect {
+            top,
+            rival,
+            encoding,
+        } => match encoding {
+            // 両方の長い説明を連結すると、状態行の端で入口が切れる。候補の詳細は既存の試読画面で示す。
+            Some(encoding) => format!(
+                "文字コード・方言に確信なし（{} で開いた）· Ctrl+Shift+P →「文字コード」/「判別」",
+                encoding_name(encoding)
+            ),
+            None => dialect_unsure_status(top, rival),
+        },
+    }
+}
+
+/// 文字コードの候補は既存の試読パレットで選ぶ。フォールバック順を、競った候補とは言わない（ADR 0015）。
+fn encoding_unsure_status(encoding: TextEncoding) -> String {
+    format!(
+        "文字コードに確信なし（{} で開いた）· Ctrl+Shift+P →「文字コード」で選び直す",
+        encoding_name(encoding)
     )
 }
 
@@ -1269,31 +1297,53 @@ mod tests {
         assert!(!notice(1).contains("この字のセル"));
     }
 
+    #[test]
+    fn encoding_uncertainty_names_the_opened_encoding_and_picker() {
+        assert_eq!(
+            notice_status(Notice::ReadingUnsure(ReadingDoubt::Encoding(
+                TextEncoding::ShiftJis
+            ))),
+            "文字コードに確信なし（Shift_JIS（CP932） で開いた）· Ctrl+Shift+P →「文字コード」で選び直す"
+        );
+        let message = notice_status(Notice::ReadingUnsure(ReadingDoubt::Dialect {
+            top: Dialect::rfc4180(),
+            rival: None,
+            encoding: Some(TextEncoding::EucJp),
+        }));
+        assert!(message.contains("EUC-JP で開いた"));
+        assert!(message.contains("→「文字コード」"));
+        assert!(message.contains("/「判別」"));
+        assert!(message.starts_with("文字コード・方言に確信なし"));
+    }
+
     /// 判別に確信が無い知らせは、迷った 2 つの読み方の名前を出す（GitHub Issue #381）。
     #[test]
     fn an_unsure_detection_names_both_readings() {
         assert_eq!(
-            notice_status(Notice::DialectUnsure {
+            notice_status(Notice::ReadingUnsure(ReadingDoubt::Dialect {
+                encoding: None,
                 top: Dialect::new(Delimiter::COMMA, Quoting::Doubled, b'"').unwrap(),
                 rival: Some(
                     Dialect::new(Delimiter::new(b';').unwrap(), Quoting::Doubled, b'"').unwrap()
                 ),
-            }),
+            })),
             "判別に確信なし（カンマ区切り・\"\" で引用符（RFC 4180） で開いた・セミコロン区切り・\"\" で引用符（RFC 4180） もありうる）· 選び直すのは Ctrl+Shift+P →「判別」"
         );
         // 区切りが同じなら区切りは疑わせない（GitHub Issue #381）。
         assert_eq!(
-            notice_status(Notice::DialectUnsure {
+            notice_status(Notice::ReadingUnsure(ReadingDoubt::Dialect {
+                encoding: None,
                 top: Dialect::new(Delimiter::TAB, Quoting::Doubled, b'"').unwrap(),
                 rival: Some(Dialect::new(Delimiter::TAB, Quoting::Backslash, b'"').unwrap()),
-            }),
+            })),
             "タブ区切りは確か。引用の読み方が決まらない（\"\" で引用符（RFC 4180） で開いた・\\ で逃がす もありうる）· 選び直すのは Ctrl+Shift+P →「判別」"
         );
         assert_eq!(
-            notice_status(Notice::DialectUnsure {
+            notice_status(Notice::ReadingUnsure(ReadingDoubt::Dialect {
+                encoding: None,
                 top: Dialect::new(Delimiter::TAB, Quoting::Doubled, b'"').unwrap(),
                 rival: None,
-            }),
+            })),
             "判別に確信なし（タブ区切り・\"\" で引用符（RFC 4180） で開いた）· 選び直すのは Ctrl+Shift+P →「判別」"
         );
     }
