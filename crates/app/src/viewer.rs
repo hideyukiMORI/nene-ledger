@@ -321,6 +321,8 @@ impl Viewer {
         let (notice, first) = export_notice_of(failure, format.encoding());
         let moved = self.document.export_failed(notice, first, view);
         let _clipboard = self.effect(moved);
+        // 保存と同じく、外部変更で書けなかった後は古い索引で表を動かさない。
+        self.check_outside();
     }
 
     /// 読み方の面 `aspect` を選ぶ段へ入る（今の読み方を選んだ状態・Issue #52）。
@@ -1885,6 +1887,56 @@ mod tests {
         viewer.start_saving_as(path.clone());
         assert!(viewer.saving.is_none());
         assert!(viewer.document.outside_question());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), external);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    /// 開始前の外部置換で書き出しを断ったら、再アクティブ化を待たず編集を保護する。
+    #[test]
+    fn export_failure_at_start_observes_outside_change() {
+        let path = fixture("export-start", b"id,n\n1,old\n");
+        let target = fixture("export-start-target", b"keep target");
+        let mut viewer = edited_viewer(&path);
+        let format = ExportFormat::starting(viewer.reader.format(), None);
+        let external = b"id,n\n9,external\n";
+        replace(&path, external);
+        viewer.start_exporting(&target, format, window());
+        assert!(viewer.saving.is_none());
+        assert!(viewer.document.outside_question());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), external);
+        assert_eq!(std::fs::read(&target).unwrap(), b"keep target");
+        assert_eq!(
+            viewer.document.apply(Intent::Confirm, window()),
+            DocumentEffect::SaveAs
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_file(target).unwrap();
+    }
+
+    /// 裏の書き出しと開始失敗が共有する失敗通知。保持原本まで変わった場合、救出を勧めない。
+    #[test]
+    fn export_failure_after_in_place_change_keeps_edits_and_defaults_to_cancel() {
+        let path = fixture("export-failed", b"id,n\n1,old\n");
+        let mut viewer = edited_viewer(&path);
+        let format = ExportFormat::starting(viewer.reader.format(), None);
+        viewer.document.begin_exporting();
+        let external = b"id,n\n9,changed in place\n";
+        std::fs::write(&path, external).unwrap();
+        viewer.export_failed(
+            &SavingFailure::Save(SaveFailure::ChangedOutside),
+            format,
+            window(),
+        );
+        assert!(viewer.document.outside_question());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(
+            viewer.document.apply(Intent::Confirm, window()),
+            DocumentEffect::Stay
+        );
         assert!(viewer.document.has_unsaved());
         assert_eq!(std::fs::read(&path).unwrap(), external);
         drop(viewer);
