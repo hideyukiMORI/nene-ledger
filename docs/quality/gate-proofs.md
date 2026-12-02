@@ -1532,6 +1532,20 @@ WindowsのexeはWindows上で直接実行した。Windows画面・IMEの確認�
 
 限界：原本の検出は従来どおり大きさ・更新日時・取得できる同一性で、内容のハッシュではない。古い原本を失ったときの編集救出は未実装。Windowsの名前比較が失敗した場合、大小文字だけが異なる名前はcase-sensitiveフォルダでも保守的に拒む。
 
+## 127. Windowsの長い1行文字列を折り返さず描く（GitHub Issue #598・#599）
+
+2026-12-03。QLT-013・ARC-001・ARC-011・RS-010・VALD-01・EDIT-04。
+
+- #598のWindows画面で、1 MiBの表示上限より後ろの不正バイト・引用符後の文字を含む長い行を検査。列数2件・未閉鎖1件・不正バイト1件・引用符後1件を一覧し、不正バイトの23行目へ移動、F8で同じ種類を周回した。原本は全バイト不変。
+- 長い見出しと正常本文30行では、列数違い30件を誤って出さず「見出しの列数が不明で未比較」と表示。末尾へ移動後のF8も比較不能を示した。
+- この見出しの列を選ぶだけで詳細ペイン以降・タイトルの描画が欠けたため#599で修正。Windowsの文字配置幅100,000に対する既定折り返しで複数行となり、1行分の`GetLineMetrics`バッファが不足してフレーム後半を中断していた。
+- `Pen::format`で`DWRITE_WORD_WRAPPING_NO_WRAP`を明示。配置はapplication、UIの描画命令は1行という既存契約を保つ。描画・文字幅・強調範囲は同じ書式経路を使い、既存のクリップを維持する。
+- 公式の[GetLineMetrics](https://learn.microsoft.com/en-us/windows/win32/api/dwrite/nf-dwrite-idwritetextlayout-getlinemetrics)のバッファ条件と、[NO_WRAP](https://learn.microsoft.com/en-us/windows/win32/api/dwrite/ne-dwrite-dwrite_word_wrapping)の配置幅を越えても同じ行に保つ規則に照合した。
+- `cargo test --locked -p nene-ledger-ui-win32 --target x86_64-pc-windows-gnu --no-run`で作ったexeの`pen::tests::`：1,048,576字の列名と空白を含む長い名札の2件は、修正前にHRESULT `0x8007007A`で失敗、修正後2件成功。実際のDirectWriteで製品と共通の書式・配置・計測を通す。
+- 修正後のWindows画面で長い見出しの列を選んでも全体が描かれ、末尾へ移動して見出しをダブルクリックすると「1 MiBで切り詰めた行のセルは直せません」を表示した。原本は全バイト不変。
+- Windows向けui-win32全target clippy、整形、規約検査506ファイル、差分の空白検査は成功。Windows exeとテストexeのビルドは成功したが、既存の`.drectve`リンク警告が出た。読み取り専用レビューで追加の指摘なし。
+- 依存・スキーマ変更なし。既存unsafe抑制の理由をAPI追加に合わせ、テスト用DirectWrite工場の生成に理由とSAFETY付き`#[expect(unsafe_code)]`を1件追加。保存・編集保護は不変。改行入りの見出しを読み込んだ追加見本も、表・詳細ペインの両方で既存の改行記号を表示して正常描画した。IME・倍率・施主の手応えは未確認。
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。
