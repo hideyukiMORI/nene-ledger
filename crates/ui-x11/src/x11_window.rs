@@ -474,7 +474,7 @@ impl X11Window {
     }
 
     /// 別のアプリからの `CLIPBOARD` の求めに応える。`TARGETS` には渡せる形の一覧を、`UTF8_STRING` と
-    /// `text/plain;charset=utf-8` には `text` を、求めた窓の属性に書く。持っていない・1 つの要求に収まらない・
+    /// `text/plain;charset=utf-8` には文字列、`text/html` には表のHTMLを、求めた窓の属性に書く。持っていない・1つの要求に収まらない・
     /// 知らない形なら断る（属性を `NONE` にして知らせる）。
     pub(crate) fn answer_clipboard(
         &self,
@@ -515,7 +515,10 @@ impl X11Window {
         };
         let utf8 = [self.atoms.utf8_string(), self.atoms.text_plain_utf8()];
         if request.target == self.atoms.targets() {
-            let offered = [self.atoms.targets(), utf8[0], utf8[1]];
+            let mut offered = vec![self.atoms.targets(), utf8[0], utf8[1]];
+            if text.html().is_some() {
+                offered.push(self.atoms.text_html());
+            }
             self.connection.change_property32(
                 PropMode::REPLACE,
                 request.requestor,
@@ -525,9 +528,19 @@ impl X11Window {
             )?;
             return Ok(true);
         }
-        let fits = text.as_str().len().saturating_add(REQUEST_HEADER)
-            <= self.connection.maximum_request_bytes();
-        if !utf8.contains(&request.target) || !fits {
+        let content = if utf8.contains(&request.target) {
+            Some(text.as_str())
+        } else if request.target == self.atoms.text_html() {
+            text.html()
+        } else {
+            None
+        };
+        let Some(content) = content else {
+            return Ok(false);
+        };
+        let fits =
+            content.len().saturating_add(REQUEST_HEADER) <= self.connection.maximum_request_bytes();
+        if !fits {
             return Ok(false);
         }
         self.connection.change_property8(
@@ -535,7 +548,7 @@ impl X11Window {
             request.requestor,
             property,
             request.target,
-            text.as_str().as_bytes(),
+            content.as_bytes(),
         )?;
         Ok(true)
     }

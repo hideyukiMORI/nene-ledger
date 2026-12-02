@@ -22,6 +22,7 @@ pub(crate) struct WindowAtoms {
     clipboard: Atom,
     targets: Atom,
     text_plain_utf8: Atom,
+    text_html: Atom,
     paste: [Atom; 2],
     incr: Atom,
 }
@@ -47,6 +48,7 @@ impl WindowAtoms {
             clipboard: atom(b"CLIPBOARD")?,
             targets: atom(b"TARGETS")?,
             text_plain_utf8: atom(b"text/plain;charset=utf-8")?,
+            text_html: atom(b"text/html")?,
             paste: [
                 atom(b"_NENE_LEDGER_PASTE_0")?,
                 atom(b"_NENE_LEDGER_PASTE_1")?,
@@ -129,6 +131,11 @@ impl WindowAtoms {
     /// 渡せる形の一覧（`TARGETS`）。
     pub(crate) fn targets(self) -> Atom {
         self.targets
+    }
+
+    /// `text/html`。
+    pub(crate) fn text_html(self) -> Atom {
+        self.text_html
     }
 
     /// `text/plain;charset=utf-8`。

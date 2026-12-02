@@ -186,7 +186,7 @@ impl<'session> WindowState<'session> {
         }
         if let Some(text) = self.session.intent(intent, view) {
             // 置けなければ置かないだけ（状態の行の知らせは描く相手が出している）。
-            let _placed = clipboard::put(self.window, text.as_str());
+            let _placed = clipboard::put(self.window, &text);
         }
         self.invalidate();
         self.follow_finish();

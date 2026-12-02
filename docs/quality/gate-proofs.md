@@ -1832,3 +1832,19 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 同じ窓でU+203Eへ再編集すると再警告。終了確認でSを選んでも往復確認を挟み、明示続行後は期待0x7Eを保存して正常終了。別の起動では実キー相当のSendKeys Enterで終了保存を選び、警告・明示続行・期待バイト・正常終了を確認した。
 - 直接WM_KEYDOWN/WM_KEYUPを送る補助のEnterでは、終了確認後にパレットが見えず待機する結果も観測した。Session入力境界の両OS回帰とSendKeys Enterは成功。直接送信の配送条件は原因未確定で、人の操作や製品全般の成功へ一般化しない。停滞した専用試験プロセスだけを終了した。最後の試験窓は正常終了。
 - 読取専用の独立レビューに統合阻害の指摘なし。表示文言と終了保存経路の検証提案を上記へ追加した。Windowsの自動操作をIME・倍率・hideの手応えと同一視しない。別名保存は単体・実ファイル境界で確認し、今回のGUI操作は通常保存に限定。機能の状態値は据え置く。
+
+## 141. HTMLとTSVを同じ値でコピーし、Excelに全セル文字列として渡す（GitHub Issue #601・CLIP-01・FR-016・KEEP-01）
+
+2026-12-03。ADR0029の承認追記に従い、applicationの既存コピー範囲・編集値から二形式を作る。`ClipboardText` は表のHTMLを任意で保持し、欄は従来の文字列のみ。WindowsはHTMLを先に `HTML Format`、TSVを `CF_UNICODETEXT` として渡し、X11は既存二形式に `text/html` を加える。貼り付けの読み方・原本・Undoの意味は変えない。
+
+- `clipboard_html::table_html` は全セルに文字列書式と同じ値の `x:str` 属性を付ける。属性と本文の引用符・`&<>`・タブ・CR/LFを同じ経路でエスケープ。欠けたセルはTSV同様に空。HTMLも生成途中で4 MiB上限を守り、超過した部分表は渡さない。内部ドラッグはHTMLを生成せず従来のTSV上限を保つ。
+- Linux/Windows各22件成功。applicationの `copy` フィルタ16件、`dragging_the_frame` 2件、`cutting_` 2件、`a_huge_selection_is_not_copied` 1件、ui-win32の `html_clipboard` 1件。Linuxの初回 `copy` は新規2件追加前の14件、追加の `html_copy` で新規2件も確認した。同フィルタに一致したui-win32の既存キー1件もLinuxで成功（22件には含めない）。
+- 実行は `cargo test -p nene-ledger-application --locked <filter>` と `cargo test -p nene-ledger-ui-win32 --locked html_clipboard`。Windowsは同packageを `cargo test --no-run --locked --target x86_64-pc-windows-gnu --message-format=json` で組み立ててWindows上で実行。値属性の追加後は `html_copy` 4件、包みの名前空間変更後は `html_clipboard` 1件を各OSで実行し、意味と経路が不変の既存成功分を再利用した。
+- 新規の対象5件は、型風の値・特殊文字・日本語・欠けたセル・列順・正確なバイト上限、編集値のコピー/切り取りと履歴不変、HTMLだけ超過時の拒否と内部ドラッグの維持、CF_HTMLのUTF-8位置・名前空間・終端除外を確認。
+- `cargo clippy -p nene-ledger-application -p nene-ledger-ui-x11 -p nene-ledger-ui-win32 --all-targets --locked -- -D warnings`、Windowsのui-win32 all-targets clippy、Linux debugビルド、Windows releaseビルド、`make conformance fmt-check`（509ファイル）成功。依存・設定スキーマ・新しい `#[expect]` なし。既存のWin32 unsafe区画内で形式登録と失敗時解放を追加し、OS引渡し成功時だけ所有権を移す。
+- 専用UTF-8 BOM・CRLFのCSVで、見出しを除く2行×6列をCtrl+A/Cでコピー。Xvfb上のX11候補から `TARGETS`・`UTF8_STRING`・`text/html` を取得し、Windows候補から実クリップボードの二形式を取得。HTML本文・値属性・TSVを独立したPython HTML/CSVパーサで読み、両OSとも元12セルに完全一致。先頭0・20桁数字・日付風・指数風・式風・特殊文字・日本語・セル内タブ/改行・前後空白を含む。原本全バイト不変、コピー通知と範囲の画面を確認した。
+- Windows候補SHA-256 `84e4be41234ee2d21a396f545179204b464b6db533893568c605f764b916e4f4` の実コピーを、専用Excel空ブックへ `Worksheet.Paste` で通常貼り付け。12セルすべて `Value2` が元文字列と一致、`NumberFormat` は `@`、`HasFormula` はfalse。ブックは保存せず閉じ、所有する製品窓も終了。人の操作・IME・倍率の確認とはしない。
+- 初回は `Range.PasteSpecial(xlPasteAll)` で測り、先頭0消失・桁丸め・日付化・数式化を観測。形式順をHTML優先にしても同じだった。これは通常貼り付けのAPIと異なるため、`Worksheet.Paste` と明示HTML貼り付けを分けて測り直した。文字列形式を選んだ受け手の変換まで防ぐものではない。
+- 最初のHTML本文と文字列書式だけでは、通常貼り付けでもタブ・改行・前後空白が畳まれた。専用ExcelからHTMLを採取し、pre-wrap/pre/pre要素/spacerun/改行要素/値属性/タブ表現を独立シートで比較。preは余分な行、改行要素はLFと空白のみ、値属性はタブ・CRLF・前後空白まで保持。実装した属性はtable上の名前空間だけではExcelに使われず、HTMLルートへ宣言を加えて上記の最終一致を得た。比較結果JSONの既定深度不足は深度を明示して記録し直した。
+- 初回lintの関数引数数/行数・単一Range配列・doc・曖昧な変数名を、処理分離・明示slice・命名で解消。X11の窓検索はPID/名前のxdotool検索が見つけられず、専用Xサーバのxwininfoにある唯一の所有窓で特定した。失敗時も所有したXvfb/製品プロセスを片付けた。
+- 読取専用の独立レビューに重大な実装指摘なし。形式選択の実測提案を採用し、最終レビュー時の名前空間追加に伴うテスト期待値の指摘は更新・両OS成功済み。X11は既存同様に接続の最大要求サイズを超える転送を拒否し、送信INCRは追加しない。任意の貼り付け先やExcel全版での解釈を保証した測定ではない。

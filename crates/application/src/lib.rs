@@ -22,6 +22,7 @@ mod chrome_icon;
 mod chrome_painter;
 pub mod click_count;
 mod client_bands;
+mod clipboard_html;
 pub mod clipboard_text;
 pub mod close_choice;
 mod close_prompt;

@@ -6280,8 +6280,9 @@ impl Document {
         rows: &[CellRow],
         cuts: &[CutRecord],
     ) -> Option<ClipboardText> {
+        let copied = self.copied_text(first_record, rows, cuts);
         let dropping = self.frame.take_dropping();
-        let text = self.copied_text(first_record, rows, cuts)?;
+        let text = copied?;
         let Some(target) = dropping else {
             return Some(text);
         };
@@ -6329,32 +6330,49 @@ impl Document {
             self.notice = Some(Notice::NothingToCopy);
             return None;
         }
-        let text = tsv(&body, &self.source_columns(shape.columns()));
-        if text.len() > MAX_COPY_BYTES {
+        let columns = self.source_columns(shape.columns());
+        let Some(clipboard) = self.copy_formats(&body, &columns) else {
             self.notice = Some(Notice::TooLargeToCopy);
             return None;
-        }
+        };
         let rows_copied = u64::try_from(body.len()).unwrap_or(u64::MAX);
         if let Some(range) = cutting {
             let clears = self.cut_cells(range, first_record, source_rows);
             self.cut = Some(CutMark::new(
                 range,
                 clears,
-                text.clone(),
+                String::from(clipboard.as_str()),
                 self.history.revision(),
             ));
             self.notice = Some(Notice::Paste(PasteNotice::Cut {
                 rows: rows_copied,
                 columns: shape.column_count(),
             }));
-            return Some(ClipboardText::new(text));
+            return Some(clipboard);
         }
         self.notice = Some(Notice::Copied {
             rows: rows_copied,
             columns: shape.column_count(),
             cut: u64::try_from(cut).unwrap_or(u64::MAX),
         });
-        Some(ClipboardText::new(text))
+        Some(clipboard)
+    }
+
+    /// OSへ渡す表の二形式。内部ドラッグは従来どおりTSVだけ。
+    fn copy_formats(
+        &self,
+        body: &[&[String]],
+        columns: &[core::ops::RangeInclusive<usize>],
+    ) -> Option<ClipboardText> {
+        let text = tsv(body, columns);
+        if text.len() > MAX_COPY_BYTES {
+            return None;
+        }
+        if matches!(self.frame, FrameDrag::Dropping(_)) {
+            return Some(ClipboardText::new(text));
+        }
+        let html = crate::clipboard_html::table_html(body, columns, MAX_COPY_BYTES)?;
+        Some(ClipboardText::table(text, html))
     }
 
     /// 切り取る範囲 `range` の、空でないセルを空にする書き換えと、それぞれのファイルの今の値（位置 `first_record` から
@@ -12035,6 +12053,51 @@ mod tests {
         let rows: Vec<Vec<String>> = vec![vec![String::from("0012"), String::from("東京")]];
         let copied = copy_from(&mut document, &cell_rows(&rows));
         assert_eq!(copied.as_ref().map(ClipboardText::as_str), Some("新\r\n"));
+    }
+
+    #[test]
+    fn html_copy_and_cut_use_the_edited_cells_without_changing_the_document() {
+        let mut document = editable();
+        typed(&mut document, "<0012>&日本語");
+        document.apply(Intent::Confirm, normal());
+        document.apply(moving(CursorStep::Up), normal());
+        let revision = document.history.revision();
+        let rows = editable_rows();
+        for intent in [Intent::Copy, Intent::Cut] {
+            let DocumentEffect::Copy { first_line, count } = document.apply(intent, normal())
+            else {
+                panic!("表を読ませるはず");
+            };
+            let start = usize::try_from(first_line).unwrap();
+            let end = start + usize::try_from(count).unwrap();
+            let copied = document
+                .copy_text(first_line, &rows[start..end], &[])
+                .unwrap();
+            assert_eq!(copied.as_str(), "<0012>&日本語\r\n");
+            let html = copied.html().unwrap();
+            assert!(html.contains("&lt;0012&gt;&amp;日本語"));
+            assert_eq!(html.matches("<td ").count(), 1);
+            assert_eq!(document.history.revision(), revision);
+        }
+        assert!(document.cut.is_some());
+    }
+
+    #[test]
+    fn html_copy_over_limit_is_refused_but_internal_drag_keeps_the_tsv_limit() {
+        let mut document = editable();
+        let rows = cell_rows(&[vec!["&".repeat(MAX_COPY_BYTES / 4)]]);
+        assert!(document.copy_text(0, &rows, &[]).is_none());
+        assert_eq!(document.notice, Some(Notice::TooLargeToCopy));
+        assert!(document.cut.is_none());
+        document.frame = FrameDrag::Dropping(CellPosition::new(1, 0));
+        assert!(document.copy_text(0, &rows, &[]).is_none());
+        let Some((target, text)) = document.frame.take_dropped() else {
+            panic!("内部ドラッグはHTMLを作らない");
+        };
+        assert_eq!(target, CellPosition::new(1, 0));
+        assert_eq!(text.len(), MAX_COPY_BYTES / 4 + 2);
+        assert_eq!(document.notice, None);
+        assert_eq!(ClipboardText::new(String::from("field")).html(), None);
     }
 
     #[test]
