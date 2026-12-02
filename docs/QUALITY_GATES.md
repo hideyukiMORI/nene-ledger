@@ -238,12 +238,13 @@ lint が見ないもの、つまり**このリポジトリ固有の規約**を�
 - 対応する規則: RS-010 / QLT-003 / QLT-010
 - 機械強制: **active**（`xtask`。NeNeDocket の 2 クレートの検査に `scan` を足した）
 
-### CNF-015 — 読み取りの区画は書かない
+### CNF-015 — 読み取りの区画は書かず、保存の書込み経路を限定する
 
-`crates/scan/` の `.rs` の production コードで、書き込みで開く API（`OpenOptions` の `.write(` / `.append(` / `.truncate(` / `.create(`・`File::create`・書き込み可能な写像）と、開かずに書く・消す・名前を変える `std::fs` の関数（`fs::write` / `fs::remove_file` / `fs::remove_dir*` / `fs::rename` / `fs::copy` / `fs::create_dir*` / `fs::hard_link` / `fs::set_permissions`・Issue #12）を拒む。原本は保存の置き換えまで書かない（ADR 0005）。
+`crates/scan/` の `.rs` の production コードで、書き込みで開く API（`OpenOptions` の `.write(` / `.append(` / `.truncate(` / `.create(` / `.create_new(`・`File::create`・書き込み可能な写像）と、開かずに書く・消す・名前を変える `std::fs` の関数（`fs::write` / `fs::remove_file` / `fs::remove_dir*` / `fs::rename` / `fs::copy` / `fs::create_dir*` / `fs::hard_link` / `fs::set_permissions`・Issue #12）を拒む。原本は保存の置き換えまで書かない（ADR 0005）。
 
 - 対応する規則: ARC-001 / ARC-005
-- 機械強制: **active**（`xtask`。字句検査なので別名・間接呼び出しは見えない）
+- `crates/store/src/` の本番コードにも同じ検出語を適用する（ADR 0025）。例外は `temporary_file.rs` の `.write(true` / `.create_new(true`、`saving.rs` の `fs::rename` / `fs::remove_file` / `fs::set_permissions`、`rename_replacing.rs` の `fs::rename` だけ。別のAPIや別のファイルには例外を広げない。`store/tests/` と本番ファイル内のテストモジュールは対象外。
+- 機械強制: **active**（`xtask`・[gate-proofs 第123節](quality/gate-proofs.md)）。字句検査なので別名・間接呼び出し・引数の道筋は証明しない。例外内でも一時ファイルだけを書いているかはレビューする。
 
 ### CNF-016 — 外へ送らず、ほかのプログラムを起こさない
 
