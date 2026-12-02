@@ -1532,6 +1532,19 @@ WindowsのexeはWindows上で直接実行した。Windows画面・IMEの確認�
 
 限界：原本の検出は従来どおり大きさ・更新日時・取得できる同一性で、内容のハッシュではない。古い原本を失ったときの編集救出は未実装。Windowsの名前比較が失敗した場合、大小文字だけが異なる名前はcase-sensitiveフォルダでも保守的に拒む。
 
+## 126. Windowsの救出操作と保存開始失敗の確認（GitHub Issue #591・#592・FILE-01・ADR 0039）
+
+2026-12-03。第124節の救出をWindowsのexeから操作し、保存開始の失敗で確認へ進まない穴を修正した。
+
+- #591：未保存編集のある原本を外部置換し、再アクティブ化で「別名で保存／捨てて読み直す／やめる」を表示。取消後のCtrl+Shift+SでOSの保存先ダイアログへ進み、救出先の編集値・引用符をバイト照合した。外部置換した原本は不変。
+- 救出先で未確定入力を持つ間に原本をその場で書き換えると、「捨てて読み直す／やめる」だけを表示。Enterは取消で入力を保持し、Ctrl+Shift+Sは保存へ進まない。Ctrl+Sで問い直してDを選ぶと新しい原本を読み直す。元の外部変更のバイトは不変。
+- #592：窓が前面のまま外部置換した後のCtrl+Sでは、開始時の失敗が確認へ接続されていなかった。`Viewer::start_saving`・`start_saving_as`の失敗も、既存の`check_outside`へ接続した。実行中の保存失敗と同じ経路を使う。
+- `cargo test --locked -p nene-ledger start_failure_opens_outside_question_without_activation`：修正前2件失敗（確認が出ない）、修正後2件成功。通常保存・元の原本名への別名保存の開始失敗で、原本を保護し編集を残して確認を出す。
+- `cargo test --locked -p nene-ledger --target x86_64-pc-windows-gnu --no-run`で作ったexeの同じフィルター：2件成功。
+- 修正後のWindows画面で、外部置換後のCtrl+Sだけで確認を表示（最小化や再アクティブ化は不要）。EnterからOSの別名保存へ進め、救出先の全バイトと原本不変を確認した。
+- appのLinux・Windows全target clippy、整形、規約検査506ファイル、差分の空白検査：成功。Windows GUI用ビルドは成功したが既存の`corrupt .drectve at end of def file`リンク警告1件を出した。
+- 保存の本体・確認画面の状態遷移は不変。第124節の対象検証を再利用。依存・スキーマ・`#[expect]`追加なし。IME・倍率別の見え・人が触る手応えは未確認で、M2完了を意味しない。
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。
