@@ -102,6 +102,8 @@ pub enum Notice {
     ReadingNeedsSave,
     /// 1 MiB で切り詰めたレコードのセルは直せない（保存の計画と同じ・ADR 0026 の決定 1）。
     EditCut,
+    /// 元の行の編集（ADR 0038）。
+    Record(crate::record_notice::RecordNotice),
     /// 行の足し消し（ADR 0027）。
     Rows(RowsNotice),
     /// 列の足し消し（ADR 0027）。

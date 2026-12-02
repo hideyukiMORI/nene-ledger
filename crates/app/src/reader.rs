@@ -186,6 +186,35 @@ impl Reader {
         )
     }
 
+    /// 原本の1レコードを、終端の改行を除いて復号する。切り詰めや不正バイトを黙って直さない。
+    pub(crate) fn record_text(
+        &self,
+        record: u64,
+    ) -> Result<String, nene_ledger_application::record_notice::RecordNotice> {
+        use nene_ledger_application::record_notice::RecordNotice;
+        let window = nene_ledger_scan::windowing::read_records(
+            &self.source,
+            &self.index,
+            self.format,
+            RecordRange::new(record, 1),
+        )
+        .map_err(|_failure| RecordNotice::Unread)?;
+        let row = window.records().first().ok_or(RecordNotice::Unread)?;
+        if row.is_truncated() {
+            return Err(RecordNotice::Cut);
+        }
+        let bytes = row
+            .record()
+            .raw()
+            .slice(row.bytes())
+            .ok_or(RecordNotice::Unread)?;
+        let decoded = nene_ledger_scan::decoding::decode(self.format.encoding(), bytes);
+        if decoded.malformed() {
+            return Err(RecordNotice::Malformed);
+        }
+        Ok(String::from(decoded.text()))
+    }
+
     /// `first` からの `count` 個の行を、索引の目印で分けて裏のいくつかのスレッドで `fold` の写しに畳み込み始める
     /// （索引を作り終える前は 1 つ・ADR 0030 の決定 4）。
     pub(crate) fn spawn_split<F: SplitFold>(
@@ -217,5 +246,69 @@ impl Reader {
             fold,
             Arc::clone(&self.wakeup),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nene_ledger_application::record_notice::RecordNotice;
+    use nene_ledger_core::dialect::Dialect;
+
+    struct Quiet;
+    impl Wakeup for Quiet {
+        fn wake(&self) {}
+    }
+
+    fn reader(bytes: &[u8], encoding: TextEncoding) -> Reader {
+        Reader::new(
+            (Source::from_bytes(bytes), None, None),
+            TextFormat::new(encoding, Dialect::rfc4180()),
+            Arc::new(Quiet),
+        )
+    }
+
+    #[test]
+    fn raw_record_read_preserves_quotes_delimiters_and_embedded_newlines() {
+        let original = reader(
+            b"\xEF\xBB\xBFname,value\r\n\"a\r\nb\",001\r\n",
+            TextEncoding::Utf8WithBom,
+        );
+        assert_eq!(original.record_text(0).unwrap(), "name,value");
+        assert_eq!(original.record_text(1).unwrap(), "\"a\r\nb\",001");
+        assert_eq!(original.record_text(2), Err(RecordNotice::Unread));
+    }
+
+    #[test]
+    fn raw_record_read_decodes_utf16_and_shift_jis_before_editing() {
+        let utf16: Vec<u8> = "名前,値\r\n\"あ\",001\r\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(
+            reader(&utf16, TextEncoding::Utf16Le)
+                .record_text(1)
+                .unwrap(),
+            "\"あ\",001"
+        );
+        assert_eq!(
+            reader(b"name,value\n\"\x82\xA0\",001\n", TextEncoding::ShiftJis)
+                .record_text(1)
+                .unwrap(),
+            "\"あ\",001"
+        );
+    }
+
+    #[test]
+    fn raw_record_read_refuses_malformed_bytes_and_truncated_records() {
+        assert_eq!(
+            reader(b"a,\xff\n", TextEncoding::Utf8).record_text(0),
+            Err(RecordNotice::Malformed)
+        );
+        let long = vec![b'a'; 1_048_577];
+        assert_eq!(
+            reader(&long, TextEncoding::Utf8).record_text(0),
+            Err(RecordNotice::Cut)
+        );
     }
 }

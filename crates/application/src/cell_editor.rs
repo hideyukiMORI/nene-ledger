@@ -15,6 +15,7 @@ use nene_ledger_core::text_edit::TextEdit;
 
 use crate::cursor_step::CursorStep;
 use crate::edit_commit::EditCommit;
+use crate::edit_content::EditContent;
 use crate::edit_mode::EditMode;
 use crate::edit_surface::EditSurface;
 
@@ -29,6 +30,7 @@ pub struct CellEditor {
     field: TextEdit,
     /// 字を打っている所（表のセルか詳細ペインか・GitHub Issue #458）。
     surface: EditSurface,
+    content: EditContent,
 }
 
 impl CellEditor {
@@ -62,7 +64,23 @@ impl CellEditor {
             mode,
             field,
             surface: EditSurface::Cell,
+            content: EditContent::Cell,
         }
+    }
+
+    /// 元のレコードを詳細ペインの同じ欄で直す。
+    #[must_use]
+    pub fn record(row: RowId, text: &str) -> Self {
+        let mut editor = Self::editing((row, ColumnId::Source(0)), text, Some(text));
+        editor.content = EditContent::Record;
+        editor.surface = EditSurface::Pane;
+        editor
+    }
+
+    /// 欄で直している内容。
+    #[must_use]
+    pub const fn content(&self) -> EditContent {
+        self.content
     }
 
     /// 編集中のセルの行。
@@ -159,7 +177,9 @@ impl CellEditor {
     /// 字を打っている所を表のセルへ戻す（値・カーソル・選択はそのまま・F6・GitHub Issue #478）。矢印はペインと同じく
     /// 欄の中を動く（編集の状態のまま）。
     pub fn type_in_cell(&mut self) {
-        self.surface = EditSurface::Cell;
+        if self.content == EditContent::Cell {
+            self.surface = EditSurface::Cell;
+        }
     }
 
     /// カーソルを `index` 字目の前へ置く。`extend` なら選択を広げる（ペインを押した所・GitHub Issue #460）。

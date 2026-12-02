@@ -9,6 +9,7 @@ pub(crate) struct DetailPlace<'header> {
     name: Option<&'header str>,
     /// 行のセルの数が見出しと違えば（この行のセルの数・見出しのセルの数）（GitHub Issue #317）。
     shape: Option<(usize, usize)>,
+    record_preview: Option<crate::record_preview::RecordPreview>,
 }
 
 impl<'header> DetailPlace<'header> {
@@ -18,12 +19,27 @@ impl<'header> DetailPlace<'header> {
             column,
             name,
             shape: None,
+            record_preview: None,
         }
     }
 
     /// 行のセルの数 `cells` が見出しのセルの数 `expected` と違うことを添える。
     pub(crate) fn with_shape(self, shape: Option<(usize, usize)>) -> Self {
         Self { shape, ..self }
+    }
+
+    pub(crate) fn with_record_preview(
+        self,
+        record_preview: Option<crate::record_preview::RecordPreview>,
+    ) -> Self {
+        Self {
+            record_preview,
+            ..self
+        }
+    }
+
+    pub(crate) fn record_preview(self) -> Option<crate::record_preview::RecordPreview> {
+        self.record_preview
     }
 
     pub(crate) fn shape(self) -> Option<(usize, usize)> {

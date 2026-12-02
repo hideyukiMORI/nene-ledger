@@ -73,6 +73,18 @@ impl CellEdits {
             })
     }
 
+    /// 足した行のセル数。末尾に「セルが無い」を明示した行は、その差分の長さで切る。
+    /// 通常の挿入行は表の幅を使う。元の行を分割した短い行へ、後から空セルを補わない。
+    #[must_use]
+    pub fn added_width(&self, row: RowId, table_width: usize) -> usize {
+        let width = self.edited_width(row);
+        if width > 0 && self.get(row, ColumnId::Source(width - 1)) == Some(&CellValue::Absent) {
+            self.kept_width(row, width)
+        } else {
+            table_width.max(width)
+        }
+    }
+
     /// 書き換えが 1 つも無いか。
     #[must_use]
     pub fn is_empty(&self) -> bool {

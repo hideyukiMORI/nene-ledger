@@ -20,4 +20,6 @@ pub enum RootCommand {
     DuplicateRows,
     /// 表の全部の行を読んで、選んだ列のすぐ右に同じ値の列を足す（パレット・GitHub Issue #488）。
     DuplicateColumns,
+    /// 元の1レコードを詳細ペインで直す（ADR 0038）。
+    EditRecord,
 }

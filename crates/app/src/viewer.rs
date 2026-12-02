@@ -1070,8 +1070,29 @@ impl Viewer {
             RootCommand::Reload => return self.reload(view),
             RootCommand::DuplicateRows => self.duplicate(false),
             RootCommand::DuplicateColumns => self.duplicate(true),
+            RootCommand::EditRecord => self.edit_record(),
         }
         None
+    }
+
+    /// 元の行を確定した表示を、操作経路によらず読み直す。
+    fn refresh_record(&mut self) {
+        if let Some(first) = self.document.record_reread() {
+            self.read_window(first);
+        }
+    }
+
+    /// 原本の1レコードを読み、既存の詳細ペインの欄へ渡す。
+    fn edit_record(&mut self) {
+        self.close_palette();
+        let Some(record) = self.document.record_edit_target() else {
+            return;
+        };
+        match self.reader.record_text(record) {
+            Ok(text) => self.document.edit_record(record, &text),
+            Err(notice) => self.document.notify(Notice::Record(notice)),
+        }
+        self.sync_ticker();
     }
 
     /// パレットを閉じて、列の数が見出しと違う次の（`forward` でなければ前の）行へ探す（GitHub Issue #338・#340）。
@@ -1521,6 +1542,7 @@ impl Session for Viewer {
     }
 
     fn refresh(&mut self, view: WindowView) {
+        self.refresh_record();
         // 裏の保存の進み具合（見込みは原本の大きさ・列を足せば少し越えるので、割合は 99% で止める・SAVE-02）。
         if let Some(job) = &self.saving {
             self.document
@@ -1561,6 +1583,7 @@ impl Session for Viewer {
     /// 意図を画面の状態に取り込み、求められたことをして、選んだ範囲の集計を作り直す。
     fn intent(&mut self, intent: Intent, view: WindowView) -> Option<ClipboardText> {
         let copied = self.apply_intent(intent, view);
+        self.refresh_record();
         self.sync_found();
         copied
     }
