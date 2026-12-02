@@ -210,8 +210,9 @@ M2 は「探して置き換え、壊れた行を直す」束を含む（ROADMAP�
 - **active**（GitHub Issue #305 で入れた）:
   - 125 配色すべてで、済んだと注意の字がパレットの面と背景の上で読め、互いに・本文の字から離れ、緑と赤の向きを保つ（core のテスト `every_builtin_theme_tells_success_and_danger_apart`）
   - 知らせの種類（`the_guide_tone_tells_prompts_results_and_problems_apart`）と色（`notes_are_colored_by_their_tone`・`the_breakdown_takes_the_place_of_the_chips`）
-- **planned（実装の Issue で active にする）**:
-  - 正規表現の逆戻りで止まらない（病的な式と入力の時間を測る・gate-proofs）
+- **active**（ADR 0031・GitHub Issue #171・#582）:
+  - 病的な式 `(a*)*b`・`(x+x+)+y` が20万字で終了することをcoreの `pathological_patterns_finish_on_long_cells` で確認する。releaseの同じテスト全体を5回測り、条件と範囲をgate-proofs第121節・benchmarks第22節に記録した。任意の式や入力長の実時間上限を保証するものではない。
+- **planned**:
   - 1 GB の表で、最後の行にだけある値を見つける時間を DuckDB / qsv / EmEditor と同じファイルで記録（QLT-014。`grep` と `rg` との比べは benchmarks 第 8 節）
 
 ## 結果
