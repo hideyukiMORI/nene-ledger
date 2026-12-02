@@ -159,8 +159,8 @@ pub struct Document {
     format: FormatSummary,
     /// 上に固定した見出しの行（続いた 0〜3 行・ADR 0034）。
     header: Vec<ViewRow>,
-    /// 比較基準の見出しを切り詰めたか。本文の窓を差し替えても保持する。
-    header_cut: Option<CutRecord>,
+    /// 切り詰めた固定見出し。番号は原本の行IDで、本文の窓を差し替えても保持する。
+    header_cuts: Vec<CutRecord>,
     widths: ColumnWidths,
     view: TableView,
     first_column: usize,
@@ -329,7 +329,7 @@ impl Document {
             title,
             format,
             widths,
-            header_cut: None,
+            header_cuts: Vec::new(),
             header_source: header.iter().map(|row| row.values().to_strings()).collect(),
             header,
             view,
@@ -743,6 +743,15 @@ impl Document {
         let Some(lines) = self.header_line() else {
             return;
         };
+        self.header_cuts = self
+            .header_cuts
+            .iter()
+            .filter_map(|cut| {
+                self.rows
+                    .position_of(RowId::Source(cut.record()))
+                    .map(|line| CutRecord::new(line, cut.total_bytes()))
+            })
+            .collect();
         let header = core::mem::take(&mut self.header);
         self.header = header
             .into_iter()
@@ -1828,7 +1837,8 @@ impl Document {
         column: usize,
         mode: EditMode,
     ) -> bool {
-        if self.cuts.iter().any(|cut| cut.record() == line) {
+        let position = self.rows.position_of(row).unwrap_or(line);
+        if self.header_is_cut(row) || self.cuts.iter().any(|cut| cut.record() == position) {
             self.notice = Some(Notice::EditCut);
             return false;
         }
@@ -6926,20 +6936,45 @@ impl Document {
     /// 見えている行のうち、上限で切り詰めて先頭の部分だけを読んだレコード（読むたびに app が渡す・GitHub Issue #36）。
     /// `show` で行を差し替えると空に戻る。
     pub fn mark_cut(&mut self, cuts: Vec<CutRecord>) {
-        if let Some(cut) = self.header_line().and_then(|header| {
-            cuts.iter()
-                .find(|cut| cut.record() == header.first())
-                .copied()
-        }) {
-            if self.header_cut.is_none() {
-                self.counted = None;
-            }
-            self.header_cut = Some(cut);
-        }
+        self.mark_header_cuts(&cuts);
         if self.selected_rows_are_cut(&cuts) || self.totals == SelectionTotals::Truncated {
             self.counted = None;
         }
         self.cuts = cuts;
+    }
+
+    /// 読んだ位置を原本の行IDへ戻し、固定見出しの切り詰め情報を保持する。
+    fn mark_header_cuts(&mut self, cuts: &[CutRecord]) {
+        for cut in cuts {
+            let Some(RowId::Source(record)) = self.rows.row_at(cut.record()) else {
+                continue;
+            };
+            if !self
+                .header
+                .iter()
+                .any(|row| row.row() == RowId::Source(record))
+            {
+                continue;
+            }
+            let remembered = CutRecord::new(record, cut.total_bytes());
+            if let Some(existing) = self
+                .header_cuts
+                .iter_mut()
+                .find(|stored| stored.record() == record)
+            {
+                *existing = remembered;
+            } else {
+                self.header_cuts.push(remembered);
+                self.counted = None;
+            }
+        }
+    }
+
+    /// 固定した見出しの原本の行 `row` は、表示上限で切り詰めたか。
+    fn header_is_cut(&self, row: RowId) -> bool {
+        self.header_cuts
+            .iter()
+            .any(|cut| RowId::Source(cut.record()) == row)
     }
 
     /// 詳細ペイン（矩形 `pane`）の命令。字は窓の見え `view` の中身の字の寸法と送り幅で。
@@ -7315,7 +7350,12 @@ impl Document {
     }
 
     fn expected_columns(&self) -> Option<usize> {
-        if self.header_cut.is_some() || !self.columns.is_whole() {
+        if !self.columns.is_whole()
+            || self
+                .header
+                .first()
+                .is_some_and(|row| self.header_is_cut(row.row()))
+        {
             return None;
         }
         self.header.first().map(|row| row.cells().len())
@@ -9264,6 +9304,45 @@ mod tests {
             },
             normal(),
         )
+    }
+
+    #[test]
+    fn cut_header_editing_stays_refused_after_scrolling() {
+        let mut document = headed();
+        document.mark_cut(vec![CutRecord::new(0, None)]);
+        assert!(!document.begin_rename(0, 0));
+        document.show(2, table(&[&["2", "b"]]));
+        document.mark_cut(Vec::new());
+        assert!(!document.begin_rename(0, 0));
+        assert_eq!(document.notice, Some(Notice::EditCut));
+        assert!(document.editor().is_none());
+        assert!(!document.has_unsaved());
+    }
+
+    #[test]
+    fn cut_header_editing_tracks_each_header_through_row_moves_and_save() {
+        for (index, insert) in [(0_usize, false), (0, true), (1, false), (1, true)] {
+            let (mut document, _) = two_header_rows();
+            if insert {
+                let _added = document.rows.insert(0, 2);
+            } else {
+                let _removed = document.rows.remove(0, 1);
+            }
+            let source = u64::try_from(index).unwrap() + 1;
+            let line = document.rows.position_of(RowId::Source(source)).unwrap();
+            document.mark_cut(vec![CutRecord::new(line, None)]);
+            document.show(line + 2, table(&[&["1", "10"]]));
+            document.mark_cut(Vec::new());
+            assert!(!document.begin_rename(index, 0));
+            assert_eq!(document.expected_columns().is_none(), index == 0);
+            let _read = document.saved();
+            document.mark_cut(Vec::new());
+            assert!(!document.begin_rename(index, 0));
+            assert_eq!(document.notice, Some(Notice::EditCut));
+            assert!(document.begin_rename(1 - index, 0));
+            document.apply(Intent::Cancel, normal());
+            assert!(!document.has_unsaved());
+        }
     }
 
     #[test]
