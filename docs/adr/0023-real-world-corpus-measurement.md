@@ -41,7 +41,7 @@
 
 - `tools/corpus/fetch.py`（取得）と `tools/corpus/compare.py`（突き合わせ）を置く。Python の標準ライブラリだけを使い、`python3 -I` で走らせる。Python のパッケージは足さない
 - `make fetch-corpus CORPUS=<置き場>` / `make bench-corpus CORPUS=<置き場>`。CI では走らせない
-- `compare.py` は、表の最後の列（`expected_at_<版>`）と違うファイルを並べ、値の読み違い（`MISMATCH`）があれば終了 1。`--update <版>` で最後の列を書き直す
+- `compare.py` は、表の最後の列（`expected_at_<版>`）と違うファイルを並べ、値の読み違い（`MISMATCH`）または製品CLIの非0終了（`FAIL`）があれば終了1（後者の終了判定漏れはGitHub Issue #637で修正）。`--update <版>` で最後の列を書き直す
 
 ## 強制
 
