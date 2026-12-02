@@ -1694,3 +1694,14 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 | GIT-005 | 管理するファイル・コミット・PR 本文の絶対パス | `validate-git`（第 6 節・第 51 節） | xtask |
 | QLT-005 | CI 側にだけある検査 | `check.yml` は `make ci` だけを呼ぶ。手元と同じ出力（第 51 節） | GitHub Actions |
 | QLT-012 | draft の PR で必須 check が走る・欄の無い本文 | 単体テスト（`pull_request_rejects_draft_missing_close_and_bad_title`）＋ `check.yml` の `if: draft == false` | xtask / GitHub Actions |
+
+## 128. 書き出し失敗から外部変更の保護へ進む（GitHub Issue #619・FILE-01・ADR 0039）
+
+2026-12-03。窓が前面のまま原本が外部変更され、書き出しを断った場合、書込みは止まるが画面が古い索引の操作を受け続けていた。`Viewer::export_failed` から通常保存と同じ `check_outside` を呼び、未保存編集と保持原本の状態に応じた既存の選択画面へ進める。開始時と裏の仕事の失敗はこの共通経路を通る。
+
+- `cargo test --locked -p nene-ledger viewer::tests::export_failure_`：修正前2件とも外部変更の選択画面が出ず失敗、修正後2件成功。
+- 同じ2件を `cargo test --locked -p nene-ledger --target x86_64-pc-windows-gnu --no-run --message-format=json` で作ったテストexeから、Windows上で `viewer::tests::export_failure_` を指定して実行し、2件成功。
+- 開始失敗のテストは原本を外部置換して実際の書き出し開始経路を通す。原本と既存出力のバイト不変、未保存編集保持、既定の選択が別名保存であることを確認。
+- 失敗通知共通経路のテストは保持原本をその場で変更し、書き出し中の状態から `ChangedOutside` を渡す。救出を勧めず、既定の取消で編集を保持する。実時間のスレッド競合やWindows画面操作を再現したものではない。
+- appのLinux・Windows全target clippy（`--locked -p nene-ledger --all-targets`、Windowsは `--target x86_64-pc-windows-gnu`、`-- -D warnings`）、`cargo fmt --all -- --check`、`make conformance`、`git diff --check` 成功。
+- 観測・保護・保存の実装経路は既存のまま。依存・設定形式・`#[expect]`追加なし。IME・倍率・施主の手応えは未確認。
