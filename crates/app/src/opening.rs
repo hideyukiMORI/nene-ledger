@@ -19,6 +19,7 @@ use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_scan::block_size::BlockSize;
 use nene_ledger_scan::scan_failure::ScanFailure;
 use nene_ledger_scan::source::Source;
+use nene_ledger_store::reading_profile::ReadingProfile;
 
 use crate::dialect_doubt::DialectDoubt;
 use crate::guessed::Guessed;
@@ -123,19 +124,43 @@ pub(crate) fn blank_source() -> Source {
 }
 
 /// `path` を開き、文字コードと方言を推し量り、先頭の行を表示の値にする。
+#[cfg(test)]
 pub(crate) fn open(path: &Path) -> Result<Opened, OpenFailure> {
     let source = Source::open(path)?;
-    let guessed = guess_format(&source)?;
-    let format = guessed.format();
-    let rows = read_first_window(&source, format, guessed.header())?;
+    open_source(path, &source, None)
+}
+
+/// 同じ開いた原本に対し、記憶した明示設定または通常判別で読む（CLI は記憶を渡さない）。
+pub(crate) fn open_source(
+    path: &Path,
+    source: &Source,
+    remembered: Option<ReadingProfile>,
+) -> Result<Opened, OpenFailure> {
+    let guessed = guess_format(source)?;
+    let format = remembered.map_or(guessed.format(), ReadingProfile::format);
+    let header = remembered.map_or(guessed.header(), ReadingProfile::header);
+    let endings = if remembered.is_some() {
+        detect(source, format.encoding())?.line_endings()
+    } else {
+        guessed.line_endings()
+    };
+    let rows = read_first_window(source, format, header)?;
     Ok(Opened {
         rows,
         title: title_of(path),
-        summary: FormatSummary::new(format, guessed.line_endings()),
-        header: guessed.header(),
+        summary: FormatSummary::new(format, endings),
+        header,
         binary: guessed.looks_binary(),
-        doubt: guessed.doubt(),
-        encoding_doubt: guessed.encoding_doubt(),
+        doubt: if remembered.is_some() {
+            None
+        } else {
+            guessed.doubt()
+        },
+        encoding_doubt: if remembered.is_some() {
+            None
+        } else {
+            guessed.encoding_doubt()
+        },
     })
 }
 

@@ -87,6 +87,7 @@ mod saving {
             &mut Bytes(Vec::new()),
             &RenameReplacing,
         )
+        .map(|_stamp| ())
     }
 
     #[test]
@@ -373,7 +374,7 @@ mod saving {
             shared,
         )
         .unwrap();
-        assert_eq!(job.wait(), Ok(()));
+        assert_eq!(job.wait(), stamp_of(&target).map_err(SaveFailure::Target));
         assert_eq!(std::fs::read(&target).unwrap(), b"a,x\n");
         assert_eq!(wakeup.0.load(Ordering::SeqCst), 1);
         assert!(leftovers(&dir).is_empty());

@@ -452,6 +452,7 @@ fn save_with_os(
         bytes,
         &replacing,
     )
+    .map(|_stamp| ())
 }
 
 #[cfg(test)]

@@ -23,7 +23,7 @@ use crate::watched_sink::WatchedSink;
 /// 裏のスレッドの名前。
 const THREAD_NAME: &str = "nene-ledger-save";
 
-type Outcome = Result<(), SaveFailure>;
+type Outcome = Result<nene_ledger_application::file_stamp::FileStamp, SaveFailure>;
 
 /// 裏で回っている保存。
 ///

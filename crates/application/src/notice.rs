@@ -38,6 +38,8 @@ pub enum Notice {
     NothingToCopy,
     /// 設定を書けなかった（変えた見た目はこの起動の間だけ）。
     SettingsUnsaved,
+    /// 読み方の記憶・復元の知らせ。
+    ReadingMemory(crate::reading_memory_notice::ReadingMemoryNotice),
     /// 文字の大きさを変えた。
     Zoom(ZoomLevel),
     /// 配色を替えた。

@@ -20,6 +20,18 @@ impl FileStamp {
         }
     }
 
+    /// 更新時刻（Unix epochからの秒とナノ秒）。取れないときは無し。
+    #[must_use]
+    pub fn modified(self) -> Option<(u64, u32)> {
+        self.modified
+    }
+
+    /// OSが提供したファイルの同一性。Unixのdev/inode、それ以外は無し。
+    #[must_use]
+    pub fn identity(self) -> Option<(u64, u64)> {
+        self.identity
+    }
+
     /// 大きさ（バイト）。
     #[must_use]
     pub fn length(self) -> u64 {

@@ -156,14 +156,15 @@ impl Reader {
 
     /// 読み方 `format` で開き直す。索引は作り始める前に戻し、裏で作り直す仕事を始めて返す。
     pub(crate) fn reopen(&mut self, format: TextFormat) -> Result<IndexJob, ScanFailure> {
-        self.format = format;
-        self.index = SparseIndex::empty();
-        IndexJob::spawn(
+        let job = IndexJob::spawn(
             self.source.try_clone()?,
             format,
             BlockSize::MEBIBYTE,
             Arc::clone(&self.wakeup),
-        )
+        )?;
+        self.format = format;
+        self.index = SparseIndex::empty();
+        Ok(job)
     }
 
     /// 作り終えた索引に替える。以後は近い目印から読む（BIG-02）。

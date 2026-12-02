@@ -17,6 +17,7 @@ mod open_palette;
 mod opening;
 mod preferences;
 mod reader;
+mod reading_memory;
 mod replace_fold;
 mod rows;
 mod save_request;
@@ -165,9 +166,16 @@ fn find_command(text: &str, path: &Path) -> ExitCode {
 fn open_and_show(path: &Path, theme: Option<ThemeState>) -> ExitCode {
     // 🔴 印は開く前に取る。開いた後で外から変われば、保存の前に違いが分かる（FILE-01・ADR 0025）。
     let stamp = nene_ledger_store::stamping::stamp_of(path).ok();
-    match opening::open(path) {
-        Ok(opened) if opened.looks_binary() && !open_anyway(path) => ExitCode::SUCCESS,
-        Ok(opened) => show(path, opened, (theme, stamp)),
+    let mut memory = reading_memory::ReadingMemory::load();
+    let opened = Source::open(path)
+        .map_err(OpenFailure::from)
+        .and_then(|source| {
+            let profile = memory.restore(path, &source, stamp);
+            opening::open_source(path, &source, profile).map(|opened| (opened, source))
+        });
+    match opened {
+        Ok((opened, _source)) if opened.looks_binary() && !open_anyway(path) => ExitCode::SUCCESS,
+        Ok((opened, source)) => show(path, opened, (theme, stamp), (source, memory)),
         Err(failure) => {
             report(&describe(&failure));
             ExitCode::FAILURE
@@ -187,6 +195,7 @@ fn show_blank(theme: Option<ThemeState>) -> ExitCode {
         format: summary.format(),
         path: None,
         stamp: None,
+        memory: reading_memory::ReadingMemory::load(),
     };
     match run_window(start, || Ok(opening::blank_source()), theme) {
         Ok(()) => ExitCode::SUCCESS,
@@ -203,6 +212,7 @@ struct Start {
     format: nene_ledger_core::text_format::TextFormat,
     path: Option<PathBuf>,
     stamp: Option<FileStamp>,
+    memory: reading_memory::ReadingMemory,
 }
 
 /// 窓を開き、その起こす口で裏の索引の仕事を始め、閉じられるまで描く。開いた先頭の行は画面に持ち主ごと渡す（写しを作らず、
@@ -211,8 +221,12 @@ fn show(
     path: &Path,
     mut opened: opening::Opened,
     (theme, stamp): (Option<ThemeState>, Option<FileStamp>),
+    (source, memory): (Source, reading_memory::ReadingMemory),
 ) -> ExitCode {
     let mut document = first_document(&mut opened);
+    if let Some(notice) = memory.notice() {
+        document.notify(notice);
+    }
     // 書けないファイル（Excel が開いている・権限が無い）は読み取り専用で開く（FILE-04・GitHub Issue #240）。
     document.start_read_only_if_blocked(nene_ledger_store::write_access::write_blocker(path));
     let start = Start {
@@ -220,10 +234,14 @@ fn show(
         format: opened.summary().format(),
         path: Some(path.to_path_buf()),
         stamp,
+        memory,
     };
     drop(opened);
-    let open_source =
-        || Source::open(path).map_err(|failure| format!("ファイルを読めなかった: {failure:?}"));
+    let open_source = || {
+        source
+            .try_clone()
+            .map_err(|failure| format!("ファイルを読めなかった: {failure:?}"))
+    };
     match run_window(start, open_source, theme) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
@@ -253,6 +271,7 @@ fn run_window(
         format,
         path,
         stamp,
+        memory,
     } = start;
     let ui =
         Ui::open(document.title()).map_err(|failure| format!("窓を出せなかった: {failure:?}"))?;
@@ -283,7 +302,8 @@ fn run_window(
         reader,
         preferences,
     )
-    .with_text_scale(text_scale);
+    .with_text_scale(text_scale)
+    .with_reading_memory(memory);
     ui.run(&mut viewer)
         .map_err(|failure| format!("窓が止まった: {failure:?}"))
 }

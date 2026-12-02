@@ -592,7 +592,7 @@ const WRITING_NAMES: [&str; 16] = [
 /// 原本を読む区画。
 const READING_CRATE: &str = "crates/scan/";
 
-/// store の既存の保存経路だけに許す書き込み API。引数の道筋や別名は字句検査では証明しない。
+/// store の保存・読み方設定の担当にだけ許す書き込み API（ADR0025・0042）。引数の道筋や別名は字句検査では証明しない。
 fn store_write_allowed(path: &str, name: &str) -> bool {
     (path == "crates/store/src/temporary_file.rs"
         && matches!(name, ".write(true" | ".create_new(true"))
@@ -602,9 +602,18 @@ fn store_write_allowed(path: &str, name: &str) -> bool {
                 "fs::rename(" | "fs::remove_file(" | "fs::set_permissions("
             ))
         || (path == "crates/store/src/rename_replacing.rs" && name == "fs::rename(")
+        || (path == "crates/store/src/reading_store.rs"
+            && matches!(
+                name,
+                "fs::create_dir"
+                    | ".write(true"
+                    | ".create(true"
+                    | "fs::rename("
+                    | "fs::remove_file("
+            ))
 }
 
-/// CNF-015 — scan は書かず、store は一時ファイルと保存・置換の担当ファイルだけが書く。
+/// CNF-015 — scan は書かず、store は保存・置換・版付き設定の担当ファイルだけが書く。
 pub(crate) fn source_writes_are_confined(file: &SourceFile) -> Vec<Violation> {
     let path = file.path();
     let reading = path.starts_with(READING_CRATE);
@@ -620,7 +629,7 @@ pub(crate) fn source_writes_are_confined(file: &SourceFile) -> Vec<Violation> {
             let reason = if reading {
                 "scan は原本を読むだけ（ADR 0005）"
             } else {
-                "store の書き込みは一時ファイルと保存・置換の既定の担当に限る（ADR 0025）"
+                "store の書き込みは保存・置換・版付き設定の既定の担当に限る（ADR 0025・0042）"
             };
             Some(Violation::new(
                 "CNF-015",
@@ -1221,6 +1230,34 @@ mod tests {
                     "{path}: {line}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn cnf015_reading_settings_writer_has_only_its_required_apis() {
+        let path = "crates/store/src/reading_store.rs";
+        for name in WRITING_NAMES {
+            let allowed = matches!(
+                name,
+                "fs::create_dir"
+                    | ".write(true"
+                    | ".create(true"
+                    | "fs::rename("
+                    | "fs::remove_file("
+            );
+            assert_eq!(
+                source_writes_are_confined(&fixture(path, name)).is_empty(),
+                allowed,
+                "{name}"
+            );
+            assert_eq!(
+                rules(&source_writes_are_confined(&fixture(
+                    "crates/store/src/reading_file.rs",
+                    name
+                ))),
+                vec!["CNF-015"],
+                "{name}"
+            );
         }
     }
 

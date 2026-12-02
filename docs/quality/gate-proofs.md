@@ -1848,3 +1848,20 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 最初のHTML本文と文字列書式だけでは、通常貼り付けでもタブ・改行・前後空白が畳まれた。専用ExcelからHTMLを採取し、pre-wrap/pre/pre要素/spacerun/改行要素/値属性/タブ表現を独立シートで比較。preは余分な行、改行要素はLFと空白のみ、値属性はタブ・CRLF・前後空白まで保持。実装した属性はtable上の名前空間だけではExcelに使われず、HTMLルートへ宣言を加えて上記の最終一致を得た。比較結果JSONの既定深度不足は深度を明示して記録し直した。
 - 初回lintの関数引数数/行数・単一Range配列・doc・曖昧な変数名を、処理分離・明示slice・命名で解消。X11の窓検索はPID/名前のxdotool検索が見つけられず、専用Xサーバのxwininfoにある唯一の所有窓で特定した。失敗時も所有したXvfb/製品プロセスを片付けた。
 - 読取専用の独立レビューに重大な実装指摘なし。形式選択の実測提案を採用し、最終レビュー時の名前空間追加に伴うテスト期待値の指摘は更新・両OS成功済み。X11は既存同様に接続の最大要求サイズを超える転送を拒否し、送信INCRは追加しない。任意の貼り付け先やExcel全版での解釈を保証した測定ではない。
+
+
+## 142. 読み方は同じ場所・同じ原本でだけ復元する（GitHub Issue #616・FR-024・FR-023・OPEN-15）
+
+2026-12-03。ADR0042。読み方の確定成功だけを `readings.v1.txt` 版1へ記憶する。文字コード・区切り・引用の扱い/引用符・閉じない引用符・見出しを既存型で検証し、canonicalなOSパスの可逆鍵とFileStampで照合する。自動判別のみ、プレビュー、取消、失敗は記録しない。外部更新時は自動判別と通知へ戻り、未知版/破損は通知して既存設定を保持する。既存見た目設定v1〜v3は変更しない。
+
+- 書込みは標準File排他lockを非待機で取得して最新記録へ一件だけ反映し、同フォルダの一時ファイルを同期して既存Replacingで置換する。自分の保存後の継承は復元/確定済みの元記録との比較も行い、別窓の明示変更を上書きしない。別名保存は新しい場所へ関連付け、Exportは変更しない。1024場所・8MiB上限、無断退去なし。消去は全窓を閉じて読み方設定だけを削除する。
+- Linuxの `cargo test -p nene-ledger -p nene-ledger-store reading_ --locked` はViewer6件とstore8件が成功。追加後の `cargo test -p nene-ledger-store reading_store_ --locked` は7件成功（うち新規は置換失敗保護と非UTF-8名の2件）。形式3件を合わせ、読み方関連はLinux16件・Windows15件（非UTF-8名はUnix限定）。形式試験は9文字コード×4引用方式×2閉じない引用符を往復し、破損・未知版・重複・上限を拒否した。
+- `reading_memory_only_committed_choices_survive_reopening`、`reading_memory_external_change_and_corruption_fall_back_without_writing`、`reading_memory_successful_save_and_save_as_follow_the_saved_source`、`reading_memory_plain_save_and_export_do_not_create_associations` が適用/非適用と原本・設定の保持を確認。storeの独立インスタンスによる別場所更新、元記録の競合、別名先の新しい記録保護、lock競合/解放、非ASCII名、設定自身を原本として開いた場合の拒否も成功した。
+- 保存結果を同期済み一時ファイルの印へ変更したため、Linuxで `cargo test -p nene-ledger-store --test saving --locked` 21件と `cargo test -p nene-ledger saving::tests --locked` 13件を実行して成功。Windowsは対象exeをOS上で実行し、reading8・Viewer memory6・saving13・exporting6・roundtrip7・reload5・opening12の57実行が成功（roundtripの1件とmemory/reloadの1件は重複）。追加の設定置換失敗1件と生成経路変更後のmemory6件だけを再実行して成功した。
+- 独立した読取専用レビューで、保存完了からGUI結果受取までの外部置換が旧読み方を別原本に継承する問題と、内容不変のF5が資格を捨てる問題を発見した。前者は保存の正典経路から置換前の一時出力の印を返し、再オープン印との一致時だけ継承する修正、後者は印不変なら資格保持へ修正。`reading_memory_external_replacement_after_save_does_not_inherit` と `reading_memory_unchanged_reload_keeps_the_save_inheritance` は両OS成功。再レビューで両指摘の解消を確認した。
+- X11専用Xvfbで、セミコロンCSVを開き、区切り候補pipeをプレビューしてEsc（記録なし）、確定（記録生成）、窓を終了して再起動した。同じ2セルのコピー文字列が一致し、読み方変更による原本変更なし。別内容のカンマCSVへ外部更新すると2列の通常判別へ戻り、未適用の通知を画面で確認。設定バイトは保持した。
+- Windows候補SHA-256 `80c9db64db90ecb2b5f3c24699e93f7236198dc75e33d79ac9a002eaba0e91e1` を専用設定フォルダ・日本語名のCSVで実行。同じ取消/確定/再起動を確認し、F5→セル編集→Ctrl+S→再起動でも新しい印とpipe読み方を継承した。外部カンマCSVへの更新後は通常判別と通知、設定保持を確認した。両OSの画面とコピー値を記録し、所有する窓/Xvfbは終了した。IME・手操作・倍率の確認ではない。
+- `make fmt-check`、`make conformance`（519ファイル）、`make lint`、`make lint-windows`、両OSの候補ビルドが成功。生成経路を明示factoryへ整理した後にmemory6件を両OS再確認した。原本の読み方・書込みの実装が不変なGUI結果と保存試験は再利用した。
+- CNF-015は設定ハンドルの既存所有者storeへ責務を登録した。`reading_store.rs` の必要5 APIだけを登録し、同ファイルの直接fs::write/File::create/append/truncate/copy等と、解析担当reading_file.rsの全書込み語は拒否を維持する。`cargo test -p xtask cnf015 --locked` 6件が成功し、許可/拒否の全検出語行列を追加した。規則状態はactiveのまま、クレート丸ごとの除外や抑制は加えていない。
+- 試行中の失敗：Python補助スクリプトのtypes.pyという名前が標準ライブラリを隠したため改名して再実行。初回clippyの入れ子/format追加/数値変換/未使用・冗長closure/変数名/関数長は処理分離と明示記述で修正。保存結果型の変更でテスト変数とExport補助の返り値が合わずコンパイル失敗し修正。CNF-001のDefaultとCNF-015の新担当未登録を検出し上記factory/厳密な担当登録へ変更。追加機械試験のstr参照誤りも修正。Windows試験開始前のsubst引数引用失敗はEncoded PowerShellで修正し、一時ドライブを解除した。これらは成功として数えていない。
+- 依存追加・`#[expect]`追加はnone。FileStampは内容ハッシュではなく、同じ大きさ/更新時刻等の変更は検出保証が無い。Windowsの大小文字別表記は正規化結果の完全一致で、誤適用より未適用を選ぶ。ネットワークFSのロック/原子性や停電耐性は今回の試験範囲外。読み方設定の消去・上限・外部エディターとの契約はADR0042に記載。
