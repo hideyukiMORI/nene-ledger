@@ -484,9 +484,9 @@ fn rows_status(notice: RowsNotice) -> String {
         }
         RowsNotice::Undone(rows) => format!("元に戻しました（{} 行）", group_digits(rows)),
         RowsNotice::Redone(rows) => format!("やり直しました（{} 行）", group_digits(rows)),
-        RowsNotice::Unread => String::from("行を読めなかったので、複製していません"),
+        RowsNotice::Unread => String::from("行を読めなかったので、操作を中止しました"),
         RowsNotice::TooMany => format!(
-            "行が多すぎるので複製しませんでした（{} 行まで）",
+            "行が多すぎるため、この操作はできません（{} 行まで）",
             group_digits(MAX_COPY_ROWS)
         ),
         RowsNotice::AwaitIndex => {
