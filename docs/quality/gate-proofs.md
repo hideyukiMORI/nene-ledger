@@ -1532,6 +1532,17 @@ WindowsのexeはWindows上で直接実行した。Windows画面・IMEの確認�
 
 限界：原本の検出は従来どおり大きさ・更新日時・取得できる同一性で、内容のハッシュではない。古い原本を失ったときの編集救出は未実装。Windowsの名前比較が失敗した場合、大小文字だけが異なる名前はcase-sensitiveフォルダでも保守的に拒む。
 
+## 125. 列変更後も未編集セルの生バイトを照合（GitHub Issue #589・KEEP-03・ADR 0027）
+
+2026-12-03。第122節で値だけを比較していた列の試験を補強した。製品コードは変更していない。
+
+- `random_column_changes_rebuild_rows_with_the_same_values` の固定種1,000例で、残した原本列の未編集セルについて `Field::raw` を比較する。引用符とエスケープを含み、追加列・編集済みセル・原本にないセルは既存の値比較で検証する。
+- 構造変更後に空セル1つとなる行だけは、ADR 0024の決定4とADR 0027の決定5に従い出力 `""` を期待する。比較から除外せず、この正規化も検証する。
+- `cargo test --locked -p nene-ledger-application save_planning::tests::random_column_changes_rebuild_rows_with_the_same_values -- --exact`：1件成功。
+- Windows向け `cargo test --locked -p nene-ledger-application --target x86_64-pc-windows-gnu --no-run` で作ったexeの同じ完全名を `--exact` で実行：1件成功。Windows GUIの確認ではない。
+- applicationのLinux・Windows全target clippy、整形、規約検査、差分の空白検査：成功。依存・スキーマ・抑制追加なし。
+- 生バイト比較を同じ意味の再エンコード比較へ弱めていない。第122節のセル編集・行操作の結果は、該当実装とテストが不変のため再利用する。
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

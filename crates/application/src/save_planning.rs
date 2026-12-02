@@ -1098,6 +1098,37 @@ mod tests {
         want
     }
 
+    /// 残した原本列のうち、書き換えていないセルは引用符を含む生バイトを保つ。
+    fn assert_kept_columns(
+        (row, old, input): (usize, &Record, &[u8]),
+        (new, output): (&Record, &[u8]),
+        (ids, restructured): (&[ColumnId], bool),
+        written: &BTreeMap<(usize, ColumnId), &str>,
+    ) {
+        for (at, &id) in ids.iter().enumerate() {
+            let ColumnId::Source(column) = id else {
+                continue;
+            };
+            if written.contains_key(&(row, id)) {
+                continue;
+            }
+            let Some(field) = old.fields().get(column) else {
+                continue;
+            };
+            // 構造変更後の空セル1つは、行を消さないため引用する（ADR 0024の決定4）。
+            let expected = if restructured && new.fields().len() == 1 && field.raw().is_empty() {
+                Some(b"\"\"".as_slice())
+            } else {
+                field.raw().slice(input)
+            };
+            assert_eq!(
+                expected,
+                new.fields()[at].raw().slice(output),
+                "retained cell at row {row}, source column {column}: {input:?} -> {output:?}"
+            );
+        }
+    }
+
     #[test]
     fn random_column_changes_rebuild_rows_with_the_same_values() {
         let mut rng = Xorshift(0x5EED_0027_C011_0001);
@@ -1119,6 +1150,12 @@ mod tests {
                     values(&output, new),
                     want,
                     "{input:?} {ids:?} -> {output:?}"
+                );
+                assert_kept_columns(
+                    (row, old, &input),
+                    (new, &output),
+                    (&ids, !columns.is_whole()),
+                    &written,
                 );
             }
         }
