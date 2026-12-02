@@ -15,7 +15,8 @@ use nene_ledger_application::find_bound::FindBound;
 
 /// 原本のレコードを順に照らす。境（`FindBound`）より後ろを探すときは最初に当たった所で止まり、前を探すときは最後まで
 /// 読んで最後に当たった所を残す。見出しのレコードと、
-/// 並びから消したレコードは照らさない。足した行は application が探す（原本に無い）。
+/// 並びから消したレコードは照らさない。列数の検査では前書きも除く（件数と同じ対象・GitHub Issue #556）。
+/// 足した行は application が探す（原本に無い）。
 #[derive(Debug, Clone)]
 pub(crate) struct FindFold {
     scope: FindScope,
@@ -64,7 +65,10 @@ impl FindFold {
 
 impl RecordFold for FindFold {
     fn record(&mut self, number: u64, record: &WindowRecord) {
-        if self.header.is_some_and(|header| header.contains(number)) {
+        if self.header.is_some_and(|header| {
+            header.contains(number)
+                || (self.scope.expected_cells().is_some() && number < header.first())
+        }) {
             return;
         }
         let row = RowId::Source(number);
@@ -296,5 +300,77 @@ mod tests {
         assert_eq!(find_ragged(FindBound::After(Some((4, 0)))), None);
         assert_eq!(find_ragged(FindBound::Before(Some((4, 1)))), Some((2, 0)));
         assert_eq!(find_ragged(FindBound::Before(Some((2, 0)))), None);
+    }
+
+    fn preamble_match(scope: &FindScope, bound: FindBound) -> Option<(u64, usize)> {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/ragged-preamble.csv");
+        let source = Source::open(&path).unwrap();
+        let format = guess_format(&source).unwrap().format();
+        let from = IndexedSource::new(source, SparseIndex::empty(), format);
+        let header = HeaderRows::new(1, 2)?;
+        let answers: Vec<_> = [1_usize, 2, 100]
+            .into_iter()
+            .map(|size| {
+                let mut fold = FindFold::new(
+                    scope.clone(),
+                    (format, Some(header)),
+                    RowOrder::whole(),
+                    bound,
+                );
+                let flow = fold_range(
+                    &from,
+                    RecordRange::new(0, 100).chunks(size),
+                    &mut fold,
+                    |_| ControlFlow::Continue(()),
+                );
+                assert_eq!(flow.unwrap(), ControlFlow::Continue(()));
+                fold.found()
+            })
+            .collect();
+        assert!(answers.windows(2).all(|pair| pair.first() == pair.last()));
+        answers.first().copied().flatten()
+    }
+
+    #[test]
+    fn ragged_navigation_excludes_preamble_and_every_header_row() {
+        let scope = FindScope::shape(3, (0..3).map(ColumnId::Source).collect());
+        assert_eq!(preamble_match(&scope, FindBound::After(None)), Some((4, 0)));
+        assert_eq!(
+            preamble_match(&scope, FindBound::Before(None)),
+            Some((5, 0))
+        );
+        assert_eq!(
+            preamble_match(&scope, FindBound::Before(Some((5, 0)))),
+            Some((4, 0))
+        );
+        assert_eq!(
+            preamble_match(&scope, FindBound::Before(Some((4, 0)))),
+            None
+        );
+        assert_eq!(preamble_match(&scope, FindBound::After(Some((5, 0)))), None);
+    }
+
+    #[test]
+    fn value_search_still_finds_preamble_but_skips_every_header_row() {
+        let scope = |text| {
+            FindScope::new(
+                FindQuery::new(text, FindOptions::standard()),
+                (0..3).map(ColumnId::Source).collect(),
+                CellEdits::empty(),
+            )
+        };
+        assert_eq!(
+            preamble_match(&scope("preamble"), FindBound::After(None)),
+            Some((0, 0))
+        );
+        assert_eq!(
+            preamble_match(&scope("preamble"), FindBound::Before(None)),
+            Some((0, 0))
+        );
+        assert_eq!(
+            preamble_match(&scope("units"), FindBound::After(None)),
+            None
+        );
+        assert_eq!(preamble_match(&scope("name"), FindBound::After(None)), None);
     }
 }

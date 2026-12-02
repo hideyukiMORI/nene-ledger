@@ -1231,6 +1231,25 @@ Windows の exe の `--version`（コマンドプロンプトに結んで書く�
 
 🔴 **正直に:** 小さな表だけ。10 万行に近い表での時間と記憶・上限を超えたときの断り方は、画面では見ていない（断り方は列の複製と同じ道）。Ctrl+Z で戻ることはテストだけ（画面では見ていない）。IME で区切りを打つこと・手応えは施主の実機。
 
+## 108. 列数の検査の件数と移動先から前書きを除外する（GitHub Issue #556）
+
+2026-12-02。ADR 0038 の既存経路の調査で、`RaggedFold` は前書きを数えない一方、`FindFold` が前書きを
+列数不一致として選ぶ不整合を確認した。列数の問いだけ前書きを除外し、通常の値検索は前書きを引き続き探す。
+
+- 修正前に `cargo test --locked -p nene-ledger ragged_navigation_excludes_preamble_and_every_header_row` を実行し、
+  期待する本文のレコード 4 に対して前書きのレコード 0 に当たり失敗することを確認した（いずれも 0 始まり）。
+- 修正後の `cargo test --locked -p nene-ledger find_fold::tests` は 5 件成功。
+  前後の検索・前書き・複数の見出し行・通常検索の保全を、読み取りの塊 1・2・100 行で確認した。
+- `cargo test --locked -p nene-ledger ragged_fold::tests` は 3 件成功。同じ見本の本文の不一致が 2 件で、
+  前書きと見出しを含まないことを、塊 1・2・6 行で確認した。
+- `cargo clippy --locked -p nene-ledger --all-targets -- -D warnings` と `make fmt-check conformance` は成功
+  （規約検査 485 ファイル）。テスト補助関数の参照渡しと `Option` の扱いの lint 指摘を直した後の結果。
+- FR-023 / ARC-001 / QLT-008 を自己レビューした。依存・保存・スキーマ・抑制の追加は無い。
+- Linux 上の対象テストの記録であり、Windows の実機や画面操作の確認ではない。構造検査一覧と元の行の編集
+  （ADR 0038・VALD-01・EDIT-14）は未実装のまま。機能状態・規則の強制状態は変更しない。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

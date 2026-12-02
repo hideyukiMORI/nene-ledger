@@ -108,4 +108,12 @@ mod tests {
             [0, 0, 0]
         );
     }
+
+    #[test]
+    fn preamble_and_multiple_headers_are_excluded_from_navigation_count() {
+        assert_eq!(
+            counted("ragged-preamble.csv", HeaderRows::new(1, 2).unwrap(), 3, 6),
+            [2, 2, 2]
+        );
+    }
 }
