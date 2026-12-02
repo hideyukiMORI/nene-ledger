@@ -75,6 +75,25 @@ impl Source {
         })
     }
 
+    /// 開いたままのファイルの今の情報。パスが置き換えられても古い原本を指す。メモリの原本は `None`。
+    ///
+    /// # Errors
+    ///
+    /// 開いたファイルの情報を取得できないとき。
+    pub fn metadata(&self) -> Result<Option<std::fs::Metadata>, ScanFailure> {
+        match &self.origin {
+            SourceOrigin::File(file) => {
+                file.metadata()
+                    .map(Some)
+                    .map_err(|error| ScanFailure::Read {
+                        offset: 0,
+                        kind: error.kind(),
+                    })
+            }
+            SourceOrigin::Bytes(_) => Ok(None),
+        }
+    }
+
     /// 開いたときの大きさ。
     #[must_use]
     pub fn len(&self) -> u64 {

@@ -1,6 +1,7 @@
 //! 方言を変えた書き出し（ADR 0036）。今見えている表の全部の行を、選んだ文字コードと方言で別のファイルへ書く。
 //! 書いて置き換えるのは保存と同じ裏の仕事（一時ファイルに書いて名前を変える・ADR 0025）。原本と窓の差分は変えない。
 
+use crate::file_locations::same_file;
 use nene_ledger_application::export_planning::{count_cells, write_export};
 use nene_ledger_application::export_shape::ExportShape;
 use nene_ledger_application::save_plan_failure::SavePlanFailure;
@@ -13,7 +14,6 @@ use nene_ledger_scan::scan_failure::ScanFailure;
 use nene_ledger_scan::source::Source;
 use nene_ledger_scan::sparse_index::SparseIndex;
 use nene_ledger_store::encoding::encoded;
-use nene_ledger_store::locating::same_file;
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 

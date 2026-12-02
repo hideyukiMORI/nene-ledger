@@ -9,6 +9,7 @@ mod dialect_doubt;
 mod dumping;
 mod export_destination;
 mod exporting;
+mod file_locations;
 mod find_fold;
 mod finding;
 mod guessed;
@@ -22,6 +23,7 @@ mod rows;
 mod saving;
 mod scan_bytes;
 mod scan_lookup;
+mod source_guard;
 mod structure_fold;
 mod structure_inspection;
 #[cfg(test)]

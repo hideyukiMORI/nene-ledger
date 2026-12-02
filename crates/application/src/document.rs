@@ -469,59 +469,7 @@ impl Document {
             CloseState::AfterSave | CloseState::Finished => return Some(DocumentEffect::Stay),
             CloseState::Asking => {}
         }
-        let choice = match intent {
-            Intent::Type('s' | 'S') | Intent::Confirm => Some(CloseChoice::Save),
-            Intent::Type('d' | 'D') => Some(CloseChoice::Discard),
-            Intent::Cancel => Some(CloseChoice::Cancel),
-            Intent::Point { at, .. } | Intent::DoubleClick { at, .. } => {
-                ClosePrompt::new(window).choice_at(at)
-            }
-            Intent::Scroll(_)
-            | Intent::Move { .. }
-            | Intent::Drag { .. }
-            | Intent::Release
-            | Intent::GoTo(_)
-            | Intent::OpenGoTo
-            | Intent::SelectAll
-            | Intent::SelectRows
-            | Intent::SelectColumns
-            | Intent::MoveColumns(_)
-            | Intent::ResetColumns
-            | Intent::ResetWidths
-            | Intent::FreezeColumns
-            | Intent::UnfreezeColumns
-            | Intent::Copy
-            | Intent::Cut
-            | Intent::OpenFind { .. }
-            | Intent::FindAgain { .. }
-            | Intent::FindToggle(_)
-            | Intent::ReplaceAll
-            | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
-            | Intent::ToggleReadOnly
-            | Intent::Theme(_)
-            | Intent::Zoom(_)
-            | Intent::OpenPalette
-            | Intent::Type(_)
-            | Intent::Erase
-            | Intent::Edit(_)
-            | Intent::Delete
-            | Intent::BreakLine
-            | Intent::FillSelection
-            | Intent::Advance(_)
-            | Intent::Save
-            | Intent::SaveAs
-            | Intent::Root(_)
-            | Intent::Paste
-            | Intent::Undo
-            | Intent::Redo
-            | Intent::InsertRows(_)
-            | Intent::RemoveRows
-            | Intent::InsertColumns(_)
-            | Intent::RemoveColumns
-            | Intent::InsertHere
-            | Intent::RemoveHere
-            | Intent::TrimExtraCells => None,
-        };
+        let choice = ClosePrompt::new(window).choice_for(intent);
         Some(choice.map_or(DocumentEffect::Stay, |choice| self.choose_close(choice)))
     }
 
@@ -541,7 +489,7 @@ impl Document {
                 if self.writing.is_some() {
                     // 今の保存が終われば閉じる。
                     DocumentEffect::Stay
-                } else if self.untitled {
+                } else if self.untitled || self.outside.rescuable() {
                     DocumentEffect::SaveAs
                 } else {
                     DocumentEffect::Save
@@ -630,7 +578,24 @@ impl Document {
     /// 窓が前面に来たときに比べた、原本の様子を覚える（`None` は開いたときのまま・ADR 0039 の決定 1）。変わっていれば
     /// 状態の行で知らせ続け、読み直すまで表を動かさない。
     pub fn set_outside(&mut self, change: Option<OutsideChange>) {
-        self.outside.set(change);
+        self.set_outside_rescue(change, false);
+    }
+
+    /// 読み直しで失われる変更。保存の印とは別に、まだ確定していない入力欄も保護する。
+    fn has_reload_edits(&self) -> bool {
+        self.has_unsaved() || self.editor.is_some()
+    }
+
+    /// 外部変更と、保持した古い原本から別名保存できるかを覚える。
+    pub fn set_outside_rescue(&mut self, change: Option<OutsideChange>, rescuable: bool) {
+        self.outside
+            .observe(change, rescuable, self.has_reload_edits());
+    }
+
+    /// 外部変更後の選択を尋ねているか。
+    #[must_use]
+    pub const fn outside_question(&self) -> bool {
+        self.outside.asking() && matches!(self.closing, CloseState::Open)
     }
 
     /// 原本が外から変わっていれば、その様子。
@@ -642,18 +607,61 @@ impl Document {
     /// 読み直しを求められた。読み直してよければ `true`。書き換えがあれば、捨てることになるので一度尋ね（`false`）、
     /// 続けてもう一度求められたら `true`（ADR 0039 の決定 3 の「書き換えを捨てて読み直す」）。
     pub fn reload_requested(&mut self) -> bool {
-        let allowed = self.outside.reload_requested(self.has_unsaved());
+        let allowed = self.outside.reload_requested(self.has_reload_edits());
         if !allowed {
             self.notice = Some(Notice::Outside(OutsideNotice::DiscardToReload));
         }
         allowed
     }
 
+    /// 外部変更後の選択。古い索引で行を読ませる効果は返さない。
+    fn outside_intent(&mut self, intent: Intent, window: WindowView) -> Option<DocumentEffect> {
+        if self.outside.change().is_none() || self.closing != CloseState::Open {
+            return None;
+        }
+        if self.outside.asking() && self.writing.is_some() {
+            if intent == Intent::Cancel {
+                self.outside.ask(false);
+                return Some(DocumentEffect::StopSaving);
+            }
+            return Some(DocumentEffect::Stay);
+        }
+        if self.outside.asking() {
+            let choice = ClosePrompt::outside(window, self.outside.rescuable()).choice_for(intent);
+            let effect = match choice {
+                Some(CloseChoice::Save) => {
+                    self.outside.ask(false);
+                    self.commit_edit();
+                    DocumentEffect::SaveAs
+                }
+                Some(CloseChoice::Discard) => {
+                    self.outside.confirm_reload();
+                    DocumentEffect::Reload(window)
+                }
+                Some(CloseChoice::Cancel) => {
+                    self.outside.ask(false);
+                    DocumentEffect::Stay
+                }
+                None => DocumentEffect::Stay,
+            };
+            return Some(effect);
+        }
+        if intent == Intent::SaveAs && self.outside.rescuable() && self.writing.is_none() {
+            self.commit_edit();
+            return Some(DocumentEffect::SaveAs);
+        }
+        if intent == Intent::Save && self.writing.is_none() && self.has_reload_edits() {
+            self.outside.ask(true);
+            return Some(DocumentEffect::Stay);
+        }
+        None
+    }
+
     /// 原本が外から変わった知らせ（書き換えが残っているかを添える）。
     fn stale_notice(&self, change: OutsideChange) -> Notice {
         Notice::Outside(OutsideNotice::Stale {
             change,
-            edited: self.has_unsaved(),
+            edited: self.has_reload_edits(),
         })
     }
 
@@ -976,7 +984,7 @@ impl Document {
     /// 元の行の確定後、表示を読み直す位置。`show` が受け取るまで要求を残す。
     #[must_use]
     pub fn record_reread(&self) -> Option<u64> {
-        self.record_reread
+        (self.record_reread && self.outside.change().is_none())
             .then(|| self.line_of(self.view.first_body()))
     }
 
@@ -1144,6 +1152,9 @@ impl Document {
         self.window = Some(window);
         // 読み直し（合成ルートが受ける）のほかの操作が来たら、捨てて読み直す問いはやめる。
         self.outside.disarm();
+        if let Some(effect) = self.outside_intent(intent, window) {
+            return effect;
+        }
         // 原本が外から変わっていれば、読み直すまで表を動かさない（古い索引で読んだ壊れた行を見せない・ADR 0039 の決定 2）。
         // 閉じるかを尋ねる画面の答えと Esc（編集をやめる）は受ける。
         if let Some(change) = self.outside.change()
@@ -2492,7 +2503,7 @@ impl Document {
         if let Some(change) = self.outside.change() {
             self.notice = Some(Notice::Outside(OutsideNotice::Stale {
                 change,
-                edited: self.has_unsaved(),
+                edited: self.has_reload_edits(),
             }));
             return DocumentEffect::Stay;
         }
@@ -5853,6 +5864,7 @@ impl Document {
             | DocumentEffect::StopTotals
             | DocumentEffect::Save
             | DocumentEffect::SaveAs
+            | DocumentEffect::Reload(_)
             | DocumentEffect::StopSaving
             | DocumentEffect::Find
             | DocumentEffect::StopFinding
@@ -6841,6 +6853,8 @@ impl Document {
         if self.closing == CloseState::Asking {
             // 尋ねる画面は窓の真ん中に、表の上に重ねる（位置は窓の左上が原点・押した位置と同じ）。
             commands.extend(ClosePrompt::new(view).paint(palette));
+        } else if self.outside.asking() {
+            commands.extend(ClosePrompt::outside(view, self.outside.rescuable()).paint(palette));
         }
         Frame::new(view.size(), commands)
     }
@@ -12136,6 +12150,99 @@ mod tests {
         );
     }
 
+    #[test]
+    fn outside_rescue_confirms_the_pending_edit_without_reading_old_rows() {
+        let mut document = editable();
+        typed(&mut document, "rescue");
+        document.set_outside_rescue(Some(OutsideChange::Changed), true);
+        assert!(document.outside_question());
+        assert_eq!(
+            document.apply(Intent::Confirm, normal()),
+            DocumentEffect::SaveAs
+        );
+        assert!(!document.outside_question());
+        assert!(document.editor().is_none());
+        assert!(document.has_unsaved());
+        assert_eq!(
+            document.apply(moving(CursorStep::Down), normal()),
+            DocumentEffect::Stay
+        );
+        assert_eq!(
+            document.apply(Intent::SaveAs, normal()),
+            DocumentEffect::SaveAs
+        );
+    }
+
+    #[test]
+    fn outside_rescue_closing_uses_save_as_for_the_retained_source() {
+        let mut document = editable();
+        typed(&mut document, "keep");
+        document.set_outside_rescue(Some(OutsideChange::Changed), true);
+        assert!(!document.ask_close());
+        assert_eq!(
+            document.apply(Intent::Confirm, normal()),
+            DocumentEffect::SaveAs
+        );
+        assert_eq!(document.close_state(), CloseState::AfterSave);
+    }
+
+    #[test]
+    fn outside_rescue_cancel_keeps_edits_and_discard_uses_the_reload_path() {
+        let mut document = editable();
+        typed(&mut document, "keep");
+        document.set_outside_rescue(Some(OutsideChange::Changed), true);
+        assert_eq!(
+            document.apply(Intent::Cancel, normal()),
+            DocumentEffect::Stay
+        );
+        assert!(!document.outside_question());
+        assert_eq!(document.editor().unwrap().field().text(), "keep");
+        document.set_outside_rescue(Some(OutsideChange::Changed), true);
+        assert!(!document.outside_question());
+        assert_eq!(document.apply(Intent::Save, normal()), DocumentEffect::Stay);
+        assert_eq!(
+            document.apply(Intent::Type('d'), normal()),
+            DocumentEffect::Reload(normal())
+        );
+        assert!(document.reload_requested());
+        assert_eq!(document.editor().unwrap().field().text(), "keep");
+        assert_eq!(document.close_state(), CloseState::Open);
+    }
+
+    #[test]
+    fn outside_rescue_unavailable_never_saves_or_discards_on_enter() {
+        let mut document = editable();
+        typed(&mut document, "keep");
+        document.set_outside_rescue(Some(OutsideChange::Changed), false);
+        assert_eq!(
+            document.apply(Intent::Type('s'), normal()),
+            DocumentEffect::Stay
+        );
+        assert!(document.outside_question());
+        assert_eq!(
+            document.apply(Intent::Confirm, normal()),
+            DocumentEffect::Stay
+        );
+        assert!(!document.outside_question());
+        assert_eq!(document.editor().unwrap().field().text(), "keep");
+        assert_eq!(
+            document.apply(Intent::SaveAs, normal()),
+            DocumentEffect::Stay
+        );
+        document.apply(Intent::Save, normal());
+        let (choice, rect) = ClosePrompt::outside(normal(), false).buttons()[0];
+        assert_eq!(choice, CloseChoice::Discard);
+        let effect = document.apply(
+            Intent::Point {
+                at: rect.origin(),
+                mode: SelectionMode::Collapse,
+            },
+            normal(),
+        );
+        assert_eq!(effect, DocumentEffect::Reload(normal()));
+        assert!(document.reload_requested());
+    }
+
     /// 書き換えがあれば、読み直しは一度尋ね、続けてもう一度求められたら捨てて読み直す。ほかの操作が挟まれば尋ね直す
     /// （ADR 0039 の決定 3 の「書き換えを捨てて読み直す」）。
     #[test]
@@ -15157,6 +15264,23 @@ mod tests {
         assert_eq!(raw_saved(&document, original), before);
         document.apply(Intent::Redo, normal());
         assert_eq!(document.logical_source_width(), 4);
+    }
+
+    #[test]
+    fn outside_rescue_of_a_raw_record_defers_rereading_until_the_source_is_fresh() {
+        let mut document = raw_document();
+        document.edit_record(1, "ab");
+        replace_record_field(&mut document, "a\nb");
+        document.set_outside_rescue(Some(OutsideChange::Changed), true);
+        assert_eq!(
+            document.apply(Intent::Confirm, normal()),
+            DocumentEffect::SaveAs
+        );
+        assert_eq!(document.record_reread(), None);
+        document.save_as_cancelled();
+        assert_eq!(document.record_reread(), None);
+        document.set_outside(None);
+        assert_eq!(document.record_reread(), Some(1));
     }
 
     #[test]

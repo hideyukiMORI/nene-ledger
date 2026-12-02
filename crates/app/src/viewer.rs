@@ -367,7 +367,7 @@ impl Viewer {
         };
         let path = PathBuf::from(open.state().query().trim());
         // 書き出す先が今のファイルなら、上書きを尋ねる前に断る（欄は開いたまま・ADR 0036 の決定 2）。
-        if export.is_some() && nene_ledger_store::locating::same_file(self.reader.path(), &path) {
+        if export.is_some() && crate::file_locations::same_file(self.reader.path(), &path) {
             self.document.notify(Notice::Export(ExportNotice::SameFile));
             return;
         }
@@ -530,6 +530,7 @@ impl Viewer {
     /// （読めない・行が無ければ縦には動かない）。コピーなら選択の行を読んで文字列にする。
     fn effect(&mut self, effect: DocumentEffect) -> Option<ClipboardText> {
         match effect {
+            DocumentEffect::Reload(view) => self.reload(view),
             // 行を読んで書くには窓が要るので `intent` が受ける（ここへは来ない）。
             DocumentEffect::Stay | DocumentEffect::ReadPasted { .. } => None,
             DocumentEffect::Read { first_body } => {
@@ -1359,7 +1360,12 @@ impl Viewer {
             (Some(now), Some(opened)) if now != opened => Some(OutsideChange::Changed),
             (Some(_), Some(_) | None) => None,
         };
-        self.document.set_outside(change);
+        let rescuable = change.is_some() && crate::saving::can_rescue(&self.reader);
+        self.document.set_outside_rescue(change, rescuable);
+        if self.document.outside_question() {
+            self.cancel_export_warning();
+            self.palette = None;
+        }
     }
 
     /// F5：原本を、同じ読み方のまま読み直す（索引を作り直す・カーソルの行と列は保つ・ADR 0039 の決定 2）。書き換えが
@@ -1449,6 +1455,10 @@ impl Viewer {
 
     /// 利用者の意図を取り込む（`Session::intent` の中身。取り込んだ後に表の印の問いをそろえる）。
     fn apply_intent(&mut self, intent: Intent, view: WindowView) -> Option<ClipboardText> {
+        if self.document.outside_question() {
+            let effect = self.document.apply(intent, view);
+            return self.effect(effect);
+        }
         let palette_took_last = core::mem::replace(&mut self.palette_took_last, false);
         // パレットを押して閉じた直後の 2 度目・3 度目の押しは、表では 1 度の押し（直し始めない）。
         let intent = if let Intent::DoubleClick { at, .. } = intent

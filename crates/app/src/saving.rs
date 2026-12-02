@@ -12,6 +12,7 @@ use nene_ledger_application::save_plan_failure::SavePlanFailure;
 use nene_ledger_application::save_planning::{save_plan, write_plan};
 use nene_ledger_application::save_problem::SaveProblem;
 use nene_ledger_application::save_target::SaveTarget;
+use nene_ledger_application::source_bytes::SourceBytes;
 use nene_ledger_application::table_changes::TableChanges;
 use nene_ledger_core::cell_edits::CellEdits;
 use nene_ledger_core::cell_value::CellValue;
@@ -117,13 +118,34 @@ pub(crate) fn start_saving_as(
 ) -> Result<SaveJob, SavingFailure> {
     let expected =
         target_state(target).map_err(|kind| SavingFailure::Save(SaveFailure::Target(kind)))?;
-    let source = reader.source_copy().map_err(OpenFailure::from)?;
-    // 原本が保存先と別なので、書いている間の原本の変化も置き換えの直前に確かめる（GitHub Issue #126）。
-    let bytes = match (source_unchanged(reader)?, reader.path()) {
-        (Some(opened), Some(path)) => ScanBytes::guarded(source, path.to_path_buf(), opened),
-        (None, _) | (Some(_), None) => ScanBytes::new(source),
-    };
+    if source_unchanged(reader).is_err() && crate::file_locations::same_file(reader.path(), target)
+    {
+        return Err(SavingFailure::Save(SaveFailure::ChangedOutside));
+    }
+    let bytes = retained_bytes(reader)?;
     spawn_saving(changes, reader, (target, expected), bytes)
+}
+
+/// 開いたままの原本が変わっていなければ、その口と保存完了直前のガードを返す。
+fn retained_bytes(reader: &Reader) -> Result<ScanBytes, SavingFailure> {
+    let source = reader.source_copy().map_err(OpenFailure::from)?;
+    let Some(opened) = reader.opened() else {
+        return if reader.path().is_none() {
+            Ok(ScanBytes::new(source))
+        } else {
+            Err(SavingFailure::Save(SaveFailure::ChangedOutside))
+        };
+    };
+    let mut bytes = ScanBytes::retained(source, opened);
+    if !bytes.unchanged() {
+        return Err(SavingFailure::Save(SaveFailure::ChangedOutside));
+    }
+    Ok(bytes)
+}
+
+/// 外部変更後でも、開いたままの古い原本から別名保存を始められるか。
+pub(crate) fn can_rescue(reader: &Reader) -> bool {
+    reader.path().is_some() && retained_bytes(reader).is_ok()
 }
 
 /// 原本のファイルが、開く前に取った印のままか。原本の無い新しい表は `None`。計画は原本の今の中身を読むので、
@@ -472,6 +494,153 @@ mod tests {
             export_notice_of(&cancelled, TextEncoding::Utf8),
             (ExportNotice::Failed(SaveProblem::Cancelled), None)
         );
+    }
+
+    struct RescueWakeup;
+    impl nene_ledger_application::wakeup::Wakeup for RescueWakeup {
+        fn wake(&self) {}
+    }
+
+    fn rescue_reader(name: &str) -> (std::path::PathBuf, Reader) {
+        let folder =
+            std::env::temp_dir().join(format!("nene-ledger-rescue-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(format!("{name}.csv"));
+        std::fs::write(&path, b"id,name\r\n1,\"old\"\r\n2,keep\r\n").unwrap();
+        let path = std::fs::canonicalize(path).unwrap();
+        let reader = Reader::new(
+            (
+                Source::open(&path).unwrap(),
+                Some(path.clone()),
+                Some(stamp_of(&path).unwrap()),
+            ),
+            TextFormat::new(
+                TextEncoding::Utf8,
+                nene_ledger_core::dialect::Dialect::rfc4180(),
+            ),
+            std::sync::Arc::new(RescueWakeup),
+        );
+        (path, reader)
+    }
+
+    fn replace_for_rescue(path: &Path) {
+        use nene_ledger_application::replacing::Replacing;
+        let replacement = path.with_extension("replacement");
+        std::fs::write(&replacement, b"id,name\n9,external\n").unwrap();
+        #[cfg(windows)]
+        let replacing = nene_ledger_adapters_windows::file_replacing::FileReplacing;
+        #[cfg(not(windows))]
+        let replacing = nene_ledger_store::rename_replacing::RenameReplacing;
+        replacing.replace(&replacement, path).unwrap();
+    }
+
+    fn rescue_job(reader: &Reader, target: &Path) -> Result<SaveJob, SavingFailure> {
+        let mut edits = CellEdits::empty();
+        edits.set(
+            RowId::Source(1),
+            ColumnId::Source(1),
+            CellValue::Text(String::from("EDIT")),
+        );
+        let rows = RowOrder::whole();
+        let columns = ColumnOrder::whole();
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(2, LineEnding::CrLf),
+        );
+        start_saving_as(changes, reader, target)
+    }
+
+    #[test]
+    fn rescue_after_replacement_reads_the_retained_source_and_keeps_the_new_original() {
+        let (path, reader) = rescue_reader("replaced");
+        let target = path.with_extension("rescued");
+        drop(std::fs::remove_file(&target));
+        replace_for_rescue(&path);
+        assert!(can_rescue(&reader));
+        rescue_job(&reader, &target).unwrap().wait().unwrap();
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"id,name\r\n1,\"EDIT\"\r\n2,keep\r\n"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"id,name\n9,external\n");
+        assert!(matches!(
+            rescue_job(&reader, &path),
+            Err(SavingFailure::Save(SaveFailure::ChangedOutside))
+        ));
+        drop(reader);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn rescue_after_removal_uses_a_different_name_only() {
+        let (path, reader) = rescue_reader("removed");
+        let target = path.with_extension("rescued");
+        drop(std::fs::remove_file(&target));
+        std::fs::remove_file(&path).unwrap();
+        assert!(can_rescue(&reader));
+        assert!(matches!(
+            rescue_job(&reader, &path),
+            Err(SavingFailure::Save(SaveFailure::ChangedOutside))
+        ));
+        assert!(!path.exists());
+        #[cfg(windows)]
+        assert!(matches!(
+            rescue_job(&reader, &path.with_file_name("REMOVED.CSV")),
+            Err(SavingFailure::Save(SaveFailure::ChangedOutside))
+        ));
+        rescue_job(&reader, &target).unwrap().wait().unwrap();
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"id,name\r\n1,\"EDIT\"\r\n2,keep\r\n"
+        );
+        drop(reader);
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn rescue_refuses_an_original_rewritten_in_place() {
+        let (path, reader) = rescue_reader("rewritten");
+        let target = path.with_extension("rescued");
+        drop(std::fs::remove_file(&target));
+        std::fs::write(&path, b"lost original\n").unwrap();
+        assert!(!can_rescue(&reader));
+        assert!(matches!(
+            rescue_job(&reader, &target),
+            Err(SavingFailure::Save(SaveFailure::ChangedOutside))
+        ));
+        assert!(!target.exists());
+        assert_eq!(std::fs::read(&path).unwrap(), b"lost original\n");
+        drop(reader);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rescue_refuses_a_change_during_writing_before_creating_the_target() {
+        let (path, reader) = rescue_reader("during-write");
+        let target = path.with_extension("rescued");
+        drop(std::fs::remove_file(&target));
+        let mut bytes = retained_bytes(&reader).unwrap();
+        #[cfg(windows)]
+        let replacing = nene_ledger_adapters_windows::file_replacing::FileReplacing;
+        #[cfg(not(windows))]
+        let replacing = nene_ledger_store::rename_replacing::RenameReplacing;
+        let result = nene_ledger_store::saving::save_streamed(
+            &target,
+            (TextEncoding::Utf8, SaveTarget::Absent),
+            (&mut bytes, &replacing),
+            |sink| {
+                sink.copy(0, reader.source_length());
+                std::fs::write(&path, b"changed while saving\n").unwrap();
+                Ok(())
+            },
+        );
+        assert!(matches!(result, Err(SaveFailure::ChangedOutside)));
+        assert!(!target.exists());
+        drop(bytes);
+        drop(reader);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
