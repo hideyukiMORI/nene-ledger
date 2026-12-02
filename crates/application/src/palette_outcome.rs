@@ -9,8 +9,8 @@ use crate::reading_choice::ReadingChoice;
 /// パレットに意図を渡した結果、合成ルートがすること。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteOutcome {
-    /// 往復で変わる文字の警告を確認し、この1回の書き出しを続ける。
-    ContinueExport,
+    /// 往復で変わる文字の警告を確認し、この1回の保存または書き出しを続ける。
+    ContinueWriting,
     /// 開いたまま（描き直すだけ）。
     Stay,
     /// 閉じる。

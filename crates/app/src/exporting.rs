@@ -17,12 +17,12 @@ use nene_ledger_store::encoding::encoded;
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 
-use crate::export_destination::ExportDestination;
 use crate::open_failure::OpenFailure;
 use crate::reader::Reader;
 use crate::saving::{SavingFailure, source_unchanged};
 use crate::scan_bytes::ScanBytes;
 use crate::scan_lookup::ScanLookup;
+use crate::write_destination::WriteDestination;
 
 /// BOM の字。BOM の付く文字コードで符号化すると、その BOM のバイト列になる。
 const BYTE_ORDER_MARK: &str = "\u{FEFF}";
@@ -34,7 +34,7 @@ const BYTE_ORDER_MARK: &str = "\u{FEFF}";
 pub(crate) fn start_exporting(
     changes: TableChanges<'_>,
     reader: &Reader,
-    destination: &ExportDestination,
+    destination: &WriteDestination,
     (encoding, shape): (TextEncoding, ExportShape),
 ) -> Result<SaveJob, SavingFailure> {
     let target = destination.path();
@@ -230,7 +230,7 @@ mod tests {
             edits,
             AddedRowShape::new(3, LineEnding::CrLf),
         );
-        let destination = ExportDestination::new(target).map_err(SavingFailure::Save)?;
+        let destination = WriteDestination::new(target).map_err(SavingFailure::Save)?;
         start_exporting(changes, &reader, &destination, format)?
             .wait()
             .map_err(SavingFailure::Save)
@@ -238,7 +238,7 @@ mod tests {
 
     fn export_request(
         reader: &Reader,
-        destination: &ExportDestination,
+        destination: &WriteDestination,
         encoding: TextEncoding,
     ) -> Result<(), SavingFailure> {
         let (rows, columns, edits) = (RowOrder::whole(), ColumnOrder::whole(), CellEdits::empty());
@@ -270,7 +270,7 @@ mod tests {
         let path = fixture("roundtrip-confirm", original.as_bytes());
         let target = path.with_file_name("out.csv");
         let reader = reader_of(&path);
-        let destination = ExportDestination::new(&target).unwrap();
+        let destination = WriteDestination::new(&target).unwrap();
         let warning = SaveFailure::RoundtripCells {
             count: 2,
             row: 1,
@@ -292,7 +292,7 @@ mod tests {
             "id,memo\n1,\\~－\n2,～\n"
         );
         assert_eq!(std::fs::read(&path).unwrap(), original.as_bytes());
-        let another = ExportDestination::new(&target).unwrap();
+        let another = WriteDestination::new(&target).unwrap();
         assert_eq!(
             failure_of(export_request(&reader, &another, TextEncoding::ShiftJis)),
             warning
@@ -306,7 +306,7 @@ mod tests {
         let target = path.with_file_name("out.csv");
         std::fs::write(&target, b"old").unwrap();
         let reader = reader_of(&path);
-        let destination = ExportDestination::new(&target).unwrap();
+        let destination = WriteDestination::new(&target).unwrap();
         assert!(matches!(
             export_request(&reader, &destination, TextEncoding::ShiftJis),
             Err(SavingFailure::Save(SaveFailure::RoundtripCells { .. }))
@@ -332,7 +332,7 @@ mod tests {
         );
         let target = path.with_file_name("out.csv");
         let reader = reader_of(&path);
-        let destination = ExportDestination::new(&target).unwrap().confirmed();
+        let destination = WriteDestination::new(&target).unwrap().confirmed();
         assert_eq!(
             failure_of(export_request(
                 &reader,
@@ -348,7 +348,7 @@ mod tests {
         assert_eq!(names(path.parent().unwrap()), ["source.csv"]);
         export_request(
             &reader,
-            &ExportDestination::new(&target).unwrap(),
+            &WriteDestination::new(&target).unwrap(),
             TextEncoding::Utf8,
         )
         .unwrap();

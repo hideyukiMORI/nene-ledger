@@ -13,7 +13,7 @@ use crate::reading_choice::ReadingChoice;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteItem {
     /// 往復文字の警告への答え。trueなら続け、falseなら取り消す。
-    ExportDecision(bool),
+    RoundtripDecision(bool),
     /// 操作。
     Command(CommandId),
     /// 配色（組み込みの表の中の位置）。

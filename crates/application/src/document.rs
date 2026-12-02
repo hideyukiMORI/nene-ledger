@@ -872,17 +872,7 @@ impl Document {
 
     /// いまの行・列に残る編集と、その表での位置。成功・失敗の通知で同じ範囲を使う。
     fn edits_in_table(&self) -> impl Iterator<Item = (u64, usize, &CellValue)> {
-        self.edits
-            .rows()
-            .into_iter()
-            .flat_map(move |(row, columns)| {
-                let row_position = self.rows.position_of(row);
-                columns.into_iter().filter_map(move |(column, value)| {
-                    row_position
-                        .zip(self.columns.position_of(column))
-                        .map(|(line, position)| (line, position, value))
-                })
-            })
+        self.changes().edits_in_table()
     }
 
     /// Ctrl+S。編集中なら確定してから、書き換えがあれば保存させる。

@@ -241,7 +241,7 @@ impl CommandPalette {
             | PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
-            | PaletteMode::ExportWarning { .. }
+            | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => &self.query,
@@ -271,7 +271,7 @@ impl CommandPalette {
             | PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
-            | PaletteMode::ExportWarning { .. }
+            | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => None,
@@ -343,9 +343,9 @@ impl CommandPalette {
 
     /// 往復文字の確認を開く。初めは「やめる」を選ぶ。
     #[must_use]
-    pub fn open_export_warning(cells: u64) -> Self {
+    pub fn open_roundtrip_warning(cells: u64, kind: crate::write_kind::WriteKind) -> Self {
         let mut palette = Self::open();
-        palette.mode = PaletteMode::ExportWarning { cells };
+        palette.mode = PaletteMode::RoundtripWarning { cells, kind };
         palette
     }
 
@@ -375,9 +375,9 @@ impl CommandPalette {
             PaletteMode::Columns { .. } => {
                 (0..self.preview.len()).map(PaletteItem::Preview).collect()
             }
-            PaletteMode::ExportWarning { .. } => alloc::vec![
-                PaletteItem::ExportDecision(false),
-                PaletteItem::ExportDecision(true),
+            PaletteMode::RoundtripWarning { .. } => alloc::vec![
+                PaletteItem::RoundtripDecision(false),
+                PaletteItem::RoundtripDecision(true),
             ],
             PaletteMode::Export { .. } => ExportLine::ALL.map(PaletteItem::Export).to_vec(),
             PaletteMode::Keys => key_list(&self.query),
@@ -488,7 +488,7 @@ impl CommandPalette {
             | PaletteMode::About
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
-            | PaletteMode::ExportWarning { .. }
+            | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Themes { .. } => self.confirm(current_theme),
         }
@@ -535,7 +535,7 @@ impl CommandPalette {
                 };
                 Some(PaletteOutcome::Stay)
             }
-            PaletteMode::ExportWarning { .. }
+            PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Commands
             | PaletteMode::Columns { .. }
             | PaletteMode::Keys
@@ -886,7 +886,7 @@ impl CommandPalette {
                 | &PaletteItem::Key(_)
                 | &PaletteItem::Problem(_, _)
                 | &PaletteItem::About(_)
-                | &PaletteItem::ExportDecision(_)
+                | &PaletteItem::RoundtripDecision(_)
                 | &PaletteItem::Export(_)
                 | &PaletteItem::Preview(_)
                 | &PaletteItem::Heading(_),
@@ -900,7 +900,7 @@ impl CommandPalette {
     /// 尋ねていればやめ、候補を頭から選び直す。長い文字列でも候補を探し直すのは 1 回だけ（1 字ごとに探し直すと、字の数の
     /// 2 乗の手間になり窓が止まった・GitHub Issue #207）。
     pub fn insert_text(&mut self, text: &str) -> PaletteOutcome {
-        if matches!(self.mode, PaletteMode::ExportWarning { .. }) {
+        if matches!(self.mode, PaletteMode::RoundtripWarning { .. }) {
             return PaletteOutcome::Stay;
         }
         let typing = text.chars().any(|character| !character.is_control());
@@ -945,7 +945,7 @@ impl CommandPalette {
             | PaletteMode::Keys
             | PaletteMode::Problems { .. }
             | PaletteMode::About
-            | PaletteMode::ExportWarning { .. }
+            | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => PaletteOutcome::Close,
@@ -972,7 +972,7 @@ impl CommandPalette {
             PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
-            | PaletteMode::ExportWarning { .. }
+            | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => true,
@@ -1015,8 +1015,8 @@ impl CommandPalette {
             Some(&PaletteItem::Candidate(candidate)) => {
                 PaletteOutcome::CommitReading(ReadingChoice::dialect(candidate.dialect()))
             }
-            Some(&PaletteItem::ExportDecision(false)) => PaletteOutcome::Close,
-            Some(&PaletteItem::ExportDecision(true)) => PaletteOutcome::ContinueExport,
+            Some(&PaletteItem::RoundtripDecision(false)) => PaletteOutcome::Close,
+            Some(&PaletteItem::RoundtripDecision(true)) => PaletteOutcome::ContinueWriting,
             Some(&PaletteItem::Export(line)) => self.export_confirmed(line),
             Some(&PaletteItem::Problem(kind, _)) => PaletteOutcome::Problem(kind),
             Some(&PaletteItem::Command(command)) => self.choose(command, current_theme),
@@ -2036,7 +2036,8 @@ mod tests {
     }
     #[test]
     fn roundtrip_warning_defaults_to_cancel_and_requires_selecting_continue() {
-        let mut palette = CommandPalette::open_export_warning(7);
+        let mut palette =
+            CommandPalette::open_roundtrip_warning(7, crate::write_kind::WriteKind::Export);
         assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Close);
         palette.handle(
             Intent::Move {
@@ -2047,11 +2048,17 @@ mod tests {
         );
         assert_eq!(
             palette.handle(Intent::Confirm, 0),
-            PaletteOutcome::ContinueExport
+            PaletteOutcome::ContinueWriting
         );
         assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
         palette.insert_text("anything");
         assert!(palette.query().is_empty());
-        assert_eq!(palette.mode(), PaletteMode::ExportWarning { cells: 7 });
+        assert_eq!(
+            palette.mode(),
+            PaletteMode::RoundtripWarning {
+                cells: 7,
+                kind: crate::write_kind::WriteKind::Export
+            }
+        );
     }
 }

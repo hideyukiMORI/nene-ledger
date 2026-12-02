@@ -7,7 +7,6 @@
 
 mod dialect_doubt;
 mod dumping;
-mod export_destination;
 mod exporting;
 mod file_locations;
 mod find_fold;
@@ -20,6 +19,7 @@ mod preferences;
 mod reader;
 mod replace_fold;
 mod rows;
+mod save_request;
 mod saving;
 mod scan_bytes;
 mod scan_lookup;
@@ -31,6 +31,7 @@ mod structure_tests;
 mod totals_fold;
 mod viewer;
 mod workers;
+mod write_destination;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

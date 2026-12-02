@@ -66,7 +66,6 @@ use nene_ledger_scan::split_job::SplitJob;
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 
-use crate::export_destination::ExportDestination;
 use crate::exporting::start_exporting;
 use crate::find_fold::FindFold;
 use crate::open_palette::OpenPalette;
@@ -74,6 +73,7 @@ use crate::preferences::Preferences;
 use crate::reader::Reader;
 use crate::replace_fold::ReplaceFold;
 use crate::rows::WINDOW_RECORDS;
+use crate::save_request::SaveRequest;
 #[cfg(not(windows))]
 use crate::saving::suggested_entry;
 #[cfg(not(windows))]
@@ -89,6 +89,7 @@ use crate::structure_fold::StructureFold;
 use crate::totals_fold::TotalsFold;
 use crate::warn;
 use crate::workers::Workers;
+use crate::write_destination::WriteDestination;
 
 /// 列の分割の段で先に見せる、見本の行の数（ADR 0037 の決定 2）。
 const PREVIEW_ROWS: usize = 6;
@@ -123,8 +124,9 @@ pub(crate) struct Viewer {
     /// 裏で回っている保存が名前を付けて保存なら、その保存先（終われば窓がそこを指す・ADR 0028 の決定 5）。
     saving_as: Option<PathBuf>,
     /// 裏で回っている保存が書き出しなら、その形式（終わっても窓は元のファイルのまま・ADR 0036 の決定 3）。
-    exporting: Option<(ExportFormat, ExportDestination)>,
-    pending_export: Option<(ExportFormat, ExportDestination)>,
+    exporting: Option<(ExportFormat, WriteDestination)>,
+    pending_export: Option<(ExportFormat, WriteDestination)>,
+    pending_save: Option<SaveRequest>,
     /// 直前の意図をパレットが受けたか（パレットの項目を押して閉じた直後の 2 度目の押しを、表のダブルクリックにしない）。
     palette_took_last: bool,
     /// OS の文字の倍率（百分率・起動時に読む・設定の段に掛ける・A11Y-03・GitHub Issue #263）。
@@ -160,6 +162,7 @@ impl Viewer {
             saving_as: None,
             exporting: None,
             pending_export: None,
+            pending_save: None,
             palette_took_last: false,
             text_scale: 100,
         }
@@ -175,17 +178,47 @@ impl Viewer {
 
     /// 書き換えの保存を裏で始める。始められなければ理由を知らせる。
     fn start_saving(&mut self) {
-        match start_saving(self.document.changes(), &self.reader) {
+        self.start_save_request(SaveRequest::Original { confirmed: false });
+    }
+
+    /// 一回の保存要求を実行し、確認が必要なら保存先の印ごと保持する。
+    fn start_save_request(&mut self, request: SaveRequest) {
+        let result = match &request {
+            SaveRequest::Original { confirmed } => {
+                start_saving(self.document.changes(), &self.reader, *confirmed)
+            }
+            SaveRequest::As(destination) => {
+                start_saving_as(self.document.changes(), &self.reader, destination)
+            }
+        };
+        match result {
             Ok(job) => {
+                self.saving_as = match request {
+                    SaveRequest::Original { .. } => None,
+                    SaveRequest::As(destination) => Some(destination.path().to_path_buf()),
+                };
                 self.saving = Some(job);
                 self.document.begin_saving();
             }
-            Err(failure) => {
-                warn(&describe(&failure));
-                self.document.save_failed(problem_of(&failure));
-                self.check_outside();
+            Err(SavingFailure::Save(SaveFailure::RoundtripCells { count, .. })) => {
+                self.document.begin_saving();
+                self.pending_save = Some(request);
+                self.palette = Some(OpenPalette::new(
+                    CommandPalette::open_roundtrip_warning(
+                        count,
+                        nene_ledger_application::write_kind::WriteKind::Save,
+                    ),
+                    self.preferences.theme().palette(),
+                ));
             }
+            Err(failure) => self.saving_failed(&failure),
         }
+    }
+
+    fn saving_failed(&mut self, failure: &SavingFailure) {
+        warn(&describe(failure));
+        self.document.save_failed(problem_of(failure));
+        self.check_outside();
     }
 
     /// Ctrl+O：開くファイルを選ばせ、新しい窓で開く（落としたファイルと同じ作り・GitHub Issue #344）。Windows は OS の
@@ -218,7 +251,7 @@ impl Viewer {
         {
             let (folder, name) = suggested_target(self.reader.path());
             match nene_ledger_ui_win32::desktop::choose_save_file(folder, &name) {
-                Some(path) => self.start_saving_as(path),
+                Some(path) => self.start_saving_as(&path),
                 None => self.document.save_as_cancelled(),
             }
         }
@@ -237,10 +270,12 @@ impl Viewer {
     fn target_outcome(&mut self, outcome: PaletteOutcome, view: WindowView) {
         if let PaletteOutcome::SaveAs { overwrite, export } = outcome {
             self.save_as_entered((overwrite, export), view);
-        } else if outcome == PaletteOutcome::ContinueExport {
+        } else if outcome == PaletteOutcome::ContinueWriting {
             self.palette = None;
             if let Some((format, destination)) = self.pending_export.take() {
                 self.start_export_request(destination.confirmed(), format, view);
+            } else if let Some(request) = self.pending_save.take() {
+                self.start_save_request(request.confirmed());
             }
         } else if let PaletteOutcome::Export(format) = outcome {
             self.choose_export_target(format, view);
@@ -282,7 +317,7 @@ impl Viewer {
 
     /// `path` へ、形式 `format` で書き出しを裏で始める。始められなければ理由を知らせる。
     fn start_exporting(&mut self, path: &Path, format: ExportFormat, view: WindowView) {
-        let destination = match ExportDestination::new(path) {
+        let destination = match WriteDestination::new(path) {
             Ok(destination) => destination,
             Err(failure) => {
                 self.export_failed(&SavingFailure::Save(failure), format, view);
@@ -295,7 +330,7 @@ impl Viewer {
     /// 確認した保存先の印を保ったまま、書き出しを始める。
     fn start_export_request(
         &mut self,
-        destination: ExportDestination,
+        destination: WriteDestination,
         format: ExportFormat,
         view: WindowView,
     ) {
@@ -336,15 +371,19 @@ impl Viewer {
     }
 
     /// 確認待ちの書き出しをやめ、表の編集を再び受ける。
-    fn cancel_export_warning(&mut self) {
+    fn cancel_writing_warning(&mut self) {
         if self.pending_export.take().is_some() {
             self.document.cancel_export();
+        }
+        if self.pending_save.take().is_some() {
+            self.document
+                .save_failed(nene_ledger_application::save_problem::SaveProblem::Cancelled);
         }
     }
 
     /// パレットを閉じる。名前を付けて保存の欄なら、保存をやめたことにする（保存して閉じるを選んでいれば閉じない）。
     fn close_palette(&mut self) {
-        self.cancel_export_warning();
+        self.cancel_writing_warning();
         // 書き出す先の欄を閉じても、保存をやめたことにはしない（書き出しは閉じる流れに関わらない）。
         let saving_as = self.palette.as_ref().is_some_and(|open| {
             matches!(
@@ -381,7 +420,7 @@ impl Viewer {
                 self.palette = None;
                 match export {
                     Some(format) => self.start_exporting(&path, format, view),
-                    None => self.start_saving_as(path),
+                    None => self.start_saving_as(&path),
                 }
             }
             Err(_kind) => self.document.notify(Notice::SaveFailed(SaveProblem::Other)),
@@ -389,18 +428,10 @@ impl Viewer {
     }
 
     /// `path` へ名前を付けて保存を裏で始める。始められなければ理由を知らせる。
-    fn start_saving_as(&mut self, path: PathBuf) {
-        match start_saving_as(self.document.changes(), &self.reader, &path) {
-            Ok(job) => {
-                self.saving = Some(job);
-                self.saving_as = Some(path);
-                self.document.begin_saving();
-            }
-            Err(failure) => {
-                warn(&describe(&failure));
-                self.document.save_failed(problem_of(&failure));
-                self.check_outside();
-            }
+    fn start_saving_as(&mut self, path: &std::path::Path) {
+        match WriteDestination::new(path) {
+            Ok(destination) => self.start_save_request(SaveRequest::As(destination)),
+            Err(failure) => self.saving_failed(&SavingFailure::Save(failure)),
         }
     }
 
@@ -409,14 +440,17 @@ impl Viewer {
         &mut self,
         count: u64,
         format: ExportFormat,
-        destination: ExportDestination,
+        destination: WriteDestination,
     ) {
         if !self.document.await_export_confirmation() {
             return;
         }
         self.pending_export = Some((format, destination));
         self.palette = Some(OpenPalette::new(
-            CommandPalette::open_export_warning(count),
+            CommandPalette::open_roundtrip_warning(
+                count,
+                nene_ledger_application::write_kind::WriteKind::Export,
+            ),
             self.preferences.theme().palette(),
         ));
     }
@@ -1043,7 +1077,7 @@ impl Viewer {
             PaletteOutcome::Stay
             | PaletteOutcome::Close
             | PaletteOutcome::SaveAs { .. }
-            | PaletteOutcome::ContinueExport
+            | PaletteOutcome::ContinueWriting
             | PaletteOutcome::OpenExport
             | PaletteOutcome::Export(_)
             | PaletteOutcome::OpenProblems
@@ -1069,7 +1103,7 @@ impl Viewer {
         match outcome {
             PaletteOutcome::Close => self.close_palette(),
             PaletteOutcome::SaveAs { .. }
-            | PaletteOutcome::ContinueExport
+            | PaletteOutcome::ContinueWriting
             | PaletteOutcome::OpenExport
             | PaletteOutcome::Export(_) => self.target_outcome(outcome, view),
             PaletteOutcome::OpenProblems => {
@@ -1367,7 +1401,7 @@ impl Viewer {
         let rescuable = change.is_some() && crate::saving::can_rescue(&self.reader);
         self.document.set_outside_rescue(change, rescuable);
         if self.document.outside_question() {
-            self.cancel_export_warning();
+            self.cancel_writing_warning();
             self.palette = None;
         }
     }
@@ -1561,7 +1595,7 @@ impl Session for Viewer {
     }
 
     fn close(&mut self) -> bool {
-        self.cancel_export_warning();
+        self.cancel_writing_warning();
         // 尋ねる画面はパレットより前に出す。
         self.palette = None;
         self.document.ask_close()
@@ -1884,7 +1918,7 @@ mod tests {
         let external = b"id,n\n9,external\n";
         replace(&path, external);
         // 外部置換された元の名前を救出先に選んでも上書きせず、確認へ戻る。
-        viewer.start_saving_as(path.clone());
+        viewer.start_saving_as(&path);
         assert!(viewer.saving.is_none());
         assert!(viewer.document.outside_question());
         assert!(viewer.document.has_unsaved());
@@ -1939,6 +1973,189 @@ mod tests {
         );
         assert!(viewer.document.has_unsaved());
         assert_eq!(std::fs::read(&path).unwrap(), external);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn roundtrip_viewer(path: &Path) -> Viewer {
+        let stamp = nene_ledger_store::stamping::stamp_of(path).unwrap();
+        let mut reader = Reader::new(
+            (
+                Source::open(path).unwrap(),
+                Some(path.to_path_buf()),
+                Some(stamp),
+            ),
+            TextFormat::new(TextEncoding::ShiftJis, Dialect::rfc4180()),
+            Arc::new(Quiet),
+        );
+        let job = reader.reopen_saved(None).unwrap();
+        let mut document = document_from(&reader, Some(HeaderRows::single(0)));
+        document.apply(Intent::Type('¥'), window());
+        document.apply(Intent::Confirm, window());
+        Viewer::new(
+            document,
+            Workers::new(job, Box::new(Quiet)),
+            reader,
+            Preferences::load(None).0,
+        )
+    }
+
+    #[test]
+    fn save_roundtrip_cancel_preserves_bytes_edits_and_releases_close() {
+        let original = b"id,name\r\n1,keep\r\n";
+        let path = fixture("roundtrip-cancel", original);
+        let mut viewer = roundtrip_viewer(&path);
+        viewer.document.ask_close();
+        assert_eq!(
+            viewer.document.apply(Intent::Confirm, window()),
+            DocumentEffect::Save
+        );
+        viewer.start_saving();
+        assert!(viewer.saving.is_none());
+        assert!(viewer.document.is_saving());
+        assert_eq!(viewer.document.close_state(), CloseState::AfterSave);
+        let before = viewer.document.changes().edits().clone();
+        viewer.document.apply(Intent::Type('z'), window());
+        assert_eq!(viewer.document.changes().edits(), &before);
+        let outcome = viewer
+            .palette
+            .as_mut()
+            .unwrap()
+            .state_mut()
+            .handle(Intent::Confirm, 0);
+        assert_eq!(outcome, PaletteOutcome::Close);
+        viewer.settle(outcome, window());
+        assert_eq!(
+            (
+                viewer.pending_save.is_none(),
+                viewer.document.is_saving(),
+                viewer.document.close_state(),
+                viewer.document.has_unsaved()
+            ),
+            (true, false, CloseState::Open, true)
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        viewer.start_saving();
+        assert!(viewer.pending_save.is_some());
+        viewer.close_palette();
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn save_roundtrip_close_confirm_intent_opens_the_warning_once() {
+        let path = fixture("roundtrip-close-intent", b"id,name\r\n1,keep\r\n");
+        let mut viewer = roundtrip_viewer(&path);
+        assert!(!viewer.close());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.pending_save.is_some());
+        assert!(matches!(
+            viewer.palette.as_ref().unwrap().state().mode(),
+            PaletteMode::RoundtripWarning {
+                kind: nene_ledger_application::write_kind::WriteKind::Save,
+                ..
+            }
+        ));
+        assert_eq!(viewer.document.close_state(), CloseState::AfterSave);
+        viewer.intent(Intent::Cancel, window());
+        assert_eq!(viewer.document.close_state(), CloseState::Open);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn save_roundtrip_explicit_continue_writes_only_the_edited_cell() {
+        let path = fixture(
+            "roundtrip-continue",
+            b"id,name\r\n1,\"keep\"\r\n2,untouched\r\n",
+        );
+        let mut viewer = roundtrip_viewer(&path);
+        viewer.start_saving();
+        let state = viewer.palette.as_mut().unwrap().state_mut();
+        state.click(1, 0);
+        let outcome = state.handle(Intent::Confirm, 0);
+        assert_eq!(outcome, PaletteOutcome::ContinueWriting);
+        viewer.settle(outcome, window());
+        assert!(viewer.pending_save.is_none());
+        viewer.saving.take().unwrap().wait().unwrap();
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"id,name\r\n\\,\"keep\"\r\n2,untouched\r\n"
+        );
+        drop(viewer);
+        let mut again = roundtrip_viewer(&path);
+        again.start_saving();
+        assert!(again.pending_save.is_some());
+        assert!(again.saving.is_none());
+        again.close_palette();
+        drop(again);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn save_roundtrip_as_cancel_does_not_create_target_and_continue_keeps_source() {
+        let original = b"id,name\r\n1,keep\r\n";
+        let path = fixture("roundtrip-as", original);
+        let target = path.with_extension("saved");
+        let mut viewer = roundtrip_viewer(&path);
+        viewer.start_saving_as(&target);
+        assert!(viewer.pending_save.is_some());
+        assert!(!target.exists());
+        viewer.close_palette();
+        assert!(!target.exists());
+        viewer.start_saving_as(&target);
+        viewer.target_outcome(PaletteOutcome::ContinueWriting, window());
+        viewer.saving.take().unwrap().wait().unwrap();
+        assert_eq!(viewer.saving_as.as_ref(), Some(&target));
+        assert_eq!(std::fs::read(&target).unwrap(), b"id,name\r\n\\,keep\r\n");
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        drop(viewer);
+        std::fs::remove_file(target).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn save_roundtrip_as_never_refreshes_target_stamp_after_confirmation() {
+        for existing in [false, true] {
+            let path = fixture(
+                &format!("roundtrip-target-{existing}"),
+                b"id,name\r\n1,keep\r\n",
+            );
+            let target = path.with_extension("saved");
+            if existing {
+                std::fs::write(&target, b"before").unwrap();
+            }
+            let mut viewer = roundtrip_viewer(&path);
+            viewer.start_saving_as(&target);
+            assert!(viewer.pending_save.is_some());
+            std::fs::write(&target, b"externally changed target").unwrap();
+            viewer.target_outcome(PaletteOutcome::ContinueWriting, window());
+            assert!(matches!(
+                viewer.saving.take().unwrap().wait(),
+                Err(SaveFailure::ChangedOutside)
+            ));
+            assert_eq!(
+                std::fs::read(&target).unwrap(),
+                b"externally changed target"
+            );
+            drop(viewer);
+            std::fs::remove_file(target).unwrap();
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn save_roundtrip_source_change_after_confirmation_is_refused() {
+        let path = fixture("roundtrip-source", b"id,name\r\n1,keep\r\n");
+        let mut viewer = roundtrip_viewer(&path);
+        viewer.start_saving();
+        assert!(viewer.pending_save.is_some());
+        replace(&path, b"external replacement");
+        viewer.target_outcome(PaletteOutcome::ContinueWriting, window());
+        assert!(viewer.saving.is_none());
+        assert!(viewer.document.has_unsaved());
+        assert!(viewer.document.outside_question());
+        assert_eq!(std::fs::read(&path).unwrap(), b"external replacement");
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }
