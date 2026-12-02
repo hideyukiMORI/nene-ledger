@@ -32,13 +32,14 @@ use nene_ledger_store::encoding::encoded;
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 use nene_ledger_store::saving::{discard, save};
-use nene_ledger_store::stamping::{stamp_of, target_state};
+use nene_ledger_store::stamping::stamp_of;
 
 use crate::open_failure::OpenFailure;
 use crate::opening::guess_format;
 use crate::reader::Reader;
 use crate::scan_bytes::ScanBytes;
 use crate::scan_lookup::ScanLookup;
+use crate::write_destination::WriteDestination;
 
 /// 保存できなかった理由。
 #[derive(Debug)]
@@ -99,11 +100,13 @@ pub(crate) fn save_edited(path: &Path, edits: &CellEdits) -> Result<(), SavingFa
 pub(crate) fn start_saving(
     changes: TableChanges<'_>,
     reader: &Reader,
+    roundtrip_confirmed: bool,
 ) -> Result<SaveJob, SavingFailure> {
     let Some(path) = reader.path() else {
         return Err(SavingFailure::Untitled);
     };
     let opened = source_unchanged(reader)?.ok_or(SavingFailure::Untitled)?;
+    inspect_edits(&changes, reader.format().encoding(), roundtrip_confirmed)?;
     // 保存先が原本なので、原本の変化は保存先の印で store が見つける。
     let bytes = ScanBytes::new(reader.source_copy().map_err(OpenFailure::from)?);
     spawn_saving(changes, reader, (path, SaveTarget::Existing(opened)), bytes)
@@ -114,15 +117,20 @@ pub(crate) fn start_saving(
 pub(crate) fn start_saving_as(
     changes: TableChanges<'_>,
     reader: &Reader,
-    target: &Path,
+    destination: &WriteDestination,
 ) -> Result<SaveJob, SavingFailure> {
-    let expected =
-        target_state(target).map_err(|kind| SavingFailure::Save(SaveFailure::Target(kind)))?;
+    let target = destination.path();
+    let expected = destination.expected();
     if source_unchanged(reader).is_err() && crate::file_locations::same_file(reader.path(), target)
     {
         return Err(SavingFailure::Save(SaveFailure::ChangedOutside));
     }
     let bytes = retained_bytes(reader)?;
+    inspect_edits(
+        &changes,
+        reader.format().encoding(),
+        destination.roundtrip_confirmed(),
+    )?;
     spawn_saving(changes, reader, (target, expected), bytes)
 }
 
@@ -176,7 +184,6 @@ fn spawn_saving(
     bytes: ScanBytes,
 ) -> Result<SaveJob, SavingFailure> {
     let format = reader.format();
-    representable(&changes, format.encoding())?;
     let (rows, columns, edits, shape) = (
         changes.order().clone(),
         changes.columns().clone(),
@@ -211,21 +218,33 @@ fn spawn_saving(
 /// バイト列のままで、区切りと引用符と改行は ASCII なので、確かめるのは書き換えた値だけでよい。
 /// 消した行と列（行と列の並びに無い）の書き換えは書かないので見ない（Undo のために差分には残っている・レビューで見つけた）。
 fn representable(changes: &TableChanges<'_>, encoding: TextEncoding) -> Result<(), SavingFailure> {
-    for (row, cells) in changes.edits().rows() {
-        if changes.order().position_of(row).is_none() {
-            continue;
+    for (_, _, value) in changes.edits_in_table() {
+        if let CellValue::Text(text) = value
+            && encoded(text, encoding).is_none()
+        {
+            return Err(SavingFailure::Save(SaveFailure::Unrepresentable(
+                text.clone(),
+            )));
         }
-        for (column, value) in cells {
-            if changes.columns().position_of(column).is_none() {
-                continue;
-            }
-            if let CellValue::Text(text) = value
-                && encoded(text, encoding).is_none()
-            {
-                return Err(SavingFailure::Save(SaveFailure::Unrepresentable(
-                    text.clone(),
-                )));
-            }
+    }
+    Ok(())
+}
+
+/// 表せない値を先に拒み、明示確認のない往復注意を保存開始前に返す。
+fn inspect_edits(
+    changes: &TableChanges<'_>,
+    encoding: TextEncoding,
+    confirmed: bool,
+) -> Result<(), SavingFailure> {
+    representable(changes, encoding)?;
+    if !confirmed {
+        let found = changes.roundtrip_findings(encoding);
+        if let Some((row, column)) = found.roundtrip_first() {
+            return Err(SavingFailure::Save(SaveFailure::RoundtripCells {
+                count: found.roundtrip_count(),
+                row,
+                column,
+            }));
         }
     }
     Ok(())
@@ -548,7 +567,11 @@ mod tests {
             &edits,
             AddedRowShape::new(2, LineEnding::CrLf),
         );
-        start_saving_as(changes, reader, target)
+        start_saving_as(
+            changes,
+            reader,
+            &WriteDestination::new(target).map_err(SavingFailure::Save)?,
+        )
     }
 
     #[test]
@@ -758,5 +781,46 @@ mod tests {
         let _gone = rows.remove(1, 1);
         let removed = TableChanges::new((&rows, &columns), &edits, shape);
         assert!(representable(&removed, TextEncoding::ShiftJis).is_ok());
+    }
+    #[test]
+    fn save_roundtrip_counts_current_edited_cells_and_checks_unrepresentable_first() {
+        let mut rows = RowOrder::whole();
+        let mut columns = ColumnOrder::whole();
+        let mut edits = CellEdits::empty();
+        for (row, column, value) in [(0, 0, "¥¥"), (1, 0, "～"), (1, 1, "‾"), (2, 0, "safe")] {
+            edits.set(RowId::Source(row), ColumnId::Source(column), text(value));
+        }
+        let added = rows.insert(2, 1)[0];
+        edits.set(added, ColumnId::Source(0), text("¥"));
+        edits.set(RowId::Source(2), ColumnId::Source(1), CellValue::Absent);
+        let shape = AddedRowShape::new(2, LineEnding::CrLf);
+        let check = |current_rows: &RowOrder, current_columns: &ColumnOrder, count| {
+            let changes = TableChanges::new((current_rows, current_columns), &edits, shape);
+            assert_eq!(
+                changes
+                    .roundtrip_findings(TextEncoding::ShiftJis)
+                    .roundtrip_count(),
+                count
+            );
+            assert!(inspect_edits(&changes, TextEncoding::Utf8, false).is_ok());
+            assert!(inspect_edits(&changes, TextEncoding::ShiftJis, true).is_ok());
+            assert!(
+                matches!(inspect_edits(&changes, TextEncoding::ShiftJis, false),
+                Err(SavingFailure::Save(SaveFailure::RoundtripCells { count: found, .. })) if found == count)
+            );
+        };
+        check(&rows, &columns, 4);
+        columns.remove(1, 1);
+        check(&rows, &columns, 3);
+        rows.remove(1, 1);
+        check(&rows, &columns, 2);
+        edits.set(RowId::Source(0), ColumnId::Source(0), text("¥😀"));
+        let changes = TableChanges::new((&rows, &columns), &edits, shape);
+        for confirmed in [false, true] {
+            assert!(matches!(
+                inspect_edits(&changes, TextEncoding::ShiftJis, confirmed),
+                Err(SavingFailure::Save(SaveFailure::Unrepresentable(_)))
+            ));
+        }
     }
 }

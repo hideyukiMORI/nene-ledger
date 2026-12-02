@@ -345,7 +345,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Replace { .. }
             | PaletteMode::Problems { .. }
             | PaletteMode::About
-            | PaletteMode::ExportWarning { .. }
+            | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => None,
@@ -384,7 +384,7 @@ impl<'state> PalettePainter<'state> {
             }
             // 列の分割と結合の段は、見本の行が無くても案内を出す。ほかの段では空。
             Some(
-                &PaletteItem::ExportDecision(_)
+                &PaletteItem::RoundtripDecision(_)
                 | &PaletteItem::Command(_)
                 | &PaletteItem::Key(_)
                 | &PaletteItem::Problem(_, _)
@@ -426,7 +426,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
             | PaletteMode::Commands
-            | PaletteMode::ExportWarning { .. }
+            | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => "操作",
@@ -667,7 +667,7 @@ impl<'state> PalettePainter<'state> {
     /// 列の分割と結合の段の案内の行（ほかの段では空）。
     fn columns_hint(&self) -> String {
         match self.palette.mode() {
-            PaletteMode::ExportWarning { cells } => {
+            PaletteMode::RoundtripWarning { cells, .. } => {
                 format!("読み戻すと字が変わる可能性：{cells} セル（波ダッシュ・円記号など）")
             }
             PaletteMode::Columns { task } => String::from(task.hint()),
@@ -746,7 +746,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::About
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
-            | PaletteMode::ExportWarning { .. }
+            | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => String::from(appearance),
@@ -794,9 +794,10 @@ impl<'state> PalettePainter<'state> {
                 format!("{count} 件"),
             ),
             PaletteItem::Preview(index) => (self.preview_text(index), String::new()),
-            PaletteItem::ExportDecision(proceed) => {
-                (String::from(export_decision_name(proceed)), String::new())
-            }
+            PaletteItem::RoundtripDecision(proceed) => (
+                String::from(roundtrip_decision_name(proceed, self.palette.mode())),
+                String::new(),
+            ),
             PaletteItem::Export(line) => self.export_row((row, left), slot, line),
             // 上で描いて戻っている。
             PaletteItem::Heading(heading) => (String::from(heading.name()), String::new()),
@@ -840,7 +841,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Keys
             | PaletteMode::Problems { .. }
             | PaletteMode::About
-            | PaletteMode::ExportWarning { .. }
+            | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. }
@@ -1024,8 +1025,20 @@ fn bottom(rect: PixelRect) -> u32 {
 }
 
 /// 往復文字の確認の答え。
-const fn export_decision_name(proceed: bool) -> &'static str {
-    if proceed {
+const fn roundtrip_decision_name(proceed: bool, mode: PaletteMode) -> &'static str {
+    if matches!(
+        mode,
+        PaletteMode::RoundtripWarning {
+            kind: crate::write_kind::WriteKind::Save,
+            ..
+        }
+    ) {
+        if proceed {
+            "字が変わる可能性を確認して保存する"
+        } else {
+            "保存をやめる"
+        }
+    } else if proceed {
         "字が変わる可能性を確認して書き出す"
     } else {
         "書き出しをやめる"
@@ -1045,9 +1058,14 @@ fn placeholder(mode: PaletteMode) -> &'static str {
         PaletteMode::SaveAs {
             export: Some(_), ..
         } => "書き出す先のファイルの道筋（例: /srv/data/表-書き出し.csv）",
-        PaletteMode::ExportWarning { .. } => {
-            "Shift_JISの書き出しを続けますか（↑ ↓ で選ぶ・Enter 確定）"
-        }
+        PaletteMode::RoundtripWarning { kind, .. } => match kind {
+            crate::write_kind::WriteKind::Save => {
+                "Shift_JISの保存を続けますか（↑ ↓ で選ぶ・Enter 確定）"
+            }
+            crate::write_kind::WriteKind::Export => {
+                "Shift_JISの書き出しを続けますか（↑ ↓ で選ぶ・Enter 確定）"
+            }
+        },
         PaletteMode::Export { .. } => "書き出す形式を選ぶ（↑ ↓ で行 · ← → で値）",
         PaletteMode::Columns { task } => task.placeholder(),
         PaletteMode::Keys => "キーか操作の名前で絞る（例: ctrl, shift, kopi-）",
@@ -1742,11 +1760,22 @@ mod tests {
     }
     #[test]
     fn roundtrip_warning_shows_count_and_both_choices() {
-        let palette = CommandPalette::open_export_warning(12);
+        let palette =
+            CommandPalette::open_roundtrip_warning(12, crate::write_kind::WriteKind::Export);
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let labels = texts(&commands);
         assert!(labels.iter().any(|text| text.contains("12 セル")));
         assert!(labels.contains(&"書き出しをやめる"));
         assert!(labels.contains(&"字が変わる可能性を確認して書き出す"));
+    }
+    #[test]
+    fn save_roundtrip_warning_names_saving_and_both_choices() {
+        let palette = CommandPalette::open_roundtrip_warning(2, crate::write_kind::WriteKind::Save);
+        let commands = palette.paint(view(), colors(), DetailPane::Closed);
+        let labels = texts(&commands);
+        assert!(labels.iter().any(|text| text.contains("2 セル")));
+        assert!(labels.contains(&"保存をやめる"));
+        assert!(labels.contains(&"字が変わる可能性を確認して保存する"));
+        assert!(!labels.iter().any(|text| text.contains("書き出し")));
     }
 }

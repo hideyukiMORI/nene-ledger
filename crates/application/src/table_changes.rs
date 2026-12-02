@@ -50,6 +50,52 @@ impl<'changes> TableChanges<'changes> {
         self.edits
     }
 
+    /// 現在の行・列に残る編集と、その表での位置。削除済みの履歴を除く。
+    pub fn edits_in_table(
+        &self,
+    ) -> impl Iterator<
+        Item = (
+            u64,
+            usize,
+            &'changes nene_ledger_core::cell_value::CellValue,
+        ),
+    > + use<'changes> {
+        let Self {
+            order,
+            columns,
+            edits,
+            ..
+        } = *self;
+        edits.rows().into_iter().flat_map(move |(row, cells)| {
+            let position = order.position_of(row);
+            cells.into_iter().filter_map(move |(column, value)| {
+                position
+                    .zip(columns.position_of(column))
+                    .map(|(line, column)| (line, column, value))
+            })
+        })
+    }
+
+    /// 編集セルだけについて、`Shift_JIS` で往復に注意するセルを数える。
+    #[must_use]
+    pub fn roundtrip_findings(
+        &self,
+        encoding: nene_ledger_core::text_encoding::TextEncoding,
+    ) -> crate::export_findings::ExportFindings {
+        let mut found = crate::export_findings::ExportFindings::none();
+        if encoding != nene_ledger_core::text_encoding::TextEncoding::ShiftJis {
+            return found;
+        }
+        for (row, column, value) in self.edits_in_table() {
+            if let nene_ledger_core::cell_value::CellValue::Text(text) = value
+                && nene_ledger_core::shift_jis_roundtrip::has_risk(text)
+            {
+                found.add_roundtrip(row, column);
+            }
+        }
+        found
+    }
+
     /// 足した行の書き方。
     #[must_use]
     pub const fn shape(&self) -> AddedRowShape {

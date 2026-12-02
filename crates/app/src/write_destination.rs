@@ -1,19 +1,19 @@
-//! 書き出し1回の保存先と、上書きを認めた時点の印（ADR 0036・JP-02）。
+//! 書込み1回の保存先と、上書きを認めた時点の印（ADR 0036・JP-02）。
 
 use nene_ledger_application::save_target::SaveTarget;
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::stamping::target_state;
 use std::path::{Path, PathBuf};
 
-/// 往復文字の確認後も同じ保存先の印を使う。別の書き出しへ確認を持ち越さない。
+/// 往復文字の確認後も同じ保存先の印を使う。別の書込みへ確認を持ち越さない。
 #[derive(Debug)]
-pub(crate) struct ExportDestination {
+pub(crate) struct WriteDestination {
     path: PathBuf,
     expected: SaveTarget,
     roundtrip_confirmed: bool,
 }
 
-impl ExportDestination {
+impl WriteDestination {
     pub(crate) fn new(path: &Path) -> Result<Self, SaveFailure> {
         Ok(Self {
             path: path.to_path_buf(),

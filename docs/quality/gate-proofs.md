@@ -1819,3 +1819,16 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 編集確定後と保存後の2画面を保持し、所有GUIはAlt+F4で通常終了して終了を確認。元の資料・利用者のファイルは触らず、専用の小さな見本だけを保存した。
 - appの `saving::representable` は編集した値の符号化の可否だけを見る。`core::shift_jis_roundtrip::has_risk` と明示確認は書き出しの経路で使われる。ADR0036決定6・#562は書き出しを対象とし、通常保存は範囲外だった。FEATURESのSAVE-04とJP-02をこの実装範囲へ合わせた。
 - 通常保存・別名保存にも、編集セルについて既定取消・その保存1回限りの明示続行を求める方針をhideが#651の会話で承認した。実装はこれから。この記録は現状の再現で、文字が変わる振る舞いを受理・解決したものではない。製品・仕様・機能状態・設定・依存・抑制変更なし。第137節の製品検証は実装不変なので再利用する。
+
+## 140. 通常保存・別名保存にも一回限りの往復確認（GitHub Issue #651・FR-003・FR-023・SAVE-04・JP-02）
+
+2026-12-03。ADR0036の追記に従い、Shift_JISの現在表に残る編集セルを確認する。`TableChanges::edits_in_table` を通常保存の符号化検査・件数・成功失敗通知で共用し、往復注意集合は既存 `shift_jis_roundtrip::has_risk` を使う。削除済みの履歴とAbsentは数えず、見出し・追加行も対象。符号化不能は明示続行でも拒否する。
+
+- 保存と書き出しのパレットを `RoundtripWarning` と `WriteKind` で共用。既定は取消。`SaveRequest` に一回の要求を保持し、別名保存の `WriteDestination` は確認前の印を保持する。明示続行で印を取り直さない。取消は編集を残し、保存して閉じる要求を解除する。
+- Linux / Windowsの対象回帰は各25件成功。appの `roundtrip` 9件（新規保存6・既存書き出し3）、`a_removed_row_with_an_unrepresentable`・`save_start_failure`・`save_as_start_failure` 各1件、applicationの既存 `roundtrip` 6件・`saved_cell_count_uses_only` 1件・`unrepresentable` 4件。レビュー後に `save_roundtrip_warning_names_saving_and_both_choices` と `save_roundtrip_close_confirm_intent_opens_the_warning_once` を各OSで追加実行し各1件成功。成功済み範囲は製品実装不変で再利用した。
+- 実行は `cargo test -p nene-ledger -p nene-ledger-application --locked roundtrip` と上記の名前フィルタ。Windowsは同じ2パッケージを `cargo test --no-run --locked --target x86_64-pc-windows-gnu` で構築し、Windows上で同じフィルタを実行した。ビルドだけを成功証拠としていない。
+- `cargo clippy -p nene-ledger --all-targets --locked -- -D warnings` とWindowsターゲットの同じ検査、`cargo fmt --all --check`、Windows releaseビルド成功。新しい抑制・依存・設定スキーマなし。初回型検査のファクトリ名誤りとdoc・借用・テストlintを修正した。件数テストに用いたU+301Cは符号化不能だったので、符号化可能なU+FF5Eへ直し、符号化不能拒否は別に確認した。
+- Windows候補の自動操作：専用CP932・CRLFの3行表でU+00A5へ編集→Ctrl+S→1セル警告と既定取消→原本全バイト不変→再要求で明示続行→0x5Cを含む期待全バイト一致。未編集の日本語・引用・行末は保持。未保存印消失と成功通知を画面で確認した。
+- 同じ窓でU+203Eへ再編集すると再警告。終了確認でSを選んでも往復確認を挟み、明示続行後は期待0x7Eを保存して正常終了。別の起動では実キー相当のSendKeys Enterで終了保存を選び、警告・明示続行・期待バイト・正常終了を確認した。
+- 直接WM_KEYDOWN/WM_KEYUPを送る補助のEnterでは、終了確認後にパレットが見えず待機する結果も観測した。Session入力境界の両OS回帰とSendKeys Enterは成功。直接送信の配送条件は原因未確定で、人の操作や製品全般の成功へ一般化しない。停滞した専用試験プロセスだけを終了した。最後の試験窓は正常終了。
+- 読取専用の独立レビューに統合阻害の指摘なし。表示文言と終了保存経路の検証提案を上記へ追加した。Windowsの自動操作をIME・倍率・hideの手応えと同一視しない。別名保存は単体・実ファイル境界で確認し、今回のGUI操作は通常保存に限定。機能の状態値は据え置く。
