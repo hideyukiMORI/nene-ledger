@@ -1,6 +1,6 @@
 //! 未保存のまま閉じるときに尋ねる画面の配置・当たり判定・描画（ADR 0026 の決定 7・ARC-011）。
 //!
-//! 窓の真ん中に、問いの 1 行と 3 つのボタンを並べた箱を置く。UI は描くだけで、押した位置は意図（`Intent::Point`）で届く。
+//! 窓の真ん中に、問いの 1 行と 2〜3 つのボタンを並べた箱を置く。UI は描くだけで、押した位置は意図（`Intent::Point`）で届く。
 
 use alloc::vec::Vec;
 
@@ -13,6 +13,8 @@ use nene_ledger_core::pixel_size::PixelSize;
 use nene_ledger_core::text_role::TextRole;
 
 use crate::close_choice::CloseChoice;
+use crate::detail_key::DetailKey;
+use crate::intent::Intent;
 use crate::window_view::WindowView;
 
 /// 問いの文言。
@@ -30,12 +32,49 @@ const EDGE: u32 = 2;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ClosePrompt {
     view: WindowView,
+    outside: Option<bool>,
 }
 
 impl ClosePrompt {
     /// 窓 `view` に置く。
     pub(crate) const fn new(view: WindowView) -> Self {
-        Self { view }
+        Self {
+            view,
+            outside: None,
+        }
+    }
+
+    /// 外部変更後の選択。古い原本が読めるときだけ別名保存を出す。
+    pub(crate) const fn outside(view: WindowView, rescuable: bool) -> Self {
+        Self {
+            view,
+            outside: Some(rescuable),
+        }
+    }
+
+    fn question(&self) -> &'static str {
+        match self.outside {
+            None => QUESTION,
+            Some(true) => "ファイルが外から変わりました。編集した表を別名で保存しますか？",
+            Some(false) => "古い原本を読めません。編集を捨てて読み直しますか？",
+        }
+    }
+
+    fn choices(&self) -> &[CloseChoice] {
+        if self.outside == Some(false) {
+            &[CloseChoice::Discard, CloseChoice::Cancel]
+        } else {
+            &CloseChoice::ALL
+        }
+    }
+
+    fn label(&self, choice: CloseChoice) -> &'static str {
+        match (self.outside, choice) {
+            (None, choice) => choice.label(),
+            (Some(_), CloseChoice::Save) => "別名で保存 (S)",
+            (Some(_), CloseChoice::Discard) => "捨てて読み直す (D)",
+            (Some(_), CloseChoice::Cancel) => "やめる (Esc)",
+        }
     }
 
     /// 文字列 `text` の幅（画素・半角 1 字の幅で数える近似）。
@@ -51,14 +90,19 @@ impl ClosePrompt {
 
     /// ボタンの幅。
     fn button_width(&self, choice: CloseChoice) -> u32 {
-        self.width_of(choice.label())
+        self.width_of(self.label(choice))
             .saturating_add(self.view.metrics().px(BUTTON_PADDING).saturating_mul(2))
     }
 
     /// ボタンの幅の合計（間を含む）。
     fn buttons_width(&self) -> u32 {
-        let gaps = self.view.metrics().px(GAP).saturating_mul(2);
-        CloseChoice::ALL
+        let count = u32::try_from(self.choices().len()).unwrap_or(3);
+        let gaps = self
+            .view
+            .metrics()
+            .px(GAP)
+            .saturating_mul(count.saturating_sub(1));
+        self.choices()
             .iter()
             .map(|&choice| self.button_width(choice))
             .fold(gaps, u32::saturating_add)
@@ -68,7 +112,7 @@ impl ClosePrompt {
     pub(crate) fn frame(&self) -> PixelRect {
         let metrics = self.view.metrics();
         let padding = metrics.px(PADDING);
-        let inner = self.width_of(QUESTION).max(self.buttons_width());
+        let inner = self.width_of(self.question()).max(self.buttons_width());
         let width = inner
             .saturating_add(padding.saturating_mul(2))
             .min(self.view.size().width());
@@ -83,7 +127,7 @@ impl ClosePrompt {
     }
 
     /// ボタンの矩形（左から `CloseChoice::ALL` の順）。
-    pub(crate) fn buttons(&self) -> [(CloseChoice, PixelRect); 3] {
+    pub(crate) fn buttons(&self) -> Vec<(CloseChoice, PixelRect)> {
         let metrics = self.view.metrics();
         let frame = self.frame();
         let padding = metrics.px(PADDING);
@@ -93,15 +137,19 @@ impl ClosePrompt {
             .saturating_add(padding.saturating_mul(2))
             .saturating_add(metrics.line_height());
         let mut left = frame.origin().x().saturating_add(padding);
-        CloseChoice::ALL.map(|choice| {
-            let width = self.button_width(choice);
-            let rect = PixelRect::new(
-                PixelPoint::new(left, top),
-                PixelSize::new(width, self.button_height()),
-            );
-            left = left.saturating_add(width).saturating_add(metrics.px(GAP));
-            (choice, rect)
-        })
+        self.choices()
+            .iter()
+            .copied()
+            .map(|choice| {
+                let width = self.button_width(choice);
+                let rect = PixelRect::new(
+                    PixelPoint::new(left, top),
+                    PixelSize::new(width, self.button_height()),
+                );
+                left = left.saturating_add(width).saturating_add(metrics.px(GAP));
+                (choice, rect)
+            })
+            .collect()
     }
 
     /// 窓の中の位置 `at` のボタン。ボタンの外なら `None`。
@@ -110,6 +158,67 @@ impl ClosePrompt {
             .into_iter()
             .find(|&(_, rect)| contains(rect, at))
             .map(|(choice, _)| choice)
+    }
+
+    /// 確認画面の共通のキーとクリック。救出できない時のEnterは取消を既定にする。
+    pub(crate) fn choice_for(&self, intent: Intent) -> Option<CloseChoice> {
+        let choice = match intent {
+            Intent::Type('s' | 'S') | Intent::Confirm => Some(CloseChoice::Save),
+            Intent::Type('d' | 'D') => Some(CloseChoice::Discard),
+            Intent::Cancel => Some(CloseChoice::Cancel),
+            Intent::Point { at, .. } | Intent::DoubleClick { at, .. } => self.choice_at(at),
+            Intent::Scroll(_)
+            | Intent::Move { .. }
+            | Intent::Drag { .. }
+            | Intent::Release
+            | Intent::GoTo(_)
+            | Intent::OpenGoTo
+            | Intent::SelectAll
+            | Intent::SelectRows
+            | Intent::SelectColumns
+            | Intent::MoveColumns(_)
+            | Intent::ResetColumns
+            | Intent::ResetWidths
+            | Intent::FreezeColumns
+            | Intent::UnfreezeColumns
+            | Intent::Copy
+            | Intent::Cut
+            | Intent::OpenFind { .. }
+            | Intent::FindAgain { .. }
+            | Intent::FindToggle(_)
+            | Intent::ReplaceAll
+            | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
+            | Intent::ToggleReadOnly
+            | Intent::Theme(_)
+            | Intent::Zoom(_)
+            | Intent::OpenPalette
+            | Intent::Type(_)
+            | Intent::Erase
+            | Intent::Edit(_)
+            | Intent::Delete
+            | Intent::BreakLine
+            | Intent::FillSelection
+            | Intent::Advance(_)
+            | Intent::Save
+            | Intent::SaveAs
+            | Intent::Root(_)
+            | Intent::Paste
+            | Intent::Undo
+            | Intent::Redo
+            | Intent::InsertRows(_)
+            | Intent::RemoveRows
+            | Intent::InsertColumns(_)
+            | Intent::RemoveColumns
+            | Intent::InsertHere
+            | Intent::RemoveHere
+            | Intent::TrimExtraCells => None,
+        };
+        match choice {
+            Some(CloseChoice::Save) if self.outside == Some(false) => {
+                (intent == Intent::Confirm).then_some(CloseChoice::Cancel)
+            }
+            other => other,
+        }
     }
 
     /// 描画命令（色は `colors`）。
@@ -137,7 +246,7 @@ impl ClosePrompt {
         );
         commands.push(DrawCommand::Text {
             baseline: question,
-            text: alloc::string::String::from(QUESTION),
+            text: alloc::string::String::from(self.question()),
             color: colors.text(),
             clip: frame,
             role: TextRole::Chrome,
@@ -158,7 +267,7 @@ impl ClosePrompt {
             );
             commands.push(DrawCommand::Text {
                 baseline,
-                text: alloc::string::String::from(choice.label()),
+                text: alloc::string::String::from(self.label(choice)),
                 color: colors.text(),
                 clip: rect,
                 role: TextRole::Chrome,
@@ -207,6 +316,28 @@ mod tests {
     }
 
     #[test]
+    fn outside_rescue_choices_match_the_available_source_and_enter_is_safe() {
+        let available = ClosePrompt::outside(view(), true);
+        assert_eq!(available.buttons().len(), 3);
+        assert_eq!(
+            available.choice_for(Intent::Confirm),
+            Some(CloseChoice::Save)
+        );
+        let lost = ClosePrompt::outside(view(), false);
+        assert_eq!(lost.buttons().len(), 2);
+        assert_eq!(lost.choice_for(Intent::Confirm), Some(CloseChoice::Cancel));
+        assert_eq!(lost.choice_for(Intent::Type('s')), None);
+        for (choice, rect) in lost.buttons() {
+            assert_ne!(choice, CloseChoice::Save);
+            assert_eq!(lost.choice_at(rect.origin()), Some(choice));
+            assert!(
+                rect.origin().x() + rect.size().width()
+                    <= lost.frame().origin().x() + lost.frame().size().width()
+            );
+        }
+    }
+
+    #[test]
     fn the_box_is_centred_and_the_buttons_sit_inside_it_from_left_to_right() {
         let prompt = ClosePrompt::new(view());
         let frame = prompt.frame();
@@ -216,7 +347,13 @@ mod tests {
             "{frame:?}"
         );
         let buttons = prompt.buttons();
-        assert_eq!(buttons.map(|(choice, _)| choice), CloseChoice::ALL);
+        assert_eq!(
+            buttons
+                .iter()
+                .map(|&(choice, _)| choice)
+                .collect::<Vec<_>>(),
+            CloseChoice::ALL
+        );
         for pair in buttons.windows(2) {
             assert!(pair[0].1.origin().x() < pair[1].1.origin().x());
         }

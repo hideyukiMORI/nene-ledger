@@ -28,17 +28,23 @@ pub fn target_state(path: &Path) -> Result<SaveTarget, ErrorKind> {
 /// 原本の情報を読めないとき。
 pub fn stamp_of(path: &Path) -> Result<FileStamp, ErrorKind> {
     let metadata = std::fs::metadata(path).map_err(|error| error.kind())?;
+    Ok(stamp_of_metadata(&metadata))
+}
+
+/// パスまたは開いたままのファイルから得た情報を、同じ規則で原本の印へ写す。
+#[must_use]
+pub fn stamp_of_metadata(metadata: &std::fs::Metadata) -> FileStamp {
     let modified = metadata
         .modified()
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map(|since| (since.as_secs(), since.subsec_nanos()));
     #[cfg(unix)]
-    let identity = Some(unix_identity(&metadata));
+    let identity = Some(unix_identity(metadata));
     // 🔴 Windows のファイル ID は std では読めない（`windows_by_handle` は不安定）。大きさと更新日時だけで比べる。
     #[cfg(not(unix))]
     let identity = None;
-    Ok(FileStamp::new(metadata.len(), modified, identity))
+    FileStamp::new(metadata.len(), modified, identity)
 }
 
 /// Unix の dev と inode。

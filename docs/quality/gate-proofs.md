@@ -1506,6 +1506,32 @@ applicationの `the_next_ragged_row_is_searched_like_a_find` と `find_and_repla
 - 読み取り専用の独立レビュー：scanの既存検出の維持、storeのAPI別例外、同じ行の別禁止APIの検出を確認し、追加指摘なし。
 - 限界：別名・間接呼び出し・引数の道筋・許可ファイル内で原本を渡す誤りは証明しない。原本保全の全体をこのゲートだけで保証したとは扱わない。
 
+
+## 124. 保持した古い原本からだけ別名保存する（GitHub Issue #552・FILE-01・ADR 0039）
+
+2026-12-03。施主が「古い原本が読める場合だけ別名保存」を受理。失われた原本の救出方式は別途扱う。
+
+- `Source::metadata` が開いたままの口の情報を返し、storeの `stamp_of_metadata` がパスと同じ規則で印にする。別名保存は計画の前と置換直前に保持原本の印を比べる。外部変更後の元の保存先は拒み、形式を変える書き出しのパス監視は維持する。
+- 既存の `ClosePrompt` を再利用。古い原本が使えれば別名保存／捨てて読み直す／取消、使えなければ後二つだけでEnterは取消。確定前の入力も保護し、明示した破棄はF5と同じ読込経路へ渡す。閉じる前の保存も救出可能なら別名へ進む。
+- 元の行を確定した後の再読込要求は、外部変更中には返さず保持する。SaveAs取消後も古い索引で読まず、原本の復帰後に再開する。
+
+| 検証 | 結果 |
+| --- | --- |
+| app `saving::tests::rescue_` | Linux・Windowsで4件成功。外部置換後の編集保存と外部変更の保全、原本と同じ保存先の拒否、原本削除後の別名保存、その場の書換えと保存中変更の拒否 |
+| application `outside_rescue` | Linux・Windowsで6件成功。確認・取消・未確定入力・SaveAs・明示破棄・閉じる・元の行の再読込保留。最後の再読込保留は修正前失敗→修正後成功 |
+| Windowsの名前比較 | 削除済み原本の `removed.csv` / `REMOVED.CSV` は修正前に拒否漏れを再現し、修正後成功。adapters-windows `path_names::tests` 1件も成功（ASCII・アクセント付き文字） |
+| 既存の直接境界 | application `close_prompt` 既存3件・`closing_` 7件・`reloading_over_edits` 1件・`raw_record_root_commands` 1件成功。store `locating::tests::two_spellings` 1件成功。app `unrepresentable_cells_and_the_same_file` は両OSで1件成功 |
+| X11（Xvfb） | 未確定セル→外部置換→救出確認→取消→Ctrl+Shift+Sで保存。外部変更のバイト不変、引用符を含む救出結果一致。救出先をその場で書換えた場合は別名保存が出ず、Enter取消で入力保持、明示破棄で読み直す |
+| 書き出しとの境界 | 未保存編集→Shift_JIS往復警告待ち→外部置換→再アクティブ化→救出確認取消→別名保存成功をX11で操作。取り消した書き出し先は未生成、原本と救出先をバイト照合 |
+| 規約 | 変更したクレートの全target clippyはLinux・Windows向けで成功。整形・規約506ファイル・差分空白検査成功 |
+| 独立レビュー | 読み取り専用。往復警告待ちの状態残留とWindowsの不存在名の大小文字判定を指摘・修正して再確認。元の行の再読込保留も追加指摘なし |
+
+WindowsのexeはWindows上で直接実行した。Windows画面・IMEの確認ではない。X11は隔離した表示で、既存の原本や利用者の窓を操作していない。
+
+依存：既存Windows依存へ `Win32_Globalization` 機能を追加。前後の `cargo tree --locked -p nene-ledger-adapters-windows --target x86_64-pc-windows-gnu --prefix none` は一致し、クレート・Cargo.lock・許可ライセンスは不変（deny.tomlに記録）。`path_names::same_name` のOS呼出しに `#[expect(unsafe_code, reason = "RS-010: …")]` を1件追加。保存スキーマの変更なし。
+
+限界：原本の検出は従来どおり大きさ・更新日時・取得できる同一性で、内容のハッシュではない。古い原本を失ったときの編集救出は未実装。Windowsの名前比較が失敗した場合、大小文字だけが異なる名前はcase-sensitiveフォルダでも保守的に拒む。
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

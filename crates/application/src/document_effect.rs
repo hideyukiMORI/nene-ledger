@@ -1,5 +1,7 @@
 //! 意図を取り込んだ後に、合成ルートがすること。
 
+use crate::window_view::WindowView;
+
 /// 意図を取り込んだ後に、合成ルートがすること。読むのは合成ルート（原本と索引を持つ）だけ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DocumentEffect {
@@ -25,6 +27,8 @@ pub enum DocumentEffect {
     /// 受け取り、保存を始めたら `Document::begin_saving`、終わったら `Document::saved_as` か `Document::save_failed`、
     /// やめたら `Document::save_as_cancelled` を呼ぶ。
     SaveAs,
+    /// 確認済みの編集破棄後、F5と同じ経路で原本を読み直す。
+    Reload(WindowView),
     /// 裏の保存をやめる（保存の途中の Esc・SAVE-02）。やめたら `Document::save_failed` が届く。
     StopSaving,
     /// 裏で探す（`Document::take_find_pass` で 1 回分を取り、当たりを `Document::found` に返す・ADR 0030 の決定 4）。

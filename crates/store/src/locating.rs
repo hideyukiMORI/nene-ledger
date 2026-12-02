@@ -12,13 +12,24 @@ pub fn folder_of(current: Option<&Path>) -> PathBuf {
     std::fs::canonicalize(folder).unwrap_or_else(|_error| folder.to_path_buf())
 }
 
-/// `target` が、今のファイル `current` と同じファイルか（道筋を解いて比べる。どちらかが無ければ同じでない）。
+/// `target` が今のファイル `current` と同じ保存先か。無いファイルは既存の親フォルダと名前で比べる。
 #[must_use]
-pub fn same_file(current: Option<&Path>, target: &Path) -> bool {
-    let resolved = |path: &Path| std::fs::canonicalize(path).ok();
+pub fn same_file(current: Option<&Path>, target: &Path, compare: fn(&Path, &Path) -> bool) -> bool {
+    let resolved = |path: &Path| {
+        std::fs::canonicalize(path).ok().or_else(|| {
+            let name = path.file_name()?;
+            let parent = path
+                .parent()
+                .filter(|path| !path.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            std::fs::canonicalize(parent)
+                .ok()
+                .map(|parent| parent.join(name))
+        })
+    };
     current
         .and_then(resolved)
-        .is_some_and(|current| resolved(target) == Some(current))
+        .is_some_and(|current| resolved(target).is_some_and(|target| compare(&current, &target)))
 }
 
 #[cfg(test)]
@@ -42,8 +53,11 @@ mod tests {
         let file = folder.join("a.csv");
         std::fs::write(&file, b"a").unwrap();
         let dotted = folder.join("inner").join("..").join("a.csv");
-        assert!(same_file(Some(&file), &dotted));
-        assert!(!same_file(Some(&file), &folder.join("none.csv")));
-        assert!(!same_file(None, &file));
+        assert!(same_file(Some(&file), &dotted, Path::eq));
+        assert!(!same_file(Some(&file), &folder.join("none.csv"), Path::eq));
+        assert!(!same_file(None, &file, Path::eq));
+        std::fs::remove_file(&file).unwrap();
+        assert!(same_file(Some(&file), &dotted, Path::eq));
+        assert!(!same_file(Some(&file), &folder.join("none.csv"), Path::eq));
     }
 }
