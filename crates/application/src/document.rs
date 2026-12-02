@@ -582,9 +582,19 @@ impl Document {
     }
 
     /// 形式 `format` で書き出した。題名・未保存の印・履歴・書き換えは変えない（ADR 0036 の決定 3）。
-    pub fn exported(&mut self, format: ExportFormat) {
+    pub fn exported(&mut self, format: ExportFormat) -> DocumentEffect {
         self.writing = None;
         self.notice = Some(Notice::Export(ExportNotice::Written(format)));
+        if self.closing != CloseState::AfterSave {
+            return DocumentEffect::Stay;
+        }
+        // 書き出しは原本の保存ではない。閉じる前に、未保存の編集を通常の経路で保存する。
+        if self.has_unsaved() {
+            self.choose_close(CloseChoice::Save)
+        } else {
+            self.closing = CloseState::Finished;
+            DocumentEffect::Stay
+        }
     }
 
     /// 書き出せなかった。理由 `notice` を知らせる。表せない字のあるセルがあったなら、最初のセル `first`（表の行の位置・
@@ -596,6 +606,9 @@ impl Document {
         window: WindowView,
     ) -> DocumentEffect {
         self.writing = None;
+        if self.closing == CloseState::AfterSave {
+            self.closing = CloseState::Open;
+        }
         let effect = match first {
             Some((row, column)) => {
                 self.apply(Intent::GoTo(GoToTarget::at_cell(row, column)), window)
@@ -11971,6 +11984,90 @@ mod tests {
             "書き出しました（UTF-8 · カンマ · CRLF · 引用符 要るときだけ） · 今のファイルはそのままです",
         );
         text_at(&frame, "● e.csv — NeNe Ledger");
+    }
+
+    /// 書き出しの失敗・取消後に、閉じる待機で操作を塞がない（GitHub Issue #566）。
+    #[test]
+    fn closing_during_export_failure_preserves_edits_and_releases_the_wait() {
+        for problem in [SaveProblem::Cancelled, SaveProblem::Locked] {
+            let mut document = editable();
+            typed(&mut document, "x");
+            document.apply(Intent::Confirm, normal());
+            let edits = document.edits().clone();
+            document.begin_exporting();
+            assert!(!document.ask_close());
+            assert_eq!(
+                document.apply(Intent::Confirm, normal()),
+                DocumentEffect::Stay
+            );
+            document.export_failed(ExportNotice::Failed(problem), None, normal());
+            assert_eq!(document.close_state(), CloseState::Open);
+            assert!(!document.is_saving());
+            assert_eq!(document.edits(), &edits);
+            assert!(document.has_unsaved());
+        }
+    }
+
+    #[test]
+    fn closing_during_export_success_saves_the_source_before_finishing() {
+        let mut document = editable();
+        typed(&mut document, "x");
+        document.apply(Intent::Confirm, normal());
+        let edits = document.edits().clone();
+        document.begin_exporting();
+        assert!(!document.ask_close());
+        document.apply(Intent::Confirm, normal());
+        let format = ExportFormat::starting(summary().format(), None);
+        assert_eq!(document.exported(format), DocumentEffect::Save);
+        assert_eq!(document.close_state(), CloseState::AfterSave);
+        assert_eq!(document.edits(), &edits);
+        document.begin_saving();
+        document.saved();
+        assert_eq!(document.close_state(), CloseState::Finished);
+    }
+
+    #[test]
+    fn closing_during_export_of_an_untitled_table_asks_for_its_save_target() {
+        let mut document = closed(Document::blank(String::from("無題"), summary()));
+        reread(&mut document, &[]);
+        typed(&mut document, "x");
+        document.apply(Intent::Confirm, normal());
+        document.begin_exporting();
+        document.ask_close();
+        document.apply(Intent::Confirm, normal());
+        let format = ExportFormat::starting(summary().format(), None);
+        assert_eq!(document.exported(format), DocumentEffect::SaveAs);
+        assert!(document.has_unsaved());
+        document.save_as_cancelled();
+        assert_eq!(document.close_state(), CloseState::Open);
+        assert!(document.has_unsaved());
+    }
+
+    #[test]
+    fn closing_during_export_keeps_cancel_discard_and_clean_close_distinct() {
+        let format = ExportFormat::starting(summary().format(), None);
+        let mut clean = editable();
+        clean.begin_exporting();
+        clean.ask_close();
+        clean.apply(Intent::Confirm, normal());
+        assert_eq!(clean.exported(format), DocumentEffect::Stay);
+        assert_eq!(clean.close_state(), CloseState::Finished);
+        for (choice, expected) in [
+            (Intent::Cancel, CloseState::Open),
+            (Intent::Type('d'), CloseState::Finished),
+        ] {
+            let mut document = editable();
+            typed(&mut document, "x");
+            document.apply(Intent::Confirm, normal());
+            document.begin_exporting();
+            document.ask_close();
+            document.apply(choice, normal());
+            assert_eq!(document.exported(format), DocumentEffect::Stay);
+            assert_eq!(document.close_state(), expected);
+            assert!(document.has_unsaved());
+            document.export_failed(ExportNotice::Failed(SaveProblem::Cancelled), None, normal());
+            assert_eq!(document.close_state(), expected);
+        }
     }
 
     /// 表せない字のあるセルがあって書き出せなければ、最初のセルへ移って数を言う（ADR 0036 の決定 5）。
