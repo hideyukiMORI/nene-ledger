@@ -10,7 +10,7 @@
 - `skipK`: 参照の先頭の K 行（K ≤ 32）を前書きとして飛ばした以外は一致
 - `MISMATCH`: 値の読み違い
 
-表の最後の列（`expected_at_<版>`）と判定が違うファイルを並べ、`MISMATCH` が 1 つでもあれば終了 1。
+表の最後の列（`expected_at_<版>`）と判定が違うファイルを並べ、`MISMATCH` または製品CLIの非0終了（`FAIL`）が1つでもあれば終了1。
 `--update <版の名前>` を付けると、最後の列をこの判定で書き直す（判別を変える PR で使い、変わったファイルを本文に書く）。
 置き場に無いファイルは数えるだけで飛ばす（`fetch.py` で取得する）。Python の標準ライブラリだけを使う。
 """
@@ -89,7 +89,8 @@ def main():
                 kept = row[expected_field] if v == 'absent' else v
                 writer.writerow([row[name] for name in fields[:-1]] + [kept])
         print(f'{args.sources} の最後の列を {new_field} で書き直した')
-    return 1 if summary.get('MISMATCH') else 0
+    failed = summary.get('MISMATCH') or any(v.startswith('FAIL') for v in verdicts)
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':
