@@ -287,10 +287,8 @@ fn run_window(
         .map_err(|failure| format!("窓が止まった: {failure:?}"))
 }
 
-/// 開いた先頭の行の画面（行は `opened` から取り出して画面に渡す）。方言の判別に確信が無ければそれを知らせ（Issue #3）、文字のファイルでないようならそちらを知らせる
-/// （知らせは 1 つなので、後のほうが残る）。
+/// 開いた先頭の行の画面。判別の曖昧さやバイナリらしさを既存の状態の行で知らせる（FR-023）。
 fn first_document(opened: &mut opening::Opened) -> nene_ledger_application::document::Document {
-    use nene_ledger_application::notice::Notice;
     let mut document = nene_ledger_application::document::Document::open(
         opened.title().to_owned(),
         opened.summary(),
@@ -298,14 +296,8 @@ fn first_document(opened: &mut opening::Opened) -> nene_ledger_application::docu
         opened.take_rows(),
     );
     document.mark_cut(opened.cuts().to_vec());
-    if let Some(doubt) = opened.doubt() {
-        document.notify(Notice::DialectUnsure {
-            top: doubt.top(),
-            rival: doubt.rival(),
-        });
-    }
-    if opened.looks_binary() {
-        document.notify(Notice::LooksBinary);
+    if let Some(notice) = opened.notice() {
+        document.notify(notice);
     }
     document
 }

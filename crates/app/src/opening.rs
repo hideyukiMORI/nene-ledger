@@ -5,6 +5,8 @@ use std::path::Path;
 use nene_ledger_application::cell_row::CellRow;
 use nene_ledger_application::cut_record::CutRecord;
 use nene_ledger_application::format_summary::FormatSummary;
+use nene_ledger_application::notice::Notice;
+use nene_ledger_application::reading_doubt::ReadingDoubt;
 use nene_ledger_core::binary_sniff::looks_binary;
 use nene_ledger_core::detecting::READ_LIMIT;
 use nene_ledger_core::detection::Detection;
@@ -35,6 +37,7 @@ pub(crate) struct Opened {
     header: Option<HeaderRows>,
     binary: bool,
     doubt: Option<DialectDoubt>,
+    encoding_doubt: Option<TextEncoding>,
 }
 
 impl Opened {
@@ -72,6 +75,22 @@ impl Opened {
     /// 方言の判別に確信が無ければ、その上位 2 つの点数（状態の行で知らせる・Issue #3）。
     pub(crate) fn doubt(&self) -> Option<DialectDoubt> {
         self.doubt
+    }
+
+    /// 開いたときの注意。バイナリ警告を優先し、文字コードと方言の曖昧さは一緒に知らせる（FR-023）。
+    pub(crate) fn notice(&self) -> Option<Notice> {
+        if self.binary {
+            return Some(Notice::LooksBinary);
+        }
+        match (self.doubt(), self.encoding_doubt) {
+            (Some(doubt), encoding) => Some(Notice::ReadingUnsure(ReadingDoubt::Dialect {
+                top: doubt.top(),
+                rival: doubt.rival(),
+                encoding,
+            })),
+            (None, Some(encoding)) => Some(Notice::ReadingUnsure(ReadingDoubt::Encoding(encoding))),
+            (None, None) => None,
+        }
     }
 
     pub(crate) fn title(&self) -> &str {
@@ -116,18 +135,19 @@ pub(crate) fn open(path: &Path) -> Result<Opened, OpenFailure> {
         header: guessed.header(),
         binary: guessed.looks_binary(),
         doubt: guessed.doubt(),
+        encoding_doubt: guessed.encoding_doubt(),
     })
 }
 
 /// 先頭を読んで文字コードを推し量り、BOM の後ろから方言を推し量る。
 pub(crate) fn guess_format(source: &Source) -> Result<Guessed, OpenFailure> {
     let sample = read_sample(source)?;
-    let encoding = EncodingGuess::of(&sample).best();
+    let encoding_guess = EncodingGuess::of(&sample);
+    let encoding = encoding_guess.best();
     let content = after_bom(source, &sample, encoding)?;
     let detection = Detection::of_encoded(content, encoding.units());
-    let format = TextFormat::new(encoding, detection.best());
     let binary = looks_binary(content, encoding.units());
-    Ok(Guessed::new(format, &detection, binary))
+    Ok(Guessed::new(&encoding_guess, &detection, binary))
 }
 
 /// 文字コード `encoding` で、原本 `source` の先頭の標本から方言を推し量る。開くときと、判別の候補を選ぶ段（Issue #3）で
@@ -178,6 +198,65 @@ mod tests {
         let path = directory.join(format!("opening-{name}"));
         std::fs::write(&path, contents).unwrap();
         path
+    }
+
+    /// 確信の有無を、判別から開いた画面の通知まで落とさず渡す（GitHub Issue #633）。
+    #[test]
+    fn encoding_uncertainty_reaches_the_opened_notice() {
+        for (name, bytes, encoding) in [
+            ("sjis", &b"\xB1\xB2\xB3\xB4\n"[..], TextEncoding::ShiftJis),
+            (
+                "euc",
+                &b"\xA4\xA2\xA4\xA4\xA4\xA6\n"[..],
+                TextEncoding::EucJp,
+            ),
+            ("western", &b"caf\xE9\n"[..], TextEncoding::Windows1252),
+            ("utf16le", &b"a\x00\n\x00"[..], TextEncoding::Utf16Le),
+            ("utf16be", &b"\x00a\x00\n"[..], TextEncoding::Utf16Be),
+        ] {
+            let path = written(&format!("uncertain-{name}.csv"), bytes);
+            let opened = open(&path).unwrap();
+            assert_eq!(opened.summary().format().encoding(), encoding, "{name}");
+            assert_eq!(
+                opened.notice(),
+                Some(Notice::ReadingUnsure(ReadingDoubt::Encoding(encoding))),
+                "{name}"
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), bytes, "{name}");
+        }
+    }
+
+    #[test]
+    fn confident_encodings_do_not_warn_and_binary_keeps_priority() {
+        for (name, bytes) in [
+            ("ascii", &b"hello\n"[..]),
+            ("utf8", "日本語\n".as_bytes()),
+            ("bom", &b"\xEF\xBB\xBFhello\n"[..]),
+            ("sjis", &b"\x93\xFA\x96\x7B\x8C\xEA\n"[..]),
+            ("euc", &b"\xC6\xFC\xCB\xDC\xB8\xEC\n"[..]),
+        ] {
+            let path = written(&format!("confident-{name}.csv"), bytes);
+            assert_eq!(open(&path).unwrap().notice(), None, "{name}");
+        }
+        let path = written("uncertain-binary.csv", b"caf\xE9\0\n");
+        let opened = open(&path).unwrap();
+        assert!(opened.encoding_doubt.is_some());
+        assert_eq!(opened.notice(), Some(Notice::LooksBinary));
+    }
+
+    #[test]
+    fn encoding_and_dialect_uncertainty_are_both_reported() {
+        let path = written("both-uncertain.csv", b"a,b;c\n\xB1\xB2,2;3\n");
+        let opened = open(&path).unwrap();
+        let doubt = opened.doubt().unwrap();
+        assert_eq!(
+            opened.notice(),
+            Some(Notice::ReadingUnsure(ReadingDoubt::Dialect {
+                top: doubt.top(),
+                rival: doubt.rival(),
+                encoding: Some(TextEncoding::ShiftJis),
+            }))
+        );
     }
 
     /// 64 KiB の標本の境目に字がまたがる大きなファイルでも、文字コードを取り違えない（GitHub Issue #10）。

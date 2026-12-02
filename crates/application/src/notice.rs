@@ -1,7 +1,5 @@
 //! 状態の行に一度だけ出す知らせ。
 
-use nene_ledger_core::dialect::Dialect;
-
 use crate::columns_notice::ColumnsNotice;
 use crate::export_notice::ExportNotice;
 use crate::find_notice::FindNotice;
@@ -9,6 +7,7 @@ use crate::format_summary::FormatSummary;
 use crate::outside_notice::OutsideNotice;
 use crate::paste_notice::PasteNotice;
 use crate::read_only_notice::ReadOnlyNotice;
+use crate::reading_doubt::ReadingDoubt;
 use crate::replace_notice::ReplaceNotice;
 use crate::rows_notice::RowsNotice;
 use crate::save_problem::SaveProblem;
@@ -117,12 +116,6 @@ pub enum Notice {
     /// 行の後ろの余計なセルを消した数（GitHub Issue #413）。`Some(0)` は消すセルが無い、`None` は見出しが無いか列を
     /// 足し消ししたので比べられない。
     Trim(Option<usize>),
-    /// 方言の判別に確信が無い（FR-023・Issue #3）。1 位で開いたことと、迷った相手の読み方を知らせ、候補から選ぶ入口を示す
-    /// （点数の割合だけでは何と迷ったか分からない・GitHub Issue #381）。
-    DialectUnsure {
-        /// 開いた読み方（1 位）。
-        top: Dialect,
-        /// 1 位と競った読み方（`Detection::rival`）。無ければ `None`。
-        rival: Option<Dialect>,
-    },
+    /// 文字コードや方言の判別に確信が無い（FR-023）。開いた読み方と選び直す入口を知らせる。
+    ReadingUnsure(ReadingDoubt),
 }
