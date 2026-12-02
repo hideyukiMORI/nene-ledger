@@ -570,11 +570,12 @@ pub(crate) fn no_network_or_spawning(file: &SourceFile) -> Vec<Violation> {
 /// 書き込みで開く・作る API と、開かずに書く・消す・名前を変える `std::fs` の関数（ADR 0005）。
 ///
 /// 🔴 `fs::write` は Issue #12 で足した。開き方だけを見ていたので、scan の本番のコードに書いても通った（gate-proofs 第 9 節）。
-const WRITING_NAMES: [&str; 15] = [
+const WRITING_NAMES: [&str; 16] = [
     ".write(true",
     ".append(true",
     ".truncate(true",
     ".create(true",
+    ".create_new(true",
     "File::create",
     concat!("Mmap", "Mut"),
     concat!("map_", "mut("),
@@ -591,20 +592,41 @@ const WRITING_NAMES: [&str; 15] = [
 /// 原本を読む区画。
 const READING_CRATE: &str = "crates/scan/";
 
-/// CNF-015 — 読み取りの区画（scan）は書き込みで開かない。原本は保存の置き換えまで書かない（ARC-001 / ARC-005・ADR 0005）。
-pub(crate) fn scan_does_not_write(file: &SourceFile) -> Vec<Violation> {
+/// store の既存の保存経路だけに許す書き込み API。引数の道筋や別名は字句検査では証明しない。
+fn store_write_allowed(path: &str, name: &str) -> bool {
+    (path == "crates/store/src/temporary_file.rs"
+        && matches!(name, ".write(true" | ".create_new(true"))
+        || (path == "crates/store/src/saving.rs"
+            && matches!(
+                name,
+                "fs::rename(" | "fs::remove_file(" | "fs::set_permissions("
+            ))
+        || (path == "crates/store/src/rename_replacing.rs" && name == "fs::rename(")
+}
+
+/// CNF-015 — scan は書かず、store は一時ファイルと保存・置換の担当ファイルだけが書く。
+pub(crate) fn source_writes_are_confined(file: &SourceFile) -> Vec<Violation> {
     let path = file.path();
-    if !(path.starts_with(READING_CRATE) && file.has_extension("rs")) {
+    let reading = path.starts_with(READING_CRATE);
+    let storing = path.starts_with("crates/store/src/");
+    if !((reading || storing) && file.has_extension("rs")) {
         return Vec::new();
     }
     production_lines(file)
         .filter_map(|(number, line)| {
-            let name = WRITING_NAMES.iter().find(|name| line.contains(*name))?;
+            let name = WRITING_NAMES.iter().find(|name| {
+                line.contains(**name) && !(storing && store_write_allowed(path, name))
+            })?;
+            let reason = if reading {
+                "scan は原本を読むだけ（ADR 0005）"
+            } else {
+                "store の書き込みは一時ファイルと保存・置換の既定の担当に限る（ADR 0025）"
+            };
             Some(Violation::new(
                 "CNF-015",
                 path,
                 number,
-                format!("`{name}` は書き込みの経路である。scan は原本を読むだけ（ADR 0005）"),
+                format!("`{name}` は書き込みの経路である。{reason}"),
             ))
         })
         .collect()
@@ -1131,6 +1153,7 @@ mod tests {
         for line in [
             "let f = OpenOptions::new().write(true).open(path)?;\n",
             "let f = File::create(path)?;\n",
+            "let f = options.create_new(true).open(path)?;\n",
             "let m = unsafe { MmapMut::map_mut(&file)? };\n",
             "std::fs::write(path, bytes)?;\n",
             "fs::remove_file(path)?;\n",
@@ -1142,7 +1165,7 @@ mod tests {
             "fs::set_permissions(path, permissions)?;\n",
         ] {
             assert_eq!(
-                rules(&scan_does_not_write(&fixture(
+                rules(&source_writes_are_confined(&fixture(
                     "crates/scan/src/source.rs",
                     line
                 ))),
@@ -1153,21 +1176,82 @@ mod tests {
     }
 
     #[test]
-    fn cnf015_allows_reading_in_scan_and_writing_in_store() {
+    fn cnf015_allows_reading_and_the_existing_store_paths() {
         let reading = fixture(
             "crates/scan/src/source.rs",
             "let f = OpenOptions::new().read(true).open(path)?;\n",
         );
-        assert!(scan_does_not_write(&reading).is_empty());
-        let store = fixture("crates/store/src/save.rs", "let f = File::create(path)?;\n");
-        assert!(scan_does_not_write(&store).is_empty());
-        let replacing = fixture("crates/store/src/save.rs", "std::fs::rename(from, to)?;\n");
-        assert!(scan_does_not_write(&replacing).is_empty());
+        assert!(source_writes_are_confined(&reading).is_empty());
+        let store = fixture(
+            "crates/store/src/temporary_file.rs",
+            "OpenOptions::new().write(true).create_new(true).open(path)?;\n",
+        );
+        assert!(source_writes_are_confined(&store).is_empty());
+        let replacing = fixture(
+            "crates/store/src/rename_replacing.rs",
+            "std::fs::rename(from, to)?;\n",
+        );
+        assert!(source_writes_are_confined(&replacing).is_empty());
         let metadata = fixture(
             "crates/scan/src/source.rs",
             "let len = std::fs::metadata(path)?.len();\n",
         );
-        assert!(scan_does_not_write(&metadata).is_empty());
+        assert!(source_writes_are_confined(&metadata).is_empty());
+    }
+
+    #[test]
+    fn cnf015_rejects_direct_writes_even_in_store_save_files() {
+        for path in [
+            "crates/store/src/temporary_file.rs",
+            "crates/store/src/saving.rs",
+            "crates/store/src/rename_replacing.rs",
+            "crates/store/src/new_writer.rs",
+        ] {
+            for line in [
+                "File::create(target)?;\n",
+                "std::fs::write(target, bytes)?;\n",
+                "fs::copy(source, target)?;\n",
+                "OpenOptions::new().append(true).open(target)?;\n",
+                "OpenOptions::new().truncate(true).open(target)?;\n",
+                "OpenOptions::new().create(true).open(target)?;\n",
+            ] {
+                assert_eq!(
+                    rules(&source_writes_are_confined(&fixture(path, line))),
+                    vec!["CNF-015"],
+                    "{path}: {line}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn cnf015_store_exceptions_are_specific_to_the_api_and_path() {
+        for (allowed, line) in [
+            ("temporary_file.rs", "options.write(true);\n"),
+            ("temporary_file.rs", "options.create_new(true);\n"),
+            ("saving.rs", "fs::remove_file(temporary)?;\n"),
+            (
+                "saving.rs",
+                "fs::set_permissions(temporary, permissions)?;\n",
+            ),
+            ("saving.rs", "fs::rename(temporary, target)?;\n"),
+            ("rename_replacing.rs", "fs::rename(temporary, target)?;\n"),
+        ] {
+            let path = format!("crates/store/src/{allowed}");
+            assert!(source_writes_are_confined(&fixture(&path, line)).is_empty());
+            let misplaced = fixture("crates/store/src/new_writer.rs", line);
+            assert_eq!(
+                rules(&source_writes_are_confined(&misplaced)),
+                vec!["CNF-015"]
+            );
+        }
+        let integration = fixture("crates/store/tests/saving.rs", "fs::write(path, bytes);\n");
+        assert!(source_writes_are_confined(&integration).is_empty());
+        let unit = fixture(
+            "crates/store/src/saving.rs",
+            "#[cfg(test)]\nmod tests {\n    fs::write(path, bytes);\n}\n",
+        );
+        assert!(source_writes_are_confined(&unit).is_empty());
     }
 
     #[test]
@@ -1176,7 +1260,7 @@ mod tests {
             "crates/scan/src/source.rs",
             "//! scan\n#[cfg(test)]\nmod tests {\n    let f = File::create(path);\n}\n",
         );
-        assert!(scan_does_not_write(&file).is_empty());
+        assert!(source_writes_are_confined(&file).is_empty());
     }
 
     // ── CNF-012 ────────────────────────────────────────────────────────────

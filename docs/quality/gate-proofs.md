@@ -1495,6 +1495,17 @@ applicationの `the_next_ragged_row_is_searched_like_a_find` と `find_and_repla
 - application全target clippy・整形・規約検査・差分の空白検査：成功。抑制追加なし。
 - ADR 0024の既存検証は第110節の `save_planning::tests` 18件・`edit_history::tests` 4件の成功を再利用。該当する無変更保存・固定入力の保全・Undo/Redo実装とテスト本体は不変。M2全体の完了を意味しない。
 
+## 123. 保存クレートの書込みAPIを担当ファイルに限定（GitHub Issue #586・CNF-015・ADR 0025）
+
+2026-12-03。製品コードは変更せず、xtaskの既存字句検査を `store/src/` に広げた。
+
+- scanの既存拒否を維持し、`.create_new(true` も検出する。storeでは一時ファイル生成・保存の片付けと属性・保存先へのrenameを、既存の担当ファイルとAPIの組合せだけに許可する。
+- `cargo test --locked -p xtask cnf015`：5件成功。scanの拒否と読込、storeの直接書込み24通り、許可APIの担当内外、テストモジュールと結合テストの除外を確認。
+- 実ファイルの発火確認：`temporary_file.rs` に `File::create`、`save_job.rs` に `fs::write` を本番コードとして一時挿入した各回で、`make conformance`と同じxtask入口がCNF-015を1件報告し失敗。両ファイルを元のバイトへ戻した後、`make conformance` は503ファイルで成功。
+- `cargo clippy --locked -p xtask --all-targets -- -D warnings`・整形・差分空白検査は成功。製品テストは製品コードが不変なので再実行しない。抑制追加なし。
+- 読み取り専用の独立レビュー：scanの既存検出の維持、storeのAPI別例外、同じ行の別禁止APIの検出を確認し、追加指摘なし。
+- 限界：別名・間接呼び出し・引数の道筋・許可ファイル内で原本を渡す誤りは証明しない。原本保全の全体をこのゲートだけで保証したとは扱わない。
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。
@@ -1542,7 +1553,7 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 | CNF-012 | 中核と UI の `std::time` / `std::env` | 同上 | xtask |
 | CNF-013 | 許されない依存 | 同上 ＋ 実ファイル（第 5 節） | xtask |
 | CNF-014 | unsafe を許すクレートの lint の表のずれ | 同上 | xtask |
-| CNF-015 | scan の `File::create`・`.write(true`・書き込める写像 | 同上 | xtask |
+| CNF-015 | scan の書込み・store の直接書込みと担当外API | 単体テスト ＋ 実ファイル（第123節） | xtask |
 | CNF-016 | どのクレートでも `std::net`・`new_window` の外の `Command`・`Win32_Networking` | 同上 ＋ 実ファイル（第 95 節） | xtask |
 | GIT-001 | `Closes #N` の無い PR 本文 | 単体テスト ＋ CI の `make ci`（第 51 節） | xtask |
 | GIT-002 | 形の違う枝名・`main` への直接 push | `validate-git`（第 6 節）＋ ruleset（第 51 節） | xtask / GitHub |
