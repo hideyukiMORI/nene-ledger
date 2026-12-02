@@ -690,8 +690,8 @@ impl Viewer {
                 Ok(job) => self.totals = Some(job),
                 Err(_failure) => self.document.totals_report(SelectionTotals::Failed),
             }
-        } else if let Ok((rows, _cuts)) = self.read_lines(first_line, count, None) {
-            self.document.count_totals(first_line, &rows);
+        } else if let Ok((rows, cuts)) = self.read_lines(first_line, count, None) {
+            self.document.count_totals(first_line, (&rows, &cuts));
         }
     }
 
@@ -966,7 +966,9 @@ impl Viewer {
     fn totals_report(&mut self) -> Option<SelectionTotals> {
         let job = self.totals.as_mut()?;
         let report = match job.take_result() {
-            Some(Ok(RangeOutcome::Finished(fold))) => SelectionTotals::Counted(fold.stats()),
+            Some(Ok(RangeOutcome::Finished(fold))) => fold
+                .stats()
+                .map_or(SelectionTotals::Truncated, SelectionTotals::Counted),
             Some(Ok(RangeOutcome::Cancelled)) => SelectionTotals::Stopped,
             Some(Err(_failure)) => SelectionTotals::Failed,
             None => {

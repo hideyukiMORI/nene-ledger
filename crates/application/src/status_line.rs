@@ -696,6 +696,9 @@ pub fn totals_status(totals: SelectionTotals) -> Option<String> {
         )),
         SelectionTotals::Stopped => Some(String::from("合計を止めました")),
         SelectionTotals::Failed => Some(String::from("合計を出せませんでした")),
+        SelectionTotals::Truncated => {
+            Some(String::from("長い行の全体を読めないため、合計を出せません"))
+        }
     }
 }
 

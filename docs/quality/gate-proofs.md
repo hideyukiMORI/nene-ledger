@@ -1397,6 +1397,24 @@ Windowsの画面は今回未確認。切り詰めた行を含む範囲集計の�
 
 ---
 
+## 116. 切り詰めた行の部分集計を完全な結果として出さない（GitHub Issue #571）
+
+2026-12-03。FR-003 / FR-005 / FR-026 / VIEW-14 / QLT-001 / QLT-013。
+
+画面内・範囲の再読込・バックグラウンドの各経路で、選択した本文に切り詰めた行があれば `SelectionTotals::Truncated` として件数・合計・平均を出さず、理由を表示する。`CutRecord` の後着時と切り詰め状態の解除時は集計キャッシュを破棄する。見出しと選択範囲外の行は対象外。`TotalsFold` は該当行で完了し、部分の `SelectionStats` を返さない。
+
+- `cargo test --locked -p nene-ledger-application totals`：9件成功。追加2件は表示済み集計への切り詰め情報後着・正常復帰と再読込経路の拒否・見出し/選択外除外。後着時の回帰テストは修正前に失敗した。
+- application `a_range_outside_the_visible_rows` と `a_range_over_the_row_limit`：各1件成功。通常の再読込集計とバックグラウンド要求・中止を維持。
+- `cargo test --locked -p nene-ledger totals_fold`：4件成功。1 MiB超の行を実際に読み、畳み込みの結果が部分集計を返さないこと、見出し・選択外の長い行は妨げないことを確認。
+- `cargo test --locked -p nene-ledger -p nene-ledger-application --target x86_64-pc-windows-gnu --no-run` 後、生成exeをWindowsで直接実行：app `totals_fold` 4件、application `truncated_totals` 2件成功。
+- `cargo clippy --locked -p nene-ledger -p nene-ledger-application --all-targets -- -D warnings` と同じ対象の `--target x86_64-pc-windows-gnu`：成功。規約検査503ファイル、整形、差分空白検査：成功。
+- X11（Xvfb）：通常の2行で件数2、長い行を選ぶと「長い行の全体を読めないため、合計を出せません」、通常の範囲へ戻ると件数2に復帰。原本バイト不変。
+- 読み取り専用の独立レビューで追加指摘なし。
+
+長い行そのものの数値集計は行わず、集計不能として明示する。Windowsの画面は今回未確認。依存・保存スキーマ・`#[expect]`追加なし。成功済みの検証は実装が変わらないPR・統合時に再利用する。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

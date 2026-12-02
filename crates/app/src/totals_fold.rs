@@ -14,6 +14,7 @@ use nene_ledger_scan::window_record::WindowRecord;
 #[derive(Debug)]
 pub(crate) struct TotalsFold {
     stats: SelectionStats,
+    truncated: bool,
     bands: Vec<RowBand>,
     header: Option<HeaderRows>,
     format: TextFormat,
@@ -26,6 +27,7 @@ impl TotalsFold {
     pub(crate) fn new(bands: Vec<RowBand>, header: Option<HeaderRows>, format: TextFormat) -> Self {
         Self {
             stats: SelectionStats::empty(),
+            truncated: false,
             bands,
             header,
             format,
@@ -38,13 +40,17 @@ impl TotalsFold {
         Self { expected, ..self }
     }
 
-    /// 数えた集計。
-    pub(crate) fn stats(&self) -> SelectionStats {
-        self.stats
+    /// 全体を数えた集計。選んだ行を切り詰めていれば出さない。
+    pub(crate) fn stats(&self) -> Option<SelectionStats> {
+        (!self.truncated).then_some(self.stats)
     }
 }
 
 impl RecordFold for TotalsFold {
+    fn is_done(&self) -> bool {
+        self.truncated
+    }
+
     fn record(&mut self, number: u64, record: &WindowRecord) {
         if self.header.is_some_and(|header| header.contains(number)) {
             return;
@@ -52,6 +58,10 @@ impl RecordFold for TotalsFold {
         let Some(band) = self.bands.iter().find(|band| band.rows().contains(&number)) else {
             return;
         };
+        if record.is_truncated() {
+            self.truncated = true;
+            return;
+        }
         let dialect = self.format.dialect();
         let fields = record.record().fields();
         if let Some(expected) = self.expected {
@@ -83,6 +93,53 @@ mod tests {
     use nene_ledger_scan::sparse_index::SparseIndex;
     use std::path::PathBuf;
 
+    #[test]
+    fn truncated_totals_never_publish_a_partial_background_count() {
+        use nene_ledger_core::dialect::Dialect;
+        use nene_ledger_core::text_encoding::TextEncoding;
+        use nene_ledger_scan::window_record::RECORD_READ_LIMIT;
+        use nene_ledger_scan::windowing::read_records;
+
+        let source = Source::from_bytes(&vec![b'1'; RECORD_READ_LIMIT.get() + 1]);
+        let format = TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180());
+        let window = read_records(
+            &source,
+            &SparseIndex::empty(),
+            format,
+            RecordRange::new(0, 1),
+        )
+        .unwrap();
+        let record = &window.records()[0];
+        assert!(record.is_truncated());
+        let mut fold = TotalsFold::new(
+            vec![RowBand::new(1..=2, core::iter::once(0..=0).collect())],
+            Some(HeaderRows::single(0)),
+            format,
+        );
+        fold.record(0, record);
+        fold.record(3, record);
+        assert_eq!(fold.stats(), Some(SelectionStats::empty()));
+        assert!(!fold.is_done());
+        fold.record(1, record);
+        assert_eq!(fold.stats(), None);
+        assert!(fold.is_done());
+        let from = IndexedSource::new(source, SparseIndex::empty(), format);
+        let mut selected = TotalsFold::new(
+            vec![RowBand::new(0..=0, core::iter::once(0..=0).collect())],
+            None,
+            format,
+        );
+        let flow = fold_range(
+            &from,
+            RecordRange::new(0, 1).chunks(1),
+            &mut selected,
+            |_| ControlFlow::Continue(()),
+        )
+        .unwrap();
+        assert_eq!(flow, ControlFlow::Continue(()));
+        assert_eq!(selected.stats(), None);
+    }
+
     /// 見本 `name` を、その場の集計（行を読んで見出しを除く）と、畳み込みとで数える。
     fn both(name: &str, columns: RangeInclusive<usize>) -> (SelectionStats, SelectionStats) {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -109,7 +166,7 @@ mod tests {
             ControlFlow::Continue(())
         });
         assert_eq!(flow.unwrap(), ControlFlow::Continue(()));
-        (at_once, fold.stats())
+        (at_once, fold.stats().unwrap())
     }
 
     #[test]
@@ -142,7 +199,7 @@ mod tests {
                 ControlFlow::Continue(())
             });
             assert_eq!(flow.unwrap(), ControlFlow::Continue(()));
-            let stats = fold.stats();
+            let stats = fold.stats().unwrap();
             (stats.cells(), stats.numbers())
         };
         // 見出しの 2 行（売上・今年 / 前年）を除いた 4 つの数だけ（ADR 0034）。1 行の見出しなら 2 行目が混ざる。
@@ -173,7 +230,7 @@ mod tests {
                 ControlFlow::Continue(())
             });
             assert_eq!(flow.unwrap(), ControlFlow::Continue(()));
-            fold.stats()
+            fold.stats().unwrap()
         };
         assert_eq!(count(Some(3)).ragged_rows(), 2);
         assert_eq!(count(None).ragged_rows(), 0);
