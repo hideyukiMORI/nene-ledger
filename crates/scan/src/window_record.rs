@@ -1,6 +1,7 @@
 //! 範囲の取り出しで返す、1 つのレコード。
 
 use nene_ledger_core::record::Record;
+use nene_ledger_core::structure_summary::StructureSummary;
 
 use crate::block_size::BlockSize;
 use crate::record_length::RecordLength;
@@ -20,6 +21,7 @@ pub struct WindowRecord {
     length: RecordLength,
     bytes: Vec<u8>,
     record: Record,
+    inspection: Option<StructureSummary>,
 }
 
 impl WindowRecord {
@@ -31,7 +33,17 @@ impl WindowRecord {
             length,
             bytes,
             record,
+            inspection: None,
         }
+    }
+
+    /// 表示用に切り詰めた行を、全体を読んで検査した要約。
+    pub(crate) const fn inspection(&self) -> Option<StructureSummary> {
+        self.inspection
+    }
+
+    pub(crate) fn set_inspection(&mut self, inspection: StructureSummary) {
+        self.inspection = Some(inspection);
     }
 
     /// レコードが始まる、原本の中のバイト位置。

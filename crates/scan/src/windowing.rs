@@ -13,6 +13,7 @@ use crate::record_length::RecordLength;
 use crate::record_range::RecordRange;
 use crate::record_span::RecordSpan;
 use crate::record_starts::RecordStarts;
+use crate::record_visit::RecordVisit;
 use crate::record_window::RecordWindow;
 use crate::scan_failure::ScanFailure;
 use crate::source::Source;
@@ -134,12 +135,30 @@ pub(crate) fn read_records_from(
 /// 読み出しの失敗。
 pub(crate) fn visit_records_from<V: FnMut(WindowRecord) -> ControlFlow<()>>(
     source: &Source,
+    reading: (&SparseIndex, TextFormat),
+    range: (Mark, RecordRange),
+    mut visit: V,
+) -> Result<Option<Mark>, ScanFailure> {
+    visit_records_checked(source, reading, range, |event| match event {
+        RecordVisit::Check => ControlFlow::Continue(()),
+        RecordVisit::Record(record) => visit(record),
+    })
+}
+
+/// 境界を探す各塊の前にも中止を確認する、同じ読み取り経路。
+pub(crate) fn visit_records_checked<V: FnMut(RecordVisit) -> ControlFlow<()>>(
+    source: &Source,
     (index, format): (&SparseIndex, TextFormat),
     (mark, range): (Mark, RecordRange),
     mut visit: V,
 ) -> Result<Option<Mark>, ScanFailure> {
     let dialect = format.dialect();
-    let spans = record_spans(source, (index, dialect), mark, range)?;
+    let Some(spans) = record_spans(source, (index, dialect), (mark, range), || {
+        visit(RecordVisit::Check)
+    })?
+    else {
+        return Ok(None);
+    };
     // 境目を探した最後のレコードの番号と始まり（`spans` は範囲の最初のレコードから 1 つずつ続く）。
     let last = spans.last().and_then(|span| {
         let before = u64::try_from(spans.len().checked_sub(1)?).ok()?;
@@ -156,7 +175,7 @@ pub(crate) fn visit_records_from<V: FnMut(WindowRecord) -> ControlFlow<()>>(
             _ => read_batch(source, dialect, batch)?,
         };
         for record in records {
-            if visit(record).is_break() {
+            if visit(RecordVisit::Record(record)).is_break() {
                 return Ok(last);
             }
         }
@@ -254,14 +273,17 @@ fn read_batch(
 /// （BIG-01・公開前の Issue #23）。手間は索引が既に読んだ長さを超えない。
 /// 方言が `UnclosedQuote::Literal` なら、索引が覚えている閉じなかった引用符はその場で、まだ覚えていなければ
 /// ファイルの終わりで、引用符の次から読み直す（ADR 0018 の決定 4）。
-fn record_spans(
+fn record_spans<R>(
     source: &Source,
     (index, dialect): (&SparseIndex, Dialect),
-    mark: Mark,
-    range: RecordRange,
-) -> Result<Vec<RecordSpan>, ScanFailure> {
+    (mark, range): (Mark, RecordRange),
+    mut check: R,
+) -> Result<Option<Vec<RecordSpan>>, ScanFailure>
+where
+    R: FnMut() -> ControlFlow<()>,
+{
     if range.count() == 0 {
-        return Ok(Vec::new());
+        return Ok(Some(Vec::new()));
     }
     let limit = u64::try_from(RECORD_READ_LIMIT.get())?;
     let skip = range.first().saturating_sub(mark.record());
@@ -274,6 +296,9 @@ fn record_spans(
     // 窓ごとに 1 MiB を写す（GitHub Issue #30）。
     let mut size = BlockSize::SIXTY_FOUR_KIBIBYTES;
     loop {
+        if check().is_break() {
+            return Ok(None);
+        }
         let block = source.read_block(starts.position(), size)?;
         size = size.doubled_within(BlockSize::MEBIBYTE);
         if block.is_empty() {
@@ -288,13 +313,13 @@ fn record_spans(
             {
                 wanted.push(start);
             }
-            return Ok(spans(&wanted, RecordLength::Exact(end)));
+            return Ok(Some(spans(&wanted, RecordLength::Exact(end))));
         }
         // 🔴 始まりを 1 つずつ取り出し、要る数がそろったらそこで返す。塊の全部を先に切ると、窓ごとに 1 MiB を切る
         // 手間がかかる（空行だけの 100 MB の `--dump` で 575 s・GitHub Issue #23）。
         for start in block.iter().filter_map(|&byte| starts.step(byte)) {
             if seen == last {
-                return Ok(spans(&wanted, RecordLength::Exact(start)));
+                return Ok(Some(spans(&wanted, RecordLength::Exact(start))));
             }
             if seen >= skip {
                 wanted.push(start);
@@ -309,7 +334,7 @@ fn record_spans(
             .is_some_and(|&start| starts.position().saturating_sub(start) > limit);
         // 今のレコードの番号は mark.record() + seen - 1。索引がその次を数えていなければ止める。
         if long && index.records() <= mark.record().saturating_add(seen) {
-            return Ok(spans(&wanted, RecordLength::MoreThan(limit)));
+            return Ok(Some(spans(&wanted, RecordLength::MoreThan(limit))));
         }
     }
 }

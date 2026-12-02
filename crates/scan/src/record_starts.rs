@@ -102,6 +102,14 @@ impl RecordStarts {
     /// `Shift_JIS` の 1 バイト目の次のバイトが 2 バイト目として正しければ、同じ文字の続きとして状態を変えずに飛ばす。
     /// UTF-16 は 2 バイトそろってから単位の値で状態を進める。どちらも参照実装の `TextUnits` と同じ（ADR 0019）。
     pub(crate) fn step(&mut self, byte: u8) -> Option<u64> {
+        self.step_observed(byte, |_, _| {})
+    }
+
+    /// 同じ遷移を使い、文字の単位がそろった時だけ前後の状態を知らせる（長い行の構造検査）。
+    pub(crate) fn step_observed<F>(&mut self, byte: u8, mut observe: F) -> Option<u64>
+    where
+        F: FnMut(ScanState, ScanState),
+    {
         let here = self.position;
         self.position = self.position.saturating_add(1);
         let units = self.dialect.units();
@@ -132,7 +140,9 @@ impl RecordStarts {
         // ASCII でない単位は、どの状態でもセルの中身として進む（構造の記号は ASCII だけ）。
         let symbol = u8::try_from(unit).unwrap_or(NOT_ASCII);
         let was_inside = self.state.inside_quotes();
+        let before = self.state;
         let starts = self.advance(symbol);
+        observe(before, self.state);
         if !was_inside && self.state.inside_quotes() {
             self.open_quote = start;
         }
@@ -140,6 +150,12 @@ impl RecordStarts {
             self.phase = CharPhase::Trail;
         }
         starts.then_some(start)
+    }
+
+    /// 閉じた引用符の後ろにUTF-16の半端な1バイトが残ったか。
+    pub(crate) fn has_trailing_half_unit(&self) -> bool {
+        matches!(self.phase, CharPhase::HalfUnit(_))
+            && matches!(self.state, ScanState::QuoteInQuoted | ScanState::AfterClose)
     }
 
     /// 入力が終わった。UTF-16 の単位の 1 バイト目だけが残り、それがレコードの頭なら、そのバイトの位置

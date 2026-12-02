@@ -1,11 +1,11 @@
 //! 原本の構造上の問題を一度の走査で数える（ADR 0038）。
 
-use crate::structure_inspection::has_problem;
 use nene_ledger_application::structure_counts::StructureCounts;
 use nene_ledger_core::header_rows::HeaderRows;
 use nene_ledger_core::structure_problem::StructureProblem;
 use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_scan::record_fold::RecordFold;
+use nene_ledger_scan::structure_inspection::summary;
 use nene_ledger_scan::window_record::WindowRecord;
 
 /// 四種類の件数。切り詰めた行は診断しない。
@@ -39,18 +39,22 @@ impl StructureFold {
 }
 
 impl RecordFold for StructureFold {
+    fn inspects_structure(&self) -> bool {
+        true
+    }
+
     fn record(&mut self, number: u64, record: &WindowRecord) {
-        if record.is_truncated() {
+        let Some(summary) = summary(record, self.format) else {
             self.counts.skip();
             return;
-        }
+        };
         for kind in StructureProblem::ALL {
             if kind == StructureProblem::Columns
                 && self.header.is_none_or(|header| number < header.end())
             {
                 continue;
             }
-            if !has_problem(record, self.format, kind, self.expected) {
+            if !summary.has_problem(kind, self.expected) {
                 continue;
             }
             self.counts.add(kind);
