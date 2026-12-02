@@ -1275,6 +1275,29 @@ Windows の exe の `--version`（コマンドプロンプトに結んで書く�
 
 この検証は Windows の画面・IME・倍率・施主の実機確認の代わりではない。公開する版は作っていない。過去の検証の再利用は、変更していない値検索・パレットの経路に限定する。
 
+
+## 110. 元の1レコードを詳細ペインで直して保存する（GitHub Issue #560・ADR 0038 の決定 3〜5）
+
+2026-12-02。EDIT-14 / OPEN-15 / FR-003 / FR-005 / FR-023 / ARC-001 / ARC-011 / UNDO-01。
+
+- `Reader` が既存のレコード読み取りと復号を使い、`CellEditor` / `TextEdit` の詳細ペインに原本の文字を出す。`Records` / `value` で今の方言のセル数を表示し、Enterで確定、Alt+Enterで改行、Escで取り消す。
+- `CellPatch` は既存の余計なセルの除去を一般化した履歴の手。差分は `CellEdits` の Text / Absent のまま。引用符だけの修正も明示したTextを保ち、通常編集のUndoで失わない。分割した追加行とセル差分を一手に束ねる。
+- 原本で観測した幅と、現在も有効な書き直しの幅を分ける。Undoで表示用の幅が残っても、追加行の保存に空セルを補わない。分割した短い行は末尾Absentで長さを保つ。
+- 元の行の確定後は表示の再読込要求を保持し、Enter以外のF8・再選択・保存先キャンセルでも合成ルートが消費する。分割Undoでは残る元の行へカーソルを戻す。
+- 同じ行の未保存変更・列の並び変更・追加行は保存を案内。切り詰めは閉じない引用符を文字として読む設定、不正バイトは文字コードの選び直しを案内する。保存は既存の計画・一時ファイル・置換経路だけを使う。
+
+| 対象 | 実行・結果 |
+| --- | --- |
+| 再分割・編集・保存の回帰 | `cargo test --locked -p nene-ledger-application raw_record_`：11件成功。無変更・Esc、引用符だけの修正と後続編集のUndo、複数行の一手Undo/Redo、短い行・空行、他の行のバイト保全、末尾改行なしの行を空にする操作、既存追加行があるときの拡張Undo、F8・SaveAs後の再読込。末尾空行の消失と引用符修正の消失は修正前に失敗を再現 |
+| 原本の読み取り | `cargo test --locked -p nene-ledger raw_record_`：3件成功。BOM・引用符・区切り・内包CRLF、UTF-16・Shift_JIS、不正バイト、1 MiB超の切り詰め |
+| Windows上の単体テスト | `cargo test --locked --no-run -p nene-ledger-application -p nene-ledger --target x86_64-pc-windows-gnu` 相当を各パッケージで実行して作成したexeをWSL相互運用で直接実行。application の `raw_record_`：11件、app の `raw_record_`：3件成功 |
+| 直接影響する既存経路 | `cargo test --locked -p nene-ledger-application save_planning::tests`：18件、`edit_history::tests`：4件、`trim`：4件、`rows_`：56件成功。行の論理幅と追加行表示を変えたため、行追加・貼付・Undoの境界を含む。`palette_`：43件中検索期待値1件を追加コマンドに合わせ、該当 `palette_search::tests::closer_matches_come_first` の再実行1件成功 |
+| 規約 | `cargo clippy --locked -p nene-ledger-application -p nene-ledger --all-targets -- -D warnings`、`cargo run --quiet --locked -p xtask -- conformance`：成功（495ファイル）。依存追加・スキーマ追加・`#[expect]`追加なし |
+| X11（Xvfb） | BOM付きUTF-8・2列、閉じた引用符の後ろに文字がある1行と正常20行。`raw` → 元の文字 → 3セルの注意色 → 2セルで注意色解除 → Enter → Undo / Redo → Ctrl+S。続けてAlt+Enterで短い行へ分割 → F8で確定 → 表示の行追加 → Ctrl+S。いずれも実ファイルを照合し、他の20行のバイト一致を確認 |
+| 独立レビュー | 読み取り専用でデータ変更境界をレビュー。末尾空行、確定後の再読込、Undo後の保存幅、分割Undoの移動先を指摘・修正し、対象回帰で確認 |
+
+Windowsの画面・IME・倍率は未確認。長い行の全体検査と外部変更後の救済仕様（#552）は別件。公開する版は作っていない。確認済みの検証は実装が変わらないPR・統合時に再利用する。
+
 ---
 
 ## 7. active の規則と、その証明

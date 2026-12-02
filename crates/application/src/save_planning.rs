@@ -342,7 +342,13 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
             .clone()
             .unwrap_or_else(|| (0..shape.columns()).map(ColumnId::Source).collect());
         for &added in rows {
-            let line = added_line((added, &columns), edits, shape, self.dialect)?;
+            let width = if self.restructured.is_some() {
+                columns.len()
+            } else {
+                edits.added_width(RowId::Added(added), columns.len())
+            };
+            let kept = columns.get(..width).unwrap_or(&columns);
+            let line = added_line((added, kept), edits, shape, self.dialect)?;
             self.plan.text(&line);
             self.plan.text(line_break);
         }
@@ -414,7 +420,7 @@ fn row_pieces<F>(
             .fields()
             .get(column)
             .is_some_and(|field| field.quoted());
-        let lone_empty = text.is_empty() && record.fields().len() == 1;
+        let lone_empty = text.is_empty() && kept.unwrap_or(record.fields().len()) == 1;
         let cell = written_cell(
             text,
             was_quoted || lone_empty,

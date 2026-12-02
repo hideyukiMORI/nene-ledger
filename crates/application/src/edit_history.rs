@@ -18,10 +18,10 @@ use nene_ledger_core::column_order::ColumnOrder;
 use nene_ledger_core::row_id::RowId;
 use nene_ledger_core::row_order::RowOrder;
 
+use crate::cell_patch::CellPatch;
 use crate::column_change::ColumnChange;
 use crate::edit_step::EditStep;
 use crate::row_change::RowChange;
-use crate::trim_change::TrimChange;
 
 /// 元に戻す・やり直すの履歴と、触ったセルのファイルの値。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +31,8 @@ pub struct EditHistory {
     sources: BTreeMap<(RowId, ColumnId), String>,
     /// 履歴が変わるたびに 1 つ進む数（積む・戻す・やり直す・保存した）。切り取りの枠が古くないかを見る。
     revision: u64,
+    /// 現在の履歴に残る行の書き直しの最大幅。0なら通常のセル編集で履歴を検索しない。
+    rewritten_width: usize,
 }
 
 impl EditHistory {
@@ -42,6 +44,7 @@ impl EditHistory {
             undone: Vec::new(),
             sources: BTreeMap::new(),
             revision: 0,
+            rewritten_width: 0,
         }
     }
 
@@ -65,9 +68,10 @@ impl EditHistory {
     }
 
     /// 行の後ろの余計なセルを消す `change` を差分 `edits` に行い、1 手として積む（GitHub Issue #413）。やり直しの列は捨てる。
-    pub fn record_trim(&mut self, change: TrimChange, edits: &mut CellEdits) {
+    pub fn record_patch(&mut self, change: CellPatch, edits: &mut CellEdits) {
         change.redo(edits);
-        self.done.push(EditStep::Trim(change));
+        self.rewritten_width = self.rewritten_width.max(change.written_width());
+        self.done.push(EditStep::Patch(change));
         self.undone.clear();
         self.advance();
     }
@@ -106,6 +110,9 @@ impl EditHistory {
         if steps.is_empty() {
             return;
         }
+        self.rewritten_width = self
+            .rewritten_width
+            .max(steps.iter().map(rewrite_width).max().unwrap_or(0));
         self.done.push(EditStep::Batch(steps));
         self.undone.clear();
         self.advance();
@@ -117,6 +124,9 @@ impl EditHistory {
         (edits, order, columns): (&mut CellEdits, &mut RowOrder, &mut ColumnOrder),
     ) -> Option<EditStep> {
         let step = self.done.pop()?;
+        if rewrite_width(&step) > 0 {
+            self.rewritten_width = self.done.iter().map(rewrite_width).max().unwrap_or(0);
+        }
         let taken = self.undo_step(&step, (edits, order, columns));
         self.undone.push(step);
         self.advance();
@@ -130,6 +140,7 @@ impl EditHistory {
     ) -> Option<EditStep> {
         let step = self.undone.pop()?;
         self.redo_step(&step, (edits, order, columns));
+        self.rewritten_width = self.rewritten_width.max(rewrite_width(&step));
         self.done.push(step.clone());
         self.advance();
         Some(step)
@@ -158,7 +169,7 @@ impl EditHistory {
                 change.undo(columns);
                 step.clone()
             }
-            EditStep::Trim(change) => {
+            EditStep::Patch(change) => {
                 change.undo(edits);
                 step.clone()
             }
@@ -186,7 +197,7 @@ impl EditHistory {
             }
             EditStep::Rows(change) => change.redo(order),
             EditStep::Columns(change) => change.redo(columns),
-            EditStep::Trim(change) => change.redo(edits),
+            EditStep::Patch(change) => change.redo(edits),
             EditStep::Batch(steps) => {
                 for inner in steps {
                     self.redo_step(inner, (&mut *edits, &mut *order, &mut *columns));
@@ -209,6 +220,12 @@ impl EditHistory {
                 source.clone_from(value);
             }
         }
+    }
+
+    /// 現在も有効な元の行の書き直しの最大幅。原本から観測した幅とは分けて持つ。
+    #[must_use]
+    pub const fn rewritten_width(&self) -> usize {
+        self.rewritten_width
     }
 
     /// 履歴が変わるたびに進む数。同じなら、その間に表の値も並びも変わっていない。
@@ -241,7 +258,13 @@ impl EditHistory {
             .sources
             .get(&(row, column))
             .is_some_and(|source| source == change.after());
-        let _previous = if same_as_file {
+        let forced = same_as_file
+            && self.rewritten_width > 0
+            && self
+                .done
+                .iter()
+                .any(|step| rewrites_cell(step, row, column));
+        let _previous = if same_as_file && !forced {
             edits.clear(row, column)
         } else {
             edits.set(row, column, CellValue::Text(String::from(change.after())))
@@ -249,11 +272,29 @@ impl EditHistory {
     }
 }
 
+/// 元の行の明示的な書き直しの最大幅（通常の編集では履歴走査を省く）。
+fn rewrite_width(step: &EditStep) -> usize {
+    match step {
+        EditStep::Patch(patch) => patch.written_width(),
+        EditStep::Batch(steps) => steps.iter().map(rewrite_width).max().unwrap_or(0),
+        EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) => 0,
+    }
+}
+
+/// まだUndoしていない元の行の修正が、このセルの書き直しを必要としているか。
+fn rewrites_cell(step: &EditStep, row: RowId, column: ColumnId) -> bool {
+    match step {
+        EditStep::Patch(patch) => patch.rewrites(row, column),
+        EditStep::Batch(steps) => steps.iter().any(|inner| rewrites_cell(inner, row, column)),
+        EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) => false,
+    }
+}
+
 /// 手 `step` が行か列の足し消しを含むか（束は中を見る）。
 fn changes_order(step: &EditStep) -> bool {
     match step {
         // 消したセルは保存すると原本から無くなり、列の番号が行の終わりを越えるので、履歴を残せない。
-        EditStep::Rows(_) | EditStep::Columns(_) | EditStep::Trim(_) => true,
+        EditStep::Rows(_) | EditStep::Columns(_) | EditStep::Patch(_) => true,
         EditStep::Cells(_) => false,
         EditStep::Batch(steps) => steps.iter().any(changes_order),
     }

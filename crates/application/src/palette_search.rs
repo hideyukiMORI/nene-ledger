@@ -403,14 +403,15 @@ mod tests {
 
     #[test]
     fn closer_matches_come_first() {
-        // 「もじ」で始まる読みが 4 つ（大きく・小さく・戻す・文字コード）。英語の font は 3 つ。
+        // 「もじ」で始まる読みが先、途中に含む元の行の編集が後。英語の font は 3 つ。
         assert_eq!(
             ids(&commands("moji")),
             vec![
                 CommandId::ZoomIn,
                 CommandId::ZoomOut,
                 CommandId::ZoomReset,
-                CommandId::ChooseEncoding
+                CommandId::ChooseEncoding,
+                CommandId::EditRecord
             ]
         );
         assert_eq!(ids(&commands("zoom")).len(), 3);

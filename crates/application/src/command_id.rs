@@ -134,6 +134,8 @@ pub enum CommandId {
     ShowAbout,
     /// 構造上の問題を種類ごとに一覧する（ADR 0038）。
     Problems,
+    /// 元の1レコードを詳細ペインで直す。
+    EditRecord,
 }
 
 /// 詳細ペインの開閉の操作の名前（今の開閉 `detail` で変わる）。
@@ -169,7 +171,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 
 impl CommandId {
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 57] = [
+    pub const ALL: [Self; 58] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -200,6 +202,7 @@ impl CommandId {
         Self::FindPrevious,
         Self::Replace,
         Self::Problems,
+        Self::EditRecord,
         Self::NextRaggedRow,
         Self::PreviousRaggedRow,
         Self::GoToUnclosedQuote,
@@ -271,6 +274,7 @@ impl CommandId {
             | Self::InsertColumnsLeft
             | Self::InsertColumnsRight
             | Self::RemoveColumns
+            | Self::EditRecord
             | Self::TrimExtraCells
             | Self::MoveColumnsLeft
             | Self::MoveColumnsRight
@@ -357,6 +361,7 @@ impl CommandId {
             Self::InsertColumnsLeft => "左に列を足す",
             Self::InsertColumnsRight => "右に列を足す",
             Self::RemoveColumns => "列を消す",
+            Self::EditRecord => "この行を元の文字のまま直す",
             Self::TrimExtraCells => "この行の見出しより後ろのセルを消す",
             Self::ShowKeys => "キーの一覧を見る…",
             Self::Problems => "問題の一覧…",
@@ -421,6 +426,7 @@ impl CommandId {
             Self::InsertColumnsLeft => "ひだりにれつをたす",
             Self::InsertColumnsRight => "みぎにれつをたす",
             Self::RemoveColumns => "れつをけす",
+            Self::EditRecord => "このぎょうをもとのもじのままなおす",
             Self::TrimExtraCells => "このぎょうのみだしよりうしろのせるをけす",
             Self::ShowKeys => "きーのいちらんをみる",
             Self::Problems => "もんだいのいちらん",
@@ -484,6 +490,7 @@ impl CommandId {
             Self::InsertColumnsLeft => &["insert column left", "add column", "new column"],
             Self::InsertColumnsRight => &["insert column right", "add column", "new column"],
             Self::RemoveColumns => &["delete column", "remove column"],
+            Self::EditRecord => &["raw", "record", "repair", "source row"],
             Self::TrimExtraCells => &["trim", "extra cell", "ragged", "broken row"],
             Self::ShowKeys => &["keys", "shortcuts", "keyboard", "help"],
             Self::Problems => &["problems", "structure", "errors", "check"],
@@ -550,6 +557,7 @@ impl CommandId {
             Self::RemoveRows => &["行の削除", "削除"],
             Self::InsertColumnsLeft | Self::InsertColumnsRight => &["列の挿入", "追加"],
             Self::RemoveColumns => &["列の削除", "削除"],
+            Self::EditRecord => &["元の行", "引用符を直す", "区切りを直す"],
             Self::TrimExtraCells => &["余計なセル", "壊れた行", "列の数", "はみ出し"],
             Self::ShowKeys => &["ショートカット", "キーボード", "ヘルプ"],
             Self::Problems => &["検査", "不正", "引用符", "列数", "文字化け"],
@@ -598,6 +606,7 @@ impl CommandId {
             | Self::SplitColumn
             | Self::JoinColumns
             | Self::InsertColumnsRight
+            | Self::EditRecord
             | Self::TrimExtraCells
             | Self::GoToUnclosedQuote => None,
             // Ctrl++ と Ctrl+- は、列全体を選んでいれば列に、そうでなければ行に効く（ADR 0027 の決定 2）。
@@ -690,6 +699,7 @@ impl CommandId {
             | Self::InsertColumnsLeft
             | Self::InsertColumnsRight
             | Self::RemoveColumns
+            | Self::EditRecord
             | Self::TrimExtraCells
             | Self::ShowKeys
             | Self::Problems
@@ -700,7 +710,6 @@ impl CommandId {
     /// 実行する意図。配色と読み方を選ぶ操作は 2 段目を開くので `None`。
     #[must_use]
     pub fn intent(self) -> Option<Intent> {
-        let ragged = |forward| Intent::Root(RootCommand::FindRagged { forward });
         match self {
             Self::Top => Some(moving(CursorStep::Top)),
             Self::Bottom => Some(moving(CursorStep::Bottom)),
@@ -758,9 +767,15 @@ impl CommandId {
             Self::InsertColumnsLeft => Some(Intent::InsertColumns(ColumnPlace::Left)),
             Self::InsertColumnsRight => Some(Intent::InsertColumns(ColumnPlace::Right)),
             Self::RemoveColumns => Some(Intent::RemoveColumns),
+            Self::EditRecord => Some(Intent::Root(RootCommand::EditRecord)),
             Self::TrimExtraCells => Some(Intent::TrimExtraCells),
         }
     }
+}
+
+/// 指定方向の構造の問題へ進む。
+const fn ragged(forward: bool) -> Intent {
+    Intent::Root(RootCommand::FindRagged { forward })
 }
 
 #[cfg(test)]

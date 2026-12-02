@@ -308,6 +308,10 @@ const fn read_only_status(notice: ReadOnlyNotice) -> &'static str {
 /// ファイルを選ぶ画面が無いときの知らせ（X11・GitHub Issue #344）。
 const NO_FILE_CHOOSER: &str = "ここではファイルを選ぶ画面が出せません。開くファイルは窓に落とすか、起動のときに渡してください";
 
+/// 見出しが無い表で名前を直そうとしたときの案内。
+const NO_HEADER_TO_RENAME: &str =
+    "見出しの行が無いので、列の名前を直せません（パレットの「見出しの行を選ぶ…」で決められます）";
+
 /// 知らせの文言。
 #[must_use]
 pub fn notice_status(notice: Notice) -> String {
@@ -356,15 +360,14 @@ pub fn notice_status(notice: Notice) -> String {
         Notice::ReadingNeedsSave => {
             String::from("変えた所がある間は読み方を変えられません（先に Ctrl+S で保存）")
         }
+        Notice::Record(notice) => crate::record_text::record_message(notice),
         Notice::EditCut => String::from(
             "1 MiB で切り詰めた行のセルは直せません（行の全体を読めないので、保存で元に戻せない）",
         ),
         Notice::Rows(rows) => rows_status(rows),
         Notice::Columns(columns) => columns_status(columns),
         Notice::EditMissingCell => String::from("この行には、この列のセルがありません"),
-        Notice::NoHeaderToRename => String::from(
-            "見出しの行が無いので、列の名前を直せません（パレットの「見出しの行を選ぶ…」で決められます）",
-        ),
+        Notice::NoHeaderToRename => String::from(NO_HEADER_TO_RENAME),
         Notice::DialectUnsure { top, rival } => dialect_unsure_status(top, rival),
         Notice::Unrepresentable(found) => unrepresentable_status(found),
         Notice::Export(export) => export_status(export),

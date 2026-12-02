@@ -179,12 +179,16 @@ impl DetailPainter {
             .saturating_add(name_width)
             .saturating_add(self.metrics.half_width().saturating_mul(4));
         let aux = aux_text(place, content, &column, self.encoding);
+        let aux_color = if place
+            .record_preview()
+            .is_some_and(crate::record_preview::RecordPreview::differs)
+        {
+            self.palette.danger()
+        } else {
+            self.palette.gutter_text()
+        };
         let aux_width = hint_left.saturating_sub(aux_left);
-        self.text_in(
-            area(aux_left, top, aux_width, line),
-            aux,
-            self.palette.gutter_text(),
-        );
+        self.text_in(area(aux_left, top, aux_width, line), aux, aux_color);
     }
 
     /// 本文。値を折り返して、`scroll` 行目からペインの高さに入る行の数まで（`ClientBands::body_lines`）。下に続きが
@@ -615,6 +619,9 @@ fn aux_text(
     column: &str,
     encoding: TextEncoding,
 ) -> String {
+    if let Some(preview) = place.record_preview() {
+        return preview.text();
+    }
     let number = format!("{} 行目", group_digits(place.record().saturating_add(1)));
     // 列の数が見出しと違う行は、そう言う（GitHub Issue #317・専門家ペルソナの 4 巡目）。
     let row = match place.shape() {

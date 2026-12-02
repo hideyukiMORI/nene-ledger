@@ -16,6 +16,7 @@ use crate::bar_marks::BarMarks;
 use crate::body_mapping::{body_count, body_of, record_of};
 use crate::cell_display::single_line;
 use crate::cell_editor::CellEditor;
+use crate::cell_patch::CellPatch;
 use crate::cell_position::CellPosition;
 use crate::cell_restore::CellRestore;
 use crate::cell_row::CellRow;
@@ -43,6 +44,7 @@ use crate::detail_pane::DetailPane;
 use crate::detail_place::DetailPlace;
 use crate::document_effect::DocumentEffect;
 use crate::edit_commit::EditCommit;
+use crate::edit_content::EditContent;
 use crate::edit_history::EditHistory;
 use crate::edit_mode::EditMode;
 use crate::edit_step::EditStep;
@@ -82,6 +84,8 @@ use crate::pointer_shape::PointerShape;
 use crate::press_kind::PressKind;
 use crate::ranges::Ranges;
 use crate::read_only_notice::ReadOnlyNotice;
+use crate::record_notice::RecordNotice;
+use crate::record_text::record_cells;
 use crate::replace_failure::ReplaceFailure;
 use crate::replace_notice::ReplaceNotice;
 use crate::replace_run::ReplaceRun;
@@ -113,7 +117,6 @@ use crate::table_view::TableView;
 use crate::thumb_state::ThumbState;
 use crate::totals_request::TotalsRequest;
 use crate::track_side::TrackSide;
-use crate::trim_change::TrimChange;
 use crate::tsv::{parse_tsv, tsv};
 use crate::unrepresentable_notice::UnrepresentableNotice;
 use crate::view_row::ViewRow;
@@ -198,6 +201,8 @@ pub struct Document {
     columns: ColumnOrder,
     /// 読んだ行の中で最も多い原本のセルの数（表の列の数は、ここから列の並びで数える）。
     source_width: usize,
+    /// 元の行を確定して表示の読み直しを待っている（合成ルートの操作経路でも失わない）。
+    record_reread: bool,
     /// 見出しの各行の、原本の順のセル（列を足し消ししたら並べ直す）。
     header_source: Vec<Vec<String>>,
     /// 書き換えたセル（ADR 0024 の層 2）。画面の表は原本 ＋ これから作る派生値。
@@ -354,6 +359,7 @@ impl Document {
             rows: RowOrder::whole(),
             columns: ColumnOrder::whole(),
             source_width,
+            record_reread: false,
             edits: CellEdits::empty(),
             editor: None,
             filling: None,
@@ -406,7 +412,7 @@ impl Document {
             .line_endings()
             .dominant()
             .unwrap_or(LineEnding::CrLf);
-        let shape = AddedRowShape::new(self.widths.columns().len(), ending);
+        let shape = AddedRowShape::new(self.columns.len(self.logical_source_width()), ending);
         TableChanges::new((&self.rows, &self.columns), &self.edits, shape)
     }
 
@@ -645,6 +651,7 @@ impl Document {
     /// 保存して、置き換えた後のファイルを同じ読み方で開き直した。書き換えを空にし、索引は作り直しを待つ。
     /// カーソルと表示の位置は保ち、今の位置から読み直させる。
     pub fn saved(&mut self) -> DocumentEffect {
+        self.source_width = self.logical_source_width();
         self.writing = None;
         let written = self.edits.rows().iter().fold(0_u64, |sum, (_, columns)| {
             sum.saturating_add(u64::try_from(columns.len()).unwrap_or(u64::MAX))
@@ -663,7 +670,7 @@ impl Document {
         // 保存したとたんに画面の見出しが前の名前に戻る・GitHub Issue #496）。
         self.keep_saved_header();
         self.edits = CellEdits::empty();
-        self.source_width = self.columns.len(self.source_width);
+        self.source_width = self.columns.len(self.logical_source_width());
         self.rows = RowOrder::whole();
         self.columns = ColumnOrder::whole();
         self.baseline = (self.rows.runs().to_vec(), self.columns.runs().to_vec());
@@ -918,9 +925,22 @@ impl Document {
         self.source_width = self.source_width.max(widest);
     }
 
+    /// 原本で観測した幅と、有効な行の書き直しの幅を合わせる。
+    fn logical_source_width(&self) -> usize {
+        self.source_width.max(self.history.rewritten_width())
+    }
+
+    /// 元の行の確定後、表示を読み直す位置。`show` が受け取るまで要求を残す。
+    #[must_use]
+    pub fn record_reread(&self) -> Option<u64> {
+        self.record_reread
+            .then(|| self.line_of(self.view.first_body()))
+    }
+
     /// 表の列の同一性（表の列の順）。
     fn table_ids(&self) -> Vec<ColumnId> {
-        self.columns.columns(self.columns.len(self.source_width))
+        self.columns
+            .columns(self.columns.len(self.logical_source_width()))
     }
 
     /// 表の `column` 列目の同一性（書き換えの差分を引く鍵）。
@@ -986,8 +1006,9 @@ impl Document {
     /// 位置 `first_line` から読んだ行 `rows` に差し替える（動いた先）。見出しは除き、列が増えていればその列の幅だけを足す。
     /// 足した行は空のセルで表の幅まで埋める。見出しを除いて行が残らなければ差し替えない。
     pub fn show(&mut self, first_line: u64, rows: Vec<CellRow>) {
+        self.record_reread = false;
         self.see_source(&rows);
-        let columns = self.columns.len(self.source_width);
+        let columns = self.columns.len(self.logical_source_width());
         let shown: Vec<ViewRow> = rows
             .into_iter()
             .zip(first_line..)
@@ -995,7 +1016,10 @@ impl Document {
                 let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
                 match row {
                     RowId::Source(_) => ViewRow::from_values(line, self.arranged_owned(cells)),
-                    RowId::Added(_) => ViewRow::new(line, &vec![String::new(); columns]),
+                    RowId::Added(_) => ViewRow::new(
+                        line,
+                        &vec![String::new(); self.edits.added_width(row, columns)],
+                    ),
                 }
                 .with_row(row)
             })
@@ -1086,7 +1110,15 @@ impl Document {
             self.notice = Some(self.stale_notice(change));
             return DocumentEffect::Stay;
         }
+        let raw_revision = self.record_editor().map(|_| self.history.revision());
         let effect = self.apply_intent(intent, window);
+        if effect == DocumentEffect::Stay
+            && raw_revision.is_some_and(|before| before != self.history.revision())
+        {
+            return DocumentEffect::Read {
+                first_body: self.view.first_body(),
+            };
+        }
         // カーソルが別のセルへ動いたら、詳細ペインの本文は先頭から（GitHub Issue #454）。
         if self
             .detail_scroll
@@ -1240,6 +1272,12 @@ impl Document {
         }
         if let Intent::Undo | Intent::Redo = intent {
             return self.undo_or_redo(intent == Intent::Redo, window);
+        }
+        if intent == Intent::FillSelection && self.record_editor().is_some() {
+            self.commit_edit();
+            return DocumentEffect::Read {
+                first_body: self.view.first_body(),
+            };
         }
         if intent == Intent::FillSelection {
             return self.fill_selection();
@@ -1479,6 +1517,17 @@ impl Document {
     /// 編集の意図（ADR 0026 の決定 1・2）。欄で受けたら `None`。表の意図として続けるなら、その意図を返す
     /// （確定して動くときは、確定してから動きの意図を返す）。
     fn edit_intent(&mut self, intent: Intent) -> Option<Intent> {
+        if self.record_editor().is_some() && intent == Intent::Detail(DetailKey::Toggle) {
+            self.commit_edit();
+            return Some(intent);
+        }
+        if self.record_editor().is_some() && intent == Intent::Confirm {
+            self.commit_edit();
+            return None;
+        }
+        if self.record_editor().is_some() && intent == Intent::Detail(DetailKey::SwitchTyping) {
+            return None;
+        }
         if self.header_intent(intent) {
             return None;
         }
@@ -1842,7 +1891,9 @@ impl Document {
             | CursorStep::Top
             | CursorStep::Bottom => None,
         };
-        if let Some(next) = next.filter(|&next| next < self.columns.len(self.source_width)) {
+        if let Some(next) =
+            next.filter(|&next| next < self.columns.len(self.logical_source_width()))
+        {
             self.begin_rename(index, next);
         }
     }
@@ -3280,11 +3331,100 @@ impl Document {
         (bottom <= body.size().height()).then_some(PixelRect::new(origin, cell.size()))
     }
 
+    /// 元の行を編集している欄。
+    fn record_editor(&self) -> Option<&CellEditor> {
+        self.editor
+            .as_ref()
+            .filter(|editor| editor.content() == EditContent::Record)
+    }
+
+    /// 元の行を読む前に、変更を失わない条件を確かめて原本のレコード番号を返す。
+    pub fn record_edit_target(&mut self) -> Option<u64> {
+        if self.writing.is_some() || self.closing != CloseState::Open || self.refuses_change() {
+            return None;
+        }
+        if let Some(change) = self.outside.change() {
+            self.notice = Some(self.stale_notice(change));
+            return None;
+        }
+        self.commit_edit();
+        let line = self.line_of(self.selection.cursor().body());
+        let Some(RowId::Source(record)) = self.rows.row_at(line) else {
+            self.notice = Some(Notice::Record(RecordNotice::NoSource));
+            return None;
+        };
+        if !self.columns.is_whole()
+            || !self.order.is_empty()
+            || self.edits.touches_row(RowId::Source(record))
+        {
+            self.notice = Some(Notice::Record(RecordNotice::NeedsSave));
+            return None;
+        }
+        Some(record)
+    }
+
+    /// 読んだ原本の文字列を、詳細ペインの既存の欄で開く。
+    pub fn edit_record(&mut self, record: u64, text: &str) {
+        if self.record_edit_target() != Some(record) {
+            return;
+        }
+        self.editor = Some(CellEditor::record(RowId::Source(record), text));
+        self.detail = DetailPane::Open;
+        self.detail_scroll = None;
+        self.cut = None;
+        self.notice = None;
+    }
+
+    /// 確定した行を参照実装で切り直し、セルの差分と追加行を一手にまとめる。
+    fn commit_record(&mut self, editor: &CellEditor) {
+        if editor.field().text() == editor.shown() {
+            return;
+        }
+        let rows = record_cells(editor.field().text(), self.format.format().dialect());
+        let before = record_cells(editor.shown(), self.format.format().dialect());
+        let previous_width = before.first().map_or(0, Vec::len);
+        let Some(line) = self.rows.position_of(editor.row()) else {
+            return;
+        };
+        let count = u64::try_from(rows.len().saturating_sub(1)).unwrap_or(u64::MAX);
+        let mut targets = vec![editor.row()];
+        let mut steps = Vec::new();
+        if count > 0 {
+            let (added, change) = self.add_rows(line.saturating_add(1), count);
+            targets.extend(added);
+            steps.push(EditStep::Rows(change));
+        }
+        for (index, (row, values)) in targets.into_iter().zip(&rows).enumerate() {
+            let width = if index == 0 {
+                previous_width
+            } else {
+                values.len().saturating_add(1)
+            };
+            let patch = CellPatch::replaced(row, values, width, &self.edits);
+            patch.redo(&mut self.edits);
+            steps.push(EditStep::Patch(patch));
+        }
+        self.history
+            .record_batch(steps, Vec::new(), &mut self.edits);
+        self.record_reread = true;
+        let shown: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .map(|(index, values)| ViewRow::new(u64::try_from(index).unwrap_or(u64::MAX), values))
+            .collect();
+        widen_to(&mut self.widths, &shown.iter().collect::<Vec<_>>());
+        self.notice = Some(Notice::Record(RecordNotice::Applied(rows.len())));
+    }
+
     /// 編集を確定して、差分に入れる（見えていた値のままなら何もしない・原本の値に戻ったら差分を消す）。
     fn commit_edit(&mut self) {
         let Some(editor) = self.editor.take() else {
             return;
         };
+        if editor.content() == EditContent::Record {
+            self.commit_record(&editor);
+            return;
+        }
         match editor.commit() {
             EditCommit::Keep => {}
             // 差分に入れるか消すかは履歴が決める（ファイルの値と同じなら消す）。どちらも 1 手として積む。
@@ -3345,7 +3485,7 @@ impl Document {
                 self.after_columns_changed(change.at(), window)
             }
             Some(EditStep::Batch(steps)) => self.batch_undone(&steps, redo, window),
-            Some(EditStep::Trim(change)) => {
+            Some(EditStep::Patch(change)) => {
                 self.notice = Some(if redo {
                     Notice::Redone(change.count())
                 } else {
@@ -3374,6 +3514,9 @@ impl Document {
         window: WindowView,
     ) -> DocumentEffect {
         let flat = flattened(steps);
+        if let Some(effect) = self.record_undone(&flat, redo, window) {
+            return effect;
+        }
         let cells = flat.iter().map(|step| step.cell_changes().len()).sum();
         // 貼った範囲の左上（並びに残っているセルのうち、いちばん上でいちばん左）へ動く。
         let first_cell = flat
@@ -3416,6 +3559,39 @@ impl Document {
             return self.after_rows_changed(body_of(change.at(), self.header_line()), window);
         }
         effect
+    }
+
+    /// 元の行の一括編集を戻したときは、その行へ移動して表示も読み直す。
+    fn record_undone(
+        &mut self,
+        flat: &[&EditStep],
+        redo: bool,
+        window: WindowView,
+    ) -> Option<DocumentEffect> {
+        let patch = flat.iter().find_map(|step| match step {
+            EditStep::Patch(patch) => self.rows.position_of(patch.row()).map(|_| patch),
+            EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) | EditStep::Batch(_) => {
+                None
+            }
+        })?;
+        self.record_reread = true;
+        let effect = self.reveal_cell(patch.row(), ColumnId::Source(0), window);
+        let cells = flat
+            .iter()
+            .map(|step| match step {
+                EditStep::Patch(changed) => changed.count(),
+                EditStep::Cells(_)
+                | EditStep::Rows(_)
+                | EditStep::Columns(_)
+                | EditStep::Batch(_) => 0,
+            })
+            .sum();
+        self.notice = Some(if redo {
+            Notice::Redone(cells)
+        } else {
+            Notice::Undone(cells)
+        });
+        Some(effect)
     }
 
     /// 列の足し消しの手 `change` を戻した（`redo` ならやり直した）。戻すと足した列が消え、消した列が戻る。幅を合わせる。
@@ -3985,9 +4161,9 @@ impl Document {
             return DocumentEffect::Stay;
         };
         let columns: Vec<ColumnId> = (expected..width).map(ColumnId::Source).collect();
-        let change = TrimChange::new(row, &columns, &self.edits);
+        let change = CellPatch::new(row, &columns, &self.edits);
         let count = change.count();
-        self.history.record_trim(change, &mut self.edits);
+        self.history.record_patch(change, &mut self.edits);
         self.notice = Some(Notice::Trim(Some(count)));
         DocumentEffect::Stay
     }
@@ -4074,7 +4250,10 @@ impl Document {
 
     /// 編集中のセルの描き方（表示の字数に直す）。
     fn editing_cell(&self) -> Option<EditingCell> {
-        let editor = self.editor.as_ref()?;
+        let editor = self
+            .editor
+            .as_ref()
+            .filter(|editor| editor.content() == EditContent::Cell)?;
         let (text, caret) = editor.field().display();
         // 描く文字列（改行は印 1 字に直してある）の中の、字の番目。
         let columns = |index: usize| {
@@ -6700,7 +6879,11 @@ impl Document {
         palette: Palette,
     ) -> Vec<DrawCommand> {
         let cursor = self.selection.cursor();
-        let name = self.column_name(self.source_column(cursor.column()));
+        let name = if self.record_editor().is_some() {
+            Some(String::from("元の行"))
+        } else {
+            self.column_name(self.source_column(cursor.column()))
+        };
         let shape = self.expected_columns().and_then(|expected| {
             self.view_row(cursor.body())
                 .filter(|row| matches!(row.row(), RowId::Source(_)))
@@ -6713,7 +6896,14 @@ impl Document {
             self.source_column(cursor.column()),
             name.as_deref(),
         )
-        .with_shape(shape);
+        .with_shape(shape)
+        .with_record_preview(self.record_editor().map(|editor| {
+            crate::record_preview::RecordPreview::new(
+                editor.field().text(),
+                self.format.format().dialect(),
+                self.expected_columns(),
+            )
+        }));
         // 詳細ペインで打っている間は、確定前の字も含めた欄の字とカーソルの棒を見せる（GitHub Issue #458）。
         let typing = self
             .editor
@@ -7451,7 +7641,7 @@ fn flattened(steps: &[EditStep]) -> Vec<&EditStep> {
         .iter()
         .flat_map(|step| match step {
             EditStep::Batch(inner) => flattened(inner),
-            EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) | EditStep::Trim(_) => {
+            EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) | EditStep::Patch(_) => {
                 vec![step]
             }
         })
@@ -14438,6 +14628,11 @@ mod tests {
         document.structure_report(counts);
         assert_eq!(document.structure_check(), StructureCheck::Counted(counts));
         assert!(document.status().contains("構造の問題 1 件"));
+    }
+
+    #[test]
+    fn structure_checks_wait_for_saved_index_after_editing() {
+        let mut document = indexed_editable();
         typed(&mut document, "changed");
         document.apply(Intent::Confirm, normal());
         assert_eq!(document.structure_check(), StructureCheck::Edited);
@@ -14478,22 +14673,28 @@ mod tests {
             scope.problem_kind(),
             Some(StructureProblem::InvalidEncoding)
         );
-        assert_eq!(pass.first(), 0);
-        assert_eq!(pass.bound(), FindBound::After(None));
+        assert_eq!((pass.first(), pass.bound()), (0, FindBound::After(None)));
         document.found(Some((0, 0)), normal());
         assert_eq!(
             document.notice,
             Some(Notice::Find(FindNotice::HeaderProblem(0)))
         );
         assert_eq!(document.find_ragged(true), DocumentEffect::Find);
-        let (scope, pass) = document.take_find_pass().unwrap();
+        let (next_scope, next_pass) = document.take_find_pass().unwrap();
         assert_eq!(
-            scope.problem_kind(),
+            next_scope.problem_kind(),
             Some(StructureProblem::InvalidEncoding)
         );
-        assert_eq!(pass.bound(), FindBound::After(Some((0, 0))));
+        assert_eq!(next_pass.bound(), FindBound::After(Some((0, 0))));
         document.found(Some((2, 0)), normal());
         assert_eq!(document.selection().cursor(), CellPosition::new(1, 0));
+    }
+
+    #[test]
+    fn structure_navigation_goes_back_from_the_found_body_row() {
+        let mut document = tall();
+        document.select_problem(StructureProblem::InvalidEncoding);
+        document.found(Some((2, 0)), normal());
         assert_eq!(document.find_ragged(false), DocumentEffect::Find);
         assert_eq!(
             document.take_find_pass().unwrap().1.bound(),
@@ -14523,5 +14724,266 @@ mod tests {
         document.apply(Intent::Undo, normal());
         assert_eq!(document.structure_check(), StructureCheck::Unasked);
         assert_eq!(document.structure_scope().unwrap().2, Some(2));
+    }
+
+    fn raw_document() -> Document {
+        let rows = table(&[&["name"], &["ab"], &["keep"]]);
+        let mut document = opened_with(&rows);
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        document
+    }
+
+    fn replace_record_field(document: &mut Document, text: &str) {
+        let editor = document.editor.as_mut().unwrap();
+        editor.select_all();
+        editor.insert(text);
+    }
+
+    struct Original<'a>(&'a [u8]);
+    impl crate::record_lookup::RecordLookup for Original<'_> {
+        type Failure = ();
+        fn record(
+            &mut self,
+            number: u64,
+        ) -> Result<Option<crate::located_record::LocatedRecord>, ()> {
+            let Some(record) = nene_ledger_core::records::Records::new(
+                self.0,
+                nene_ledger_core::dialect::Dialect::rfc4180(),
+            )
+            .nth(usize::try_from(number).map_err(|_overflow| ())?) else {
+                return Ok(None);
+            };
+            let start = record.raw().start();
+            let bytes = self.0[start..].to_vec();
+            let again = nene_ledger_core::records::Records::new(
+                &bytes,
+                nene_ledger_core::dialect::Dialect::rfc4180(),
+            )
+            .next()
+            .ok_or(())?;
+            Ok(Some(crate::located_record::LocatedRecord::new(
+                u64::try_from(start).map_err(|_overflow| ())?,
+                bytes,
+                again,
+                true,
+            )))
+        }
+    }
+
+    /// 保存計画を原本のバイト列に適用し、コピー区間も含めて検証する。
+    fn raw_saved(document: &Document, input: &[u8]) -> Vec<u8> {
+        use nene_ledger_core::dialect::Dialect;
+        use nene_ledger_core::save_step::SaveStep;
+        let plan = crate::save_planning::save_plan(
+            document.changes(),
+            &mut Original(input),
+            u64::try_from(input.len()).unwrap(),
+            Dialect::rfc4180(),
+        )
+        .unwrap();
+        let mut bytes = Vec::new();
+        for step in plan.steps() {
+            match step {
+                SaveStep::Copy { offset, length } => {
+                    let start = usize::try_from(*offset).unwrap();
+                    bytes.extend_from_slice(
+                        &input[start..start + usize::try_from(*length).unwrap()],
+                    );
+                }
+                SaveStep::Text(text) => bytes.extend_from_slice(text.as_bytes()),
+            }
+        }
+        bytes
+    }
+
+    #[test]
+    fn raw_record_emptying_the_last_record_keeps_one_empty_cell() {
+        let original = b"name,other\r\na,b";
+        let mut document = opened_with(&table(&[&["name", "other"], &["a", "b"]]));
+        document.report(JobReport::Finished(IndexSummary::new(2, None)));
+        document.edit_record(1, "a,b");
+        replace_record_field(&mut document, "");
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(raw_saved(&document, original), b"name,other\r\n\"\"");
+    }
+
+    #[test]
+    fn raw_record_widening_undo_restores_the_saved_shape_of_existing_added_rows() {
+        let original = b"name,other\na,b\n";
+        let mut document = opened_with(&table(&[&["name", "other"], &["a", "b"]]));
+        document.report(JobReport::Finished(IndexSummary::new(2, None)));
+        document.apply(Intent::InsertRows(RowPlace::Below), normal());
+        let before = raw_saved(&document, original);
+        document.selection = Selection::at(CellPosition::new(0, 0));
+        document.edit_record(1, "a,b");
+        replace_record_field(&mut document, "a,b,c,d");
+        document.apply(Intent::Confirm, normal());
+        document.apply(Intent::Undo, normal());
+        assert_eq!(raw_saved(&document, original), before);
+        document.apply(Intent::Redo, normal());
+        assert_eq!(document.logical_source_width(), 4);
+    }
+
+    #[test]
+    fn raw_record_root_commands_and_save_as_keep_the_reread_request() {
+        let mut document = raw_document();
+        document.edit_record(1, "ab");
+        replace_record_field(&mut document, "a\nb");
+        assert_eq!(document.find_ragged(true), DocumentEffect::Stay);
+        assert_eq!(document.record_reread(), Some(1));
+        document.show(0, table(&[&["name"], &["ab"], &[], &["keep"]]));
+        assert_eq!(document.record_reread(), None);
+        assert_eq!(document.view_row(1).unwrap().row(), RowId::Added(0));
+        document.apply(Intent::Undo, normal());
+        document.show(0, table(&[&["name"], &["ab"], &["keep"]]));
+        document.edit_record(1, "ab");
+        replace_record_field(&mut document, "a\nb");
+        assert_eq!(
+            document.apply(Intent::SaveAs, normal()),
+            DocumentEffect::SaveAs
+        );
+        document.save_as_cancelled();
+        assert_eq!(document.record_reread(), Some(1));
+    }
+
+    #[test]
+    fn raw_record_save_repairs_quotes_and_keeps_every_other_byte() {
+        let original = b"name\r\n\"a\"b\n\"keep\"";
+        let mut document = raw_document();
+        document.edit_record(1, "\"a\"b");
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(raw_saved(&document, original), original);
+        document.edit_record(1, "\"a\"b");
+        replace_record_field(&mut document, "ab");
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(raw_saved(&document, original), b"name\r\n\"ab\"\n\"keep\"");
+        document.apply(Intent::Undo, normal());
+        assert_eq!(raw_saved(&document, original), original);
+        document.apply(Intent::Redo, normal());
+        assert_eq!(raw_saved(&document, original), b"name\r\n\"ab\"\n\"keep\"");
+    }
+
+    #[test]
+    fn raw_record_split_saves_short_and_empty_rows_without_padding() {
+        let original = b"one,two,three\r\na,b,c\r\n\"keep\",001,\r";
+        let mut document = opened_with(&table(&[
+            &["one", "two", "three"],
+            &["a", "b", "c"],
+            &["keep", "001", ""],
+        ]));
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        document.edit_record(1, "a,b,c");
+        replace_record_field(&mut document, "a,b\nx\n\"\"");
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(
+            raw_saved(&document, original),
+            b"one,two,three\r\na,b\r\nx\n\"\"\n\"keep\",001,\r"
+        );
+        document.show(
+            0,
+            table(&[
+                &["one", "two", "three"],
+                &["a", "b", "c"],
+                &[],
+                &[],
+                &["keep", "001", ""],
+            ]),
+        );
+        assert_eq!(document.view_row(1).unwrap().cells().len(), 1);
+        assert_eq!(document.view_row(2).unwrap().cells().len(), 1);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(raw_saved(&document, original), original);
+    }
+
+    #[test]
+    fn raw_record_unchanged_or_cancelled_does_not_add_edits_or_history() {
+        let mut document = raw_document();
+        document.edit_record(1, "\"a\"b");
+        assert!(document.editing_cell().is_none());
+        document.apply(Intent::Confirm, normal());
+        assert!(!document.has_unsaved());
+        assert_eq!(document.history.undo_count(), 0);
+        document.edit_record(1, "\"a\"b");
+        replace_record_field(&mut document, "changed");
+        document.apply(Intent::Cancel, normal());
+        assert!(!document.has_unsaved());
+        assert_eq!(document.history.undo_count(), 0);
+    }
+
+    #[test]
+    fn raw_record_quote_only_repair_survives_a_later_cell_edit_and_undo() {
+        let mut document = raw_document();
+        document.edit_record(1, "\"a\"b");
+        replace_record_field(&mut document, "ab");
+        assert!(matches!(
+            document.apply(Intent::Confirm, normal()),
+            DocumentEffect::Read { .. }
+        ));
+        let repaired = document.edits.clone();
+        assert_eq!(
+            text_of(&document, RowId::Source(1), ColumnId::Source(0)),
+            Some("ab")
+        );
+        document.apply(Intent::Edit(EditTarget::Cell), normal());
+        replace_record_field(&mut document, "different");
+        document.apply(Intent::Confirm, normal());
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.edits, repaired);
+        document.apply(Intent::Undo, normal());
+        assert!(document.edits.is_empty());
+        document.apply(Intent::Redo, normal());
+        assert_eq!(document.edits, repaired);
+    }
+
+    #[test]
+    fn raw_record_splitting_and_trimming_are_one_undo_step() {
+        let mut document = opened_with(&table(&[
+            &["one", "two", "three"],
+            &["a", "b", "c"],
+            &["keep"],
+        ]));
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        document.edit_record(1, "a,b,c");
+        replace_record_field(&mut document, "a,b\nc,d,e");
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(document.history.undo_count(), 1);
+        assert_eq!(document.rows.row_at(2), Some(RowId::Added(0)));
+        assert_eq!(document.rows.row_at(3), Some(RowId::Source(2)));
+        assert_eq!(
+            document.edits.get(RowId::Source(1), ColumnId::Source(2)),
+            Some(&CellValue::Absent)
+        );
+        assert_eq!(
+            text_of(&document, RowId::Added(0), ColumnId::Source(2)),
+            Some("e")
+        );
+        let after = (document.rows.clone(), document.edits.clone());
+        document.selection = Selection::at(CellPosition::new(1, 0));
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.selection.cursor(), CellPosition::new(0, 0));
+        assert!(document.rows.is_whole());
+        assert!(document.edits.is_empty());
+        document.apply(Intent::Redo, normal());
+        assert_eq!((document.rows.clone(), document.edits.clone()), after);
+    }
+
+    #[test]
+    fn raw_record_start_preserves_unsaved_edits_and_rejects_changed_columns() {
+        let mut document = raw_document();
+        typed(&mut document, "changed");
+        document.apply(Intent::Confirm, normal());
+        document.apply(moving(CursorStep::Up), normal());
+        assert_eq!(document.record_edit_target(), None);
+        assert_eq!(
+            document.notice,
+            Some(Notice::Record(RecordNotice::NeedsSave))
+        );
+        document.apply(Intent::Undo, normal());
+        document.apply(Intent::InsertColumns(ColumnPlace::Right), normal());
+        assert_eq!(document.record_edit_target(), None);
+        assert_eq!(
+            document.notice,
+            Some(Notice::Record(RecordNotice::NeedsSave))
+        );
     }
 }
