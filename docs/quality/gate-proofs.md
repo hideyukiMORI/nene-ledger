@@ -1250,6 +1250,33 @@ Windows の exe の `--version`（コマンドプロンプトに結んで書く�
 
 ---
 
+## 109. 構造上の問題を種類ごとに一覧して巡る（GitHub Issue #558・ADR 0038 の決定 1・2）
+
+2026-12-02。対象規則は FR-023 / VALD-01 / ARC-001 / ARC-011 / QLT-001 / QLT-008 / QLT-013。
+
+- core の閉じた集合 `StructureProblem` と、app の共通判定 `structure_inspection::has_problem` を背景集計と検索が共有する。引用符は既存の `RowShape` / `scanning::trails_closing_quote`、不正バイトは既存の `decode().malformed()` を用い、パーサーを増やさない。
+- `StructureFold` は既存の `RaggedFold` を置き換える。4種類を一度の走査で数え、同じ種類は1レコード1件、異なる種類はそれぞれ1件。状態行は全種類の合計を表示する。不要になった列数の問題の位置配列は除去した。
+- 一覧から最初の該当行へ移り、F8 / Shift+F8 はその種類を巡る。見出し内の引用符・不正バイトも対象とし、固定表示の見出しの行番号を通知して次へ続ける。値の検索範囲は構造検査を狭めない。
+- 未検査・検査中・失敗・未保存・外部変更は0件と区別。読み方のプレビュー中は元の文書の背景結果を保留し、保存・読み直し後に再検査する。
+- `WindowRecord::is_truncated()` の行は部分から全体を推論せず、未検査の件数を表示する。長い行の全体を流し読みして診断する実装と、元の行を直す EDIT-14 は残件。
+
+検証記録:
+
+| 対象 | 実行・結果 |
+| --- | --- |
+| 4種類の件数と移動先 | `cargo test --locked -p nene-ledger structure_`：7件成功（初回）。不正バイトと正当な U+FFFD、UTF-16、閉じない引用符を文字として読む設定、複数の問題が同じ行にある入力、1 MiB 超の切り詰め、見出し・前書き。塊1 / 2 / 100で一致 |
+| 分割検索の結合 | `cargo test --locked -p nene-ledger structure_tests::split_navigation`：1件成功。48レコードを1 / 7 / 19 / 48行に分け、各種類の前後の検索結果を結合して逐次検索と一致 |
+| Windows上の単体テスト | `cargo test --locked --no-run -p nene-ledger-application -p nene-ledger --target x86_64-pc-windows-gnu` で作成したテストexeをWSL相互運用で直接実行。app の `structure_tests::`：5件、application の `structure_`：6件成功。列編集とUndoの修正後はapplicationだけを再ビルド・再実行 |
+| 文書と一覧の状態遷移 | `cargo test --locked -p nene-ledger-application structure_`：6件成功。初回検査前の列編集とUndo、保存後の再検査、失敗・未保存・外部変更、見出しを巡る検索、値の検索範囲からの独立、一覧の状態別文言 |
+| 既存の値検索と列数検索 | `cargo test --locked -p nene-ledger find_fold::tests`：5件、`cargo test --locked -p nene-ledger-application find_scope::tests`：4件、`cargo test --locked -p nene-ledger-application ragged`：6件成功（合計表示への変更後は該当する文書テスト1件を再実行して成功） |
+| 既存パレット | `cargo test --locked -p nene-ledger-application palette_`：43件、`cargo test --locked -p nene-ledger-application command_palette::tests`：34件成功 |
+| 規約 | `cargo clippy --locked -p nene-ledger --all-targets -- -D warnings`、`make fmt-check conformance`：成功（491ファイル）。依存追加・`#[expect]` 追加なし |
+| X11（Xvfb） | BOM付きUTF-8、見出し2列、正常20行、列不足・閉じた引用符後の文字・不正バイト・未閉鎖引用符を含む25レコード。パレットの `problems` → 一覧で列数2 / 未閉鎖1 / 不正バイト1 / 引用符後1を確認。「読めないバイト」を選ぶと24行目、F8で一周して同じ行、Shift+F8でも同じ行。原本のバイト一致を確認 |
+
+この検証は Windows の画面・IME・倍率・施主の実機確認の代わりではない。公開する版は作っていない。過去の検証の再利用は、変更していない値検索・パレットの経路に限定する。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

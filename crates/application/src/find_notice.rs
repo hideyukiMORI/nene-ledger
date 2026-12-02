@@ -17,6 +17,10 @@ pub enum FindNotice {
     BrokenPattern,
     /// 列の数が見出しと違う行が無かった（表を一周した・GitHub Issue #338）。
     NoRagged,
+    /// 未保存の変更があるため原本の構造検査を使えない。
+    EditedStructure,
+    /// 固定表示された見出し内の問題。0 始まりのレコード番号。
+    HeaderProblem(u64),
     /// 見出しが無いか列を足し消ししているので、列の数を比べられない（GitHub Issue #338）。
     NoShape,
     /// 閉じていない引用符は見つかっていない（そこへ飛ぶ操作・索引を作っている途中も、まだ分からないのでこれ・GitHub

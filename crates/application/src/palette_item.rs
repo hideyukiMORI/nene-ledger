@@ -24,6 +24,8 @@ pub enum PaletteItem {
     Candidate(DialectCandidate),
     /// 「このアプリについて」の行（読むだけ・ADR 0032）。
     About(AboutLine),
+    /// 問題の種類と該当するレコードの数。
+    Problem(nene_ledger_core::structure_problem::StructureProblem, u64),
     /// 書き出しの段の行（形式の面か、書き出す行・ADR 0036）。
     Export(ExportLine),
     /// 列の分割の見本の行（読むだけ・`CommandPalette::preview` の何番目か・ADR 0037 の決定 2）。

@@ -343,6 +343,7 @@ impl<'state> PalettePainter<'state> {
             PaletteMode::GoTo
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
+            | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
@@ -384,6 +385,7 @@ impl<'state> PalettePainter<'state> {
             Some(
                 &PaletteItem::Command(_)
                 | &PaletteItem::Key(_)
+                | &PaletteItem::Problem(_, _)
                 | &PaletteItem::About(_)
                 | &PaletteItem::Preview(_)
                 | &PaletteItem::Heading(_),
@@ -413,6 +415,10 @@ impl<'state> PalettePainter<'state> {
             self.note_line(task.empty_note());
             return;
         }
+        if let PaletteMode::Problems { check } = self.palette.mode() {
+            self.note_line(&crate::structure_wording::check_message(check));
+            return;
+        }
         let kind = match self.palette.mode() {
             PaletteMode::GoTo
             | PaletteMode::Find
@@ -423,6 +429,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::SaveAs { .. } => "操作",
             PaletteMode::Keys => "キー",
             PaletteMode::About => "行",
+            PaletteMode::Problems { .. } => "種類",
             PaletteMode::Themes { .. } => "配色",
             PaletteMode::Reading { aspect, .. } => aspect.noun(),
             PaletteMode::Candidates { .. } => "候補",
@@ -658,6 +665,7 @@ impl<'state> PalettePainter<'state> {
     fn columns_hint(&self) -> String {
         match self.palette.mode() {
             PaletteMode::Columns { task } => String::from(task.hint()),
+            PaletteMode::Problems { check } => crate::structure_wording::check_message(check),
             PaletteMode::Commands
             | PaletteMode::GoTo
             | PaletteMode::Find
@@ -728,6 +736,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
             | PaletteMode::Keys
+            | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
@@ -773,6 +782,10 @@ impl<'state> PalettePainter<'state> {
             }
             PaletteItem::Key(guide) => (String::from(guide.name()), String::from(guide.keys())),
             PaletteItem::About(line) => (line.text(), String::new()),
+            PaletteItem::Problem(kind, count) => (
+                String::from(crate::structure_wording::problem_name(kind)),
+                format!("{count} 件"),
+            ),
             PaletteItem::Preview(index) => (self.preview_text(index), String::new()),
             PaletteItem::Export(line) => self.export_row((row, left), slot, line),
             // 上で描いて戻っている。
@@ -815,6 +828,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
             | PaletteMode::Keys
+            | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
@@ -1015,6 +1029,7 @@ fn placeholder(mode: PaletteMode) -> &'static str {
         PaletteMode::Columns { task } => task.placeholder(),
         PaletteMode::Keys => "キーか操作の名前で絞る（例: ctrl, shift, kopi-）",
         PaletteMode::About => "このアプリについて（Esc で閉じる）",
+        PaletteMode::Problems { .. } => "問題の一覧（Enter で最初の行へ）",
         PaletteMode::Themes { .. } => "配色の名前を英字で（例: solarized）",
         PaletteMode::Reading {
             aspect: ReadingAspect::Delimiter,
@@ -1097,7 +1112,7 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Open);
         let shown = texts(&commands);
         assert!(shown.contains(&"したいことを打って探す（例: 保存・置換・文字化け）"));
-        assert!(shown.contains(&"56 / 56"));
+        assert!(shown.contains(&"57 / 57"));
         // 空の一覧は見出しから：よく使う（開く・保存・探す・置換・元に戻す）と、その下の分類（GitHub Issue #420）。
         assert!(shown.contains(&"よく使う") && shown.contains(&"ファイル"));
         assert!(shown.contains(&"ファイルを開く…") && shown.contains(&"Ctrl+O"));
@@ -1183,7 +1198,7 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let shown = texts(&commands);
         assert!(shown.contains(&"“xyz” に合う操作は無い"));
-        assert!(shown.contains(&"0 / 56") && shown.contains(&"xyz"));
+        assert!(shown.contains(&"0 / 57") && shown.contains(&"xyz"));
         assert!(fills(&commands, colors().selection()).is_empty());
     }
 
@@ -1675,6 +1690,31 @@ mod tests {
     fn typed_into(palette: &mut CommandPalette, text: &str) {
         for character in text.chars() {
             palette.handle(Intent::Type(character), 0);
+        }
+    }
+
+    #[test]
+    fn structure_list_distinguishes_waiting_failure_partial_and_empty_results() {
+        use crate::structure_check::StructureCheck;
+        use crate::structure_counts::StructureCounts;
+        let mut partial = StructureCounts::empty();
+        partial.skip();
+        for check in [
+            StructureCheck::Unasked,
+            StructureCheck::Counting,
+            StructureCheck::Failed,
+            StructureCheck::Edited,
+            StructureCheck::Stale,
+            StructureCheck::Counted(StructureCounts::empty()),
+            StructureCheck::Counted(partial),
+        ] {
+            let mut palette = CommandPalette::open();
+            palette.enter_problems(check);
+            let commands = palette.paint(view(), colors(), DetailPane::Closed);
+            assert!(
+                texts(&commands).contains(&crate::structure_wording::check_message(check).as_str())
+            );
+            assert!(palette.items().is_empty());
         }
     }
 }

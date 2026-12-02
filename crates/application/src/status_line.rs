@@ -31,7 +31,14 @@ use nene_ledger_core::decimal::Decimal;
 
 /// 検索の知らせ。
 fn find_status(notice: FindNotice) -> String {
+    if let FindNotice::HeaderProblem(record) = notice {
+        return format!(
+            "見出しの {} 行目に問題があります（F8 で次へ）",
+            record.saturating_add(1)
+        );
+    }
     String::from(match notice {
+        FindNotice::HeaderProblem(_) => "見出しに問題があります",
         FindNotice::Wrapped => "表の端まで探して、反対の端から続けて見つけました",
         FindNotice::NotFound => "見つかりませんでした",
         FindNotice::Stopped => "探すのをやめました",
@@ -40,7 +47,8 @@ fn find_status(notice: FindNotice) -> String {
         FindNotice::BrokenPattern => {
             "正規表現の式が読めないので探しませんでした（Alt+R で文字どおりに）"
         }
-        FindNotice::NoRagged => "列の数が見出しと違う行はありません",
+        FindNotice::EditedStructure => "未保存の変更があります。保存後に検査し直します",
+        FindNotice::NoRagged => "該当する行は見つかりませんでした（長い行は検査対象外）",
         FindNotice::NoShape => "見出しの行が無いか列を足し消ししたので、列の数を比べられません",
         FindNotice::NoUnclosedQuote => {
             "閉じていない引用符は見つかっていません（索引を作り終えると分かります）"
@@ -227,21 +235,6 @@ pub fn width_status(columns: usize, expected: Option<usize>) -> String {
     match expected {
         Some(heading) if heading < columns => format!("{heading} 列（最大 {columns}）"),
         Some(_) | None => format!("{columns} 列"),
-    }
-}
-
-/// ファイル全体の、列の数が見出しと違う行の数の文言（GitHub Issue #391）。前に ` · ` を付ける。無ければ空。
-/// F8 で 1 つずつ飛べることを添える。カーソルの行がその何件目か分かれば「1 / 2」と言う（GitHub Issue #415）。
-#[must_use]
-pub fn ragged_status(rows: Option<(u64, Option<u64>)>) -> String {
-    match rows {
-        None => String::new(),
-        Some((rows, None)) => format!(" · {RAGGED_TOTALS} {}（F8）", group_digits(rows)),
-        Some((rows, Some(place))) => format!(
-            " · {RAGGED_TOTALS} {} / {}（F8）",
-            group_digits(place),
-            group_digits(rows)
-        ),
     }
 }
 
@@ -1046,20 +1039,6 @@ mod tests {
             index_status(JobState::Waiting, Some(HeaderRows::single(0))),
             "索引を作る準備をしています"
         );
-    }
-
-    /// ファイル全体の列の数が違う行は、数えてあれば F8 を添えて言う（GitHub Issue #391）。
-    #[test]
-    fn ragged_rows_of_the_whole_file_are_counted_with_the_key() {
-        assert_eq!(
-            ragged_status(Some((1_234, None))),
-            " · 列の数が違う行 1,234（F8）"
-        );
-        assert_eq!(
-            ragged_status(Some((1_234, Some(5)))),
-            " · 列の数が違う行 5 / 1,234（F8）"
-        );
-        assert_eq!(ragged_status(None), "");
     }
 
     /// 見出しより多い列の行があれば、見出しの列の数と最大を分ける（GitHub Issue #383）。

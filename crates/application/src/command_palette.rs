@@ -236,6 +236,7 @@ impl CommandPalette {
             | PaletteMode::Find
             | PaletteMode::Replace { with: false }
             | PaletteMode::Keys
+            | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
@@ -264,6 +265,7 @@ impl CommandPalette {
             PaletteMode::Commands
             | PaletteMode::GoTo
             | PaletteMode::Keys
+            | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
@@ -366,6 +368,7 @@ impl CommandPalette {
             PaletteMode::Export { .. } => ExportLine::ALL.map(PaletteItem::Export).to_vec(),
             PaletteMode::Keys => key_list(&self.query),
             PaletteMode::About => AboutLine::ALL.map(PaletteItem::About).to_vec(),
+            PaletteMode::Problems { check } => crate::structure_wording::problem_items(check),
             PaletteMode::Themes { .. } => themes(&self.query),
             PaletteMode::Reading { aspect, .. } => readings(aspect, &self.query),
             PaletteMode::Candidates { .. } => {
@@ -467,6 +470,7 @@ impl CommandPalette {
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
             | PaletteMode::Keys
+            | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
@@ -519,6 +523,7 @@ impl CommandPalette {
             PaletteMode::Commands
             | PaletteMode::Columns { .. }
             | PaletteMode::Keys
+            | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
@@ -570,6 +575,21 @@ impl CommandPalette {
                 PaletteOutcome::Stay
             }
             ExportLine::Write => PaletteOutcome::Export(format),
+        }
+    }
+
+    /// 問題の一覧を開く。
+    pub fn enter_problems(&mut self, check: crate::structure_check::StructureCheck) {
+        self.mode = PaletteMode::Problems { check };
+        self.query.clear();
+        self.selected = 0;
+    }
+
+    /// 開いている問題の一覧だけ、検査の進捗で更新する。
+    pub fn refresh_problems(&mut self, check: crate::structure_check::StructureCheck) {
+        if matches!(self.mode, PaletteMode::Problems { .. }) {
+            self.mode = PaletteMode::Problems { check };
+            self.selected = self.selected.min(self.items().len().saturating_sub(1));
         }
     }
 
@@ -848,6 +868,7 @@ impl CommandPalette {
             Some(
                 &PaletteItem::Command(_)
                 | &PaletteItem::Key(_)
+                | &PaletteItem::Problem(_, _)
                 | &PaletteItem::About(_)
                 | &PaletteItem::Export(_)
                 | &PaletteItem::Preview(_)
@@ -902,6 +923,7 @@ impl CommandPalette {
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
             | PaletteMode::Keys
+            | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
@@ -919,9 +941,10 @@ impl CommandPalette {
     /// 検索と置換の行き来（Ctrl+F・Ctrl+H）は `mode_intent` が打った文字を引き継いで先に扱う。
     fn switched(&self, intent: Intent) -> PaletteOutcome {
         let same = match self.mode {
-            PaletteMode::Commands | PaletteMode::Keys | PaletteMode::About => {
-                intent == Intent::OpenPalette
-            }
+            PaletteMode::Commands
+            | PaletteMode::Keys
+            | PaletteMode::Problems { .. }
+            | PaletteMode::About => intent == Intent::OpenPalette,
             PaletteMode::GoTo => intent == Intent::OpenGoTo,
             PaletteMode::Find => intent == (Intent::OpenFind { replace: false }),
             PaletteMode::Replace { .. } => intent == (Intent::OpenFind { replace: true }),
@@ -971,6 +994,7 @@ impl CommandPalette {
                 PaletteOutcome::CommitReading(ReadingChoice::dialect(candidate.dialect()))
             }
             Some(&PaletteItem::Export(line)) => self.export_confirmed(line),
+            Some(&PaletteItem::Problem(kind, _)) => PaletteOutcome::Problem(kind),
             Some(&PaletteItem::Command(command)) => self.choose(command, current_theme),
         }
     }
@@ -989,6 +1013,9 @@ impl CommandPalette {
         }
         if command == CommandId::ChooseDialect {
             return PaletteOutcome::OpenCandidates;
+        }
+        if command == CommandId::Problems {
+            return PaletteOutcome::OpenProblems;
         }
         if command == CommandId::ExportAs {
             return PaletteOutcome::OpenExport;
@@ -1947,5 +1974,40 @@ mod tests {
                 assert_eq!(outcome, last, "{text:?} {:?}", start.mode());
             }
         }
+    }
+
+    #[test]
+    fn structure_problem_list_updates_then_selects_a_kind() {
+        use crate::structure_check::StructureCheck;
+        use crate::structure_counts::StructureCounts;
+        use nene_ledger_core::structure_problem::StructureProblem;
+        let mut palette = CommandPalette::open();
+        typed(&mut palette, "problems");
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::OpenProblems
+        );
+        palette.enter_problems(StructureCheck::Counting);
+        assert!(palette.items().is_empty());
+        assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Stay);
+        let mut counts = StructureCounts::empty();
+        counts.add(StructureProblem::Columns);
+        counts.add(StructureProblem::InvalidEncoding);
+        palette.refresh_problems(StructureCheck::Counted(counts));
+        assert_eq!(
+            palette.items(),
+            [
+                PaletteItem::Problem(StructureProblem::Columns, 1),
+                PaletteItem::Problem(StructureProblem::InvalidEncoding, 1)
+            ]
+        );
+        palette.handle(down(), 0);
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::Problem(StructureProblem::InvalidEncoding)
+        );
+        palette.refresh_problems(StructureCheck::Edited);
+        assert!(palette.items().is_empty());
+        assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
     }
 }

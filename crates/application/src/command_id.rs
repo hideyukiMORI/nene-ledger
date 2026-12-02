@@ -132,6 +132,8 @@ pub enum CommandId {
     ShowKeys,
     /// このアプリについて（版・著作権・ライセンス・2 段目・ADR 0032）。
     ShowAbout,
+    /// 構造上の問題を種類ごとに一覧する（ADR 0038）。
+    Problems,
 }
 
 /// 詳細ペインの開閉の操作の名前（今の開閉 `detail` で変わる）。
@@ -167,7 +169,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 
 impl CommandId {
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 56] = [
+    pub const ALL: [Self; 57] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -197,6 +199,7 @@ impl CommandId {
         Self::FindNext,
         Self::FindPrevious,
         Self::Replace,
+        Self::Problems,
         Self::NextRaggedRow,
         Self::PreviousRaggedRow,
         Self::GoToUnclosedQuote,
@@ -251,6 +254,7 @@ impl CommandId {
             | Self::Replace
             | Self::NextRaggedRow
             | Self::PreviousRaggedRow
+            | Self::Problems
             | Self::GoToUnclosedQuote => PaletteHeading::Find,
             Self::Undo | Self::Redo | Self::Copy | Self::Cut | Self::ToggleReadOnly => {
                 PaletteHeading::Edit
@@ -329,8 +333,8 @@ impl CommandId {
             Self::Find => "探す（見えている値で）",
             Self::FindNext => "次を探す",
             Self::FindPrevious => "前を探す",
-            Self::NextRaggedRow => "列の数が見出しと違う次の行へ",
-            Self::PreviousRaggedRow => "列の数が見出しと違う前の行へ",
+            Self::NextRaggedRow => "次の問題の行へ",
+            Self::PreviousRaggedRow => "前の問題の行へ",
             Self::GoToUnclosedQuote => "閉じていない引用符の行へ飛ぶ",
             Self::Replace => "置き換える（探して）",
             Self::OpenFile => "ファイルを開く…",
@@ -355,6 +359,7 @@ impl CommandId {
             Self::RemoveColumns => "列を消す",
             Self::TrimExtraCells => "この行の見出しより後ろのセルを消す",
             Self::ShowKeys => "キーの一覧を見る…",
+            Self::Problems => "問題の一覧…",
             Self::ShowAbout => "このアプリについて…",
         }
     }
@@ -418,6 +423,7 @@ impl CommandId {
             Self::RemoveColumns => "れつをけす",
             Self::TrimExtraCells => "このぎょうのみだしよりうしろのせるをけす",
             Self::ShowKeys => "きーのいちらんをみる",
+            Self::Problems => "もんだいのいちらん",
             Self::ShowAbout => "このあぷりについて",
         }
     }
@@ -480,6 +486,7 @@ impl CommandId {
             Self::RemoveColumns => &["delete column", "remove column"],
             Self::TrimExtraCells => &["trim", "extra cell", "ragged", "broken row"],
             Self::ShowKeys => &["keys", "shortcuts", "keyboard", "help"],
+            Self::Problems => &["problems", "structure", "errors", "check"],
             Self::ShowAbout => &["about", "version", "license", "kono", "apuri"],
         }
     }
@@ -510,7 +517,9 @@ impl CommandId {
             Self::Copy => &["複写"],
             Self::Cut => &["カット"],
             Self::Find | Self::FindNext | Self::FindPrevious => &["検索", "サーチ"],
-            Self::NextRaggedRow | Self::PreviousRaggedRow => &["壊れた行", "ずれ", "列数"],
+            Self::NextRaggedRow | Self::PreviousRaggedRow => {
+                &["壊れた行", "ずれ", "列数", "列の数が見出しと違う"]
+            }
             Self::GoToUnclosedQuote => &["壊れた行へ", "閉じ忘れ", "引用符が閉じない行"],
             Self::Replace => &["置換", "検索", "書き換え"],
             Self::OpenFile => &["読み込み", "オープン"],
@@ -543,6 +552,7 @@ impl CommandId {
             Self::RemoveColumns => &["列の削除", "削除"],
             Self::TrimExtraCells => &["余計なセル", "壊れた行", "列の数", "はみ出し"],
             Self::ShowKeys => &["ショートカット", "キーボード", "ヘルプ"],
+            Self::Problems => &["検査", "不正", "引用符", "列数", "文字化け"],
             Self::ShowAbout => &["バージョン", "ライセンス", "版"],
         }
     }
@@ -578,6 +588,7 @@ impl CommandId {
             | Self::FreezeColumns
             | Self::UnfreezeColumns
             | Self::ShowKeys
+            | Self::Problems
             | Self::ShowAbout
             | Self::InsertRowsBelow
             | Self::AppendRow
@@ -681,6 +692,7 @@ impl CommandId {
             | Self::RemoveColumns
             | Self::TrimExtraCells
             | Self::ShowKeys
+            | Self::Problems
             | Self::ShowAbout => None,
         }
     }
@@ -712,6 +724,7 @@ impl CommandId {
             | Self::ExportAs
             | Self::SplitColumn
             | Self::JoinColumns
+            | Self::Problems
             | Self::ShowAbout => None,
             Self::MoveColumnsLeft => Some(Intent::MoveColumns(ColumnShift::Left)),
             Self::MoveColumnsRight => Some(Intent::MoveColumns(ColumnShift::Right)),
@@ -765,6 +778,7 @@ mod tests {
                 || command == CommandId::ChooseDialect
                 || command == CommandId::ShowKeys
                 || command == CommandId::ShowAbout
+                || command == CommandId::Problems
                 || command == CommandId::ExportAs
                 || command.column_task().is_some()
                 || command.reading_aspect().is_some();

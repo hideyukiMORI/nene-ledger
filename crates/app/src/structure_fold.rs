@@ -1,53 +1,59 @@
-//! ファイル全体の、列の数が見出しと違う行を数える畳み込み（GitHub Issue #391）。
+//! 原本の構造上の問題を一度の走査で数える（ADR 0038）。
 
+use crate::structure_inspection::has_problem;
+use nene_ledger_application::structure_counts::StructureCounts;
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::structure_problem::StructureProblem;
+use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_scan::record_fold::RecordFold;
 use nene_ledger_scan::window_record::WindowRecord;
 
-/// ファイル全体の、列の数が見出しと違う行を数える畳み込み。見出しとそれより前（前書き）のレコードは数えない。
-/// 数え方は F8（`FindScope::shape`）と範囲の集計（`SelectionStats::add_shape`）と同じ：レコードのセルの数が見出しの
-/// セルの数と違えば 1 つ。
+/// 四種類の件数。切り詰めた行は診断しない。
 #[derive(Debug, Clone)]
-pub(crate) struct RaggedFold {
-    header: HeaderRows,
-    expected: usize,
-    rows: u64,
-    /// 見つけた行のレコードの番号（昇順・多くて `POSITIONS` 個）。F8 で今いる行が何件目かを言う（GitHub Issue #415）。
-    positions: Vec<u64>,
+pub(crate) struct StructureFold {
+    format: TextFormat,
+    header: Option<HeaderRows>,
+    expected: Option<usize>,
+    counts: StructureCounts,
 }
 
-/// 覚えておく壊れた行の位置の数（8 バイト × 10 万 = 800 KB まで）。越えたら「何件目」は言わない。
-const POSITIONS: usize = 100_000;
-
-impl RaggedFold {
-    /// 見出しのレコード `header`（セルの数 `expected`）の後ろを数える。
-    pub(crate) const fn new(header: HeaderRows, expected: usize) -> Self {
+impl StructureFold {
+    /// 読み方と任意の見出し・列数で検査する。
+    pub(crate) const fn new(
+        format: TextFormat,
+        header: Option<HeaderRows>,
+        expected: Option<usize>,
+    ) -> Self {
         Self {
+            format,
             header,
             expected,
-            rows: 0,
-            positions: Vec::new(),
+            counts: StructureCounts::empty(),
         }
     }
 
-    /// 数えた行の数。
-    pub(crate) const fn rows(&self) -> u64 {
-        self.rows
-    }
-
-    /// 見つけた行のレコードの番号（昇順）。数えた行の数より少なければ、覚えきれなかった。
-    pub(crate) fn into_positions(self) -> Vec<u64> {
-        self.positions
+    /// 種類ごとの件数と検査できなかった件数。
+    pub(crate) const fn counts(&self) -> StructureCounts {
+        self.counts
     }
 }
 
-impl RecordFold for RaggedFold {
+impl RecordFold for StructureFold {
     fn record(&mut self, number: u64, record: &WindowRecord) {
-        if number >= self.header.end() && record.record().fields().len() != self.expected {
-            self.rows = self.rows.saturating_add(1);
-            if self.positions.len() < POSITIONS {
-                self.positions.push(number);
+        if record.is_truncated() {
+            self.counts.skip();
+            return;
+        }
+        for kind in StructureProblem::ALL {
+            if kind == StructureProblem::Columns
+                && self.header.is_none_or(|header| number < header.end())
+            {
+                continue;
             }
+            if !has_problem(record, self.format, kind, self.expected) {
+                continue;
+            }
+            self.counts.add(kind);
         }
     }
 }
@@ -74,7 +80,7 @@ mod tests {
         [1, 2, records]
             .into_iter()
             .map(|chunk| {
-                let mut fold = RaggedFold::new(header, expected);
+                let mut fold = StructureFold::new(format, Some(header), Some(expected));
                 let flow = fold_range(
                     &from,
                     RecordRange::new(0, records).chunks(chunk),
@@ -82,11 +88,7 @@ mod tests {
                     |_| ControlFlow::Continue(()),
                 );
                 assert_eq!(flow.unwrap(), ControlFlow::Continue(()));
-                assert_eq!(
-                    u64::try_from(fold.clone().into_positions().len()).unwrap(),
-                    fold.rows()
-                );
-                fold.rows()
+                fold.counts().count(StructureProblem::Columns)
             })
             .collect()
     }
