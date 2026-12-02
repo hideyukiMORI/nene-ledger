@@ -4183,6 +4183,10 @@ impl Document {
             return DocumentEffect::Stay;
         };
         let line = self.line_of(self.selection.cursor().body());
+        if self.cuts.iter().any(|cut| cut.record() == line) {
+            self.notice = Some(Notice::EditCut);
+            return DocumentEffect::Stay;
+        }
         let cells = self
             .view
             .rows()
@@ -6886,16 +6890,19 @@ impl Document {
             Some(CellValue::Absent) => return DetailContent::Missing,
             None => {}
         }
+        if let Some(cut) = cut {
+            return DetailContent::Cut {
+                value: row.values().get(column).unwrap_or(""),
+                cut,
+            };
+        }
         // 窓の行がカーソルの列を持っていなければ（読み直す前）、空の値として見せる（「セルが無い」と取り違えない）。
         if !row.values().holds(column) {
             return DetailContent::Value("");
         }
         row.values()
             .get(column)
-            .map_or(DetailContent::Missing, |value| match cut {
-                Some(cut) => DetailContent::Cut { value, cut },
-                None => DetailContent::Value(value),
-            })
+            .map_or(DetailContent::Missing, DetailContent::Value)
     }
 
     /// 見えている行のうち、上限で切り詰めて先頭の部分だけを読んだレコード（読むたびに app が渡す・GitHub Issue #36）。
@@ -6920,6 +6927,7 @@ impl Document {
         let shape = self.expected_columns().and_then(|expected| {
             self.view_row(cursor.body())
                 .filter(|row| matches!(row.row(), RowId::Source(_)))
+                .filter(|row| !self.cuts.iter().any(|cut| cut.record() == row.line()))
                 .map(|row| self.edits.kept_width(row.row(), row.cells().len()))
                 .filter(|&cells| cells != expected)
                 .map(|cells| (cells, expected))
@@ -7198,6 +7206,7 @@ impl Document {
             .with_found_within(self.find_columns())
             .with_found_rows(self.find_rows())
             .with_expected(self.expected_columns())
+            .with_cut_records(&self.cuts)
             .with_row_bands(!self.columns_selected())
             .paint(self.header(), self.column_numbers().as_ref(), &self.view)
     }
@@ -8634,6 +8643,48 @@ mod tests {
         // 行を差し替えると、切り詰めの印は外れる（読み直した行の分を app が渡し直す）。
         document.show(1, rows[1..].to_vec());
         assert!(!texts(&document).iter().any(|text| text.contains(cut_line)));
+    }
+
+    /// 表示上限で切った部分の列数を、行全体の不足や欠損とみなさない（GitHub Issue #569）。
+    #[test]
+    fn truncated_row_shape_is_unknown_in_the_gutter_and_detail() {
+        let rows = table(&[&["id", "memo"], &["partial"]]);
+        let mut document = opened_with(&rows);
+        document.set_detail(DetailPane::Open);
+        document.mark_cut(vec![CutRecord::new(1, Some(2_000_000))]);
+        let frame = document.frame(normal(), palette());
+        assert!(
+            !all_texts(&frame)
+                .iter()
+                .any(|text| text.contains("列の数が違う"))
+        );
+        assert!(!frame.commands().iter().any(|command| matches!(command,
+            DrawCommand::Text { text, color, .. } if text == "2" && *color == palette().danger()
+        )));
+        document.apply(moving(CursorStep::Right), normal());
+        assert!(matches!(
+            document.detail_content(),
+            DetailContent::Cut { value: "", .. }
+        ));
+        document.mark_cut(Vec::new());
+        assert_eq!(document.detail_content(), DetailContent::Missing);
+        let complete_frame = document.frame(normal(), palette());
+        assert!(
+            all_texts(&complete_frame)
+                .iter()
+                .any(|text| text.contains("列の数が違う"))
+        );
+    }
+
+    #[test]
+    fn truncated_row_cannot_be_trimmed_from_its_partial_width() {
+        let rows = table(&[&["a", "b"], &["1", "2", "partial"]]);
+        let mut document = opened_with(&rows);
+        document.mark_cut(vec![CutRecord::new(1, None)]);
+        document.apply(Intent::TrimExtraCells, normal());
+        assert!(document.edits().is_empty());
+        assert!(!document.has_unsaved());
+        assert_eq!(document.notice, Some(Notice::EditCut));
     }
 
     /// 索引を作り終えたら 1 度だけ数える範囲を渡し、数えた行の数を状態の行に F8 と出す。行を足すと出さない（直した後の

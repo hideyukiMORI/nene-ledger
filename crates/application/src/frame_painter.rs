@@ -24,6 +24,7 @@ use crate::cell_display::{
     fitted, fitted_measured, fitted_spans, mark_spans, shown_spans, single_line,
 };
 use crate::cell_mark::CellMark;
+use crate::cut_record::CutRecord;
 use crate::editing_cell::EditingCell;
 use crate::ranges::Ranges;
 use crate::row_style::RowStyle;
@@ -58,6 +59,7 @@ pub(crate) struct FramePainter<'view> {
     found_rows: Option<(u64, u64)>,
     /// 本体の行が持つはずのセルの数（見出しの行のセルの数・GitHub Issue #317）。
     expected: Option<usize>,
+    cut_records: &'view [CutRecord],
     /// 選んだ行の帯を描くか。列全体を選んだときは、どの行も選んだ行なので帯を描かない（表が一面に染まり、どの列を
     /// 選んだか分からなくなる・GitHub Issue #325）。
     row_bands: bool,
@@ -118,6 +120,7 @@ impl<'view> FramePainter<'view> {
             found_within: None,
             found_rows: None,
             expected: None,
+            cut_records: &[],
             editing_wide: None,
             row_bands: true,
             header_line: None,
@@ -186,6 +189,20 @@ impl<'view> FramePainter<'view> {
     /// 本体の行が持つはずのセルの数（見出しの行のセルの数）。違う行の番号に注意の印を付ける（GitHub Issue #317）。
     pub(crate) fn with_expected(self, expected: Option<usize>) -> Self {
         Self { expected, ..self }
+    }
+
+    /// 表示用に切り詰めた行。部分の幅で不一致や欠損を断定しない。
+    pub(crate) fn with_cut_records(self, cut_records: &'view [CutRecord]) -> Self {
+        Self {
+            cut_records,
+            ..self
+        }
+    }
+
+    fn row_is_cut(&self, row: &ViewRow) -> bool {
+        self.cut_records
+            .iter()
+            .any(|cut| cut.record() == row.line())
     }
 
     pub(crate) fn with_found(self, found: Option<&'view FindQuery>) -> Self {
@@ -291,7 +308,8 @@ impl<'view> FramePainter<'view> {
             && matches!(row.row(), RowId::Source(_))
             && self
                 .expected
-                .is_some_and(|expected| self.width_of_row(row) != expected);
+                .zip(self.width_of_row(row))
+                .is_some_and(|(expected, width)| width != expected);
         let gutter_ink = match row.row() {
             RowId::Added(_) => self.palette.cursor(),
             RowId::Source(_) if self.preamble => gutter_ink.mixed(gutter_fill, MARK_FADE),
@@ -316,10 +334,15 @@ impl<'view> FramePainter<'view> {
     }
 
     /// 行 `row` のセルの数。後ろの余計なセルを消した分は数えない（GitHub Issue #413）。
-    fn width_of_row(&self, row: &ViewRow) -> usize {
+    fn width_of_row(&self, row: &ViewRow) -> Option<usize> {
+        if self.row_is_cut(row) {
+            return None;
+        }
         let width = row.cells().len();
-        self.edits
-            .map_or(width, |edits| edits.kept_width(row.row(), width))
+        Some(
+            self.edits
+                .map_or(width, |edits| edits.kept_width(row.row(), width)),
+        )
     }
 
     /// 1 行。罫線の色で行の帯（表の幅まで）を塗り、その上にセルを塗って、残った 1 画素を罫線にする。
@@ -421,7 +444,9 @@ impl<'view> FramePainter<'view> {
             }
             // 窓の行がまだ読んでいない列（横に動いて読み直す前）は、「セルが無い」色でなく空のセルとして描く（ADR 0033 の
             // 決定 1・読み直したら描き直す）。
-            None if !row.values().holds(source) => {
+            None if !row.values().holds(source)
+                || (self.row_is_cut(row) && source >= row.values().len()) =>
+            {
                 self.paint_cell(rect, Some(""), (mark, &[], &[]));
             }
             None => {

@@ -1380,6 +1380,23 @@ Windowsの画面は今回未確認。既存の切り詰め表示が部分のセ�
 
 ---
 
+## 115. 切り詰めた行の部分的な列数を断定しない（GitHub Issue #569）
+
+2026-12-02。FR-003 / FR-005 / FR-023 / KEEP-05 / ADR 0026。
+
+既存の `CutRecord` を表の描画へ渡し、切り詰めた行の列数を不明として扱う。行番号の列数差の注意色・帯を付けず、未読の先を欠損セルとして描かない。詳細ペインは部分の列数差を出さず、未読セルも切り詰め中と示す。余計なセルの除去は `Notice::EditCut` で拒否する。
+
+- `cargo test --locked -p nene-ledger-application truncated_row_`：2件成功。修正前は列数差の誤表示とセル削除による差分発生の両方が失敗。切り詰め情報を解除すると通常の欠損・列数差の表示へ戻ることも確認。
+- application `a_cut_row_says_so`：1件、`extra_cells`：2件成功。既存の切り詰め表示・再読込・通常行のセル除去とUndo・保存計画を確認。
+- `cargo test --locked -p nene-ledger-application --target x86_64-pc-windows-gnu --no-run` 後、生成exeの `truncated_row_` をWindowsで直接実行：2件成功。
+- `cargo clippy --locked -p nene-ledger-application --all-targets -- -D warnings`、規約検査503ファイル：成功。
+- X11（Xvfb）：第114節と同じ長い行を含む原本で、誤った注意色・欠損模様・「1列なので不一致」の文言が消え、切り詰めの表示が残ることを確認。一覧・種類別移動・周回と原本バイト不変も維持。
+- 読み取り専用の独立レビューで追加指摘なし。
+
+Windowsの画面は今回未確認。切り詰めた行を含む範囲集計の完全性は #571 へ分離。依存・スキーマ・`#[expect]`追加なし。成功済みの検証は実装が変わらないPR・統合時に再利用する。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。
