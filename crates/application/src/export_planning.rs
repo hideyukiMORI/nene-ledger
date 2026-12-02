@@ -81,15 +81,16 @@ where
 /// # Errors
 ///
 /// [`SavePlanFailure`] のとおり。
-pub fn count_cells<L, D, U, P>(
+pub fn count_cells<L, D, U, R, P>(
     changes: TableChanges<'_>,
     (lookup, source, decode): (&mut L, Dialect, D),
-    (unwritable, stopped): (U, P),
+    (unwritable, roundtrip, stopped): (U, R, P),
 ) -> Result<ExportFindings, SavePlanFailure<L::Failure>>
 where
     L: RecordLookup,
     D: Fn(&[u8]) -> String,
     U: Fn(&str) -> bool,
+    R: Fn(&str) -> bool,
     P: Fn() -> bool,
 {
     let mut findings = ExportFindings::none();
@@ -103,6 +104,8 @@ where
             for (column, cell) in cells.iter().enumerate() {
                 if unwritable(cell) {
                     findings.add(position, column);
+                } else if roundtrip(cell) {
+                    findings.add_roundtrip(position, column);
                 }
             }
             Ok(())
@@ -479,11 +482,64 @@ mod tests {
             AddedRowShape::new(2, LineEnding::Lf),
         );
         let emoji = |text: &str| text.contains('😀');
-        let found = count_cells(changes, (&mut lookup, source, decode), (emoji, || false));
+        let found = count_cells(
+            changes,
+            (&mut lookup, source, decode),
+            (emoji, |_| false, || false),
+        );
         let found = found.unwrap();
         assert_eq!((found.count(), found.first()), (2, Some((1, 0))));
-        let stopped = count_cells(changes, (&mut lookup, source, decode), (emoji, || true));
+        let stopped = count_cells(
+            changes,
+            (&mut lookup, source, decode),
+            (emoji, |_| false, || true),
+        );
         assert_eq!(stopped, Err(SavePlanFailure::Stopped));
+    }
+
+    #[test]
+    fn roundtrip_counts_use_edited_cells_headers_and_added_rows_once_each() {
+        let input = "～,name\n1,～\n2,clean\n";
+        let mut edits = CellEdits::empty();
+        edits.set(
+            RowId::Source(2),
+            ColumnId::Source(1),
+            CellValue::Text(String::from("¥～−")),
+        );
+        edits.set(
+            RowId::Added(0),
+            ColumnId::Source(0),
+            CellValue::Text(String::from("～😀")),
+        );
+        let mut order = RowOrder::whole();
+        order.remove(1, 1);
+        order.insert(2, 1);
+        let columns = ColumnOrder::whole();
+        let changes = TableChanges::new(
+            (&order, &columns),
+            &edits,
+            AddedRowShape::new(2, LineEnding::Lf),
+        );
+        let source = dialect(b',');
+        let mut lookup = InMemory {
+            input: input.as_bytes(),
+            dialect: source,
+        };
+        let found = count_cells(
+            changes,
+            (&mut lookup, source, decode),
+            (
+                |text: &str| text.contains('😀'),
+                nene_ledger_core::shift_jis_roundtrip::has_risk,
+                || false,
+            ),
+        )
+        .unwrap();
+        assert_eq!((found.count(), found.first()), (1, Some((2, 0))));
+        assert_eq!(
+            (found.roundtrip_count(), found.roundtrip_first()),
+            (2, Some((0, 0)))
+        );
     }
 
     /// 種を固定した xorshift（テストは乱数の名前に頼らない・ARC-007）。

@@ -345,6 +345,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Replace { .. }
             | PaletteMode::Problems { .. }
             | PaletteMode::About
+            | PaletteMode::ExportWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => None,
@@ -383,7 +384,8 @@ impl<'state> PalettePainter<'state> {
             }
             // 列の分割と結合の段は、見本の行が無くても案内を出す。ほかの段では空。
             Some(
-                &PaletteItem::Command(_)
+                &PaletteItem::ExportDecision(_)
+                | &PaletteItem::Command(_)
                 | &PaletteItem::Key(_)
                 | &PaletteItem::Problem(_, _)
                 | &PaletteItem::About(_)
@@ -424,6 +426,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
             | PaletteMode::Commands
+            | PaletteMode::ExportWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => "操作",
@@ -664,6 +667,9 @@ impl<'state> PalettePainter<'state> {
     /// 列の分割と結合の段の案内の行（ほかの段では空）。
     fn columns_hint(&self) -> String {
         match self.palette.mode() {
+            PaletteMode::ExportWarning { cells } => {
+                format!("読み戻すと字が変わる可能性：{cells} セル（波ダッシュ・円記号など）")
+            }
             PaletteMode::Columns { task } => String::from(task.hint()),
             PaletteMode::Problems { check } => crate::structure_wording::check_message(check),
             PaletteMode::Commands
@@ -740,6 +746,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::About
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
+            | PaletteMode::ExportWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => String::from(appearance),
@@ -787,6 +794,9 @@ impl<'state> PalettePainter<'state> {
                 format!("{count} 件"),
             ),
             PaletteItem::Preview(index) => (self.preview_text(index), String::new()),
+            PaletteItem::ExportDecision(proceed) => {
+                (String::from(export_decision_name(proceed)), String::new())
+            }
             PaletteItem::Export(line) => self.export_row((row, left), slot, line),
             // 上で描いて戻っている。
             PaletteItem::Heading(heading) => (String::from(heading.name()), String::new()),
@@ -830,6 +840,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Keys
             | PaletteMode::Problems { .. }
             | PaletteMode::About
+            | PaletteMode::ExportWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. }
@@ -1012,6 +1023,15 @@ fn bottom(rect: PixelRect) -> u32 {
     rect.origin().y().saturating_add(rect.size().height())
 }
 
+/// 往復文字の確認の答え。
+const fn export_decision_name(proceed: bool) -> &'static str {
+    if proceed {
+        "字が変わる可能性を確認して書き出す"
+    } else {
+        "書き出しをやめる"
+    }
+}
+
 /// 段 `mode` の欄が空のときの案内。
 fn placeholder(mode: PaletteMode) -> &'static str {
     match mode {
@@ -1025,6 +1045,9 @@ fn placeholder(mode: PaletteMode) -> &'static str {
         PaletteMode::SaveAs {
             export: Some(_), ..
         } => "書き出す先のファイルの道筋（例: /srv/data/表-書き出し.csv）",
+        PaletteMode::ExportWarning { .. } => {
+            "Shift_JISの書き出しを続けますか（↑ ↓ で選ぶ・Enter 確定）"
+        }
         PaletteMode::Export { .. } => "書き出す形式を選ぶ（↑ ↓ で行 · ← → で値）",
         PaletteMode::Columns { task } => task.placeholder(),
         PaletteMode::Keys => "キーか操作の名前で絞る（例: ctrl, shift, kopi-）",
@@ -1716,5 +1739,14 @@ mod tests {
             );
             assert!(palette.items().is_empty());
         }
+    }
+    #[test]
+    fn roundtrip_warning_shows_count_and_both_choices() {
+        let palette = CommandPalette::open_export_warning(12);
+        let commands = palette.paint(view(), colors(), DetailPane::Closed);
+        let labels = texts(&commands);
+        assert!(labels.iter().any(|text| text.contains("12 セル")));
+        assert!(labels.contains(&"書き出しをやめる"));
+        assert!(labels.contains(&"字が変わる可能性を確認して書き出す"));
     }
 }

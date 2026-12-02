@@ -81,6 +81,7 @@ pub mod save_plan;
 pub mod save_step;
 pub mod scanning;
 pub mod scroll_axis;
+pub mod shift_jis_roundtrip;
 pub mod split_kind;
 pub mod structure_problem;
 pub mod table_layout;

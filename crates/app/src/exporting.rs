@@ -1,8 +1,6 @@
 //! 方言を変えた書き出し（ADR 0036）。今見えている表の全部の行を、選んだ文字コードと方言で別のファイルへ書く。
 //! 書いて置き換えるのは保存と同じ裏の仕事（一時ファイルに書いて名前を変える・ADR 0025）。原本と窓の差分は変えない。
 
-use std::path::Path;
-
 use nene_ledger_application::export_planning::{count_cells, write_export};
 use nene_ledger_application::export_shape::ExportShape;
 use nene_ledger_application::save_plan_failure::SavePlanFailure;
@@ -18,8 +16,8 @@ use nene_ledger_store::encoding::encoded;
 use nene_ledger_store::locating::same_file;
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
-use nene_ledger_store::stamping::target_state;
 
+use crate::export_destination::ExportDestination;
 use crate::open_failure::OpenFailure;
 use crate::reader::Reader;
 use crate::saving::{SavingFailure, source_unchanged};
@@ -36,14 +34,15 @@ const BYTE_ORDER_MARK: &str = "\u{FEFF}";
 pub(crate) fn start_exporting(
     changes: TableChanges<'_>,
     reader: &Reader,
-    target: &Path,
+    destination: &ExportDestination,
     (encoding, shape): (TextEncoding, ExportShape),
 ) -> Result<SaveJob, SavingFailure> {
+    let target = destination.path();
     if same_file(reader.path(), target) {
         return Err(SavingFailure::Save(SaveFailure::SameAsSource));
     }
-    let expected =
-        target_state(target).map_err(|kind| SavingFailure::Save(SaveFailure::Target(kind)))?;
+    let expected = destination.expected();
+    let confirmed = destination.roundtrip_confirmed();
     let source = reader.source_copy().map_err(OpenFailure::from)?;
     // 書いている間に原本が外から変われば、置き換えの直前に止める（名前を付けて保存と同じ・GitHub Issue #126）。
     let bytes = match (source_unchanged(reader)?, reader.path()) {
@@ -63,7 +62,7 @@ pub(crate) fn start_exporting(
     };
     let produce = move |sink: &mut dyn PlanSink| {
         let owned = TableChanges::new((&rows, &columns), &edits, added);
-        table.export(owned, (encoding, shape), sink)
+        table.export(owned, (encoding, shape, confirmed), sink)
     };
     #[cfg(windows)]
     let replacing = nene_ledger_adapters_windows::file_replacing::FileReplacing;
@@ -90,7 +89,7 @@ impl Table {
     fn export(
         &self,
         changes: TableChanges<'_>,
-        (encoding, shape): (TextEncoding, ExportShape),
+        (encoding, shape, confirmed): (TextEncoding, ExportShape, bool),
         sink: &mut dyn PlanSink,
     ) -> Result<(), SaveFailure> {
         let format = self.format;
@@ -106,6 +105,10 @@ impl Table {
                 (&mut lookup, format.dialect(), decode),
                 (
                     |text: &str| encoded(text, encoding).is_none(),
+                    |text: &str| {
+                        encoding == TextEncoding::ShiftJis
+                            && nene_ledger_core::shift_jis_roundtrip::has_risk(text)
+                    },
                     || sink.stopped(),
                 ),
             )
@@ -113,6 +116,13 @@ impl Table {
             if let Some((row, column)) = found.first() {
                 return Err(SaveFailure::UnrepresentableCells {
                     count: found.count(),
+                    row,
+                    column,
+                });
+            }
+            if !confirmed && let Some((row, column)) = found.roundtrip_first() {
+                return Err(SaveFailure::RoundtripCells {
+                    count: found.roundtrip_count(),
                     row,
                     column,
                 });
@@ -167,7 +177,7 @@ mod tests {
     use nene_ledger_core::row_id::RowId;
     use nene_ledger_core::row_order::RowOrder;
     use nene_ledger_store::stamping::stamp_of;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
     /// 起こさない口。
@@ -220,9 +230,132 @@ mod tests {
             edits,
             AddedRowShape::new(3, LineEnding::CrLf),
         );
-        start_exporting(changes, &reader, target, format)?
+        let destination = ExportDestination::new(target).map_err(SavingFailure::Save)?;
+        start_exporting(changes, &reader, &destination, format)?
             .wait()
             .map_err(SavingFailure::Save)
+    }
+
+    fn export_request(
+        reader: &Reader,
+        destination: &ExportDestination,
+        encoding: TextEncoding,
+    ) -> Result<(), SavingFailure> {
+        let (rows, columns, edits) = (RowOrder::whole(), ColumnOrder::whole(), CellEdits::empty());
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(2, LineEnding::Lf),
+        );
+        start_exporting(
+            changes,
+            reader,
+            destination,
+            (encoding, shape(b',', QuotePolicy::AsNeeded, LineEnding::Lf)),
+        )?
+        .wait()
+        .map_err(SavingFailure::Save)
+    }
+
+    fn failure_of(result: Result<(), SavingFailure>) -> SaveFailure {
+        match result {
+            Err(SavingFailure::Save(failure)) => failure,
+            other => panic!("expected saving failure: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn roundtrip_warning_writes_nothing_until_explicitly_confirmed() {
+        let original = "\u{FEFF}id,memo\n1,¥‾−\n2,～\n";
+        let path = fixture("roundtrip-confirm", original.as_bytes());
+        let target = path.with_file_name("out.csv");
+        let reader = reader_of(&path);
+        let destination = ExportDestination::new(&target).unwrap();
+        let warning = SaveFailure::RoundtripCells {
+            count: 2,
+            row: 1,
+            column: 1,
+        };
+        assert_eq!(
+            failure_of(export_request(
+                &reader,
+                &destination,
+                TextEncoding::ShiftJis
+            )),
+            warning
+        );
+        assert_eq!(names(path.parent().unwrap()), ["source.csv"]);
+        export_request(&reader, &destination.confirmed(), TextEncoding::ShiftJis).unwrap();
+        let written = std::fs::read(&target).unwrap();
+        assert_eq!(
+            nene_ledger_scan::decoding::decode(TextEncoding::ShiftJis, &written).text(),
+            "id,memo\n1,\\~－\n2,～\n"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), original.as_bytes());
+        let another = ExportDestination::new(&target).unwrap();
+        assert_eq!(
+            failure_of(export_request(&reader, &another, TextEncoding::ShiftJis)),
+            warning
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), written);
+    }
+
+    #[test]
+    fn roundtrip_confirmation_does_not_authorize_a_changed_destination() {
+        let path = fixture("roundtrip-target", "\u{FEFF}id,memo\n1,～\n".as_bytes());
+        let target = path.with_file_name("out.csv");
+        std::fs::write(&target, b"old").unwrap();
+        let reader = reader_of(&path);
+        let destination = ExportDestination::new(&target).unwrap();
+        assert!(matches!(
+            export_request(&reader, &destination, TextEncoding::ShiftJis),
+            Err(SavingFailure::Save(SaveFailure::RoundtripCells { .. }))
+        ));
+        assert_eq!(std::fs::read(&target).unwrap(), b"old");
+        std::fs::write(&target, b"changed outside").unwrap();
+        assert_eq!(
+            failure_of(export_request(
+                &reader,
+                &destination.confirmed(),
+                TextEncoding::ShiftJis
+            )),
+            SaveFailure::ChangedOutside
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), b"changed outside");
+    }
+
+    #[test]
+    fn roundtrip_confirmation_never_bypasses_unrepresentable_characters() {
+        let path = fixture(
+            "roundtrip-emoji",
+            "\u{FEFF}id,memo\n1,～\n2,😀\n".as_bytes(),
+        );
+        let target = path.with_file_name("out.csv");
+        let reader = reader_of(&path);
+        let destination = ExportDestination::new(&target).unwrap().confirmed();
+        assert_eq!(
+            failure_of(export_request(
+                &reader,
+                &destination,
+                TextEncoding::ShiftJis
+            )),
+            SaveFailure::UnrepresentableCells {
+                count: 1,
+                row: 2,
+                column: 1
+            }
+        );
+        assert_eq!(names(path.parent().unwrap()), ["source.csv"]);
+        export_request(
+            &reader,
+            &ExportDestination::new(&target).unwrap(),
+            TextEncoding::Utf8,
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            "id,memo\n1,～\n2,😀\n".as_bytes()
+        );
     }
 
     /// フォルダに残ったファイルの名前（昇順）。

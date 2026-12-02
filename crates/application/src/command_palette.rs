@@ -241,6 +241,7 @@ impl CommandPalette {
             | PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
+            | PaletteMode::ExportWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => &self.query,
@@ -270,6 +271,7 @@ impl CommandPalette {
             | PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
+            | PaletteMode::ExportWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => None,
@@ -339,6 +341,14 @@ impl CommandPalette {
         }
     }
 
+    /// 往復文字の確認を開く。初めは「やめる」を選ぶ。
+    #[must_use]
+    pub fn open_export_warning(cells: u64) -> Self {
+        let mut palette = Self::open();
+        palette.mode = PaletteMode::ExportWarning { cells };
+        palette
+    }
+
     /// 段。
     #[must_use]
     pub fn mode(&self) -> PaletteMode {
@@ -365,6 +375,10 @@ impl CommandPalette {
             PaletteMode::Columns { .. } => {
                 (0..self.preview.len()).map(PaletteItem::Preview).collect()
             }
+            PaletteMode::ExportWarning { .. } => alloc::vec![
+                PaletteItem::ExportDecision(false),
+                PaletteItem::ExportDecision(true),
+            ],
             PaletteMode::Export { .. } => ExportLine::ALL.map(PaletteItem::Export).to_vec(),
             PaletteMode::Keys => key_list(&self.query),
             PaletteMode::About => AboutLine::ALL.map(PaletteItem::About).to_vec(),
@@ -474,6 +488,7 @@ impl CommandPalette {
             | PaletteMode::About
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
+            | PaletteMode::ExportWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Themes { .. } => self.confirm(current_theme),
         }
@@ -520,7 +535,8 @@ impl CommandPalette {
                 };
                 Some(PaletteOutcome::Stay)
             }
-            PaletteMode::Commands
+            PaletteMode::ExportWarning { .. }
+            | PaletteMode::Commands
             | PaletteMode::Columns { .. }
             | PaletteMode::Keys
             | PaletteMode::Problems { .. }
@@ -870,6 +886,7 @@ impl CommandPalette {
                 | &PaletteItem::Key(_)
                 | &PaletteItem::Problem(_, _)
                 | &PaletteItem::About(_)
+                | &PaletteItem::ExportDecision(_)
                 | &PaletteItem::Export(_)
                 | &PaletteItem::Preview(_)
                 | &PaletteItem::Heading(_),
@@ -883,6 +900,9 @@ impl CommandPalette {
     /// 尋ねていればやめ、候補を頭から選び直す。長い文字列でも候補を探し直すのは 1 回だけ（1 字ごとに探し直すと、字の数の
     /// 2 乗の手間になり窓が止まった・GitHub Issue #207）。
     pub fn insert_text(&mut self, text: &str) -> PaletteOutcome {
+        if matches!(self.mode, PaletteMode::ExportWarning { .. }) {
+            return PaletteOutcome::Stay;
+        }
         let typing = text.chars().any(|character| !character.is_control());
         let whole = typing && core::mem::take(&mut self.whole_selected);
         let field = if self.mode == (PaletteMode::Replace { with: true }) {
@@ -925,6 +945,7 @@ impl CommandPalette {
             | PaletteMode::Keys
             | PaletteMode::Problems { .. }
             | PaletteMode::About
+            | PaletteMode::ExportWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => PaletteOutcome::Close,
@@ -951,6 +972,7 @@ impl CommandPalette {
             PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
+            | PaletteMode::ExportWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => true,
@@ -993,6 +1015,8 @@ impl CommandPalette {
             Some(&PaletteItem::Candidate(candidate)) => {
                 PaletteOutcome::CommitReading(ReadingChoice::dialect(candidate.dialect()))
             }
+            Some(&PaletteItem::ExportDecision(false)) => PaletteOutcome::Close,
+            Some(&PaletteItem::ExportDecision(true)) => PaletteOutcome::ContinueExport,
             Some(&PaletteItem::Export(line)) => self.export_confirmed(line),
             Some(&PaletteItem::Problem(kind, _)) => PaletteOutcome::Problem(kind),
             Some(&PaletteItem::Command(command)) => self.choose(command, current_theme),
@@ -2009,5 +2033,25 @@ mod tests {
         palette.refresh_problems(StructureCheck::Edited);
         assert!(palette.items().is_empty());
         assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
+    }
+    #[test]
+    fn roundtrip_warning_defaults_to_cancel_and_requires_selecting_continue() {
+        let mut palette = CommandPalette::open_export_warning(7);
+        assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Close);
+        palette.handle(
+            Intent::Move {
+                step: CursorStep::Down,
+                mode: crate::selection_mode::SelectionMode::Collapse,
+            },
+            0,
+        );
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::ContinueExport
+        );
+        assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
+        palette.insert_text("anything");
+        assert!(palette.query().is_empty());
+        assert_eq!(palette.mode(), PaletteMode::ExportWarning { cells: 7 });
     }
 }
