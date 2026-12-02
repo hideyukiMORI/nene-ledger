@@ -159,6 +159,8 @@ pub struct Document {
     format: FormatSummary,
     /// 上に固定した見出しの行（続いた 0〜3 行・ADR 0034）。
     header: Vec<ViewRow>,
+    /// 比較基準の見出しを切り詰めたか。本文の窓を差し替えても保持する。
+    header_cut: Option<CutRecord>,
     widths: ColumnWidths,
     view: TableView,
     first_column: usize,
@@ -321,14 +323,13 @@ impl Document {
         let header = header_rows_in(header, &rows);
         let source_width = rows.iter().map(CellRow::len).max().unwrap_or(0);
         let view = TableView::from_records(0, rows, lines_of(&header));
-        let mut widths = ColumnWidths::fit(&[]);
-        let shown: Vec<&ViewRow> = header.iter().chain(view.rows()).collect();
-        widen_to(&mut widths, &shown);
+        let widths = initial_widths(&header, &view);
         let first_data = header.first().map_or(0, ViewRow::line);
         Self {
             title,
             format,
             widths,
+            header_cut: None,
             header_source: header.iter().map(|row| row.values().to_strings()).collect(),
             header,
             view,
@@ -2856,7 +2857,7 @@ impl Document {
                 FindNotice::NoRagged => {
                     String::from("該当する行は見つかりませんでした（長い行は検査対象外）")
                 }
-                FindNotice::NoShape => String::from("見出しが無いので比べられません"),
+                FindNotice::NoShape => String::from("見出しの列数が不明です"),
                 FindNotice::NoUnclosedQuote => String::from("閉じていない引用符はありません"),
             }),
             Some(_) | None => None,
@@ -6925,6 +6926,16 @@ impl Document {
     /// 見えている行のうち、上限で切り詰めて先頭の部分だけを読んだレコード（読むたびに app が渡す・GitHub Issue #36）。
     /// `show` で行を差し替えると空に戻る。
     pub fn mark_cut(&mut self, cuts: Vec<CutRecord>) {
+        if let Some(cut) = self.header_line().and_then(|header| {
+            cuts.iter()
+                .find(|cut| cut.record() == header.first())
+                .copied()
+        }) {
+            if self.header_cut.is_none() {
+                self.counted = None;
+            }
+            self.header_cut = Some(cut);
+        }
         if self.selected_rows_are_cut(&cuts) || self.totals == SelectionTotals::Truncated {
             self.counted = None;
         }
@@ -7258,7 +7269,7 @@ impl Document {
         let StructureCheck::Counted(counts) = self.structure_check() else {
             return String::new();
         };
-        let partial = if counts.skipped() > 0 {
+        let partial = if counts.skipped() > 0 || counts.columns_unknown() {
             " · 検査は一部のみ"
         } else {
             ""
@@ -7304,7 +7315,7 @@ impl Document {
     }
 
     fn expected_columns(&self) -> Option<usize> {
-        if !self.columns.is_whole() {
+        if self.header_cut.is_some() || !self.columns.is_whole() {
             return None;
         }
         self.header.first().map(|row| row.cells().len())
@@ -7389,6 +7400,14 @@ fn measured_columns(advances: &CharAdvances, value: &str, half: u32) -> u32 {
         sum.saturating_add(advances.of(character))
     });
     width.div_ceil(half)
+}
+
+/// 最初に読んだ見出しと本文から、列の幅を決める。
+fn initial_widths(header: &[ViewRow], view: &TableView) -> ColumnWidths {
+    let mut widths = ColumnWidths::fit(&[]);
+    let shown: Vec<&ViewRow> = header.iter().chain(view.rows()).collect();
+    widen_to(&mut widths, &shown);
+    widths
 }
 
 /// 行 `row` の元の列 `column` のセルを直し始める材料（原本の行・行の同一性・原本の値）。窓の行がその列を持って
@@ -9245,6 +9264,20 @@ mod tests {
             },
             normal(),
         )
+    }
+
+    #[test]
+    fn truncated_header_is_not_a_column_count_reference_after_scrolling() {
+        let mut document = headed();
+        document.mark_cut(vec![CutRecord::new(0, None)]);
+        assert_eq!(document.expected_columns(), None);
+        document.show(1, table(&[&["1", "a", "extra"]]));
+        document.mark_cut(Vec::new());
+        assert_eq!(document.expected_columns(), None);
+        document.trim_extra_cells(normal());
+        assert!(!document.has_unsaved());
+        assert_eq!(document.find_ragged(true), DocumentEffect::Stay);
+        assert_eq!(document.notice, Some(Notice::Find(FindNotice::NoShape)));
     }
 
     #[test]
@@ -13787,7 +13820,7 @@ mod tests {
         assert_eq!(plain.find_ragged(true), DocumentEffect::Stay);
         assert_eq!(
             plain.replace_guide().as_deref(),
-            Some("見出しが無いので比べられません")
+            Some("見出しの列数が不明です")
         );
     }
 

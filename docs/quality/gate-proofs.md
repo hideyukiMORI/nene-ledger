@@ -1415,6 +1415,24 @@ Windowsの画面は今回未確認。切り詰めた行を含む範囲集計の�
 
 ---
 
+## 117. 長い見出しの部分列数を比較基準にしない（GitHub Issue #574）
+
+2026-12-03。FR-003 / FR-005 / FR-023 / FR-026 / ADR 0026 / ADR 0038。
+
+比較基準にする見出しの `CutRecord` を本文の窓とは別に保持し、切り詰めた見出しの列数を `expected_columns` から返さない。表・詳細・余剰セル除去・範囲集計・F8の共通基準を止める。構造検査は列数を未比較と記録し、引用符・不正バイト・引用符の後続文字は引き続き調べる。一覧は「検査は一部のみ · 見出しの列数が不明で未比較」と示す。
+
+- application `truncated_header_is_not_a_column_count_reference_after_scrolling`：修正前は `Some(2)` を返して失敗、修正後成功。スクロール後も不明を保持し、余剰セル除去が差分を作らず、F8が比較不能を示す。
+- `cargo test --locked -p nene-ledger-application header`：44件、`structure_`：8件、`replace_guide`：1件、`the_next_ragged_row_is_searched_like_a_find`：1件成功。見出し変更・保存・複数行・通常比較・部分検査表示を確認。
+- `cargo test --locked -p nene-ledger structure_fold`：4件成功。見出しありの比較不能と見出しなしを区別し、列数差を数えず引用符の後続文字を検出。列数未比較と未読行が併存する表示も追加確認。
+- Windows向け生成exeを直接実行：app `structure_fold` 4件とapplication `truncated_header` 1件成功。追加した併存表示もapp `truncated_header` 1件で成功。
+- application / appの `cargo clippy --locked --all-targets` はLinux・Windows向けとも成功。規約検査503ファイル、整形・差分空白検査成功。
+- X11：3列の長い見出しと正常3列の本文30行で再現。修正前の「見出し2列」「構造の問題30件」と赤い行番号が消え、部分検査の理由を表示。末尾へ移動した後も誤判定せずF8は比較不能、原本バイト不変。
+- 読み取り専用レビューで本差分への指摘なし。別の既存不具合（スクロール後の長い固定見出しの編集入口）は #575 へ記録。
+
+長い見出しの列数比較は保留する。Windows画面は今回未確認。依存・保存スキーマ・`#[expect]`追加なし。成功結果は実装が変わらないPR・統合で再利用する。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

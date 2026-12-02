@@ -49,7 +49,7 @@ fn find_status(notice: FindNotice) -> String {
         }
         FindNotice::EditedStructure => "未保存の変更があります。保存後に検査し直します",
         FindNotice::NoRagged => "該当する行は見つかりませんでした（長い行は検査対象外）",
-        FindNotice::NoShape => "見出しの行が無いか列を足し消ししたので、列の数を比べられません",
+        FindNotice::NoShape => "見出しの列数を確定できないため、列の数を比べられません",
         FindNotice::NoUnclosedQuote => {
             "閉じていない引用符は見つかっていません（索引を作り終えると分かります）"
         }
@@ -395,7 +395,7 @@ fn unrepresentable_status(found: UnrepresentableNotice) -> String {
 /// 行の後ろの余計なセルを消した文言（GitHub Issue #413）。
 fn trim_status(trimmed: Option<usize>) -> String {
     match trimmed {
-        None => String::from("見出しの行が無いか列を足し消ししたので、余計なセルを比べられません"),
+        None => String::from("見出しの列数を確定できないため、余計なセルを比べられません"),
         Some(0) => String::from("この行に見出しより後ろのセルはありません"),
         Some(cells) => format!(
             "見出しより後ろのセル {cells} 個を消しました（Ctrl+Z で戻す · 保存で行が短くなります）"
