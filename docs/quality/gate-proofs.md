@@ -1800,3 +1800,13 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - Linuxは `cargo test --locked -p nene-ledger-application` のフィルタ `saved_cell_count_uses_only` 1件、`unrepresentable` 4件、`a_finished_save_clears` 1件、`a_failed_save_keeps_the_edits` 1件、計7件成功。Windows targetで同じ4群を組み立て、Windows上でも7件成功。
 - 新規テストの入れ子をlintの上限に合わせて平らにした後は、その1件だけ両OSで再実行して成功。意味・実装不変の残り6件は再利用。applicationの両OS all-targets clippy、fmt、conformance507、Windows release製品ビルド成功。抑制は追加しない。
 - 設定・依存・保存計画・原本・Undoの仕様は変更なし。Windowsは対象単体テストの実行であり、画面操作・IME・倍率・hideの手応えを確認した記録ではない。
+
+## 138. 削除後の保存警告と成功件数をWindows画面で確認（GitHub Issue #649・SAVE-01 / SAVE-04・QLT-013）
+
+2026-12-03。第137節のWindows release `4bcc4d6`（main `83117e4` と同じ製品コード、6,354,084バイト、SHA-256 `c277dfa9366e2c735bc3ae4d3f4211d8dab83321e667166cbea390e778a4d604`）で、専用のCP932・CRLFの小さな表だけを操作した。
+
+- 元表は見出し `id,name` と `1,日本語` / `2,東京` / `3,大阪` の3行。画面でShift_JIS（CP932）・カンマ・CRLF・見出し1行を確認。
+- 最初の2データ行のidを、それぞれCP932にないU+2603へ編集して確定。Ctrl+Home→Ctrl+-で最初のデータ行だけ削除し、Ctrl+S。残る2行のうち最初のセルへ移動し、「2行目・1列目」のU+2603を表せない旨の1セル用警告を表示。削除したセルは件数に含まれない。失敗後の元ファイル全バイトは初期値と一致し、未保存印と残る編集を保持した。
+- 残る不適合セルを `fixed` へ直して確定し、Ctrl+S。「保存しました（1セル・行と列の並びも・Shift_JIS（CP932）・カンマ区切り・CRLFのまま）」と未保存印の消失を確認。保存結果の29バイトは、見出しと `fixed,東京` / `3,大阪` をCP932・CRLFで符号化した期待値と全バイト一致した。
+- 1200×800の開始・警告・成功の3画面を保存し、所有プロセスだけをAlt+F4で通常終了、終了を確認。操作は既存Windows補助による自動送信。IME・倍率・hideの手応えの確認には含めない。
+- 製品コード・設定・依存・スキーマ・抑制変更なし。第137節のLinux/Windows対象各7件、両OS lint・fmt・conformance・Windows releaseの成功は実装不変なので再利用。機能状態は変更しない。
