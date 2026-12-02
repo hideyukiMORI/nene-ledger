@@ -1484,6 +1484,17 @@ applicationの `the_next_ragged_row_is_searched_like_a_find` と `find_and_repla
 
 ---
 
+## 122. 編集行の未編集セルを生バイトで照合（GitHub Issue #584・KEEP-03・ADR 0024）
+
+2026-12-03。製品コードは変更せず、保存計画の既存無作為テストを補強した。
+
+- `random_edits_change_only_the_edited_cells` は従来の値・改行・未編集行全体に加え、編集行でも未編集セルの `Field::raw` を原本と出力で比較する。引用符・エスケープも比較対象になる。
+- 共通の入力候補に引用された `a` と引用された空文字を追加し、同じ値の引用なし表現と区別する。セル編集2,000例・行の足し消し2,000例・列の足し消し1,000例はそれぞれ固定種。列の試験の既存の値比較を、生バイト比較済みとは扱わない。
+- `cargo test --locked -p nene-ledger-application save_planning::tests::random_`：3件成功。
+- Windows向けに `cargo test --locked -p nene-ledger-application --target x86_64-pc-windows-gnu --no-run` で作ったexeの同じフィルター：3件成功。WindowsのGUI確認ではない。
+- application全target clippy・整形・規約検査・差分の空白検査：成功。抑制追加なし。
+- ADR 0024の既存検証は第110節の `save_planning::tests` 18件・`edit_history::tests` 4件の成功を再利用。該当する無変更保存・固定入力の保全・Undo/Redo実装とテスト本体は不変。M2全体の完了を意味しない。
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

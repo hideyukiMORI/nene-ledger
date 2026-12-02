@@ -101,10 +101,10 @@ core に、行ごとの書き方を 3 つに分ける純関数を置く。
 
 ## 強制
 
-- **planned（最初の縦切りの Issue で active にする）**:
-  - 何も触らずに保存したら、ファイルがバイト単位で同じになる（KEEP-02）。core の行の書き方の判定が、全部の行を「原本を写す」にすることを、テストで固める
-  - 書き換えた行の、触っていないセルのバイト列が同じになる（KEEP-03）。core のテストと、実ファイルでの往復で固める
-  - 差分の操作と逆の操作が組になること。操作の列を無作為に作り、進めて戻すと元の差分に戻るテストで固める（UNDO-01）
+- **active**（検証の対応は [gate-proofs 第110節・第122節](../quality/gate-proofs.md)）:
+  - 何も触らない保存計画は原本全体の Copy 1 歩で、原本の読み出しも不要（application `without_edits_the_whole_source_is_one_copy`）。実ファイルの往復は [benchmarks 第20節](../quality/benchmarks.md) に記録（KEEP-02）。
+  - 編集行の未編集セルは引用符を含む生バイトを保つ（application `random_edits_change_only_the_edited_cells`：固定種の2,000例で値・改行・未編集セルの生バイト・未編集行全体を照合）。固定入力の `untouched_cells_keep_bom_quotes_blanks_spaces_and_the_missing_end` でも確認。実ファイルの編集・保存はgate-proofs第110節に記録（KEEP-03）。
+  - application `undoing_everything_empties_the_edits_and_redoing_restores_them` が固定種の500通りのセル編集列をUndoで空へ、Redoで編集後の差分へ戻す（UNDO-01）。行・列の挿入削除はADR 0027の対象で、このセル編集テストの保証には含めない。
 - **不能（レビュー事項）**:
   - UI が表示用の複製を正本にしていないか（ARC-011）
 

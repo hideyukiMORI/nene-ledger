@@ -804,13 +804,15 @@ mod tests {
         }
     }
 
-    const CELLS: [&str; 7] = [
+    const CELLS: [&str; 9] = [
         "a",
         "",
         "\"q\"\"x\"",
         "\"a,b\"",
         "0012",
         " 1-2 ",
+        "\"a\"",
+        "\"\"",
         "\"l\r\nm\"",
     ];
     const VALUES: [&str; 7] = ["z", "", "a,b", "say \"hi\"", "p\nq", "x\r\ny", "  "];
@@ -869,6 +871,15 @@ mod tests {
         }
         assert_eq!(values(output, new), want, "{input:?} -> {output:?}");
         assert_eq!(old.terminator(), new.terminator());
+        for (column, field) in old.fields().iter().enumerate() {
+            if !edited.iter().any(|&(changed, _)| changed == column) {
+                assert_eq!(
+                    field.raw().slice(input),
+                    new.fields()[column].raw().slice(output),
+                    "untouched cell at row {row}, column {column}: {input:?} -> {output:?}"
+                );
+            }
+        }
         if edited.is_empty() {
             assert_eq!(old.raw().slice(input), new.raw().slice(output));
         }
