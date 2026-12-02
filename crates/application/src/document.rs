@@ -852,7 +852,7 @@ impl Document {
     /// 文字コードで表せない字 `character` のある、書き換えたセルの最初の位置（表示の行と列）と、そのセルの数（GitHub
     /// Issue #393）。見つからなければ（並びに無い行や列）`None`。
     fn unrepresentable(&self, character: char) -> Option<Notice> {
-        let found: Vec<(RowId, ColumnId)> = self
+        let found: Vec<(u64, usize)> = self
             .edits
             .rows()
             .into_iter()
@@ -864,17 +864,14 @@ impl Document {
                     })
                     .map(move |(column, _)| (row, column))
             })
-            .collect();
-        let cells = u64::try_from(found.len()).unwrap_or(u64::MAX);
-        let first = found
-            .into_iter()
             .filter_map(|(row, column)| {
                 self.rows
                     .position_of(row)
                     .zip(self.columns.position_of(column))
             })
-            .min();
-        let (line, column) = first?;
+            .collect();
+        let cells = u64::try_from(found.len()).unwrap_or(u64::MAX);
+        let (line, column) = found.into_iter().min()?;
         Some(Notice::Unrepresentable(UnrepresentableNotice {
             character,
             encoding: self.format.format().encoding(),
@@ -12438,6 +12435,59 @@ mod tests {
         text_at(
             &frame,
             "2 行目 · 1 列目 の「𠮷」U+20BB7 は UTF-8 で表せないので保存できませんでした（この字のセル 2 · 直してから Ctrl+S · 直した値は残っています）",
+        );
+    }
+
+    /// Undo用に残る編集でも、削除済みの行・列は保存対象でなく警告の件数へ含めない（GitHub Issue #645）。
+    #[test]
+    fn removed_cells_do_not_inflate_the_unrepresentable_notice() {
+        use nene_ledger_core::dialect::Dialect;
+        use nene_ledger_core::text_encoding::TextEncoding;
+        use nene_ledger_core::text_format::TextFormat;
+        let mut document = editable();
+        document.format = FormatSummary::new(
+            TextFormat::new(TextEncoding::ShiftJis, Dialect::rfc4180()),
+            summary().line_endings(),
+        );
+        for (row, column) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            document.edits.set(
+                RowId::Source(row),
+                ColumnId::Source(column),
+                CellValue::Text(String::from("𠮷𠮷")),
+            );
+        }
+        let check = |state: &mut Document, cells| {
+            state.save_failed(SaveProblem::Unrepresentable('𠮷'));
+            assert_eq!(
+                state.notice,
+                Some(Notice::Unrepresentable(UnrepresentableNotice {
+                    character: '𠮷',
+                    encoding: TextEncoding::ShiftJis,
+                    line: 0,
+                    column: 0,
+                    cells,
+                }))
+            );
+        };
+        check(&mut document, 4);
+        document.apply(Intent::RemoveRows, normal());
+        check(&mut document, 2);
+        document.apply(Intent::Undo, normal());
+        check(&mut document, 4);
+        document.apply(Intent::RemoveColumns, normal());
+        check(&mut document, 2);
+        document.apply(Intent::Undo, normal());
+        check(&mut document, 4);
+        document.apply(Intent::RemoveRows, normal());
+        document.apply(Intent::RemoveColumns, normal());
+        check(&mut document, 1);
+        document.apply(Intent::RemoveRows, normal());
+        assert_eq!(document.unrepresentable('𠮷'), None);
+        assert!(
+            document
+                .edits
+                .get(RowId::Source(0), ColumnId::Source(0))
+                .is_some()
         );
     }
 
