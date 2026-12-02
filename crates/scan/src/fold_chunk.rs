@@ -4,6 +4,7 @@ use crate::indexed_source::IndexedSource;
 use crate::mark::Mark;
 use crate::record_fold::RecordFold;
 use crate::record_length::RecordLength;
+use crate::record_span::RecordSpan;
 use crate::scan_failure::ScanFailure;
 use crate::structure_inspection;
 use crate::window_record::WindowRecord;
@@ -53,15 +54,28 @@ impl FoldChunk {
         if self.outcome != Ok(ControlFlow::Continue(())) {
             return ControlFlow::Break(());
         }
-        fold.record(self.first.saturating_add(self.read), &record);
-        self.read = self.read.saturating_add(1);
-        self.tail = Some((record.offset(), record.length()));
+        fold.record(self.number(), &record);
+        self.advance(record.offset(), record.length());
         self.finished = fold.is_done();
         if self.finished {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
         }
+    }
+
+    /// 次に受け取る原本の番号。除外した行も数える。
+    pub(crate) fn number(&self) -> u64 {
+        self.first.saturating_add(self.read)
+    }
+
+    pub(crate) fn skipped(&mut self, span: RecordSpan) {
+        self.advance(span.start(), span.length());
+    }
+
+    fn advance(&mut self, offset: u64, length: RecordLength) {
+        self.read = self.read.saturating_add(1);
+        self.tail = Some((offset, length));
     }
 
     pub(crate) const fn read(&self) -> u64 {

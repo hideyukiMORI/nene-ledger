@@ -52,6 +52,15 @@ where
                         step.check(|| report(progress))
                     }
                     RecordVisit::Check => ControlFlow::Continue(()),
+                    RecordVisit::Candidate { bytes, skip } => {
+                        *skip =
+                            !fold.inspects_structure() && fold.skips_record(step.number(), bytes);
+                        ControlFlow::Continue(())
+                    }
+                    RecordVisit::Skipped(span) => {
+                        step.skipped(span);
+                        ControlFlow::Continue(())
+                    }
                     RecordVisit::Record(record) => {
                         step.take(record, (from, fold), || report(progress))
                     }

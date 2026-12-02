@@ -140,13 +140,15 @@ pub(crate) fn visit_records_from<V: FnMut(WindowRecord) -> ControlFlow<()>>(
     mut visit: V,
 ) -> Result<Option<Mark>, ScanFailure> {
     visit_records_checked(source, reading, range, |event| match event {
-        RecordVisit::Check => ControlFlow::Continue(()),
+        RecordVisit::Check | RecordVisit::Candidate { .. } | RecordVisit::Skipped(_) => {
+            ControlFlow::Continue(())
+        }
         RecordVisit::Record(record) => visit(record),
     })
 }
 
 /// 境界を探す各塊の前にも中止を確認する、同じ読み取り経路。
-pub(crate) fn visit_records_checked<V: FnMut(RecordVisit) -> ControlFlow<()>>(
+pub(crate) fn visit_records_checked<V: FnMut(RecordVisit<'_>) -> ControlFlow<()>>(
     source: &Source,
     (index, format): (&SparseIndex, TextFormat),
     (mark, range): (Mark, RecordRange),
@@ -166,18 +168,17 @@ pub(crate) fn visit_records_checked<V: FnMut(RecordVisit) -> ControlFlow<()>>(
     });
     let limit = u64::try_from(RECORD_READ_LIMIT.get())?;
     for batch in batches(&spans, limit) {
-        let records = match batch {
+        let flow = match batch {
             [span] if !is_short(*span, limit) => {
-                read_one(source, cutting_dialect(index, dialect, *span), *span)?
-                    .into_iter()
-                    .collect()
+                match read_one(source, cutting_dialect(index, dialect, *span), *span)? {
+                    Some(record) => visit(RecordVisit::Record(record)),
+                    None => ControlFlow::Continue(()),
+                }
             }
-            _ => read_batch(source, dialect, batch)?,
+            _ => visit_batch(source, dialect, batch, &mut visit)?,
         };
-        for record in records {
-            if visit(RecordVisit::Record(record)).is_break() {
-                return Ok(last);
-            }
+        if flow.is_break() {
+            return Ok(last);
         }
     }
     Ok(last)
@@ -224,11 +225,12 @@ fn batch_length(spans: &[RecordSpan], limit: u64) -> usize {
 }
 
 /// 上限以下の長さのレコードが続く組を、1 回で読んで 1 つずつ切る。切り方は `read_one` と同じ。
-fn read_batch(
+fn visit_batch<V: FnMut(RecordVisit<'_>) -> ControlFlow<()>>(
     source: &Source,
     dialect: Dialect,
     batch: &[RecordSpan],
-) -> Result<Vec<WindowRecord>, ScanFailure> {
+    visit: &mut V,
+) -> Result<ControlFlow<()>, ScanFailure> {
     let lengths = batch
         .iter()
         .map(|span| match span.length() {
@@ -243,25 +245,53 @@ fn read_batch(
                 .fold(0_usize, |sum, &length| sum.saturating_add(length)),
         ),
     ) else {
-        return Ok(Vec::new());
+        return Ok(ControlFlow::Continue(()));
     };
     let bytes = source.read_block(first.start(), size)?;
-    let mut records = Vec::with_capacity(batch.len());
     let mut at = 0_usize;
     for (span, length) in batch.iter().zip(lengths) {
         let end = at.saturating_add(length);
         let piece = bytes.get(at..end.min(bytes.len())).unwrap_or_default();
-        if let Some(record) = Records::new(piece, dialect).next() {
-            records.push(WindowRecord::new(
-                span.start(),
-                span.length(),
-                piece.to_vec(),
-                record,
-            ));
+        if visit_piece(*span, piece, dialect, visit).is_break() {
+            return Ok(ControlFlow::Break(()));
         }
         at = end;
     }
-    Ok(records)
+    Ok(ControlFlow::Continue(()))
+}
+
+/// 同じ参照分割の前に、全体を読めた行だけを除外できるようにする。
+fn visit_piece<V: FnMut(RecordVisit<'_>) -> ControlFlow<()>>(
+    span: RecordSpan,
+    bytes: &[u8],
+    dialect: Dialect,
+    visit: &mut V,
+) -> ControlFlow<()> {
+    let complete =
+        u64::try_from(bytes.len()).is_ok_and(|length| span.length() == RecordLength::Exact(length));
+    let mut skip = false;
+    if complete && !bytes.is_empty() {
+        if visit(RecordVisit::Candidate {
+            bytes,
+            skip: &mut skip,
+        })
+        .is_break()
+        {
+            return ControlFlow::Break(());
+        }
+        if skip {
+            return visit(RecordVisit::Skipped(span));
+        }
+    }
+    match Records::new(bytes, dialect).next() {
+        Some(record) => visit(RecordVisit::Record(WindowRecord::new(
+            span.start(),
+            span.length(),
+            bytes.to_vec(),
+            record,
+        ))),
+        None => ControlFlow::Continue(()),
+    }
 }
 
 /// `mark` から切り進めて、`range` の各レコードの始まりと長さ。範囲がファイルの外なら空。
