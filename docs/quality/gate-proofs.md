@@ -1790,3 +1790,13 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - `cargo test --locked -p nene-ledger-application unrepresentable` 4件、`cargo test --locked -p nene-ledger-application a_failed_save_keeps_the_edits` 1件成功。同じpackageをWindows targetで組み立て、Windows上で同じ2フィルタを実行し4＋1件成功。既存の失敗後の編集保持、最初の不適合セルへの移動、文言も確認。
 - applicationの両OS all-targets clippy、fmt、conformance（507ファイル）、Windows release製品ビルド成功。最初のテストは不足importでコンパイル失敗し、直してから上記の回帰失敗を確認した。テストの変数名の隠蔽を解消して両OS lint成功。変数名だけの整理では成功済み対象テストを再利用した。
 - 保存・原本・Undo履歴・文字コード判別・警告文言・設定・依存・抑制は変更なし。今回のWindows確認は単体テストの実行で、画面操作・IME・倍率・hideの手応えではない。すべての不適合文字の一覧ではなく、従来どおり最初の字を含む現在の編集セルの件数を知らせる。
+
+## 137. 保存成功と失敗の件数を現在の表の編集でそろえる（GitHub Issue #647・SAVE-01 / SAVE-04・FR-023・ARC-001）
+
+2026-12-03。`Document::saved` も削除済みの編集を「保存しました」のセル数へ含めていた。現在の行・列に位置がある編集と位置を返す `edits_in_table` をDocument内の1経路にし、保存成功の件数と第136節の不適合文字通知が共有する。保存内容・履歴処理・文言は変えない。
+
+- 新規 `saved_cell_count_uses_only_edits_remaining_in_the_table` は修正前、行削除後に4対2で失敗。変更なし・行削除・列削除・各Undo・行列両方削除・全対象削除の7ケースで件数4/2/2/4/4/1/0を確認。「行と列の並びも」の有無と、保存後に編集を空にすることも確認した。
+- 残る行列内の `CellValue::Absent`（末尾セルを無くす編集）は1セルとして数え、その行または列を削除した場合だけ除く。第136節の警告はTextだけを数える従来の条件を維持。
+- Linuxは `cargo test --locked -p nene-ledger-application` のフィルタ `saved_cell_count_uses_only` 1件、`unrepresentable` 4件、`a_finished_save_clears` 1件、`a_failed_save_keeps_the_edits` 1件、計7件成功。Windows targetで同じ4群を組み立て、Windows上でも7件成功。
+- 新規テストの入れ子をlintの上限に合わせて平らにした後は、その1件だけ両OSで再実行して成功。意味・実装不変の残り6件は再利用。applicationの両OS all-targets clippy、fmt、conformance507、Windows release製品ビルド成功。抑制は追加しない。
+- 設定・依存・保存計画・原本・Undoの仕様は変更なし。Windowsは対象単体テストの実行であり、画面操作・IME・倍率・hideの手応えを確認した記録ではない。

@@ -695,9 +695,9 @@ impl Document {
     pub fn saved(&mut self) -> DocumentEffect {
         self.source_width = self.logical_source_width();
         self.writing = None;
-        let written = self.edits.rows().iter().fold(0_u64, |sum, (_, columns)| {
-            sum.saturating_add(u64::try_from(columns.len()).unwrap_or(u64::MAX))
-        });
+        let written = self
+            .edits_in_table()
+            .fold(0_u64, |sum, _| sum.saturating_add(1));
         let arranged = self.rows.runs() != self.baseline.0.as_slice()
             || self.columns.runs() != self.baseline.1.as_slice();
         // 履歴は残し、触ったセルのファイルの値を保存した値に進める（保存の後も元に戻せる）。
@@ -853,21 +853,10 @@ impl Document {
     /// Issue #393）。見つからなければ（並びに無い行や列）`None`。
     fn unrepresentable(&self, character: char) -> Option<Notice> {
         let found: Vec<(u64, usize)> = self
-            .edits
-            .rows()
-            .into_iter()
-            .flat_map(|(row, columns)| {
-                columns
-                    .into_iter()
-                    .filter(|(_, value)| {
-                        matches!(value, CellValue::Text(text) if text.contains(character))
-                    })
-                    .map(move |(column, _)| (row, column))
-            })
-            .filter_map(|(row, column)| {
-                self.rows
-                    .position_of(row)
-                    .zip(self.columns.position_of(column))
+            .edits_in_table()
+            .filter_map(|(line, column, value)| {
+                matches!(value, CellValue::Text(text) if text.contains(character))
+                    .then_some((line, column))
             })
             .collect();
         let cells = u64::try_from(found.len()).unwrap_or(u64::MAX);
@@ -879,6 +868,21 @@ impl Document {
             column,
             cells,
         }))
+    }
+
+    /// いまの行・列に残る編集と、その表での位置。成功・失敗の通知で同じ範囲を使う。
+    fn edits_in_table(&self) -> impl Iterator<Item = (u64, usize, &CellValue)> {
+        self.edits
+            .rows()
+            .into_iter()
+            .flat_map(move |(row, columns)| {
+                let row_position = self.rows.position_of(row);
+                columns.into_iter().filter_map(move |(column, value)| {
+                    row_position
+                        .zip(self.columns.position_of(column))
+                        .map(|(line, position)| (line, position, value))
+                })
+            })
     }
 
     /// Ctrl+S。編集中なら確定してから、書き換えがあれば保存させる。
@@ -12117,6 +12121,48 @@ mod tests {
             "保存しました（1 セル · UTF-8 · カンマ区切り · LF のまま）",
         );
         text_at(&frame, "e.csv — NeNe Ledger");
+    }
+
+    /// 保存に入らない削除済み行・列の編集を、成功通知へ含めない（GitHub Issue #647）。
+    #[test]
+    fn saved_cell_count_uses_only_edits_remaining_in_the_table() {
+        let cases: &[(&[Intent], u64, bool)] = &[
+            (&[], 4, false),
+            (&[Intent::RemoveRows], 2, true),
+            (&[Intent::RemoveColumns], 2, true),
+            (&[Intent::RemoveRows, Intent::Undo], 4, false),
+            (&[Intent::RemoveColumns, Intent::Undo], 4, false),
+            (&[Intent::RemoveRows, Intent::RemoveColumns], 1, true),
+            (&[Intent::RemoveRows, Intent::RemoveRows], 0, true),
+        ];
+        for &(steps, cells, arranged) in cases {
+            let mut document = editable();
+            for (row, column) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                document.edits.set(
+                    RowId::Source(row),
+                    ColumnId::Source(column),
+                    CellValue::Text(String::from("changed")),
+                );
+            }
+            document
+                .edits
+                .set(RowId::Source(1), ColumnId::Source(1), CellValue::Absent);
+            for &step in steps {
+                document.apply(step, normal());
+            }
+            document.begin_saving();
+            assert_eq!(document.saved(), DocumentEffect::Read { first_body: 0 });
+            assert_eq!(
+                document.notice,
+                Some(Notice::Saved {
+                    cells,
+                    arranged,
+                    format: summary(),
+                }),
+                "{steps:?}"
+            );
+            assert!(document.edits.is_empty());
+        }
     }
 
     /// 原本が外から変わったら、読み直すまで言い続け、表を動かさない。閉じるかの答えと Esc は受ける（ADR 0039 の決定 2）。
