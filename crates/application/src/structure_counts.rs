@@ -7,6 +7,7 @@ use nene_ledger_core::structure_problem::StructureProblem;
 pub struct StructureCounts {
     counts: [u64; 4],
     skipped: u64,
+    columns_unknown: bool,
 }
 
 impl StructureCounts {
@@ -16,7 +17,23 @@ impl StructureCounts {
         Self {
             counts: [0; 4],
             skipped: 0,
+            columns_unknown: false,
         }
+    }
+
+    /// 見出しはあるが全体の列数を確定できず、列数の比較を行っていない。
+    #[must_use]
+    pub const fn with_columns_unknown(self, columns_unknown: bool) -> Self {
+        Self {
+            columns_unknown,
+            ..self
+        }
+    }
+
+    /// 見出しの全体の列数を確定できないため、列数の比較を行っていないか。
+    #[must_use]
+    pub const fn columns_unknown(self) -> bool {
+        self.columns_unknown
     }
 
     /// 種類 `kind` に当たるレコードを1件足す。

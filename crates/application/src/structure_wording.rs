@@ -32,17 +32,29 @@ pub fn check_message(check: StructureCheck) -> String {
         StructureCheck::Edited => {
             String::from("未保存の変更があります。保存後に構造を検査し直します")
         }
-        StructureCheck::Counted(counts) if counts.skipped() > 0 => format!(
+        StructureCheck::Counted(counts) => counted_message(counts),
+    }
+}
+
+/// 完了した検査の範囲を明示し、未検査を問題なしと取り違えない。
+fn counted_message(counts: crate::structure_counts::StructureCounts) -> String {
+    if counts.columns_unknown() {
+        let message = String::from("検査は一部のみ · 見出しの列数が不明で未比較");
+        if counts.skipped() > 0 {
+            return format!("{message} · 未読 {} 行", group_digits(counts.skipped()));
+        }
+        return message;
+    }
+    if counts.skipped() > 0 {
+        return format!(
             "検査は一部のみ · 長い行 {} 件は全体を読み取れていません",
             group_digits(counts.skipped())
-        ),
-        StructureCheck::Counted(counts) if counts.total() == 0 => {
-            String::from("構造の問題は見つかりませんでした")
-        }
-        StructureCheck::Counted(_) => {
-            String::from("Enter で最初の行へ · F8 / Shift+F8 で同じ種類の次 / 前へ")
-        }
+        );
     }
+    if counts.total() == 0 {
+        return String::from("構造の問題は見つかりませんでした");
+    }
+    String::from("Enter で最初の行へ · F8 / Shift+F8 で同じ種類の次 / 前へ")
 }
 
 /// 一覧に並べる、件数がゼロでない問題の種類。

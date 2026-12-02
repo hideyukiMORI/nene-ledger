@@ -8,7 +8,7 @@ use nene_ledger_scan::record_fold::RecordFold;
 use nene_ledger_scan::structure_inspection::summary;
 use nene_ledger_scan::window_record::WindowRecord;
 
-/// 四種類の件数。切り詰めた行は診断しない。
+/// 四種類の件数。長い行も全体の要約で検査し、比較基準が不明なら列数の比較を省く。
 #[derive(Debug, Clone)]
 pub(crate) struct StructureFold {
     format: TextFormat,
@@ -28,7 +28,8 @@ impl StructureFold {
             format,
             header,
             expected,
-            counts: StructureCounts::empty(),
+            counts: StructureCounts::empty()
+                .with_columns_unknown(header.is_some() && expected.is_none()),
         }
     }
 
@@ -73,6 +74,44 @@ mod tests {
     use nene_ledger_scan::source::Source;
     use nene_ledger_scan::sparse_index::SparseIndex;
     use std::path::PathBuf;
+
+    #[test]
+    fn truncated_header_leaves_columns_unchecked_but_checks_other_problems() {
+        let source = Source::from_bytes(b"a,b\n1,2,3\n\"x\"tail,z\n");
+        let format = TextFormat::new(
+            nene_ledger_core::text_encoding::TextEncoding::Utf8,
+            nene_ledger_core::dialect::Dialect::rfc4180(),
+        );
+        let from = IndexedSource::new(source, SparseIndex::empty(), format);
+        let mut fold = StructureFold::new(format, Some(HeaderRows::single(0)), None);
+        assert_eq!(
+            fold_range(&from, RecordRange::new(0, 3).chunks(1), &mut fold, |_| {
+                ControlFlow::Continue(())
+            })
+            .unwrap(),
+            ControlFlow::Continue(())
+        );
+        let counts = fold.counts();
+        assert!(counts.columns_unknown());
+        assert_eq!(counts.count(StructureProblem::Columns), 0);
+        assert_eq!(counts.count(StructureProblem::TrailingQuote), 1);
+        let message = nene_ledger_application::structure_wording::check_message(
+            nene_ledger_application::structure_check::StructureCheck::Counted(counts),
+        );
+        assert!(message.contains("列数が不明で未比較"));
+        assert!(!message.contains("問題は見つかりません"));
+        let mut partial = counts;
+        partial.skip();
+        let partial_message = nene_ledger_application::structure_wording::check_message(
+            nene_ledger_application::structure_check::StructureCheck::Counted(partial),
+        );
+        assert!(partial_message.contains("未読 1 行"));
+        assert!(
+            !StructureFold::new(format, None, None)
+                .counts()
+                .columns_unknown()
+        );
+    }
 
     fn counted(name: &str, header: HeaderRows, expected: usize, records: usize) -> Vec<u64> {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
