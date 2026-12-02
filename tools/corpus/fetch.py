@@ -3,6 +3,7 @@
 使い方: python3 -I tools/corpus/fetch.py <置き場> [--sources docs/quality/corpus/sources.tsv]
 
 `sources.tsv` の各行の URL を `<置き場>/<set>/<file>` に保存する（既にあれば取り直さない）。
+取得は専用一時ファイルへ完了してから確定し、失敗したファイルを取得済みにしない。
 URL の無い行（`-`）は飛ばす。大きさが表と違えば知らせる（出どころが更新された）。Python の標準ライブラリだけを使う。
 """
 
@@ -10,9 +11,26 @@ import argparse
 import csv
 import os
 import sys
+import tempfile
 import urllib.request
 
 USER_AGENT = 'nene-ledger-corpus-fetch/1'
+
+
+def download(request, target):
+    """完了した応答だけを保存先へ確定する。失敗した一時物は次回の取得を妨げない。"""
+    temporary = None
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            with tempfile.NamedTemporaryFile(dir=os.path.dirname(target),
+                                             prefix='.nene-corpus-', delete=False) as out:
+                temporary = out.name
+                out.write(response.read())
+        os.replace(temporary, target)
+        temporary = None
+    finally:
+        if temporary is not None:
+            os.unlink(temporary)
 
 
 def main():
@@ -33,8 +51,7 @@ def main():
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 request = urllib.request.Request(row['url'], headers={'User-Agent': USER_AGENT})
                 try:
-                    with urllib.request.urlopen(request, timeout=120) as response, open(target, 'wb') as out:
-                        out.write(response.read())
+                    download(request, target)
                     fetched += 1
                 except OSError as error:
                     failed += 1
