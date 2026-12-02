@@ -1705,3 +1705,14 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 失敗通知共通経路のテストは保持原本をその場で変更し、書き出し中の状態から `ChangedOutside` を渡す。救出を勧めず、既定の取消で編集を保持する。実時間のスレッド競合やWindows画面操作を再現したものではない。
 - appのLinux・Windows全target clippy（`--locked -p nene-ledger --all-targets`、Windowsは `--target x86_64-pc-windows-gnu`、`-- -D warnings`）、`cargo fmt --all -- --check`、`make conformance`、`git diff --check` 成功。
 - 観測・保護・保存の実装経路は既存のまま。依存・設定形式・`#[expect]`追加なし。IME・倍率・施主の手応えは未確認。
+
+## 129. 境目走査のinline指定後も参照実装と同じ切り方を保つ（GitHub Issue #627・QLT-008・QLT-013・ADR 0006）
+
+2026-12-03。`RecordStarts` の `step`・`step_observed`・`advance` に通常の `#[inline]` を付けた。状態遷移・観測の呼出し順・文字の単位・読込量は変えていない。性能の採用判断と測定条件は [benchmarks 第28節](benchmarks.md) に記録する。
+
+- `cargo test --locked -p nene-ledger-scan --lib record_starts::` 8件、`--lib index_builder::` 10件、`--lib structure_stream_tests::` 2件成功。UTF-16・Shift_JIS・引用符・改行・塊境界を参照実装と照合。
+- `cargo test --locked -p nene-ledger-scan --test reading --test folding --test encoding`：21＋10＋9件成功。長い行・未完成索引・範囲の読み直し・Literal・分割仕事・中断を含む。
+- 上記6群を `cargo test --no-run --locked -p nene-ledger-scan --lib --test reading --test folding --test encoding --target x86_64-pc-windows-gnu --message-format=json` で構築し、Windows上で同じフィルタを指定。計60件成功。テスト専用の一時ドライブで見本を書き、終了後に割当てを解除した。
+- scanのLinux・Windows全target clippy（`cargo clippy --locked -p nene-ledger-scan --all-targets`、Windowsは `--target x86_64-pc-windows-gnu`、末尾 `-- -D warnings`）、`cargo fmt --all -- --check`、`make conformance`（506ファイル）、Windows release製品ビルド成功。
+- Windowsの最初の実行補助はスクリプトのパス形式が誤り、テストを開始できなかった。形式を直した後の6群すべての成功を採用し、終了コードだけで成功とは判定していない。
+- 新しい依存・設定形式・`unsafe`・`#[expect]`追加なし。既存の参照照合を使い、属性の有無だけを検査するテストは追加していない。GUI操作・IME・倍率・一般の入力での性能保証は今回の対象外。

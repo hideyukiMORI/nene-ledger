@@ -101,11 +101,13 @@ impl RecordStarts {
     ///
     /// `Shift_JIS` の 1 バイト目の次のバイトが 2 バイト目として正しければ、同じ文字の続きとして状態を変えずに飛ばす。
     /// UTF-16 は 2 バイトそろってから単位の値で状態を進める。どちらも参照実装の `TextUnits` と同じ（ADR 0019）。
+    #[inline]
     pub(crate) fn step(&mut self, byte: u8) -> Option<u64> {
         self.step_observed(byte, |_, _| {})
     }
 
     /// 同じ遷移を使い、文字の単位がそろった時だけ前後の状態を知らせる（長い行の構造検査）。
+    #[inline]
     pub(crate) fn step_observed<F>(&mut self, byte: u8, mut observe: F) -> Option<u64>
     where
         F: FnMut(ScanState, ScanState),
@@ -179,6 +181,7 @@ impl RecordStarts {
     }
 
     /// 状態を 1 バイト進める。このバイトでレコードが始まったら `true`。
+    #[inline]
     fn advance(&mut self, byte: u8) -> bool {
         let (next, starts) = match self.state {
             ScanState::AfterCarriageReturn if byte == b'\n' => (ScanState::RecordStart, false),
