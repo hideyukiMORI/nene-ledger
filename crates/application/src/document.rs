@@ -80,7 +80,6 @@ use crate::pending_paste::PendingPaste;
 use crate::pointer_hold::PointerHold;
 use crate::pointer_shape::PointerShape;
 use crate::press_kind::PressKind;
-use crate::ragged_count::RaggedCount;
 use crate::ranges::Ranges;
 use crate::read_only_notice::ReadOnlyNotice;
 use crate::replace_failure::ReplaceFailure;
@@ -102,9 +101,12 @@ use crate::selection_mode::SelectionMode;
 use crate::selection_stats::SelectionStats;
 use crate::selection_totals::SelectionTotals;
 use crate::status_line::{
-    RAGGED_TOTALS, cursor_status, format_status, group_digits, notice_status, ragged_status,
-    reading_index_status, skipped_note, totals_status, width_status,
+    RAGGED_TOTALS, cursor_status, format_status, group_digits, notice_status, reading_index_status,
+    skipped_note, totals_status, width_status,
 };
+use crate::structure_check::StructureCheck;
+use crate::structure_counts::StructureCounts;
+use crate::structure_state::StructureState;
 use crate::table_changes::TableChanges;
 use crate::table_extent::TableExtent;
 use crate::table_view::TableView;
@@ -143,6 +145,7 @@ use nene_ledger_core::preedit::Preedit;
 use nene_ledger_core::row_id::RowId;
 use nene_ledger_core::row_order::RowOrder;
 use nene_ledger_core::scroll_axis::ScrollAxis;
+use nene_ledger_core::structure_problem::StructureProblem;
 use nene_ledger_core::table_layout::{GRID_LINE, TableLayout};
 use nene_ledger_core::text_role::TextRole;
 
@@ -164,11 +167,8 @@ pub struct Document {
     /// 見えている行のうち、上限で切り詰めたレコード（GitHub Issue #36）。
     cuts: Vec<CutRecord>,
     totals: SelectionTotals,
-    /// ファイル全体の、列の数が見出しと違う行の数（索引の後に裏で数える・GitHub Issue #391）。数え始めたら `asked`。
-    ragged: RaggedCount,
-    /// 列の数が見出しと違う行のレコードの番号（昇順・裏で数えたもの）。数えた数より少なければ覚えきれなかった
-    /// （GitHub Issue #415）。
-    ragged_positions: Vec<u64>,
+    /// 原本の検査結果と選んだ種類（ADR 0038）。
+    structure: StructureState,
     /// 検索と置換で照らす所（列全体か矩形の範囲を選んで欄を開いたとき・GitHub Issue #411・#513）。
     find_area: FindArea,
     others: Vec<Selection>,
@@ -336,8 +336,7 @@ impl Document {
             notice: None,
             cuts: Vec::new(),
             totals: SelectionTotals::Hidden,
-            ragged: RaggedCount::Unasked,
-            ragged_positions: Vec::new(),
+            structure: StructureState::unasked(),
             find_area: FindArea::whole(),
             others: Vec::new(),
             order: Vec::new(),
@@ -671,8 +670,7 @@ impl Document {
         self.editor = None;
         self.index = JobState::Waiting;
         // 保存したファイルの索引を作り終えたら数え直す（GitHub Issue #391）。
-        self.ragged = RaggedCount::Unasked;
-        self.ragged_positions.clear();
+        self.structure.set_check(StructureCheck::Unasked);
         self.notice = Some(Notice::Saved {
             cells: written,
             arranged,
@@ -2396,20 +2394,36 @@ impl Document {
         if self.closing != CloseState::Open {
             return DocumentEffect::Stay;
         }
-        let Some(expected) = self.expected_columns() else {
+        if let Some(change) = self.outside.change() {
+            self.notice = Some(Notice::Outside(OutsideNotice::Stale {
+                change,
+                edited: self.has_unsaved(),
+            }));
+            return DocumentEffect::Stay;
+        }
+        self.commit_edit();
+        if self.structure_check() == StructureCheck::Edited {
+            self.notice = Some(Notice::Find(FindNotice::EditedStructure));
+            return DocumentEffect::Stay;
+        }
+        let expected = self.expected_columns();
+        if self.structure.selected() == StructureProblem::Columns && expected.is_none() {
             self.notice = Some(Notice::Find(FindNotice::NoShape));
             return DocumentEffect::Stay;
+        }
+        let start = match self.notice {
+            Some(Notice::Find(FindNotice::HeaderProblem(record))) => record,
+            Some(_) | None => self.line_of(self.selection.cursor().body()),
         };
         self.notice = None;
-        self.commit_edit();
         let columns = (0..self.widths.columns().len())
             .map(|display| self.column_id(self.source_column(display)))
             .collect();
         let cursor = self.selection.cursor();
         let mut run = FindRun::new(
-            FindScope::shape(expected, columns),
+            FindScope::structure(self.structure.selected(), expected, columns),
             forward,
-            (self.line_of(cursor.body()), cursor.column()),
+            (start, cursor.column()),
         );
         run.set_pending(self.find_pass(&run));
         self.finding = Some(run);
@@ -2749,7 +2763,15 @@ impl Document {
                 FindNotice::Failed => String::from("ファイルを読めず、探すのをやめました"),
                 FindNotice::NothingToRepeat => String::from("続けて探すものがありません"),
                 FindNotice::BrokenPattern => String::from("正規表現の式が読めません"),
-                FindNotice::NoRagged => String::from("列の数が違う行はありません"),
+                FindNotice::HeaderProblem(record) => {
+                    format!("見出しの {} 行目に問題があります", record.saturating_add(1))
+                }
+                FindNotice::EditedStructure => {
+                    String::from("未保存の変更があります。保存後に検査し直します")
+                }
+                FindNotice::NoRagged => {
+                    String::from("該当する行は見つかりませんでした（長い行は検査対象外）")
+                }
                 FindNotice::NoShape => String::from("見出しが無いので比べられません"),
                 FindNotice::NoUnclosedQuote => String::from("閉じていない引用符はありません"),
             }),
@@ -2930,11 +2952,19 @@ impl Document {
             if run.wrapped() {
                 self.notice = Some(Notice::Find(FindNotice::Wrapped));
             }
+            if run.scope().problem_kind().is_some()
+                && self
+                    .header_line()
+                    .is_some_and(|header| header.contains(line))
+            {
+                self.notice = Some(Notice::Find(FindNotice::HeaderProblem(line)));
+                return self.go_to(0, self.page_rows(window));
+            }
             return self.reveal_found(line, column, window);
         }
         if run.wrapped() {
             // 列の数の問いなら、壊れた行が無いと言う（GitHub Issue #338）。
-            self.notice = Some(Notice::Find(if run.scope().expected_cells().is_some() {
+            self.notice = Some(Notice::Find(if run.scope().problem_kind().is_some() {
                 FindNotice::NoRagged
             } else {
                 FindNotice::NotFound
@@ -2959,7 +2989,7 @@ impl Document {
         let after = here.or_else(|| self.nearest_source(line, true));
         let before = here.or_else(|| self.nearest_source(line, false));
         let at_cursor = here.map(|record| (record, column));
-        self.narrowed(match (run.forward(), run.wrapped()) {
+        let pass = match (run.forward(), run.wrapped()) {
             (true, false) => after.map_or(FindPass::new(0, 0, FindBound::After(None)), |first| {
                 FindPass::new(first, rest(first), FindBound::After(at_cursor))
             }),
@@ -2976,7 +3006,12 @@ impl Document {
             (false, true) => after.map_or(FindPass::new(0, 0, FindBound::Before(None)), |first| {
                 FindPass::new(first, rest(first), FindBound::Before(None))
             }),
-        })
+        };
+        if run.scope().problem_kind().is_some() {
+            pass
+        } else {
+            self.narrowed(pass)
+        }
     }
 
     /// 検索と置換で照らす表示の列（限っていなければ `None`）。欄を開いた後に行や列の並びが変わっていたら、覚えた番目は
@@ -6747,10 +6782,7 @@ impl Document {
                 self.header_line(),
                 self.format.format().dialect().unclosed_quote()
             ),
-            ragged_status(
-                self.shown_ragged()
-                    .map(|rows| (rows, self.ragged_place(rows)))
-            ),
+            self.structure_status(),
             format_status(self.format),
             width_status(self.widths.columns().len(), self.expected_columns()),
             cursor_status(
@@ -6952,57 +6984,71 @@ impl Document {
         self.selection.top_left().body() == 0 && self.selection.bottom_right().body() == TO_END
     }
 
-    /// 本体の行が持つはずのセルの数（GitHub Issue #317）。見出しの行（の 1 行目）のセルの数。見出しが無いか、列を足し消し
-    /// していれば `None`（並べ直した行のセルの数は原本の数と違う）。
-    /// ファイル全体の、列の数が見出しと違う行を裏で数える範囲（GitHub Issue #391）。索引を作り終え、見出しがあり、行と列を
-    /// 足し消ししていないとき 1 度だけ：レコードの数・見出しのレコード（それより前の前書きと見出しは数えない）・見出しの
-    /// セルの数。返したら、もう返さない。
-    pub fn ragged_scope(&mut self) -> Option<(u64, HeaderRows, usize)> {
-        if self.ragged != RaggedCount::Unasked || !self.rows.is_whole() {
+    /// 索引の完了後、一度だけ原本の検査範囲と見出しを渡す。見出しなしでも引用符とバイトは調べる。
+    pub fn structure_scope(&mut self) -> Option<(u64, Option<HeaderRows>, Option<usize>)> {
+        if self.structure_check() != StructureCheck::Unasked {
             return None;
         }
         let records = self.records()?;
-        let header = self.header_record()?;
-        let expected = self.expected_columns()?;
-        self.ragged = RaggedCount::Counting;
+        let header = self.header_record();
+        let expected = self.expected_columns();
+        self.structure.set_check(StructureCheck::Counting);
         Some((records, header, expected))
     }
 
-    /// 裏で数えた、列の数が見出しと違う行の数 `rows` と、そのレコードの番号 `positions`（昇順・覚えきれなければ途中まで・
-    /// GitHub Issue #391・#415）。
-    pub fn ragged_report(&mut self, rows: u64, positions: Vec<u64>) {
-        self.ragged = RaggedCount::Counted(rows);
-        self.ragged_positions = positions;
+    /// 種類ごとの件数と、全体を検査できなかった行数を受け取る。
+    pub fn structure_report(&mut self, rows: StructureCounts) {
+        self.structure.set_check(StructureCheck::Counted(rows));
     }
 
-    /// カーソルの行が、列の数が見出しと違う行の何件目か（1 始まり・GitHub Issue #415）。位置を覚えきれていない・
-    /// カーソルの行が壊れた行でなければ `None`。
-    fn ragged_place(&self, rows: u64) -> Option<u64> {
-        if u64::try_from(self.ragged_positions.len()).ok()? != rows {
-            return None;
-        }
-        let line = self.line_of(self.selection.cursor().body());
-        let RowId::Source(record) = self.rows.row_at(line)? else {
-            return None;
+    /// 全種類の件数の合計。同じ行の別の種類は別件と数える（ADR 0038）。
+    fn structure_status(&self) -> String {
+        let StructureCheck::Counted(counts) = self.structure_check() else {
+            return String::new();
         };
-        let index = self.ragged_positions.binary_search(&record).ok()?;
-        u64::try_from(index).ok()?.checked_add(1)
+        let partial = if counts.skipped() > 0 {
+            " · 検査は一部のみ"
+        } else {
+            ""
+        };
+        if counts.total() == 0 && partial.is_empty() {
+            return String::new();
+        }
+        format!(
+            " · 構造の問題 {} 件{}（問題の一覧）",
+            group_digits(counts.total()),
+            partial
+        )
     }
 
-    /// 状態の行に出す、列の数が見出しと違う行の数。数えた後で、まだ直していない（保存していない変更が無い・行と列を
-    /// 足し消ししていない）ときだけ。直した後はファイルの数と違いうるので出さない。
-    fn shown_ragged(&self) -> Option<u64> {
-        match self.ragged {
-            RaggedCount::Counted(rows)
-                if rows > 0
-                    && !self.has_unsaved()
-                    && self.rows.is_whole()
-                    && self.columns.is_whole() =>
-            {
-                Some(rows)
-            }
-            RaggedCount::Counted(_) | RaggedCount::Unasked | RaggedCount::Counting => None,
+    /// 原本の検査の状態。未保存の表には元の件数を表示しない。
+    #[must_use]
+    pub fn structure_check(&self) -> StructureCheck {
+        if self.outside.change().is_some() {
+            StructureCheck::Stale
+        } else if self.has_unsaved() || !self.rows.is_whole() || !self.columns.is_whole() {
+            StructureCheck::Edited
+        } else {
+            self.structure.check()
         }
+    }
+
+    /// 裏の検査が中止されたか、原本を読めなかった。
+    pub fn structure_failed(&mut self) {
+        self.structure.set_check(StructureCheck::Failed);
+    }
+
+    /// 一覧で選んだ種類を、先頭から探す。以後の F8 も同じ種類を巡る。
+    pub fn select_problem(&mut self, kind: StructureProblem) -> DocumentEffect {
+        self.structure.select(kind);
+        let effect = self.find_ragged(true);
+        let records = self.records().unwrap_or(u64::MAX);
+        if effect == DocumentEffect::Find
+            && let Some(run) = self.finding.as_mut()
+        {
+            run.set_pending(FindPass::new(0, records, FindBound::After(None)));
+        }
+        effect
     }
 
     fn expected_columns(&self) -> Option<usize> {
@@ -8368,22 +8414,27 @@ mod tests {
     }
 
     /// 索引を作り終えたら 1 度だけ数える範囲を渡し、数えた行の数を状態の行に F8 と出す。行を足すと出さない（直した後の
-    /// 数はファイルと違いうる）。数えた数が 0 なら出さない（GitHub Issue #391）。
+    /// 数はファイルと違いうる）。数えた数が 0 なら出さない（GitHub Issue #391・ADR 0038）。
     #[test]
     fn ragged_rows_of_the_whole_file_are_counted_once_and_shown_until_edited() {
         let rows = table(&[&["a", "b", "c"], &["1", "2"], &["3", "4", "5"]]);
         let mut document = opened_with(&rows);
-        assert_eq!(document.ragged_scope(), None);
+        assert_eq!(document.structure_scope(), None);
         document.report(JobReport::Finished(IndexSummary::new(3, None)));
-        assert_eq!(document.ragged_scope(), Some((3, HeaderRows::single(0), 3)));
-        assert_eq!(document.ragged_scope(), None);
+        assert_eq!(
+            document.structure_scope(),
+            Some((3, Some(HeaderRows::single(0)), Some(3)))
+        );
+        assert_eq!(document.structure_scope(), None);
         assert!(!document.status().contains("（F8）"));
-        document.ragged_report(1, vec![1]);
-        // カーソルは壊れた行（データの 1 行目）なので、何件目かも言う（GitHub Issue #415）。
+        let mut counts = StructureCounts::empty();
+        counts.add(StructureProblem::Columns);
+        document.structure_report(counts);
+        // カーソルの位置によらず、全種類の件数を合計して出す（ADR 0038）。
         assert!(
             document
                 .status()
-                .contains("行） · 列の数が違う行 1 / 1（F8） · "),
+                .contains("行） · 構造の問題 1 件（問題の一覧） · "),
             "{}",
             document.status()
         );
@@ -8391,14 +8442,14 @@ mod tests {
         assert!(
             document
                 .status()
-                .contains("行） · 列の数が違う行 1（F8） · "),
+                .contains("行） · 構造の問題 1 件（問題の一覧） · "),
             "{}",
             document.status()
         );
         document.apply(Intent::InsertRows(RowPlace::Below), normal());
         assert!(!document.status().contains("（F8）"));
         let mut clean = opened_with(&rows);
-        clean.ragged_report(0, Vec::new());
+        clean.structure_report(StructureCounts::empty());
         assert!(!clean.status().contains("（F8）"));
     }
 
@@ -13314,7 +13365,7 @@ mod tests {
         }
         assert_eq!(
             document.replace_guide().as_deref(),
-            Some("列の数が違う行はありません")
+            Some("該当する行は見つかりませんでした（長い行は検査対象外）")
         );
         // 見出しが無ければ比べられない。
         let mut plain = indexed_editable();
@@ -14372,5 +14423,105 @@ mod tests {
         assert!(ink_of("作成日").is_some() && ink_of("作成日") != text);
         assert_eq!(ink_of("東京"), Some(palette().text()));
         assert_eq!(ink_of("地域"), Some(palette().text()));
+    }
+
+    #[test]
+    fn structure_checks_start_without_headers_and_distinguish_failure_editing_and_save() {
+        let mut document = indexed_editable();
+        assert_eq!(document.structure_check(), StructureCheck::Unasked);
+        assert_eq!(document.structure_scope(), Some((3, None, None)));
+        assert_eq!(document.structure_check(), StructureCheck::Counting);
+        document.structure_failed();
+        assert_eq!(document.structure_check(), StructureCheck::Failed);
+        let mut counts = StructureCounts::empty();
+        counts.add(StructureProblem::InvalidEncoding);
+        document.structure_report(counts);
+        assert_eq!(document.structure_check(), StructureCheck::Counted(counts));
+        assert!(document.status().contains("構造の問題 1 件"));
+        typed(&mut document, "changed");
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(document.structure_check(), StructureCheck::Edited);
+        assert_eq!(
+            document.select_problem(StructureProblem::InvalidEncoding),
+            DocumentEffect::Stay
+        );
+        assert_eq!(
+            document.notice,
+            Some(Notice::Find(FindNotice::EditedStructure))
+        );
+        document.saved();
+        assert_eq!(document.structure_check(), StructureCheck::Unasked);
+        assert_eq!(document.structure_scope(), None);
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        assert!(document.structure_scope().is_some());
+    }
+
+    #[test]
+    fn structure_navigation_keeps_header_positions_and_ignores_value_search_scope() {
+        let mut document = tall();
+        document.find_area = FindArea::new(
+            Some(1..2),
+            Some((8, 9)),
+            (
+                document.rows.runs().to_vec(),
+                document.columns.runs().to_vec(),
+                document.order.clone(),
+            ),
+        );
+        assert_eq!(document.find_rows(), Some((8, 9)));
+        assert_eq!(
+            document.select_problem(StructureProblem::InvalidEncoding),
+            DocumentEffect::Find
+        );
+        let (scope, pass) = document.take_find_pass().unwrap();
+        assert_eq!(
+            scope.problem_kind(),
+            Some(StructureProblem::InvalidEncoding)
+        );
+        assert_eq!(pass.first(), 0);
+        assert_eq!(pass.bound(), FindBound::After(None));
+        document.found(Some((0, 0)), normal());
+        assert_eq!(
+            document.notice,
+            Some(Notice::Find(FindNotice::HeaderProblem(0)))
+        );
+        assert_eq!(document.find_ragged(true), DocumentEffect::Find);
+        let (scope, pass) = document.take_find_pass().unwrap();
+        assert_eq!(
+            scope.problem_kind(),
+            Some(StructureProblem::InvalidEncoding)
+        );
+        assert_eq!(pass.bound(), FindBound::After(Some((0, 0))));
+        document.found(Some((2, 0)), normal());
+        assert_eq!(document.selection().cursor(), CellPosition::new(1, 0));
+        assert_eq!(document.find_ragged(false), DocumentEffect::Find);
+        assert_eq!(
+            document.take_find_pass().unwrap().1.bound(),
+            FindBound::Before(Some((2, 0)))
+        );
+    }
+
+    #[test]
+    fn structure_results_become_stale_when_the_source_changes() {
+        let mut document = indexed_editable();
+        document.structure_report(StructureCounts::empty());
+        document.set_outside(Some(OutsideChange::Changed));
+        assert_eq!(document.structure_check(), StructureCheck::Stale);
+        assert_eq!(
+            document.select_problem(StructureProblem::InvalidEncoding),
+            DocumentEffect::Stay
+        );
+        assert!(document.take_find_pass().is_none());
+    }
+
+    #[test]
+    fn structure_scan_waits_until_column_edits_are_undone() {
+        let mut document = tall();
+        document.apply(Intent::InsertColumns(ColumnPlace::Right), normal());
+        assert_eq!(document.structure_check(), StructureCheck::Edited);
+        assert_eq!(document.structure_scope(), None);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.structure_check(), StructureCheck::Unasked);
+        assert_eq!(document.structure_scope().unwrap().2, Some(2));
     }
 }

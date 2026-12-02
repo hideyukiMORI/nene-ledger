@@ -1,9 +1,11 @@
 //! 原本のレコードを裏の仕事で探す畳み込み（ADR 0030 の決定 2・4）。
 
+use crate::structure_inspection::has_problem;
 use nene_ledger_application::find_scope::FindScope;
 use nene_ledger_core::header_rows::HeaderRows;
 use nene_ledger_core::row_id::RowId;
 use nene_ledger_core::row_order::RowOrder;
+use nene_ledger_core::structure_problem::StructureProblem;
 use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_core::value::value;
 use nene_ledger_scan::decoding::decode;
@@ -50,14 +52,28 @@ impl FindFold {
         self.found
     }
 
+    /// 値の検索は見出しを、列数の検査は前書きも除く。他の検査は全行。
+    fn skips_header(&self, number: u64) -> bool {
+        self.header
+            .is_some_and(|header| match self.scope.problem_kind() {
+                None => header.contains(number),
+                Some(StructureProblem::Columns) => number < header.end(),
+                Some(
+                    StructureProblem::UnclosedQuote
+                    | StructureProblem::InvalidEncoding
+                    | StructureProblem::TrailingQuote,
+                ) => false,
+            })
+    }
+
     /// 列の数の問い（GitHub Issue #338）：セルを読まずに、レコード `number` のセルの数 `cells` が `expected` と違い、境より
     /// 先（前へ探すなら手前）なら、その 1 列目に当たる。
-    fn shape(&mut self, number: u64, cells: usize, expected: usize) {
+    fn problem(&mut self, number: u64, matches: bool) {
         let beyond = match self.bound {
             FindBound::After(after) => after.is_none_or(|(at, _)| number > at),
             FindBound::Before(before) => before.is_none_or(|(at, _)| number < at),
         };
-        if cells != expected && beyond {
+        if matches && beyond {
             self.found = Some((number, 0));
         }
     }
@@ -65,10 +81,7 @@ impl FindFold {
 
 impl RecordFold for FindFold {
     fn record(&mut self, number: u64, record: &WindowRecord) {
-        if self.header.is_some_and(|header| {
-            header.contains(number)
-                || (self.scope.expected_cells().is_some() && number < header.first())
-        }) {
+        if self.skips_header(number) {
             return;
         }
         let row = RowId::Source(number);
@@ -82,8 +95,11 @@ impl RecordFold for FindFold {
         if !self.rows.is_whole() && self.rows.position_of(row).is_none() {
             return;
         }
-        if let Some(expected) = self.scope.expected_cells() {
-            self.shape(number, record.record().fields().len(), expected);
+        if let Some(kind) = self.scope.problem_kind() {
+            self.problem(
+                number,
+                has_problem(record, self.format, kind, self.scope.expected_cells()),
+            );
             return;
         }
         let width = self.scope.width();

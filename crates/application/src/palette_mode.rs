@@ -23,6 +23,11 @@ pub enum PaletteMode {
     Keys,
     /// 「このアプリについて」（版・著作権・ライセンス・ADR 0032）。
     About,
+    /// 原本の構造検査の一覧。
+    Problems {
+        /// 現在の検査結果。
+        check: crate::structure_check::StructureCheck,
+    },
     /// 判別の候補を選ぶ段（Issue #3）。候補そのものは `CommandPalette` が持つ。`current` は今の読み方（印を付け、Esc で戻す先）。
     Candidates {
         /// 今の読み方（方言）。
@@ -74,6 +79,7 @@ impl PaletteMode {
             | Self::Replace { .. }
             | Self::Keys
             | Self::About
+            | Self::Problems { .. }
             | Self::Export { .. }
             | Self::Columns { .. }
             | Self::SaveAs { .. } => false,
@@ -83,6 +89,10 @@ impl PaletteMode {
     /// 欄の下に案内の行を持つ段か（その場で試す段と、値を替える書き出しの形式の段）。
     #[must_use]
     pub fn has_hint(self) -> bool {
-        self.tries_the_selection() || matches!(self, Self::Export { .. } | Self::Columns { .. })
+        self.tries_the_selection()
+            || matches!(
+                self,
+                Self::Export { .. } | Self::Columns { .. } | Self::Problems { .. }
+            )
     }
 }

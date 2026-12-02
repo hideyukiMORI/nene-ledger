@@ -13,6 +13,7 @@ use nene_ledger_core::find_options::FindOptions;
 use nene_ledger_core::find_query::FindQuery;
 use nene_ledger_core::order_run::OrderRun;
 use nene_ledger_core::row_id::RowId;
+use nene_ledger_core::structure_problem::StructureProblem;
 
 /// 探す問いと、表示の順の列（同一性）と、書き換えの写し。裏の検索のスレッドにも渡す（原本の行は scan が読む）。
 /// 書き換えたセルは書き換えた値で照らし、元の値では当たらない。「セルが無い」にしたセルと、足した列の書き換えていない
@@ -24,6 +25,7 @@ pub struct FindScope {
     edits: CellEdits,
     /// 値の問いの代わりに、列の数がこれと違う原本の行（の 1 列目）に当たる（列の数が見出しと違う次の行へ・GitHub Issue #338）。
     shape: Option<usize>,
+    problem: Option<StructureProblem>,
     /// 照らす表示の列をこの範囲に限る（列を選んで検索・置換を開いたとき・GitHub Issue #411）。`None` なら全部の列。
     within: Option<Range<usize>>,
     /// 照らす行をこの区間（行の並びの区間・行の同一性）に限る（矩形の範囲を選んで検索・置換を開いたとき・GitHub
@@ -40,6 +42,7 @@ impl FindScope {
             columns,
             edits,
             shape: None,
+            problem: None,
             within: None,
             rows: None,
         }
@@ -84,11 +87,22 @@ impl FindScope {
     /// 当たらない（原本に無い）。
     #[must_use]
     pub fn shape(expected: usize, columns: Vec<ColumnId>) -> Self {
+        Self::structure(StructureProblem::Columns, Some(expected), columns)
+    }
+
+    /// 原本の構造上の問題を探す。値の検索とは独立した全行の問い。
+    #[must_use]
+    pub fn structure(
+        kind: StructureProblem,
+        expected: Option<usize>,
+        columns: Vec<ColumnId>,
+    ) -> Self {
         Self {
             query: FindQuery::new("", FindOptions::standard()),
             columns,
             edits: CellEdits::empty(),
-            shape: Some(expected),
+            shape: expected,
+            problem: Some(kind),
             within: None,
             rows: None,
         }
@@ -98,6 +112,12 @@ impl FindScope {
     #[must_use]
     pub const fn expected_cells(&self) -> Option<usize> {
         self.shape
+    }
+
+    /// 構造の検索なら、探す問題の種類。
+    #[must_use]
+    pub const fn problem_kind(&self) -> Option<StructureProblem> {
+        self.problem
     }
 
     /// 問い。
@@ -116,7 +136,7 @@ impl FindScope {
     /// 行は除かない）。
     #[must_use]
     pub fn skips_ascii_record(&self, row: RowId, raw: &[u8], dialect: &Dialect) -> bool {
-        self.shape.is_none()
+        self.problem.is_none()
             && !self.edits.touches_row(row)
             && raw.is_ascii()
             && self.query.rules_out_ascii(raw, dialect)
@@ -184,7 +204,7 @@ impl FindScope {
     /// 行 `row` の表示の `display` 列目のセルが当たるか。
     fn hits<S: Fn(usize) -> Option<String>>(&self, row: RowId, display: usize, source: &S) -> bool {
         // 列の数の問いは、行のレコード全体で照らす（`FindFold`）。セルごとには当たらない。
-        if self.shape.is_some() || !self.covers(display) || !self.covers_row(row) {
+        if self.problem.is_some() || !self.covers(display) || !self.covers_row(row) {
             return false;
         }
         let Some(&column) = self.columns.get(display) else {

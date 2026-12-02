@@ -82,6 +82,7 @@ pub mod save_step;
 pub mod scanning;
 pub mod scroll_axis;
 pub mod split_kind;
+pub mod structure_problem;
 pub mod table_layout;
 pub mod text_caret;
 pub mod text_edit;

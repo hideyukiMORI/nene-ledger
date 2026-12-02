@@ -15,13 +15,16 @@ mod open_failure;
 mod open_palette;
 mod opening;
 mod preferences;
-mod ragged_fold;
 mod reader;
 mod replace_fold;
 mod rows;
 mod saving;
 mod scan_bytes;
 mod scan_lookup;
+mod structure_fold;
+mod structure_inspection;
+#[cfg(test)]
+mod structure_tests;
 mod totals_fold;
 mod viewer;
 mod workers;

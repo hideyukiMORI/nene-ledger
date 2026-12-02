@@ -69,7 +69,6 @@ use crate::exporting::start_exporting;
 use crate::find_fold::FindFold;
 use crate::open_palette::OpenPalette;
 use crate::preferences::Preferences;
-use crate::ragged_fold::RaggedFold;
 use crate::reader::Reader;
 use crate::replace_fold::ReplaceFold;
 use crate::rows::WINDOW_RECORDS;
@@ -84,6 +83,7 @@ use crate::saving::suggested_target;
 use crate::saving::{
     SavingFailure, describe, export_notice_of, problem_of, start_saving, start_saving_as,
 };
+use crate::structure_fold::StructureFold;
 use crate::totals_fold::TotalsFold;
 use crate::warn;
 use crate::workers::Workers;
@@ -101,8 +101,8 @@ pub(crate) struct Viewer {
     preferences: Preferences,
     palette: Option<OpenPalette>,
     totals: Option<RangeJob<TotalsFold>>,
-    /// 裏で数えている、ファイル全体の列の数が見出しと違う行（GitHub Issue #391）。
-    ragged: Option<RangeJob<RaggedFold>>,
+    /// 原本の構造上の問題を一度の背景走査で数える（ADR 0038）。
+    structure: Option<RangeJob<StructureFold>>,
     /// 裏で回っている検索の 1 回分（ADR 0030 の決定 4）。
     finding: Option<SplitJob<FindFold>>,
     /// 裏で回っている全部の置換の数え（ADR 0030 の決定 6）。
@@ -146,7 +146,7 @@ impl Viewer {
             preferences,
             palette: None,
             totals: None,
-            ragged: None,
+            structure: None,
             finding: None,
             replacing: None,
             replacement: String::new(),
@@ -392,7 +392,7 @@ impl Viewer {
         // 前の索引の仕事と集計は、置き換える前のファイルのもの。捨ててから開き直す。名前を付けて保存したなら、
         // 開けたときだけ窓は保存先を指す（題名も替える・ADR 0028 の決定 5）。
         self.totals = None;
-        self.ragged = None;
+        self.structure = None;
         let title = saved_as.as_deref().map(crate::opening::title_of);
         match self.reader.reopen_saved(saved_as) {
             Ok(job) => {
@@ -861,32 +861,47 @@ impl Viewer {
         .then(|| PaletteLayout::new(view, open.state()).panel())
     }
 
-    /// 索引を作り終えたら、ファイル全体の列の数が見出しと違う行を裏で 1 度だけ数え、数え終えたら画面に渡す
-    /// （GitHub Issue #391）。始められなければ何も出さない（F8 と範囲の集計は今までどおり使える）。
-    fn refresh_ragged(&mut self) {
-        if self.trial.is_none()
-            && let Some((records, header, expected)) = self.document.ragged_scope()
+    /// 索引の完了後に原本を検査する。読み方を試す間は、元の文書の結果を保留する。
+    fn refresh_structure(&mut self) {
+        if self.trial.is_some() {
+            return;
+        }
+        if self.document.outside().is_some() {
+            self.structure = None;
+            self.document.structure_failed();
+            return;
+        }
+        if let Some((records, header, expected)) = self.document.structure_scope()
             && let Ok(count) = usize::try_from(records)
         {
-            self.ragged = self
+            self.structure = self
                 .reader
-                .spawn_fold(0, count, RaggedFold::new(header, expected))
+                .spawn_fold(
+                    0,
+                    count,
+                    StructureFold::new(self.document.format_summary().format(), header, expected),
+                )
                 .ok();
         }
-        let Some(job) = self.ragged.as_mut() else {
+        if self.structure.is_none()
+            && self.document.structure_check()
+                == nene_ledger_application::structure_check::StructureCheck::Counting
+        {
+            self.document.structure_failed();
+        }
+        let Some(job) = self.structure.as_mut() else {
             return;
         };
         match job.take_result() {
             Some(Ok(RangeOutcome::Finished(fold))) => {
-                let rows = fold.rows();
-                self.document.ragged_report(rows, fold.into_positions());
+                let rows = fold.counts();
+                self.document.structure_report(rows);
             }
-            // 中止か読めなかったら何も出さない（F8 と範囲の集計は今までどおり使える）。
-            Some(Ok(RangeOutcome::Cancelled)) => {}
-            Some(Err(_failure)) => {}
+            // 中止・失敗は問題なしの結果と区別する。
+            Some(Ok(RangeOutcome::Cancelled) | Err(_)) => self.document.structure_failed(),
             None => return,
         }
-        self.ragged = None;
+        self.structure = None;
     }
 
     /// 裏の集計の今の知らせ。終わっていれば結果、まだなら進み具合。仕事が無ければ `None`。
@@ -965,6 +980,8 @@ impl Viewer {
             | PaletteOutcome::SaveAs { .. }
             | PaletteOutcome::OpenExport
             | PaletteOutcome::Export(_)
+            | PaletteOutcome::OpenProblems
+            | PaletteOutcome::Problem(_)
             | PaletteOutcome::OpenColumns(_)
             | PaletteOutcome::Columns(_)
             | PaletteOutcome::Preview(_)
@@ -988,6 +1005,17 @@ impl Viewer {
             PaletteOutcome::SaveAs { .. }
             | PaletteOutcome::OpenExport
             | PaletteOutcome::Export(_) => self.target_outcome(outcome, view),
+            PaletteOutcome::OpenProblems => {
+                let check = self.document.structure_check();
+                if let Some(open) = self.palette.as_mut() {
+                    open.state_mut().enter_problems(check);
+                }
+            }
+            PaletteOutcome::Problem(kind) => {
+                self.close_palette();
+                let effect = self.document.select_problem(kind);
+                let _copied = self.effect(effect);
+            }
             PaletteOutcome::OpenColumns(task) => self.open_columns(task),
             PaletteOutcome::Columns(task) => self.columns_entered(task),
             PaletteOutcome::Preview(position) => {
@@ -1281,7 +1309,7 @@ impl Viewer {
         };
         // 前の索引の仕事・集計・検索は、読み直す前のファイルのもの。
         self.job = job;
-        (self.totals, self.ragged, self.trial) = (None, None, None);
+        (self.totals, self.structure, self.trial) = (None, None, None);
         (self.finding, self.replacing) = (None, None);
         self.document = fresh;
         let moved = self.document.apply(Intent::GoTo(target), view);
@@ -1304,7 +1332,7 @@ impl Viewer {
                 self.job = job;
                 self.trial = None;
                 self.totals = None;
-                self.ragged = None;
+                self.structure = None;
             }
             Err(_failure) => {
                 if let Some(original) = self.trial.take() {
@@ -1512,7 +1540,11 @@ impl Session for Viewer {
         self.effect(reread);
         // 索引を作り終えたら、ファイルの終わりまでの選択を数え直す（変わっていなければ何もしない）。
         self.refresh_totals();
-        self.refresh_ragged();
+        self.refresh_structure();
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut()
+                .refresh_problems(self.document.structure_check());
+        }
         if let Some(totals) = self.totals_report() {
             self.document.totals_report(totals);
         }
