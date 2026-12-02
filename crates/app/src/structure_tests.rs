@@ -169,7 +169,7 @@ fn utf16_and_literal_unclosed_quotes_use_the_selected_reading() {
 }
 
 #[test]
-fn truncated_records_are_reported_as_unchecked_and_never_as_problems() {
+fn truncated_records_without_a_complete_index_remain_unchecked() {
     let mut bytes = b"a,b\n\"".to_vec();
     bytes.extend(vec![b'x'; 1_048_576]);
     bytes.extend_from_slice(b"\",ok\n");
@@ -224,4 +224,141 @@ fn split_navigation_merges_to_the_same_first_and_last_problem() {
             assert_eq!(merged.found().map(|(row, _)| row), expected);
         }
     }
+}
+
+fn indexed(bytes: &[u8], format: TextFormat) -> IndexedSource {
+    use nene_ledger_scan::block_size::BlockSize;
+    use nene_ledger_scan::index_outcome::IndexOutcome;
+    use nene_ledger_scan::indexing::build_index;
+    let source = Source::from_bytes(bytes);
+    let IndexOutcome::Finished(index) = build_index(&source, format, BlockSize::MEBIBYTE, |_| {
+        ControlFlow::Continue(())
+    })
+    .unwrap() else {
+        panic!("中止していない");
+    };
+    IndexedSource::new(source, index, format)
+}
+
+#[test]
+fn long_structure_counts_and_navigation_use_the_entire_record() {
+    let mut bytes = b"a,b\n\"".to_vec();
+    bytes.extend(vec![b'x'; 1_048_592]);
+    bytes.extend_from_slice(b"\",ok\n\"");
+    bytes.extend(vec![b'x'; 1_048_592]);
+    bytes.extend_from_slice(b"\"tail,\xff,extra\n\"");
+    bytes.extend(vec![b'x'; 1_048_592]);
+    let from = indexed(&bytes, format());
+    let result = counts(&from, format(), Some(HeaderRows::single(0)));
+    assert_eq!(result.skipped(), 0);
+    for (kind, count, first, last) in [
+        (StructureProblem::Columns, 2, 2, 3),
+        (StructureProblem::InvalidEncoding, 1, 2, 2),
+        (StructureProblem::TrailingQuote, 1, 2, 2),
+        (StructureProblem::UnclosedQuote, 1, 3, 3),
+    ] {
+        assert_eq!(result.count(kind), count);
+        assert_eq!(
+            found(&from, format(), &scope(kind), FindBound::After(None)),
+            Some(first)
+        );
+        assert_eq!(
+            found(&from, format(), &scope(kind), FindBound::Before(None)),
+            Some(last)
+        );
+    }
+}
+
+#[test]
+fn long_structure_handles_literal_utf16() {
+    let utf16 = TextFormat::new(
+        TextEncoding::Utf16Le,
+        Dialect::rfc4180().with_unclosed_quote(UnclosedQuote::Literal),
+    );
+    let text = format!("a,b\n\"{},ok\nnext,row\n", "x".repeat(524_300));
+    let bytes: Vec<_> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let from = indexed(&bytes, utf16);
+    let result = counts(&from, utf16, Some(HeaderRows::single(0)));
+    assert_eq!(result.skipped(), 0);
+    assert_eq!(result.count(StructureProblem::UnclosedQuote), 1);
+    assert_eq!(result.count(StructureProblem::Columns), 0);
+    assert_eq!(
+        found(
+            &from,
+            utf16,
+            &scope(StructureProblem::UnclosedQuote),
+            FindBound::After(None)
+        ),
+        Some(1)
+    );
+}
+
+#[test]
+fn long_structure_handles_shift_jis_trail_bytes() {
+    let sjis = TextFormat::new(TextEncoding::ShiftJis, Dialect::rfc4180());
+    let mut bytes = b"a,b\n".to_vec();
+    bytes.extend([0x81, 0x5c].repeat(524_300));
+    bytes.extend_from_slice(b",\x82\n");
+    let from = indexed(&bytes, sjis);
+    let result = counts(&from, sjis, Some(HeaderRows::single(0)));
+    assert_eq!(result.skipped(), 0);
+    assert_eq!(result.count(StructureProblem::Columns), 0);
+    assert_eq!(result.count(StructureProblem::InvalidEncoding), 1);
+    assert_eq!(
+        found(
+            &from,
+            sjis,
+            &scope(StructureProblem::InvalidEncoding),
+            FindBound::After(None)
+        ),
+        Some(1)
+    );
+}
+
+#[test]
+fn long_structure_can_be_cancelled_in_the_middle_of_one_record() {
+    let mut bytes = b"a,b\n\"".to_vec();
+    bytes.extend(vec![b'x'; 1_048_592]);
+    let from = indexed(&bytes, format());
+    let mut fold = StructureFold::new(format(), Some(HeaderRows::single(0)), Some(2));
+    let mut reports = 0_usize;
+    let flow = fold_range(&from, RecordRange::new(0, 2).chunks(2), &mut fold, |done| {
+        if done == 0 {
+            return ControlFlow::Continue(());
+        }
+        assert_eq!(done, 1);
+        reports += 1;
+        if reports == 2 {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    })
+    .unwrap();
+    assert_eq!(flow, ControlFlow::Break(()));
+    assert_eq!(reports, 2);
+    assert_eq!(fold.counts().total(), 0);
+}
+
+#[test]
+fn long_structure_can_be_cancelled_while_locating_the_record_end() {
+    let mut bytes = b"\"".to_vec();
+    bytes.extend(vec![b'x'; 1_048_592]);
+    let from = indexed(&bytes, format());
+    let mut fold = StructureFold::new(format(), None, None);
+    let mut reports = 0_usize;
+    let flow = fold_range(&from, RecordRange::new(0, 1).chunks(1), &mut fold, |done| {
+        assert_eq!(done, 0);
+        reports += 1;
+        if reports == 2 {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    })
+    .unwrap();
+    assert_eq!(flow, ControlFlow::Break(()));
+    assert_eq!(reports, 2);
+    assert_eq!(fold.counts().total(), 0);
+    assert_eq!(fold.counts().skipped(), 0);
 }

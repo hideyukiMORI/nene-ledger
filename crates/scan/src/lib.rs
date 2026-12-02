@@ -35,3 +35,14 @@ pub mod split_fold;
 pub mod split_job;
 pub mod window_record;
 pub mod windowing;
+
+mod structure_stream;
+
+#[cfg(test)]
+mod structure_stream_tests;
+
+pub mod structure_inspection;
+
+mod fold_chunk;
+
+mod record_visit;

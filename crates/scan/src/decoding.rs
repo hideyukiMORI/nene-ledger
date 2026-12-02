@@ -6,7 +6,7 @@ use nene_ledger_core::text_encoding::TextEncoding;
 use crate::decoded_text::DecodedText;
 
 /// 文字コードの表。
-fn table(encoding: TextEncoding) -> &'static Encoding {
+pub(crate) fn table(encoding: TextEncoding) -> &'static Encoding {
     match encoding {
         TextEncoding::Utf8 | TextEncoding::Utf8WithBom => UTF_8,
         TextEncoding::Utf16LeWithBom | TextEncoding::Utf16Le => UTF_16LE,

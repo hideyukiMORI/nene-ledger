@@ -2,13 +2,14 @@
 
 use core::ops::ControlFlow;
 
+use crate::fold_chunk::FoldChunk;
 use crate::indexed_source::IndexedSource;
 use crate::mark::Mark;
 use crate::record_fold::RecordFold;
-use crate::record_length::RecordLength;
 use crate::record_range::RecordRange;
+use crate::record_visit::RecordVisit;
 use crate::scan_failure::ScanFailure;
-use crate::windowing::{nearest_mark, visit_records_from};
+use crate::windowing::{nearest_mark, visit_records_checked};
 
 /// 塊 `chunks`（先頭から続く範囲）のレコードを順に読み、1 つずつ `fold` に渡す。`fold` がもう要らないと言えば
 /// （`RecordFold::is_done`）そこで終える。塊を終えるたびに、渡した数を `report` に知らせ、`Break` なら止める。ファイルが範囲より先に終われば、そこで終わる。上限を超えるレコードが
@@ -39,40 +40,36 @@ where
             .filter(|mark| mark.record() <= chunk.first() && mark.record() >= indexed.record())
             .unwrap_or(indexed);
         // 1 レコードずつ渡して手放す（塊の全部を持たない・ADR 0033 の決定 2・GitHub Issue #22）。
-        let mut read = 0_u64;
-        let mut tail: Option<(u64, RecordLength)> = None;
-        let mut finished = false;
-        let mut number = chunk.first();
-        visit_records_from(
+        let mut step = FoldChunk::new(chunk.first());
+        visit_records_checked(
             from.source(),
             (from.index(), from.format()),
             (mark, chunk),
-            |record| {
-                fold.record(number, &record);
-                number = number.saturating_add(1);
-                read = read.saturating_add(1);
-                tail = Some((record.offset(), record.length()));
-                if fold.is_done() {
-                    finished = true;
-                    return ControlFlow::Break(());
+            |event| {
+                let progress = done.saturating_add(step.read());
+                match event {
+                    RecordVisit::Check if fold.inspects_structure() => {
+                        step.check(|| report(progress))
+                    }
+                    RecordVisit::Check => ControlFlow::Continue(()),
+                    RecordVisit::Record(record) => {
+                        step.take(record, (from, fold), || report(progress))
+                    }
                 }
-                ControlFlow::Continue(())
             },
         )?;
-        if finished {
+        if step.outcome()?.is_break() {
+            return Ok(ControlFlow::Break(()));
+        }
+        if step.finished() {
             return Ok(ControlFlow::Continue(()));
         }
+        let read = step.read();
         if read == 0 {
             break;
         }
         done = done.saturating_add(read);
-        carried = tail.and_then(|(offset, length)| match length {
-            RecordLength::Exact(length) => Some(Mark::new(
-                chunk.first().saturating_add(read),
-                offset.saturating_add(length),
-            )),
-            RecordLength::MoreThan(_) => None,
-        });
+        carried = step.carried();
         if report(done).is_break() {
             return Ok(ControlFlow::Break(()));
         }

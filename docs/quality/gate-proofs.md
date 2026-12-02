@@ -1358,6 +1358,28 @@ Windowsの画面は今回未確認。依存・スキーマ・`#[expect]`追加�
 
 ---
 
+## 114. 表示上限を超える行の全体を構造検査する（GitHub Issue #568・ADR 0038）
+
+2026-12-02。VALD-01 / FR-003 / FR-023 / BIG-04 / ARC-001 / QLT-008 / QLT-013。
+
+- `RecordStarts::step_observed` は索引と同じ状態遷移を観測し、列数と引用符の後続文字を数える。復号は既存の文字コード表のDecoderを使い、4 KiBの出力を捨てながら不正バイトだけを覚える。全体の文字列・フィールド配列は作らない。
+- 完成索引の長い行を64 KiBずつ読み、`WindowRecord` に固定量の `StructureSummary` だけを添える。表示・raw編集・通常検索の読み取り上限は変えない。件数と構造検索は同じ要約で判定し、索引未完了は未検査のまま。
+- 境界探索の塊（最大1 MiB）と全文検査の塊の前で中止を受ける。途中の中止・短縮読み取りは部分要約を公開しない。
+
+| 対象 | 実行・結果 |
+| --- | --- |
+| 参照実装との一致 | `cargo test --locked -p nene-ledger-scan structure_`：4件成功（新規3件と既存1件）。6文字コード・4引用方法・2方針、塊1/2/3/7/64、300種類の生成入力で `Records` と要約が一致。実ファイルの途中短縮で失敗し、部分要約を持たないことも確認 |
+| 長い行と移動 | app `long_structure`：4件成功後、境界探索中の中止を1件追加して対象1件成功。計5件で、1 MiBより後ろの列数差・不正バイト・後続文字、末尾の閉じない引用符、件数と前後移動、UTF-16 Literal・Shift_JISの2バイト目、検査中と境界探索中の中止を確認 |
+| 既存の読み取り境界 | `cargo test --locked -p nene-ledger-scan record_starts::tests`：8件、`--test folding`：10件、`--test reading`：21件、`--test encoding`：9件成功。状態機械と範囲読み取りを変更したため、索引・表示上限・通常の畳み込み・文字コードの境界を確認 |
+| Windows上の単体テスト | `cargo test --locked --target x86_64-pc-windows-gnu -p nene-ledger -p nene-ledger-scan --no-run` 後、生成exeをWindowsで実行。scan `structure_`：4件、app `long_structure`：5件成功。未実行のbackgroundテストexeのリンク時に`.drectve`警告あり。対象exeの生成・実行は成功 |
+| 静的検査 | core・scan・appのLinux向けall-targets clippy、scan・appのWindows向けall-targets clippy（各`--locked`・`-D warnings`）、規約検査503ファイル：成功 |
+| X11（Xvfb） | 正常20行と長い3行のBOM付きUTF-8。列数差2・閉じない引用符1・不正バイト1・引用符後続1を一覧表示。不正バイトの行へ移動、F8 / Shift+F8の周回、原本バイト不変を確認。表示は1 MiBで切り詰めたまま |
+| 独立レビュー | 読み取り専用。参照経路・未完成索引・最終MoreThan・中止/失敗・通常経路への影響を確認し、追加指摘なし |
+
+Windowsの画面は今回未確認。既存の切り詰め表示が部分のセル数を全体の列数差として示す問題は #569 へ分離。依存・スキーマ・`#[expect]`追加なし。成功済みの検証は実装が変わらないPR・統合時に再利用する。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

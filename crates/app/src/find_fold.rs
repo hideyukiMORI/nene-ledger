@@ -80,6 +80,10 @@ impl FindFold {
 }
 
 impl RecordFold for FindFold {
+    fn inspects_structure(&self) -> bool {
+        self.scope.problem_kind().is_some()
+    }
+
     fn record(&mut self, number: u64, record: &WindowRecord) {
         if self.skips_header(number) {
             return;
