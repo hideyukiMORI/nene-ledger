@@ -6407,6 +6407,10 @@ impl Document {
             self.totals = SelectionTotals::Hidden;
             return TotalsRequest::Settled;
         }
+        if self.selected_rows_are_cut(&self.cuts) {
+            self.totals = SelectionTotals::Truncated;
+            return TotalsRequest::Settled;
+        }
         let (first, last) = self.row_span();
         // 見えている行でも、窓の行が範囲の列を持っていなければ、原本から読んで数える（ADR 0033 の決定 3）。
         if let Some(rows) = self
@@ -6504,6 +6508,15 @@ impl Document {
         (bands, self.header_line())
     }
 
+    /// 選んだ本文のレコードに、全体を読めていない行があるか。帯の間と見出しは除く。
+    fn selected_rows_are_cut(&self, cuts: &[CutRecord]) -> bool {
+        let (bands, header) = self.totals_scope();
+        cuts.iter().any(|cut| {
+            !header.is_some_and(|header| header.contains(cut.record()))
+                && bands.iter().any(|band| band.rows().contains(&cut.record()))
+        })
+    }
+
     /// 裏の集計で、列の数が見出しと違う行を数えるときの、見出しのセルの数（GitHub Issue #329）。
     #[must_use]
     pub fn totals_expected_columns(&self) -> Option<usize> {
@@ -6512,7 +6525,11 @@ impl Document {
 
     /// レコード `first_record`（選んだ範囲の最初の行）から読んだ行 `rows`（復号したセルの値）から、見出しのレコードを除いて
     /// 選んだ範囲を集計する（重なりは 1 回だけ）。
-    pub fn count_totals(&mut self, first_record: u64, rows: &[CellRow]) {
+    pub fn count_totals(&mut self, first_record: u64, (rows, cuts): (&[CellRow], &[CutRecord])) {
+        if self.selected_rows_are_cut(cuts) {
+            self.totals = SelectionTotals::Truncated;
+            return;
+        }
         let body = self.body_cells(first_record, rows);
         let (first, _) = self.ranges().row_span();
         let stats = self.stats_of(
@@ -6908,6 +6925,9 @@ impl Document {
     /// 見えている行のうち、上限で切り詰めて先頭の部分だけを読んだレコード（読むたびに app が渡す・GitHub Issue #36）。
     /// `show` で行を差し替えると空に戻る。
     pub fn mark_cut(&mut self, cuts: Vec<CutRecord>) {
+        if self.selected_rows_are_cut(&cuts) || self.totals == SelectionTotals::Truncated {
+            self.counted = None;
+        }
         self.cuts = cuts;
     }
 
@@ -9228,6 +9248,43 @@ mod tests {
     }
 
     #[test]
+    fn truncated_totals_do_not_publish_a_visible_prefix() {
+        let mut document = headed();
+        extend(&mut document, CursorStep::Down);
+        document.refresh_totals();
+        assert!(matches!(document.totals, SelectionTotals::Counted(_)));
+        document.mark_cut(vec![CutRecord::new(1, None)]);
+        document.refresh_totals();
+        assert!(!matches!(document.totals, SelectionTotals::Counted(_)));
+        document.mark_cut(Vec::new());
+        document.refresh_totals();
+        assert!(matches!(document.totals, SelectionTotals::Counted(_)));
+    }
+
+    #[test]
+    fn truncated_totals_from_rereading_exclude_headers_and_unselected_rows() {
+        let rows = table(&[&["id", "n"], &["1", "10"], &["2", "20"]]);
+        let mut document = headed();
+        extend(&mut document, CursorStep::Down);
+        document.show(2, table(&[&["2", "20"]]));
+        assert!(matches!(
+            document.refresh_totals(),
+            TotalsRequest::Read { .. }
+        ));
+        document.count_totals(0, (&rows, &[CutRecord::new(1, None)]));
+        assert_eq!(document.totals, SelectionTotals::Truncated);
+        assert_eq!(
+            document.right_status(),
+            "長い行の全体を読めないため、合計を出せません"
+        );
+        document.count_totals(
+            0,
+            (&rows, &[CutRecord::new(0, None), CutRecord::new(3, None)]),
+        );
+        assert!(matches!(document.totals, SelectionTotals::Counted(_)));
+    }
+
+    #[test]
     fn a_single_cell_has_no_totals_and_a_range_is_counted_without_the_header() {
         let mut document = headed();
         assert_eq!(document.refresh_totals(), TotalsRequest::Settled);
@@ -9303,7 +9360,7 @@ mod tests {
         );
         assert_eq!(document.right_status(), PALETTE_HINT);
         // 見出しのレコードを含めて渡されても除く。
-        document.count_totals(0, &rows);
+        document.count_totals(0, (&rows, &[]));
         assert_eq!(
             document.right_status(),
             "件数 4 · 合計 3.3 · 平均 0.825 · 範囲 0.1〜2 · 数でない 0"

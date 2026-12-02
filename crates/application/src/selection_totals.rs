@@ -16,4 +16,6 @@ pub enum SelectionTotals {
     Stopped,
     /// 裏の計算が読めずに終わった。
     Failed,
+    /// 選んだ行を上限で切り詰めたため、全体を数えられない。
+    Truncated,
 }
