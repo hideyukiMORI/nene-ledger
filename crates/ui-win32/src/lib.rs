@@ -15,6 +15,8 @@ mod pixels;
 
 #[cfg(windows)]
 mod clipboard;
+#[cfg(any(windows, test))]
+mod clipboard_html;
 #[cfg(windows)]
 pub mod desktop;
 #[cfg(windows)]

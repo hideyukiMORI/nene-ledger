@@ -115,3 +115,14 @@ GitHub Issue #115 で、Ctrl+V で OS のクリップボードの文字列を読
 | 4 | 上限 | 100 万セル・64 MiB | 上限なし（記憶が足りなくなるまで） ／ もっと小さく（1 万セル） |
 | 5 | 切り取り | 貼るまで元を消さず点線の枠。この窓で貼ったら元を空に | Ctrl+X ですぐ空にする（文章のエディターと同じ。間違えたときに Ctrl+Z が要る） |
 | 6 | 行全体・列全体の切り取り | 値を動かす（並びは変えない）。並びの移動は後の Issue | 行と列を動かす（Excel の「切り取ったセルの挿入」に近い） |
+
+## HTMLコピー（2026-12-03追記・GitHub Issue #601・受理）
+
+hideは全セルを文字列書式にする案を承認した。表のコピーと切り取りでは、同じ現在値・同じ行列順から従来のTSVとHTML表を作る。型を推測せず、すべてのセルにExcelの文字列書式を付け、特殊文字をエスケープする。表示用HTMLに加え、同じ値を `x:str` 属性にも入れる。Excelが表示用HTMLの空白を畳むためで、タブ・CR・LF・引用符は属性内でもエスケープする。WindowsのHTMLルートにもExcel名前空間を宣言する。欄の文字列コピーと内部の範囲ドラッグは従来の文字列だけを扱う。
+
+- 値と選択の解釈はapplicationの既存コピー経路が所有する。UIはWindowsの `CF_UNICODETEXT` ＋ `HTML Format`、X11の従来の文字列形式 ＋ `text/html` として渡すだけ。
+- 既存の10万行・4 MiBのコピー上限を維持する。HTMLも生成中に4 MiBを超えればコピー全体を断り、途中の表を渡さない。TSVだけは収まる場合でもHTMLが超えたら大きすぎる旨を知らせる。内部ドラッグにはHTMLを作らない。
+- WindowsのHTMLヘッダーはUTF-8のバイト位置で計算し、終端NULはHTML範囲に含めない。メモリはOSへの引渡し成功時だけ移譲し、失敗時は所有側で解放する。
+- 貼り付けは既存TSV解釈のまま。HTML入力・式評価・値の分類・依存・設定形式の追加はしない。Excelでの実際の解釈は実測するまで未確認と記録する。
+
+形式の参照：[Microsoft HTML Clipboard Format](https://learn.microsoft.com/en-us/windows/win32/dataxchg/html-clipboard-format)、[SetClipboardDataの所有権](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setclipboarddata)。
