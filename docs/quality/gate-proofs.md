@@ -1323,6 +1323,23 @@ Windowsの警告画面・IME・倍率は未確認。文字の一覧・置換候�
 
 ---
 
+## 112. 分割して追加した行の短さを書き出しでも保つ（GitHub Issue #563）
+
+2026-12-02。KEEP-05 / FR-003 / FR-005 / ARC-001 / ADR 0036 の決定4。
+
+`export_planning::Exporter::added_rows` が `CellEdits::added_width` を使い、追加行ごとに列を列挙する。明示したAbsentと未編集の空セルを分け、列変更時の表示列数を原本の列番号と比較しない。末尾Absentのある行だけ欠けた範囲を除き、通常追加行の空セルは保つ。
+
+- 修正前に `raw_split_added_rows_keep_short_empty_and_extended_shapes` が失敗：`x` が `x;;`、空1セルが `;;` となり、表幅より右の `far` が落ちた。
+- 独立レビューが通常追加行の列削除の退行を指摘。`ordinary_added_rows_keep_empty_cells_after_column_removal` で空2セルが空1セルへ縮む失敗を再現し、原本列の上限を明示したAbsentの行に限定して修正。再確認で追加指摘なし。
+- `cargo test --locked -p nene-ledger-application export_planning::tests`：9件成功。短い行・空1セル・表幅外の値、列挿入と削除、通常追加行、既存の方言変換・往復・文字検査を含む。
+- `cargo test --locked -p nene-ledger-application --target x86_64-pc-windows-gnu --no-run` 後、生成exeをWindowsで直接実行（`export_planning::tests`）：同じ9件成功。
+- `cargo clippy --locked -p nene-ledger-application --all-targets -- -D warnings`：成功。
+- X11（Xvfb）：3列の原本の行を詳細ペインで3セル・1セル・空1セルへ分割し、保存せず書き出した。実ファイルは `one,two,three` / `x` / `""` の各行を保ち、原本のバイトは不変。
+
+Windowsの画面は今回未確認。依存・スキーマ・`#[expect]`追加なし。成功済みの検証は実装が変わらないPR・統合時に再利用する。
+
+---
+
 ## 7. active の規則と、その証明
 
 CNF-009 は active の規則ごとに `| ID |` で始まる行がここにあることを要求する。

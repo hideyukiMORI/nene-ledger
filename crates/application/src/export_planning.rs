@@ -259,19 +259,23 @@ where
         rows: &[u64],
         width: usize,
     ) -> Result<(), SavePlanFailure<L::Failure>> {
-        let columns: Vec<ColumnId> = self
-            .restructured
-            .clone()
-            .unwrap_or_else(|| (0..width).map(ColumnId::Source).collect());
         for &added in rows {
+            let row = RowId::Added(added);
+            let row_width = self.edits.added_width(row, width);
+            // 表示列数と原本の列番号は別。末尾Absentが無い通常行には、原本列の上限を設けない。
+            let source_end = self.edits.added_width(row, usize::MAX);
+            let columns = self
+                .restructured
+                .clone()
+                .unwrap_or_else(|| (0..row_width).map(ColumnId::Source).collect());
             let cells = columns
                 .iter()
-                .map(
-                    |&column| match self.edits.get(RowId::Added(added), column) {
-                        Some(CellValue::Text(text)) => Some(text.clone()),
-                        Some(CellValue::Absent) | None => Some(String::new()),
-                    },
-                )
+                .map(|&column| match (self.edits.get(row, column), column) {
+                    (Some(CellValue::Text(text)), _) => Some(text.clone()),
+                    (Some(CellValue::Absent), _) => None,
+                    (None, ColumnId::Source(index)) if index >= source_end => None,
+                    (None, ColumnId::Source(_) | ColumnId::Added(_)) => Some(String::new()),
+                })
                 .collect();
             self.row(cells, (false, true))?;
         }
@@ -367,7 +371,7 @@ mod tests {
         let changes = TableChanges::new(
             (order, columns),
             edits,
-            AddedRowShape::new(3, LineEnding::CrLf),
+            AddedRowShape::new(columns.len(3), LineEnding::CrLf),
         );
         let mut out = Collected(String::new());
         write_export(changes, (&mut lookup, source, decode), shape, &mut out).unwrap();
@@ -455,6 +459,80 @@ mod tests {
         assert_eq!(
             exported(input, (&order, &columns, &edits), shape),
             "head,1\n,new,\n,2\n,3\n"
+        );
+    }
+
+    /// 元の行を分割した追加行も、通常保存と同じ短さを保つ（GitHub Issue #563）。
+    #[test]
+    fn raw_split_added_rows_keep_short_empty_and_extended_shapes() {
+        let mut order = RowOrder::whole();
+        let rows = order.insert(1, 3);
+        let mut edits = CellEdits::empty();
+        edits.set(
+            rows[0],
+            ColumnId::Source(0),
+            CellValue::Text(String::from("x")),
+        );
+        edits.set(rows[0], ColumnId::Source(1), CellValue::Absent);
+        edits.set(rows[1], ColumnId::Source(0), CellValue::Text(String::new()));
+        edits.set(rows[1], ColumnId::Source(1), CellValue::Absent);
+        edits.set(
+            rows[2],
+            ColumnId::Source(3),
+            CellValue::Text(String::from("far")),
+        );
+        let output = exported(
+            "a,b,c\n",
+            (&order, &ColumnOrder::whole(), &edits),
+            shape(b';', QuotePolicy::AsNeeded, LineEnding::Lf),
+        );
+        assert_eq!(output, "a;b;c\nx\n\"\"\n;;;far\n");
+    }
+
+    /// 列を足して並べ直しても、無いセルと新しい空セルを混同しない。
+    #[test]
+    fn raw_split_added_rows_preserve_absence_through_column_changes() {
+        let mut order = RowOrder::whole();
+        let row = order.insert(1, 1)[0];
+        let mut edits = CellEdits::empty();
+        edits.set(row, ColumnId::Source(0), CellValue::Text(String::from("x")));
+        edits.set(row, ColumnId::Source(1), CellValue::Absent);
+        let mut columns = ColumnOrder::whole();
+        let added = columns.insert(1, 1)[0];
+        let shape = shape(b';', QuotePolicy::AsNeeded, LineEnding::Lf);
+        assert_eq!(
+            exported("a,b,c\n", (&order, &columns, &edits), shape),
+            "a;;b;c\nx;\n"
+        );
+        edits.set(row, added, CellValue::Text(String::from("new")));
+        assert_eq!(
+            exported("a,b,c\n", (&order, &columns, &edits), shape),
+            "a;;b;c\nx;new\n"
+        );
+        columns.remove(0, 1);
+        assert_eq!(
+            exported("a,b,c\n", (&order, &columns, &edits), shape),
+            ";b;c\nnew\n"
+        );
+    }
+
+    /// 通常の追加行は、列を消しても残る列を空セルとして保つ。
+    #[test]
+    fn ordinary_added_rows_keep_empty_cells_after_column_removal() {
+        let mut order = RowOrder::whole();
+        order.insert(1, 1);
+        let mut columns = ColumnOrder::whole();
+        columns.remove(0, 1);
+        let shape = shape(b';', QuotePolicy::AsNeeded, LineEnding::Lf);
+        assert_eq!(
+            exported("a,b,c\n", (&order, &columns, &CellEdits::empty()), shape),
+            "b;c\n;\n",
+        );
+        let mut middle = ColumnOrder::whole();
+        middle.remove(1, 1);
+        assert_eq!(
+            exported("a,b,c\n", (&order, &middle, &CellEdits::empty()), shape),
+            "a;c\n;\n",
         );
     }
 
