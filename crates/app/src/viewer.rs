@@ -1794,3 +1794,182 @@ fn menu_hit(view: WindowView, at: PixelPoint) -> bool {
     (left..left.saturating_add(menu.size().width())).contains(&at.x())
         && (top..top.saturating_add(menu.size().height())).contains(&at.y())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[cfg(windows)]
+    use nene_ledger_adapters_windows::file_replacing::FileReplacing;
+    use nene_ledger_application::replacing::Replacing;
+    use nene_ledger_application::wakeup::Wakeup;
+    use nene_ledger_core::dialect::Dialect;
+    use nene_ledger_core::glyph_metrics::GlyphMetrics;
+    use nene_ledger_core::line_ending_counts::LineEndingCounts;
+    use nene_ledger_core::pixel_size::PixelSize;
+    use nene_ledger_core::text_encoding::TextEncoding;
+    use nene_ledger_core::window_placement::WindowPlacement;
+    use nene_ledger_scan::block_size::BlockSize;
+    use nene_ledger_scan::index_outcome::IndexOutcome;
+    use nene_ledger_scan::source::Source;
+    #[cfg(not(windows))]
+    use nene_ledger_store::rename_replacing::RenameReplacing as FileReplacing;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    struct Quiet;
+    impl Wakeup for Quiet {
+        fn wake(&self) {}
+    }
+
+    fn fixture(name: &str, bytes: &[u8]) -> PathBuf {
+        let directory =
+            std::env::temp_dir().join(format!("nene-ledger-reload-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join(format!("reload-{name}.csv"));
+        std::fs::write(&path, bytes).unwrap();
+        std::fs::canonicalize(path).unwrap()
+    }
+
+    fn reader_at(path: &Path) -> Reader {
+        let stamp = nene_ledger_store::stamping::stamp_of(path).unwrap();
+        Reader::new(
+            (
+                Source::open(path).unwrap(),
+                Some(path.to_path_buf()),
+                Some(stamp),
+            ),
+            TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180()),
+            Arc::new(Quiet),
+        )
+    }
+
+    fn document_from(reader: &Reader, header: Option<HeaderRows>) -> Document {
+        let (cells, cuts) = reader
+            .read_trial(reader.format(), header)
+            .unwrap()
+            .into_parts();
+        let summary = FormatSummary::new(
+            reader.format(),
+            LineEndingCounts::tally(core::iter::empty()),
+        );
+        let mut document = Document::open(String::from("reload"), summary, header, cells);
+        document.mark_cut(cuts);
+        document
+    }
+
+    fn window() -> WindowView {
+        WindowView::new(
+            PixelSize::new(800, 600),
+            GlyphMetrics::new(8, 16, 12),
+            WindowPlacement::Normal,
+            None,
+        )
+    }
+
+    fn replace(path: &Path, bytes: &[u8]) {
+        let replacement = path.with_extension("replacement");
+        std::fs::write(&replacement, bytes).unwrap();
+        FileReplacing.replace(&replacement, path).unwrap();
+    }
+
+    fn reload_and_compare(reader: &mut Reader, base: &Document) -> Document {
+        let header = base.header_record();
+        let job = reader.reopen_saved(None).unwrap();
+        assert_eq!(reader.index_copy().records(), 0);
+        let rows = reader.read_trial(reader.format(), header).unwrap();
+        let reloaded = rebuilt(base, (reader.format(), header), rows);
+        let fresh = document_from(&reader_at(reader.path().unwrap()), header);
+        assert_eq!(reloaded.view(), fresh.view());
+        assert_eq!(reloaded.header(), fresh.header());
+        assert_eq!(reloaded.format_summary(), fresh.format_summary());
+        assert_eq!(
+            reloaded.totals_expected_columns(),
+            fresh.totals_expected_columns()
+        );
+        assert!(!reloaded.has_unsaved());
+        assert!(reloaded.edits().is_empty());
+        let IndexOutcome::Finished(index) = job.wait().unwrap() else {
+            panic!("reload index was cancelled");
+        };
+        assert_eq!(index.bytes(), reader.source_length());
+        reader.use_index(index);
+        reloaded
+    }
+
+    #[test]
+    fn reload_replaces_old_content_edits_and_index() {
+        let path = fixture("shorter", b"id,n\n1,old\n2,old\n3,old\n");
+        let mut reader = reader_at(&path);
+        let mut base = document_from(&reader, Some(HeaderRows::single(0)));
+        base.apply(Intent::Type('x'), window());
+        base.apply(Intent::Confirm, window());
+        assert!(base.has_unsaved());
+        let IndexOutcome::Finished(index) = reader.reopen_saved(None).unwrap().wait().unwrap()
+        else {
+            panic!("initial index was cancelled");
+        };
+        assert_eq!(index.records(), 4);
+        reader.use_index(index);
+        let bytes = b"id,n\n9,new\n";
+        replace(&path, bytes);
+        let reloaded = reload_and_compare(&mut reader, &base);
+        assert_eq!(reader.index_copy().records(), 2);
+        assert_eq!(reloaded.view().rows()[0].cells().get(1), Some("new"));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(reader);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn reload_preserves_multiple_header_definition() {
+        let path = fixture("headers", b"note\nid,n\nunit,value\n1,old\n");
+        let mut reader = reader_at(&path);
+        let base = document_from(&reader, HeaderRows::new(1, 2));
+        replace(&path, b"new note\ncode,amount\nunit,total\n2,new\n");
+        let reloaded = reload_and_compare(&mut reader, &base);
+        assert_eq!(reloaded.header_record(), HeaderRows::new(1, 2));
+        assert_eq!(reloaded.header()[0].cells().get(0), Some("code"));
+        assert_eq!(reloaded.header()[1].cells().get(1), Some("total"));
+        drop(reader);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn reload_clears_old_truncated_header_state() {
+        let mut bytes = b"id,".to_vec();
+        bytes.extend(vec![b'x'; 1_048_577]);
+        bytes.extend_from_slice(b",tail\n1,2,3\n");
+        let path = fixture("cut-header", &bytes);
+        let mut reader = reader_at(&path);
+        let base = document_from(&reader, Some(HeaderRows::single(0)));
+        assert_eq!(base.totals_expected_columns(), None);
+        replace(&path, b"id,n,tail\n1,new,3\n");
+        let mut reloaded = reload_and_compare(&mut reader, &base);
+        assert_eq!(reloaded.totals_expected_columns(), Some(3));
+        reloaded.apply(
+            Intent::Edit(nene_ledger_application::edit_target::EditTarget::Header),
+            window(),
+        );
+        assert!(reloaded.editor().is_some());
+        drop(reader);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn reload_failure_keeps_the_original_reader_and_stamp() {
+        let bytes = b"id,n\n1,old\n";
+        let path = fixture("missing", bytes);
+        let mut reader = reader_at(&path);
+        let opened = reader.opened();
+        let parked = path.with_extension("parked");
+        std::fs::rename(&path, &parked).unwrap();
+        assert!(reader.reopen_saved(None).is_err());
+        assert_eq!(reader.path(), Some(path.as_path()));
+        assert_eq!(reader.opened(), opened);
+        let source = reader.source_copy().unwrap();
+        assert_eq!(source.read_block(0, BlockSize::MEBIBYTE).unwrap(), bytes);
+        drop(source);
+        drop(reader);
+        std::fs::remove_file(parked).unwrap();
+    }
+}
