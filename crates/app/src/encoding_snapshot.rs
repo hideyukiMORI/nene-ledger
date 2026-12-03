@@ -122,10 +122,11 @@ impl EncodingSnapshot {
         collector: &mut EncodingPageCollector,
         control: &EncodingCheckControl,
     ) -> Result<(), EncodingCheckFailure> {
-        for (row, column, value) in self.changes().edits_in_table() {
-            if control.stopped() {
-                return Err(EncodingCheckFailure::Cancelled);
-            }
+        for item in self.changes().edits_in_table_checked(&|| control.stopped()) {
+            let (row, column, value) = match item {
+                core::ops::ControlFlow::Continue(cell) => cell,
+                core::ops::ControlFlow::Break(()) => return Err(EncodingCheckFailure::Cancelled),
+            };
             let CellValue::Text(text) = value else {
                 continue;
             };

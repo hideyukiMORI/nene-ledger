@@ -2231,3 +2231,12 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 新`unedited_source_cells_keep_the_short_row_boundary_after_moving_columns`は未編集Source/文字列/末尾Absentの短行と、列移動/Added/範囲外未編集Sourceの組合せを照合。既存の列挿入/削除/全欠落/明示空、生の行分割・保存・Undo/Redoも再検証。
 - `cargo test -p nene-ledger-application --locked --lib`のfilter `record_columns::` / `save_planning::` / `export_planning::` / `raw_record_` / `duplicating_`：Linux/実Windows exe各60固有試験、延べ61実行成功（SavePlanning内の複製1件が重複）。application all-target clippy、`make lint-windows`、fmt、`make conformance`（553ファイル）、diff成功。独立読取レビュー必須修正なし、指摘された遅延計算境界を新試験で明示。
 - 性能の対象・値・限界はbenchmarks第49節。初回計測器は合法な0byte原本コピーも拒否して失敗し、計測器を訂正した。製品試験の失敗ではない。UI/OS置換不変のためGUIは繰り返さず、Windows対象exeで確認。仕様/依存/schema/機能状態/`#[expect]`変更なし。
+
+## 178. 保存準備の編集一覧と削除済み差分にも取消を伝える（2026-12-03・GitHub Issue #727）
+
+- SAVE-01/03/04・KEEP-05・ARC-001/007/012・QLT-012/013/014。`CellEdits::cells`の順序付き借用走査から行別一覧を作り、`rows_checked`が開始/1024セルごと/終了で停止を確認。旧`rows`も同じ実装へ委譲。部分一覧は返さない。
+- `TableChanges::edits_in_table_checked`は削除行/列を除く前に停止を確認し、通常iteratorも同じ経路を使う。文字コード検査/往復注意/問題一覧へ中止を伝達し、全量の行別一覧を作らない。保存前の正規化も欠落と削除済み値の除外前に停止を確認する。値の変換規則は不変。
+- Saveの構造変更で全編集を再びBTreeMapへ写す処理とCR境界の全件探索は、既存のRowId昇順一覧の二分探索へ変更。区間外編集を飛ばす前と原本chunk読取前も停止を確認する。区間を逆順へ移動しても原本IDで編集を解決する。
+- 新6試験：`row_collection_can_stop_inside_one_wide_row`、`stopping_while_collecting_edits_never_reads_the_source`、`restructured_reversed_rows_find_edits_by_source_identity`、`hidden_edits_can_stop_before_the_first_visible_cell`、`background_checks_stop_while_skipping_deleted_edits`、`normalization_can_stop_in_deleted_or_absent_edits`。既存`a_stopped_sink_stops_the_plan`をlookup0/output禁止へ強化。
+- Linux/実Windows各74固有試験成功。coreのcell_edits、applicationのsave_planning/table_changes/raw_record/saved、appのsaving/encoding_snapshot/prepared_editsを直接境界として選んだ。途中の修正に対応した再試験とfilter重複込みでLinux129/Windows126実行。0件filterは件数に含めない。core/application/app all-target clippy、Windowslint、fmt、conformance、diff成功。独立レビューの追加境界指摘を修正後、必須修正なし。
+- 初回lintの型複雑度/既定値表記、残存用途があるimportの削除、新テストの深いifを抑制なしで修正。appへの誤った`--lib`指定は試験前のコマンド失敗で、`--bin nene-ledger`に訂正。性能と限界はbenchmarks第50節。UIの同期snapshot cloneは残り、OS保存全体の取消上限を保証しない。実窓を繰り返さずWindows対象exeで確認。仕様/schema/依存/機能状態/`#[expect]`変更なし。

@@ -60,19 +60,42 @@ impl<'changes> TableChanges<'changes> {
             &'changes nene_ledger_core::cell_value::CellValue,
         ),
     > + use<'changes> {
+        self.edits_in_table_checked(&|| false)
+            .filter_map(core::ops::ControlFlow::continue_value)
+    }
+
+    /// 削除した行・列を除く前にも中止を確かめ、一覧を作らず差分を借用する。
+    pub fn edits_in_table_checked<'stop>(
+        &self,
+        stopped: &'stop dyn Fn() -> bool,
+    ) -> impl Iterator<
+        Item = core::ops::ControlFlow<
+            (),
+            (
+                u64,
+                usize,
+                &'changes nene_ledger_core::cell_value::CellValue,
+            ),
+        >,
+    > + use<'changes, 'stop> {
         let Self {
             order,
             columns,
             edits,
             ..
         } = *self;
-        edits.rows().into_iter().flat_map(move |(row, cells)| {
-            let position = order.position_of(row);
-            cells.into_iter().filter_map(move |(column, value)| {
-                position
-                    .zip(columns.position_of(column))
-                    .map(|(line, column)| (line, column, value))
-            })
+        let mut last = None;
+        edits.cells().filter_map(move |(row, column, value)| {
+            if stopped() {
+                return Some(core::ops::ControlFlow::Break(()));
+            }
+            if last.is_none_or(|(previous, _)| previous != row) {
+                last = Some((row, order.position_of(row)));
+            }
+            let position = last.and_then(|(_, position)| position);
+            position
+                .zip(columns.position_of(column))
+                .map(|(line, column)| core::ops::ControlFlow::Continue((line, column, value)))
         })
     }
 
@@ -100,10 +123,8 @@ impl<'changes> TableChanges<'changes> {
         if !nene_ledger_core::shift_jis_roundtrip::checks_encoding(encoding) {
             return core::ops::ControlFlow::Continue(found);
         }
-        for (row, column, value) in self.edits_in_table() {
-            if stopped() {
-                return core::ops::ControlFlow::Break(());
-            }
+        for item in self.edits_in_table_checked(stopped) {
+            let (row, column, value) = item?;
             let nene_ledger_core::cell_value::CellValue::Text(text) = value else {
                 continue;
             };
@@ -122,5 +143,50 @@ impl<'changes> TableChanges<'changes> {
     #[must_use]
     pub const fn shape(&self) -> AddedRowShape {
         self.shape
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nene_ledger_core::{
+        cell_value::CellValue, column_id::ColumnId, line_ending::LineEnding, row_id::RowId,
+    };
+
+    #[test]
+    fn hidden_edits_can_stop_before_the_first_visible_cell() {
+        for remove_rows in [false, true] {
+            let mut rows = RowOrder::whole();
+            let mut columns = ColumnOrder::whole();
+            if remove_rows {
+                rows.remove(0, 1);
+            } else {
+                columns.remove(0, 3000);
+            }
+            let mut edits = CellEdits::empty();
+            for column in 0..3000 {
+                edits.set(
+                    RowId::Source(0),
+                    ColumnId::Source(column),
+                    CellValue::Absent,
+                );
+            }
+            let changes = TableChanges::new(
+                (&rows, &columns),
+                &edits,
+                AddedRowShape::new(1, LineEnding::Lf),
+            );
+            assert_eq!(changes.edits_in_table().count(), 0);
+            let calls = core::cell::Cell::new(0_usize);
+            let stopped = || {
+                calls.set(calls.get() + 1);
+                calls.get() == 2
+            };
+            assert_eq!(
+                changes.edits_in_table_checked(&stopped).next(),
+                Some(core::ops::ControlFlow::Break(()))
+            );
+            assert_eq!(calls.get(), 2);
+        }
     }
 }

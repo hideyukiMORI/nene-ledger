@@ -7,6 +7,9 @@ use crate::cell_value::CellValue;
 use crate::column_id::ColumnId;
 use crate::row_id::RowId;
 
+/// 行の昇順にまとめた、列の同一性と借用した編集値。
+pub type EditedRows<'edits> = Vec<(RowId, Vec<(ColumnId, &'edits CellValue)>)>;
+
 /// セルの書き換えの疎な写像。記憶は書き換えたセルの数に比例する（BIG-13）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellEdits {
@@ -27,19 +30,16 @@ impl CellEdits {
         self.cells.insert((row, column), value)
     }
 
-    /// 文字列値を行・列の同一性とともに写し替える。セルの無いことは保つ。
+    /// 差分を行・列の同一性とともに写し替える。欠落の差分も渡す。
     ///
     /// # Errors
     /// `map` が拒否した場合。呼ぶ側は未適用のスナップショットを渡す。
-    pub fn try_map_text<F, E>(&mut self, mut map: F) -> Result<(), E>
+    pub fn try_map_values<F, E>(&mut self, mut map: F) -> Result<(), E>
     where
-        F: FnMut(RowId, ColumnId, &mut alloc::string::String) -> Result<(), E>,
+        F: FnMut(RowId, ColumnId, &mut CellValue) -> Result<(), E>,
     {
         for (&(row, column), value) in &mut self.cells {
-            match value {
-                CellValue::Text(text) => map(row, column, text)?,
-                CellValue::Absent => {}
-            }
+            map(row, column, value)?;
         }
         Ok(())
     }
@@ -110,15 +110,38 @@ impl CellEdits {
 
     /// 書き換えた行ごとの、列と値の列。行の昇順（原本の行が先、足した行が後）、行の中は列の昇順。
     #[must_use]
-    pub fn rows(&self) -> Vec<(RowId, Vec<(ColumnId, &CellValue)>)> {
+    pub fn rows(&self) -> EditedRows<'_> {
+        self.rows_checked(&|| false)
+            .continue_value()
+            .unwrap_or_default()
+    }
+
+    /// 行・列の昇順で差分を借用する。値と一覧を複製しない。
+    pub fn cells(&self) -> impl Iterator<Item = (RowId, ColumnId, &CellValue)> {
+        self.cells
+            .iter()
+            .map(|(&(row, column), value)| (row, column, value))
+    }
+
+    /// 行別の一覧を作る間も1024セルごとに中止を確かめる。部分一覧は返さない。
+    pub fn rows_checked(
+        &self,
+        stopped: &dyn Fn() -> bool,
+    ) -> core::ops::ControlFlow<(), EditedRows<'_>> {
         let mut rows: Vec<(RowId, Vec<(ColumnId, &CellValue)>)> = Vec::new();
-        for (&(row, column), value) in &self.cells {
+        for (index, (row, column, value)) in self.cells().enumerate() {
+            if index % 1024 == 0 && stopped() {
+                return core::ops::ControlFlow::Break(());
+            }
             match rows.last_mut() {
                 Some((last, cells)) if *last == row => cells.push((column, value)),
                 Some(_) | None => rows.push((row, alloc::vec![(column, value)])),
             }
         }
-        rows
+        if stopped() {
+            return core::ops::ControlFlow::Break(());
+        }
+        core::ops::ControlFlow::Continue(rows)
     }
 }
 
@@ -126,6 +149,32 @@ impl CellEdits {
 mod tests {
     use super::*;
     use alloc::string::String;
+
+    #[test]
+    fn row_collection_can_stop_inside_one_wide_row() {
+        let mut edits = CellEdits::empty();
+        for column in 0..3000 {
+            edits.set(
+                RowId::Source(0),
+                ColumnId::Source(column),
+                CellValue::Absent,
+            );
+        }
+        let calls = core::cell::Cell::new(0_usize);
+        let stopped = || {
+            calls.set(calls.get() + 1);
+            calls.get() == 2
+        };
+        assert_eq!(
+            edits.rows_checked(&stopped),
+            core::ops::ControlFlow::Break(())
+        );
+        assert_eq!(calls.get(), 2);
+        assert_eq!(
+            edits.rows_checked(&|| false),
+            core::ops::ControlFlow::Continue(edits.rows())
+        );
+    }
 
     #[test]
     fn edits_are_grouped_by_row_in_order_and_can_be_undone() {
