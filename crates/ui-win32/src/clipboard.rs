@@ -20,12 +20,7 @@ use crate::win32_failure::Win32Failure;
     reason = "RS-010: Win32 のクリップボードと GlobalAlloc を呼ぶ（ADR 0002 の 4）"
 )]
 pub(crate) fn put(window: HWND, text: &ClipboardText) -> Result<(), Win32Failure> {
-    let wide: Vec<u8> = text
-        .as_str()
-        .encode_utf16()
-        .chain(core::iter::once(0))
-        .flat_map(u16::to_ne_bytes)
-        .collect();
+    let wide = unicode_text(text.as_str())?;
     let mut formats = vec![(u32::from(CF_UNICODETEXT.0), wide)];
     if let Some(html) = text.html() {
         // SAFETY: 静的なNUL終端の形式名を登録するだけ。
@@ -72,6 +67,18 @@ pub(crate) fn put(window: HWND, text: &ClipboardText) -> Result<(), Win32Failure
     placed
 }
 
+/// NUL終端形式へ変換する。埋込NULは全体を表せないため、OSを触る前に拒否する。
+fn unicode_text(text: &str) -> Result<Vec<u8>, Win32Failure> {
+    if text.contains('\0') {
+        return Err(Win32Failure::OutOfRange);
+    }
+    Ok(text
+        .encode_utf16()
+        .chain(core::iter::once(0))
+        .flat_map(u16::to_ne_bytes)
+        .collect())
+}
+
 /// クリップボードの文字列（`CF_UNICODETEXT`）を、窓 `window` で開いて読む（貼り付け・CLIP-01）。文字列が無い・開けない・
 /// 読めなければ `None`。終端の NUL まで（無ければメモリの大きさまで）。対にならないサロゲートは置き換える。
 #[expect(
@@ -107,4 +114,28 @@ pub(crate) fn take(window: HWND) -> Option<String> {
     // SAFETY: 上で開いたクリップボードを閉じる。
     let _closed: Result<(), _> = unsafe { CloseClipboard() };
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unicode_text;
+
+    /// NULの位置に依らず、短縮した成功値を作らない。
+    #[test]
+    fn embedded_nul_is_not_a_successful_partial_copy() {
+        for text in ["\0", "\0ab", "a\0b", "ab\0", "漢\0字", "😀\0末"] {
+            assert!(unicode_text(text).is_err());
+        }
+    }
+
+    /// 通常のUnicode・改行と空文字列は、値の後に終端だけを付ける。
+    #[test]
+    fn unicode_clipboard_preserves_units_and_has_one_terminator() {
+        let expected: Vec<u8> = [0x6f22_u16, 0xd83d, 0xde00, 13, 10, 0]
+            .into_iter()
+            .flat_map(u16::to_ne_bytes)
+            .collect();
+        assert_eq!(unicode_text("漢😀\r\n").unwrap(), expected);
+        assert_eq!(unicode_text("").unwrap(), vec![0, 0]);
+    }
 }
