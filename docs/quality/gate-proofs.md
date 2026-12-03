@@ -2119,3 +2119,13 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 各操作後2,048状態、全Undo2,048状態、全Redo2,048状態、16手戻して新編集した直後とRedo拒否後128状態の計6,272状態を照合。新編集後のRedo拒否は64回。Document側は列IDと編集差分＋原本から値を取り、モデルは列ID/ColumnOrder/EditHistoryを使わない。各手の前には原本を現在列順へ読み直す実経路も通す。
 - Linux/Windowsで上記1試験ずつ成功。Windows target test exeをWindows上で実行。application all-target clippy、`make lint-windows fmt-check conformance`（551ファイル）、差分空白成功。今回の条件では製品不具合は見つからず、製品動作を変更せず回帰試験だけを追加した。FEATURES状態値、schema/依存/unsafe/`#[expect]`は変更なし。
 - 全列削除、短い行の欠落セル、見出し編集、GUI、保存I/O、全操作列/全入力の網羅はこの試験では確認していない。行履歴の第161節とは対象軸が異なる。試験のみの追加なので追加の独立レビューと無関係な回帰試験は行わない。
+
+## 165. 列の手動幅を同一性へ結び付ける（2026-12-03・GitHub Issue #701）
+
+- VIEW-02・EDIT-03・UNDO-01・ADR0024/0027・QLT-012/013。変更前dbbe3d5で列幅を40px→80pxへ調整して見出しをファイル末尾へドラッグすると、幅が40pxへ戻る失敗をPoint/Drag/Releaseの単体意図列で再現した。旧試験は表示順だけの入替を確認していた。
+- 手動幅とドラッグ中の列を既存ColumnIdへ結び付け、位置によるシフト・削除をなくした。配置時にColumnOrder::position_ofで現在位置へ写し、削除中の列は表示しない。移動後の再調整もUndo/Redoで古い幅へ戻さない。保存成功ではwhole再採番直前に残存列とドラッグ中IDをSource(現在位置)へ写し、削除済み幅を捨てる。保存失敗/取消では変えず、ResetWidthsは全解除する。
+- core ColumnWidths::resizedは幅適用の唯一の経路のまま、位置と字数のiteratorを受け取る。clampと範囲外無視は不変で、中間の位置mapを作らない。自動幅と手動幅を混ぜず、履歴時点の幅snapshotも追加しない。
+- Linux/Windows各19件成功：`a_resized_width`2、`manual_column_width`5、`dragging_a_column_border`1、`only_a_header_border`1、`column_widths_stay`1、`columns_are_removed_with`1、`saving_after_column_changes`1、`mixed_column_edits_match`1、core `column_widths::`6。追加したブロック移動試験だけは先行18件の後に各OSで1件ずつ実行した。最新幅の保持、追加列の削除復元、保存後のAdded ID再利用、保存中Drag/Esc、Cancelled/Locked、複数列・表示順変更後の取消を含む。Windows target test exeはWindows上で実行。
+- core/application all-target clippy、Windows lint、fmt-check、conformance551ファイル、差分空白、Windows release build成功。設計レビューで保存中ドラッグの再採番を確認し、実装読取レビューは修正必須なし。impl Trait引数禁止lintは明示genericへ直し、抑制追加なし。
+- Windowsの実窓でも列aを調整して末尾へ移し、Undo/Redo/保存を実施。画像の見出し罫線の間隔は、初期 `[46,46,46]`、調整 `[127,46,46]`、移動 `[46,46,127]`、Undo `[127,46,46]`、Redo/保存 `[46,46,127]` px。移動前後の見出しと画像を目視確認し、罫線位置も機械照合した。保存前原本不変、保存後は `b,c,a` と対応する本文2行の値・CRLFが完全一致。
+- 機能状態値、schema/依存/unsafe/`#[expect]`は変更なし。全倍率・全入力・手で触る感触や全条件の性能は主張しない。削除済み列の手動幅はUndo用に保存成功またはResetWidthsまで保持する。

@@ -188,8 +188,8 @@ pub struct Document {
     /// 指が乗っている、見た目の変わる所（つまみ・タイトルバーの「≡ 操作」・GitHub Issue #448）。
     hovered: Option<HoverTarget>,
     index: JobState,
-    /// 利用者がドラッグで変えた幅（元の列 → 半角の字数・Issue #64）。
-    custom: BTreeMap<usize, u32>,
+    /// 利用者がドラッグで変えた幅（列の同一性 → 半角の字数・Issue #64・GitHub Issue #701）。
+    custom: BTreeMap<ColumnId, u32>,
     /// 指が見出しの列の境目の上にあるか（カーソルの形）。
     grip: bool,
     /// 選んだ範囲の枠のドラッグの段（掴めば範囲の値を動かす・EDIT-17・GitHub Issue #498）。
@@ -751,6 +751,7 @@ impl Document {
         self.edits = CellEdits::empty();
         self.source_width = self.columns.len(self.logical_source_width());
         self.rows = RowOrder::whole();
+        self.keep_saved_widths();
         self.columns = ColumnOrder::whole();
         self.baseline = (self.rows.runs().to_vec(), self.columns.runs().to_vec());
         self.editor = None;
@@ -3816,42 +3817,18 @@ impl Document {
         self.after_columns_changed(first, window)
     }
 
-    /// 表の `at` 列目の前に、幅 `widths` の列が入った。幅・利用者の幅・固定した列の数をずらす。
+    /// 表の `at` 列目の前に、幅 `widths` の列が入った。自動幅と固定した列の数をずらす。
     fn columns_inserted(&mut self, at: usize, widths: &[u32]) {
         let count = widths.len();
         self.widths.insert(at, widths);
-        self.custom = core::mem::take(&mut self.custom)
-            .into_iter()
-            .map(|(column, chars)| {
-                let moved = if column >= at {
-                    column.saturating_add(count)
-                } else {
-                    column
-                };
-                (moved, chars)
-            })
-            .collect();
         if self.frozen > at {
             self.frozen = self.frozen.saturating_add(count);
         }
     }
 
-    /// 表の `at` 列目から `count` 列が抜けた。外した幅を返し、利用者の幅・固定した列の数をずらす。
+    /// 表の `at` 列目から `count` 列が抜けた。外した自動幅を返し、固定した列の数をずらす。
     fn columns_removed(&mut self, at: usize, count: usize) -> Vec<u32> {
         let removed = self.widths.remove(at, count);
-        let end = at.saturating_add(count);
-        self.custom = core::mem::take(&mut self.custom)
-            .into_iter()
-            .filter(|(column, _)| !(at..end).contains(column))
-            .map(|(column, chars)| {
-                let moved = if column >= end {
-                    column.saturating_sub(count)
-                } else {
-                    column
-                };
-                (moved, chars)
-            })
-            .collect();
         if self.frozen > at {
             self.frozen = self
                 .frozen
@@ -5085,16 +5062,53 @@ impl Document {
             .min(most.max(MIN_DETAIL_LINES));
     }
 
+    /// 列IDに付いた手動幅を、配置に渡す現在の位置へ写す。削除中の列は表示しない。
+    fn positioned_widths(&self) -> impl Iterator<Item = (usize, u32)> + '_ {
+        self.custom.iter().filter_map(|(&column, &chars)| {
+            self.columns
+                .position_of(column)
+                .map(|position| (position, chars))
+        })
+    }
+
+    /// 保存成功で列IDを振り直す直前に、残った列の手動幅とドラッグ中の同一性を引き継ぐ。
+    fn keep_saved_widths(&mut self) {
+        self.custom = self
+            .positioned_widths()
+            .map(|(position, chars)| (ColumnId::Source(position), chars))
+            .collect();
+        if let Some(PointerHold::ColumnWidth {
+            column,
+            press,
+            start,
+            original,
+        }) = self.hold
+        {
+            self.hold = self
+                .columns
+                .position_of(column)
+                .map(|position| PointerHold::ColumnWidth {
+                    column: ColumnId::Source(position),
+                    press,
+                    start,
+                    original,
+                });
+        }
+    }
+
     /// 表示の列 `display` の境目を `at` で押した。離すまで、その元の列の幅を変える。
     fn start_resize(&mut self, at: PixelPoint, display: usize) {
         let column = self.source_column(display);
         let start = self
             .widths
-            .resized(&self.custom)
+            .resized(self.positioned_widths())
             .columns()
             .get(column)
             .copied()
             .unwrap_or(MIN_COLUMN_COLUMNS);
+        let Some(column) = self.columns.column_at(column) else {
+            return;
+        };
         self.hold = Some(PointerHold::ColumnWidth {
             column,
             press: pointer_of(at),
@@ -6848,7 +6862,10 @@ impl Document {
     /// 表示の最初の列 `first_column` からの表の配置（左に固定した列を含む）。
     fn layout(&self, first_column: usize, metrics: GlyphMetrics) -> TableLayout {
         TableLayout::new(
-            &self.widths.resized(&self.custom).reordered(&self.order),
+            &self
+                .widths
+                .resized(self.positioned_widths())
+                .reordered(&self.order),
             first_column,
             self.last_number(),
             metrics,
@@ -11540,6 +11557,156 @@ mod tests {
         assert_eq!(heading_width(&document, "a"), before);
         document.apply(Intent::Cancel, window);
         assert_eq!(heading_width(&document, "a"), before + 40);
+    }
+
+    /// ファイル順の見出しドラッグでも、利用者の列幅は列と一緒に動く。
+    #[test]
+    fn a_resized_width_follows_file_column_movement_and_history() {
+        let window = normal();
+        let mut document = three();
+        let before = heading_width(&document, "a");
+        let grip = first_grip(&mut document);
+        document.apply(pointing(grip, 35, SelectionMode::Collapse), window);
+        document.apply(dragging_to(i32::try_from(grip).unwrap() + 40, 35), window);
+        document.apply(Intent::Release, window);
+        assert_eq!(heading_width(&document, "a"), before + 40);
+        document.apply(pointing(50, 35, SelectionMode::Collapse), window);
+        document.apply(Intent::Release, window);
+        document.apply(pointing(50, 35, SelectionMode::Collapse), window);
+        document.apply(dragging_to(300, 40), window);
+        document.apply(Intent::Release, window);
+        assert_eq!(header_texts(&document), ["b", "c", "a"]);
+        assert_eq!(heading_width(&document, "a"), before + 40);
+        document.apply(Intent::Undo, window);
+        assert_eq!(header_texts(&document), ["a", "b", "c"]);
+        assert_eq!(heading_width(&document, "a"), before + 40);
+        document.apply(Intent::Redo, window);
+        assert_eq!(header_texts(&document), ["b", "c", "a"]);
+        assert_eq!(heading_width(&document, "a"), before + 40);
+        document.apply(Intent::ResetWidths, window);
+        assert_eq!(heading_width(&document, "a"), before);
+    }
+
+    fn widen_column(document: &mut Document, display: usize) {
+        document.start_resize(PixelPoint::new(0, 0), display);
+        let hold = document.hold.unwrap();
+        document.resize_to(hold, PointerPoint::new(40, 0), normal());
+        document.apply(Intent::Release, normal());
+    }
+
+    #[test]
+    fn manual_column_width_keeps_latest_resize_through_move_history() {
+        let mut document = three();
+        widen_column(&mut document, 0);
+        document.move_columns_in_file(0..=0, 3, normal());
+        widen_column(&mut document, 2);
+        let latest = heading_width(&document, "a");
+        document.apply(Intent::Undo, normal());
+        assert_eq!(header_texts(&document), ["a", "b", "c"]);
+        assert_eq!(heading_width(&document, "a"), latest);
+        document.apply(Intent::Redo, normal());
+        assert_eq!(header_texts(&document), ["b", "c", "a"]);
+        assert_eq!(heading_width(&document, "a"), latest);
+    }
+
+    #[test]
+    fn manual_column_width_of_added_column_survives_delete_and_save() {
+        let mut document = three();
+        document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
+        widen_column(&mut document, 0);
+        let width = document.custom[&ColumnId::Added(0)];
+        document.apply(Intent::RemoveColumns, normal());
+        assert_eq!(document.positioned_widths().count(), 0);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(
+            document.positioned_widths().collect::<Vec<_>>(),
+            [(0, width)]
+        );
+        document.move_columns_in_file(0..=0, 4, normal());
+        document.saved(CellEdits::empty());
+        assert_eq!(
+            document.custom,
+            BTreeMap::from([(ColumnId::Source(3), width)])
+        );
+        document.select(CellPosition::new(0, 0), SelectionMode::Collapse);
+        document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
+        assert_eq!(document.columns.column_at(0), Some(ColumnId::Added(0)));
+        assert!(!document.custom.contains_key(&ColumnId::Added(0)));
+        assert_eq!(
+            document.positioned_widths().collect::<Vec<_>>(),
+            [(4, width)]
+        );
+    }
+
+    #[test]
+    fn manual_column_widths_follow_a_block_and_display_resize_cancel() {
+        let mut document = three();
+        for column in 0_usize..3 {
+            for _repeat in 0..=column {
+                widen_column(&mut document, column);
+            }
+        }
+        let original = document.custom.clone();
+        document.move_columns_in_file(0..=1, 3, normal());
+        assert_eq!(header_texts(&document), ["c", "a", "b"]);
+        assert_eq!(document.custom, original);
+        let mut positions: Vec<(usize, u32)> = document.positioned_widths().collect();
+        positions.sort_unstable();
+        assert_eq!(
+            positions,
+            [
+                (0, original[&ColumnId::Source(2)]),
+                (1, original[&ColumnId::Source(0)]),
+                (2, original[&ColumnId::Source(1)])
+            ]
+        );
+        document.apply(Intent::Undo, normal());
+        document.apply(Intent::Redo, normal());
+        assert_eq!(document.custom, original);
+        document.order = vec![2, 0, 1];
+        document.start_resize(PixelPoint::new(0, 0), 0);
+        document.resize_to(document.hold.unwrap(), PointerPoint::new(40, 0), normal());
+        assert!(document.custom[&ColumnId::Source(1)] > original[&ColumnId::Source(1)]);
+        document.apply(Intent::Cancel, normal());
+        assert_eq!(document.custom, original);
+        document.apply(Intent::ResetWidths, normal());
+        assert!(document.custom.is_empty());
+    }
+
+    #[test]
+    fn manual_column_width_save_rebases_an_active_resize_and_escape() {
+        let mut document = three();
+        document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
+        widen_column(&mut document, 0);
+        let original = document.custom[&ColumnId::Added(0)];
+        document.start_resize(PixelPoint::new(0, 0), 0);
+        document.resize_to(document.hold.unwrap(), PointerPoint::new(40, 0), normal());
+        document.saved(CellEdits::empty());
+        document.resize_to(document.hold.unwrap(), PointerPoint::new(80, 0), normal());
+        assert!(document.custom[&ColumnId::Source(0)] > original);
+        document.apply(Intent::Cancel, normal());
+        assert_eq!(
+            document.custom,
+            BTreeMap::from([(ColumnId::Source(0), original)])
+        );
+    }
+
+    #[test]
+    fn manual_column_width_save_failure_keeps_ids_and_success_drops_deleted() {
+        let mut document = three();
+        document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
+        widen_column(&mut document, 0);
+        let custom = document.custom.clone();
+        document.save_failed(SaveProblem::Cancelled);
+        assert_eq!(document.custom, custom);
+        document.save_failed(SaveProblem::Locked);
+        assert_eq!(document.custom, custom);
+        document.apply(Intent::RemoveColumns, normal());
+        assert_eq!(document.custom, custom);
+        document.saved(CellEdits::empty());
+        assert!(document.custom.is_empty());
+        document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
+        assert!(!document.custom.contains_key(&ColumnId::Added(0)));
     }
 
     #[test]

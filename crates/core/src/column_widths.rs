@@ -1,6 +1,5 @@
 //! 列の幅（半角の字数）。
 
-use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -146,12 +145,15 @@ impl ColumnWidths {
         &self.columns
     }
 
-    /// 利用者が変えた幅 `custom`（元の列 → 半角の字数）を重ねた幅。字数は `MIN_COLUMN_COLUMNS`〜`MAX_RESIZED_COLUMNS` に
+    /// 利用者が変えた幅 `custom`（現在の列位置・半角の字数）を重ねた幅。字数は `MIN_COLUMN_COLUMNS`〜`MAX_RESIZED_COLUMNS` に
     /// 収め、無い列は無視する（Issue #64）。
     #[must_use]
-    pub fn resized(&self, custom: &BTreeMap<usize, u32>) -> Self {
+    pub fn resized<Widths>(&self, custom: Widths) -> Self
+    where
+        Widths: IntoIterator<Item = (usize, u32)>,
+    {
         let mut columns = self.columns.clone();
-        for (&column, &chars) in custom {
+        for (column, chars) in custom {
             if let Some(width) = columns.get_mut(column) {
                 *width = chars.clamp(MIN_COLUMN_COLUMNS, MAX_RESIZED_COLUMNS);
             }
@@ -280,8 +282,8 @@ mod tests {
         let cells = rows(&[&["a", "bbbbbbbb", "c"]]);
         let widths = ColumnWidths::fit(&slices(&cells));
         assert_eq!(widths.columns(), &[3, 8, 3]);
-        let custom = BTreeMap::from([(0, 12), (1, 1), (2, 500), (9, 20)]);
-        assert_eq!(widths.resized(&custom).columns(), &[12, 3, 200]);
-        assert_eq!(widths.resized(&BTreeMap::new()), widths);
+        let custom = [(0, 12), (1, 1), (2, 500), (9, 20)];
+        assert_eq!(widths.resized(custom).columns(), &[12, 3, 200]);
+        assert_eq!(widths.resized([]), widths);
     }
 }
