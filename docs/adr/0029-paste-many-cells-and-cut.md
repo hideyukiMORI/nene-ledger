@@ -126,3 +126,8 @@ hideは全セルを文字列書式にする案を承認した。表のコピー�
 - 貼り付けは既存TSV解釈のまま。HTML入力・式評価・値の分類・依存・設定形式の追加はしない。Excelでの実際の解釈は実測するまで未確認と記録する。
 
 形式の参照：[Microsoft HTML Clipboard Format](https://learn.microsoft.com/en-us/windows/win32/dataxchg/html-clipboard-format)、[SetClipboardDataの所有権](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setclipboarddata)。
+
+
+### 範囲入力のbyte上限の強制（2026-12-03・GitHub Issue #681）
+
+決定6のCtrl+Enterも、複数セルへ書く前に欄のUTF-8 byte長を決定4の64MiBと照合する。値の複製や原本読み取りより前に超過を拒否し、入力欄・セル・履歴を保持する。ちょうど64MiBは受理する。単一セルや見出しの確定は既存の確定経路のまま。入力byte上限であり、繰り返して埋めた後の合計byte量を制限する新仕様ではない。両OSの境界試験はgate-proofs第155節。

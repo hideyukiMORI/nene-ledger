@@ -2033,3 +2033,10 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 保存/設定schema/依存/unsafe/`#[expect]`の追加なし。M2機能の状態値は据置。正規表現内部・巨大な確保解放・長い比較・原本part回収などの限界はbenchmarks第41節。Windows GUIの応答時間やhideの手応えを確認済みとはしない。
 
 - 追加の合成ルート試験 `added_search_and_replace_use_the_background_pipeline_without_writing_source` をLinux/Windowsで各1件実行。実Reader/SplitJob/completionから追加行の検索、確認前の値保持、置換、一回Undo、原本全byte不変を確認した。Windows対象実行は計123件。対象all-target clippy、Windows lint、fmt-check、conformance（550ファイル）成功。型分離後も製品コードのWindows組立と追加試験を実行し、変更のない試験結果は再利用した。読み取り専用の独立レビュー2回で修正必須の追加欠陥なし。
+
+## 155. Ctrl+Enterの入力上限を貼り付けと揃える（2026-12-03・GitHub Issue #681）
+
+- EDIT-02・CLIP-03・KEEP-01・FR-005/016・ADR0029決定4/6・QLT-012/013。変更前 `cae924b` で2セルを選び、欄の値を64MiB+1byteにしてCtrl+Enterすると、拒否を期待した試験が `ReadPasted { first_line: 0, count: 2 }` で失敗した。既存64MiB上限は通常貼り付けの入口にしか無く、一括入力では調べていなかった。
+- 複数セルの範囲入力では、欄の値の複製・原本読み取り・欄を閉じるより前に共通の `MAX_PASTE_BYTES` とUTF-8 byte長を比較し、超過なら既存TooLarge案内を返す。セル・履歴・入力欄は保持する。単一セル確定、見出し改名、原本行の直接編集の分岐は変えない。入力64MiBを展開後の総byte量の上限へ読み替えてはいない。
+- `cargo test -p nene-ledger-application ctrl_enter --lib` はLinux8件成功。Windows targetで同じapplication test exeを組み立て、Windows上でも `ctrl_enter` 8件成功。新規3件は `ctrl_enter_rejects_more_than_64_mib_and_keeps_the_field`、`ctrl_enter_accepts_exactly_64_mib_and_returns_the_field_if_reading_fails`、`ctrl_enter_limits_utf8_bytes_instead_of_character_count`。ちょうど上限の受理・1byte超過・日本語のbyte長・拒否時の欄/履歴保持を確認し、既存の範囲入力とUndo・単一セル・見出し改名・パレット確定も同じフィルタで確認した。
+- application all-target clippy、fmt-check、conformance（550ファイル）成功。対象外の全件回帰やGUI性能計測は実行していない。保存/設定schema/依存/unsafe/`#[expect]`追加なし。FEATURES状態値据置。試験コードの失敗再現と実行ログは内部試行記録へ保持。
