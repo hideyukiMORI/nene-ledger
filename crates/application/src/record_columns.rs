@@ -39,18 +39,64 @@ pub(crate) fn added_cells<'edits>(
     row: RowId,
     columns: &[ColumnId],
 ) -> Vec<&'edits str> {
-    let source_end = edits.added_width(row, usize::MAX);
-    let mut cells: Vec<Option<&str>> = columns
-        .iter()
-        .map(|&column| match (edits.get(row, column), column) {
+    let mut source_end = None;
+    let mut kept = 0;
+    let mut cells = Vec::with_capacity(columns.len());
+    for &column in columns {
+        let value = match (edits.get(row, column), column) {
             (Some(CellValue::Text(text)), _) => Some(text.as_str()),
             (Some(CellValue::Absent), _) => None,
-            (None, ColumnId::Source(index)) if index >= source_end => None,
-            (None, ColumnId::Source(_) | ColumnId::Added(_)) => Some(""),
-        })
-        .collect();
-    while cells.last().is_some_and(Option::is_none) {
-        cells.pop();
+            (None, ColumnId::Source(index)) => {
+                let end = source_end.get_or_insert_with(|| edits.added_width(row, usize::MAX));
+                (index < *end).then_some("")
+            }
+            (None, ColumnId::Added(_)) => Some(""),
+        };
+        cells.push(value.unwrap_or(""));
+        if value.is_some() {
+            kept = cells.len();
+        }
     }
-    cells.into_iter().map(|cell| cell.unwrap_or("")).collect()
+    cells.truncate(kept);
+    cells
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::string::String;
+
+    #[test]
+    fn unedited_source_cells_keep_the_short_row_boundary_after_moving_columns() {
+        let row = RowId::Added(0);
+        let mut edits = CellEdits::empty();
+        edits.set(row, ColumnId::Source(1), CellValue::Text(String::from("x")));
+        edits.set(row, ColumnId::Source(2), CellValue::Absent);
+        assert_eq!(
+            added_cells(
+                &edits,
+                row,
+                &[
+                    ColumnId::Source(0),
+                    ColumnId::Source(1),
+                    ColumnId::Source(2)
+                ]
+            ),
+            ["", "x"]
+        );
+        assert_eq!(
+            added_cells(
+                &edits,
+                row,
+                &[
+                    ColumnId::Source(2),
+                    ColumnId::Source(0),
+                    ColumnId::Added(0),
+                    ColumnId::Source(1),
+                    ColumnId::Source(3),
+                ],
+            ),
+            ["", "", "", "x"]
+        );
+    }
 }
