@@ -27,6 +27,9 @@ use crate::table_changes::TableChanges;
 /// 続いた原本の行をまとめて読む数。
 const CHUNK_RECORDS: usize = 4_096;
 
+/// 短行はまとめ、長行では最後の1行の超過だけに抑える。
+const CHUNK_BYTES: usize = 1024 * 1024;
+
 /// 書き出す 1 行の様子。`blank` は、触っていない原本の空の行か。`ended` は、行の終わり方があるか（原本の最後の行に
 /// 終わり方が無ければ `false`）。
 type RowTraits = (bool, bool);
@@ -35,8 +38,8 @@ type RowTraits = (bool, bool);
 ///
 /// 原本のセルは、原本の方言 `source` で引用符とエスケープを外し、`decode` で復号した値を書く。BOM は書かない
 /// （呼ぶ側が先に書く）。行の終わり方は `shape` の 1 つにそろえる。原本の最後の行に終わり方が無ければ、書き出しの
-/// 最後の行にも付けない。「セルが無い」所は書かない（短い行は短いまま・KEEP-05）。記憶は塊（4,096 行）の大きさに
-/// しか比例しない。
+/// 最後の行にも付けない。「セルが無い」所は書かない（短い行は短いまま・KEEP-05）。原本の塊は4,096行か1MiBに達した行までに区切る。
+/// 記憶は原本の塊と、その1行を復号・編集・引用した値に比例する。
 ///
 /// # Errors
 ///
@@ -259,14 +262,14 @@ where
             }
             let records = self
                 .lookup
-                .records(number, left)
+                .records_prefix(number, left, CHUNK_BYTES)
                 .map_err(SavePlanFailure::Lookup)?;
             let read = records.len();
             for located in records {
                 self.source_record(number, &located)?;
                 number = number.saturating_add(1);
             }
-            if read < left {
+            if read == 0 {
                 return Ok(());
             }
         }
@@ -390,6 +393,60 @@ mod tests {
             let offset = u64::try_from(record.raw().start()).unwrap_or(u64::MAX);
             Ok(Some(LocatedRecord::new(offset, bytes, again, true)))
         }
+    }
+
+    /// どの要求も1行で区切る読み口（短い返却は終端ではない）。
+    struct PrefixLookup<'a>(InMemory<'a>);
+
+    impl RecordLookup for PrefixLookup<'_> {
+        type Failure = ();
+        fn record(&mut self, number: u64) -> Result<Option<LocatedRecord>, ()> {
+            self.0.record(number)
+        }
+        fn records_prefix(
+            &mut self,
+            first: u64,
+            count: usize,
+            _byte_limit: usize,
+        ) -> Result<Vec<LocatedRecord>, ()> {
+            self.0.records(first, count.min(1))
+        }
+    }
+
+    #[test]
+    fn short_prefixes_are_not_eof_when_writing_or_counting() {
+        let input = "id,memo\n1,😀\n2,ok\n3,😀";
+        let mut lookup = PrefixLookup(InMemory {
+            input: input.as_bytes(),
+            dialect: Dialect::rfc4180(),
+        });
+        let (rows, columns, edits) = (RowOrder::whole(), ColumnOrder::whole(), CellEdits::empty());
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(2, LineEnding::Lf),
+        );
+        let found = count_cells(
+            changes,
+            (&mut lookup, Dialect::rfc4180(), decode),
+            (
+                |text: &str| text.contains('😀').then_some('😀'),
+                |_text: &str| None,
+                || false,
+            ),
+        )
+        .unwrap();
+        assert_eq!(found.count(), 2);
+        assert_eq!(found.first(), Some((1, 1)));
+        let mut sink = Collected(String::new());
+        write_export(
+            changes,
+            (&mut lookup, Dialect::rfc4180(), decode),
+            shape(b',', QuotePolicy::AsNeeded, LineEnding::Lf),
+            &mut sink,
+        )
+        .unwrap();
+        assert_eq!(sink.0, input);
     }
 
     /// 書いた文字列を集める書き先。

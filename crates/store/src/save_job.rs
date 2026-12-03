@@ -74,6 +74,7 @@ impl SaveJob {
     }
 
     /// 計画を記憶に持たずに書く仕事を始める（GitHub Issue #130）。計画を作ること（`produce`）も裏のスレッドで行い、
+    /// `produce` の第2引数は独立した中止照会で、原本を読む間にも使える。
     /// 歩は一時ファイルに直に書く（`saving::save_streamed`）。画面のスレッドは止まらない。
     ///
     /// # Errors
@@ -88,7 +89,9 @@ impl SaveJob {
     where
         S: SourceBytes<Failure = ErrorKind> + Send + 'static,
         R: Replacing<Location = Path> + Send + 'static,
-        P: FnOnce(&mut dyn PlanSink) -> Result<CellEdits, SaveFailure> + Send + 'static,
+        P: FnOnce(&mut dyn PlanSink, &dyn Fn() -> bool) -> Result<CellEdits, SaveFailure>
+            + Send
+            + 'static,
     {
         let control = Arc::new(SaveControl::new());
         let watched = Arc::clone(&control);
@@ -163,10 +166,10 @@ fn watched_produce<P, T>(
     produce: P,
 ) -> Result<T, SaveFailure>
 where
-    P: FnOnce(&mut dyn PlanSink) -> Result<T, SaveFailure>,
+    P: FnOnce(&mut dyn PlanSink, &dyn Fn() -> bool) -> Result<T, SaveFailure>,
 {
     let mut watched = WatchedSink::new(sink, Arc::clone(control), wakeup);
-    let planned = produce(&mut watched);
+    let planned = produce(&mut watched, &|| control.is_cancelled());
     if control.is_cancelled() {
         return Err(SaveFailure::Cancelled);
     }

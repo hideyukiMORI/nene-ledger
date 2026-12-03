@@ -32,4 +32,33 @@ pub trait RecordLookup {
         }
         Ok(found)
     }
+    /// 続いた原本行の先頭部分を、保持する原本バイト数でも区切って読む。
+    /// `count` 未満でも終端とは限らない。`count > 0` で取消がなければ空は終端を示し、
+    /// 行があれば少なくとも1行は返す。`count == 0` なら空を返す。
+    /// 合計が `byte_limit` 以上になった行で止める（超過は最後の1行だけ）。
+    /// 取消対応の読み口は取消時にも空を返せるので、呼び出し側は取消を別途確認する。
+    ///
+    /// # Errors
+    ///
+    /// 読み出しの失敗。
+    fn records_prefix(
+        &mut self,
+        first: u64,
+        count: usize,
+        byte_limit: usize,
+    ) -> Result<Vec<LocatedRecord>, Self::Failure> {
+        let mut found = Vec::new();
+        let mut bytes = 0_usize;
+        for number in (first..).take(count) {
+            let Some(record) = self.record(number)? else {
+                break;
+            };
+            bytes = bytes.saturating_add(record.bytes().len());
+            found.push(record);
+            if bytes >= byte_limit {
+                break;
+            }
+        }
+        Ok(found)
+    }
 }

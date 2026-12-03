@@ -1909,3 +1909,18 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 試行中のコンパイル網羅漏れ、行数・ネスト等のclippy指摘、検索語の重複、項目数と検索順のテスト期待値、主要宣言の別ファイル化は規約を変更せず修正した。依存・設定スキーマ・抑制の追加なし。機械固有の証跡・試験補助の失敗・後片付けは内部記録へ残す。
 - X11の専用Xvfbでも257件の先頭・末尾・前ページと、移動先の隣の値58、原本不変を確認。絵文字の字形はこのX11字体では欠落グリフになるが、一覧のU+1F600とコピー値は正しい。字形の補完は別の調査対象。試験補助はUnixソケットの接続失敗と窓検索の不一致を記録し、専用TCP接続・窓ツリーで取得して成功した。所有する窓とXvfbは終了した。
 - 最終の `make fmt-check lint lint-windows conformance` 成功（535ファイル）。Linux releaseとWindows releaseのビルド成功。未読行の案内と追加/移動試験の追記後に検出された参照引数・変数名のclippy指摘も、抑制せず修正して再検査した。
+
+
+## 146. 通常書き出しの連続読取りを原本バイト数でも区切る（GitHub Issue #663・SAVE-02/03・BIG-04・ARC-001/007・QLT-012/013/014）
+
+- 2026-12-03。4096行の一括保持により、約1MiBの行が128行ある入力で最大RSS約262MiB、取消から約0.6秒待つことを実測。第145節の一覧実装から独立して通常Exportを調査した。計測条件・全3回の値・限界はbenchmarks33。
+- application `RecordLookup::records_prefix` を通じ、Exportの計数/行組立ては最大4096行か原本1MiBに達した行までを受ける。scanの既存境界探索・分割を共用し、別パーサは作らない。短い非空結果は続きがあるものとして処理する。`count == 0` は空、正の件数と予算0は最低1行。
+- `RecordWindow::following_mark` は完全に読めた最終行の次の目印。切詰め行には作らず、prefix取得だけが再開に使う。既存の `records` の指定件数契約は維持。
+- SaveJobの同じSaveControlによる取消照会をproducerの第2引数として渡す。原本境界探索、legacy符号化の1024出力バイト単位、往復注意の1024文字単位まで接続。書込み失敗は既存sinkが保持し、最終の取消優先/一時破棄/置換保護も既存経路を使用する。
+- 新しいscan試験 `bounded_prefix_counts_from_requested_row_and_includes_the_crossing_row` は予算0/境界前/一致/超過、要求前の目印、終端改行なし、件数0。`bounded_prefixes_join_to_the_same_rows_with_quotes_and_literal_rereading` は複数予算を連結して既存全件と一致。`bounded_prefix_cancellation_discards_rows_and_mark` は境界探索中の取消で部分行と目印を残さない。
+- application `short_prefixes_are_not_eof_when_writing_or_counting` は1行ずつの返却でも末尾まで出力し、末尾の不能文字を含む2件と最初の位置を数える。app `bounded_lookup_continues_at_the_next_row_for_multibyte_and_literal_input` はUTF-8/Shift_JIS/UTF-16LE/BE、混在改行・空行・複数行引用・Literal再解釈で継続目印と従来読取りの一致を検査。
+- Linux：`cargo test -p nene-ledger-scan windowing::tests` 7件、`--test reading` 21件、`cargo test -p nene-ledger-application export_planning` 10件、`cargo test -p nene-ledger exporting::tests` 6件・`saving::tests` 13件・`scan_lookup::tests` 1件・`encoding_inspection` 9件、`cargo test -p nene-ledger-store --test saving a_cancelled_save_job` 1件、合計68件成功。保存仕事の試験は独立取消照会を使い、書込み途中取消で既存先不変/一時残骸なしを確認する。
+- Windows：cross-compileしたテストexeをWindowsで実行。scan新規3＋既存中止2、application10、app Export6/Save13/lookup1/inspection9、store取消1、合計45件成功。専用試験領域と一時ドライブ割当ては分離し、割当ては終了時に解除。UI表示の変更はないためGUIの無関係な操作試験は追加しない。
+- `make fmt-check lint lint-windows conformance` 成功（535ファイル）。独立読取レビューはprefixの非EOF契約・取消最終確認・目印・書込み側借用を確認。最終レビューで重大欠陥なし、件数0の説明を明示する軽微指摘を反映した。
+- 試行：producer引数追加後の旧テストclosureをcompilerが検出し修正。往復検査closure/試験loopの過剰ネストをlintが検出し、検査と試験補助関数を分離。Markのprivate constructorをappから使う案はcompileで拒否され、完全行の次の目印をscanのRecordWindowへ集約した。抑制やゲート緩和なし。初回有界化の再走査による時間増加、ビルド並行の測定やり直しもbenchmarks33へ記録。
+- ADR0036に実装補足を追加。依存・設定スキーマ・機能状態・unsafe・`#[expect]`の追加なし。巨大編集値や全位置の最大取消時間、Windowsの性能は未測定。

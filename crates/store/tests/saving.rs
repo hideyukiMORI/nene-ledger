@@ -747,11 +747,11 @@ mod saving {
             (
                 Bytes(Vec::new()),
                 RenameReplacing,
-                move |sink: &mut dyn PlanSink| {
+                move |sink: &mut dyn PlanSink, stopped: &dyn Fn() -> bool| {
                     started.send(()).unwrap();
                     // 止められるまで書き続ける（止められなければ 10 秒で終える）。
                     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-                    while !sink.stopped() && std::time::Instant::now() < deadline {
+                    while !stopped() && std::time::Instant::now() < deadline {
                         sink.text("row,row,row\n");
                     }
                     Ok(nene_ledger_core::cell_edits::CellEdits::empty())

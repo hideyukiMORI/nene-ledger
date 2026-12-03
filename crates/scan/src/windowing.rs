@@ -66,18 +66,52 @@ pub fn read_records_stoppable<P: Fn() -> bool>(
     (range, known): (RecordRange, Option<Mark>),
     stopped: P,
 ) -> Result<RecordWindow, ScanFailure> {
+    collect_records(source, (index, format), (range, known, None), stopped)
+}
+
+/// 件数と原本バイト数で区切った先頭部分。上限に達した行まで返すため、超過は最後の1行だけ。
+/// 件数未満でも終端とは限らない。中止時は部分結果を返さない。
+///
+/// # Errors
+///
+/// 読み出しの失敗。
+pub fn read_records_prefix<P: Fn() -> bool>(
+    source: &Source,
+    reading: (&SparseIndex, TextFormat),
+    (range, known, byte_limit): (RecordRange, Option<Mark>, usize),
+    stopped: P,
+) -> Result<RecordWindow, ScanFailure> {
+    collect_records(
+        source,
+        reading,
+        (range, known, Some(u64::try_from(byte_limit)?)),
+        stopped,
+    )
+}
+
+fn collect_records<P: Fn() -> bool>(
+    source: &Source,
+    (index, format): (&SparseIndex, TextFormat),
+    (range, known, byte_limit): (RecordRange, Option<Mark>, Option<u64>),
+    stopped: P,
+) -> Result<RecordWindow, ScanFailure> {
     let mark = starting_mark(source, (index, format), range, known)?;
     let mut records = Vec::new();
-    let last = visit_records_checked(source, (index, format), (mark, range), |event| {
-        if stopped() {
-            return ControlFlow::Break(());
-        }
-        match event {
-            RecordVisit::Record(record) => records.push(record),
-            RecordVisit::Check | RecordVisit::Candidate { .. } | RecordVisit::Skipped(_) => {}
-        }
-        ControlFlow::Continue(())
-    })?;
+    let last = visit_prefix_checked(
+        source,
+        (index, format),
+        (mark, range, byte_limit),
+        |event| {
+            if stopped() {
+                return ControlFlow::Break(());
+            }
+            match event {
+                RecordVisit::Record(record) => records.push(record),
+                RecordVisit::Check | RecordVisit::Candidate { .. } | RecordVisit::Skipped(_) => {}
+            }
+            ControlFlow::Continue(())
+        },
+    )?;
     if stopped() {
         return Ok(RecordWindow::new(Vec::new(), None));
     }
@@ -181,10 +215,19 @@ pub(crate) fn visit_records_checked<V: FnMut(RecordVisit<'_>) -> ControlFlow<()>
     source: &Source,
     (index, format): (&SparseIndex, TextFormat),
     (mark, range): (Mark, RecordRange),
+    visit: V,
+) -> Result<Option<Mark>, ScanFailure> {
+    visit_prefix_checked(source, (index, format), (mark, range, None), visit)
+}
+
+fn visit_prefix_checked<V: FnMut(RecordVisit<'_>) -> ControlFlow<()>>(
+    source: &Source,
+    (index, format): (&SparseIndex, TextFormat),
+    (mark, range, byte_limit): (Mark, RecordRange, Option<u64>),
     mut visit: V,
 ) -> Result<Option<Mark>, ScanFailure> {
     let dialect = format.dialect();
-    let Some(spans) = record_spans(source, (index, dialect), (mark, range), || {
+    let Some(spans) = record_spans(source, (index, dialect), (mark, range, byte_limit), || {
         visit(RecordVisit::Check)
     })?
     else {
@@ -335,7 +378,7 @@ fn visit_piece<V: FnMut(RecordVisit<'_>) -> ControlFlow<()>>(
 fn record_spans<R>(
     source: &Source,
     (index, dialect): (&SparseIndex, Dialect),
-    (mark, range): (Mark, RecordRange),
+    (mark, range, byte_limit): (Mark, RecordRange, Option<u64>),
     mut check: R,
 ) -> Result<Option<Vec<RecordSpan>>, ScanFailure>
 where
@@ -377,7 +420,7 @@ where
         // 🔴 始まりを 1 つずつ取り出し、要る数がそろったらそこで返す。塊の全部を先に切ると、窓ごとに 1 MiB を切る
         // 手間がかかる（空行だけの 100 MB の `--dump` で 575 s・GitHub Issue #23）。
         for start in block.iter().filter_map(|&byte| starts.step(byte)) {
-            if seen == last {
+            if seen == last || prefix_full(&wanted, start, byte_limit) {
                 return Ok(Some(spans(&wanted, RecordLength::Exact(start))));
             }
             if seen >= skip {
@@ -396,6 +439,14 @@ where
             return Ok(Some(spans(&wanted, RecordLength::MoreThan(limit))));
         }
     }
+}
+
+/// 上限に達した行の次の始まりで止める。最初の行は必ず含める。
+fn prefix_full(wanted: &[u64], start: u64, limit: Option<u64>) -> bool {
+    wanted
+        .first()
+        .zip(limit)
+        .is_some_and(|(&first, limit)| start.saturating_sub(first) >= limit)
 }
 
 /// 引用の中にいて、その引用符を索引が「入力の終わりまで閉じなかった」と覚えていれば、方言が `Literal` なら
@@ -512,6 +563,108 @@ mod tests {
         let actual =
             read_records_stoppable(&source, (&index, format), (range, None), || false).unwrap();
         assert_eq!(actual, expected);
+    }
+
+    fn prefix_format(dialect: Dialect) -> TextFormat {
+        TextFormat::new(nene_ledger_core::text_encoding::TextEncoding::Utf8, dialect)
+    }
+
+    #[test]
+    fn bounded_prefix_counts_from_requested_row_and_includes_the_crossing_row() {
+        let source = Source::from_bytes(b"skip,skip\na,b\nc,d\ne,f");
+        let index = SparseIndex::empty();
+        let format = prefix_format(Dialect::rfc4180());
+        for (budget, count) in [(0, 1), (3, 1), (4, 1), (5, 2), (8, 2), (9, 3)] {
+            let window = read_records_prefix(
+                &source,
+                (&index, format),
+                (RecordRange::new(1, 9), Some(Mark::new(0, 0)), budget),
+                || false,
+            )
+            .unwrap();
+            let expected =
+                read_records(&source, &index, format, RecordRange::new(1, count)).unwrap();
+            assert_eq!(window, expected, "budget={budget}");
+        }
+        let empty = read_records_prefix(
+            &source,
+            (&index, format),
+            (RecordRange::new(0, 0), None, 0),
+            || false,
+        )
+        .unwrap();
+        assert!(empty.records().is_empty());
+    }
+
+    #[test]
+    fn bounded_prefixes_join_to_the_same_rows_with_quotes_and_literal_rereading() {
+        for input in [
+            b"a,b\r\n1,\"two\nlines\"\r\n3,4".as_slice(),
+            b"a,b\n1,\"two\n3,4",
+        ] {
+            for dialect in [
+                Dialect::rfc4180(),
+                Dialect::rfc4180().with_unclosed_quote(UnclosedQuote::Literal),
+            ] {
+                assert_prefixes_join(input, dialect);
+            }
+        }
+    }
+
+    fn assert_prefixes_join(input: &[u8], dialect: Dialect) {
+        let source = Source::from_bytes(input);
+        let index = SparseIndex::empty();
+        let format = prefix_format(dialect);
+        let expected = read_records(&source, &index, format, RecordRange::new(0, 100)).unwrap();
+        for budget in [0, 1, 4, 5, 10, 100] {
+            let actual = joined_prefixes(&source, (&index, format), budget);
+            assert_eq!(actual, expected.records(), "budget={budget}");
+        }
+    }
+
+    fn joined_prefixes(
+        source: &Source,
+        (index, format): (&SparseIndex, TextFormat),
+        budget: usize,
+    ) -> Vec<WindowRecord> {
+        let mut first = 0_u64;
+        let mut known = None;
+        let mut actual = Vec::new();
+        loop {
+            let window = read_records_prefix(
+                source,
+                (index, format),
+                (RecordRange::new(first, 100), known, budget),
+                || false,
+            )
+            .unwrap();
+            if window.records().is_empty() {
+                break;
+            }
+            first += u64::try_from(window.records().len()).unwrap();
+            known = window.last_mark();
+            actual.extend_from_slice(window.records());
+        }
+        actual
+    }
+
+    #[test]
+    fn bounded_prefix_cancellation_discards_rows_and_mark() {
+        let source = Source::from_bytes(&vec![b'x'; 2 * 1024 * 1024]);
+        let calls = core::cell::Cell::new(0_u32);
+        let window = read_records_prefix(
+            &source,
+            (&SparseIndex::empty(), prefix_format(Dialect::rfc4180())),
+            (RecordRange::new(0, 4096), None, 1024 * 1024),
+            || {
+                calls.set(calls.get().saturating_add(1));
+                calls.get() >= 3
+            },
+        )
+        .unwrap();
+        assert!(window.records().is_empty());
+        assert!(window.last_mark().is_none());
+        assert_eq!(calls.get(), 4);
     }
 
     fn exact(start: u64, length: u64) -> RecordSpan {
