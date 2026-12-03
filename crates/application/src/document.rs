@@ -3247,6 +3247,38 @@ impl Document {
         }
     }
 
+    /// 検査の開始時と受取時に照合する編集履歴の世代。保存・読み直しをまたぐ識別は合成ルートが持つ。
+    #[must_use]
+    pub const fn content_revision(&self) -> u64 {
+        self.history.revision()
+    }
+
+    /// 現在表の位置で表された問題が見出しにあるか。
+    #[must_use]
+    pub fn encoding_issue_is_header(&self, issue: crate::encoding_issue::EncodingIssue) -> bool {
+        self.header_line()
+            .is_some_and(|rows| rows.contains(issue.position().0))
+    }
+
+    /// 文字コードの問題を表示する。見出しは列だけを見せ、本体の選択を変えない。
+    /// 合成ルートは本体の対象行を先に読み、未表示の幅広い行の列も知らせる。
+    pub fn reveal_encoding_issue(
+        &mut self,
+        issue: crate::encoding_issue::EncodingIssue,
+        window: WindowView,
+    ) -> DocumentEffect {
+        if self.editor().is_some() || self.is_saving() {
+            return DocumentEffect::Stay;
+        }
+        let (line, position) = issue.position();
+        let column = self.display_column(position);
+        if self.encoding_issue_is_header(issue) {
+            self.first_column = self.reveal_column(column, window);
+            return DocumentEffect::Stay;
+        }
+        self.reveal_found(line, column, window)
+    }
+
     /// 見つけたセル（行の並びの位置 `line`・表示の列 `column`）へカーソルを動かし、見えるように表示を動かす。
     /// 表に重なった面（`cover`）の下に入るなら、面の下へ出るまで表を送る（GitHub Issue #286）。表の先頭で送れないことは
     /// [`Self::cover_hides_cursor`] で分かる。
@@ -11102,6 +11134,65 @@ mod tests {
         assert_eq!(document.selection().cursor(), CellPosition::new(98, 1));
         document.apply(Intent::GoTo(GoToTarget::parse("1").unwrap()), window);
         assert_eq!(document.selection().cursor().body(), 0);
+    }
+
+    fn encoding_issue(row: u64, column: usize) -> crate::encoding_issue::EncodingIssue {
+        crate::encoding_issue::EncodingIssue::new(
+            (row, column),
+            crate::encoding_issue_kind::EncodingIssueKind::Unrepresentable('😀'),
+        )
+    }
+
+    #[test]
+    fn encoding_issue_navigation_maps_display_columns_without_editing() {
+        let mut document = three();
+        document.order = vec![2, 0, 1];
+        let revision = document.content_revision();
+        document.reveal_encoding_issue(encoding_issue(1, 2), normal());
+        assert_eq!(document.selection().cursor(), CellPosition::new(0, 0));
+        document.reveal_encoding_issue(encoding_issue(2, 0), normal());
+        assert_eq!(document.selection().cursor(), CellPosition::new(1, 1));
+        assert_eq!(document.content_revision(), revision);
+        assert!(document.editor().is_none());
+    }
+
+    #[test]
+    fn encoding_issue_navigation_preserves_body_selection_for_both_header_rows() {
+        let (mut document, _) = two_header_rows();
+        document.reveal_encoding_issue(encoding_issue(4, 1), normal());
+        let selection = document.selection();
+        let first = document.view().first_body();
+        let revision = document.content_revision();
+        for row in [1, 2] {
+            let issue = encoding_issue(row, 1);
+            assert!(document.encoding_issue_is_header(issue));
+            assert_eq!(
+                document.reveal_encoding_issue(issue, normal()),
+                DocumentEffect::Stay
+            );
+            assert_eq!(document.selection(), selection);
+            assert_eq!(document.view().first_body(), first);
+            assert_eq!(document.content_revision(), revision);
+            assert!(document.editor().is_none());
+        }
+        document.reveal_encoding_issue(encoding_issue(0, 0), normal());
+        assert_eq!(document.selection().cursor(), CellPosition::new(0, 0));
+    }
+
+    #[test]
+    fn encoding_issue_navigation_does_not_finish_an_active_editor() {
+        let mut document = editable();
+        typed(&mut document, "未確定");
+        let editor = document.editor().cloned();
+        let selection = document.selection();
+        let revision = document.content_revision();
+        assert_eq!(
+            document.reveal_encoding_issue(encoding_issue(2, 1), normal()),
+            DocumentEffect::Stay
+        );
+        assert_eq!(document.editor(), editor.as_ref());
+        assert_eq!(document.selection(), selection);
+        assert_eq!(document.content_revision(), revision);
     }
 
     #[test]

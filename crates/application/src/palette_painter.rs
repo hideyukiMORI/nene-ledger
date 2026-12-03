@@ -210,7 +210,10 @@ impl<'state> PalettePainter<'state> {
             self.input(
                 self.layout.field(),
                 (None, query, placeholder(mode)),
-                (true, self.palette.whole_selected()),
+                (
+                    mode != PaletteMode::EncodingIssues,
+                    self.palette.whole_selected(),
+                ),
             );
             let Some(total) = self.total() else {
                 return;
@@ -343,6 +346,7 @@ impl<'state> PalettePainter<'state> {
             PaletteMode::GoTo
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
+            | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::RoundtripWarning { .. }
@@ -387,6 +391,9 @@ impl<'state> PalettePainter<'state> {
                 &PaletteItem::RoundtripDecision(_)
                 | &PaletteItem::Command(_)
                 | &PaletteItem::Key(_)
+                | &PaletteItem::InspectEncoding
+                | &PaletteItem::EncodingIssue(_)
+                | &PaletteItem::EncodingPage(_)
                 | &PaletteItem::Problem(_, _)
                 | &PaletteItem::About(_)
                 | &PaletteItem::Preview(_)
@@ -417,6 +424,15 @@ impl<'state> PalettePainter<'state> {
             self.note_line(task.empty_note());
             return;
         }
+        if self.palette.mode() == PaletteMode::EncodingIssues {
+            self.note_line(
+                &self
+                    .palette
+                    .encoding()
+                    .map_or_else(String::new, crate::encoding_wording::message),
+            );
+            return;
+        }
         if let PaletteMode::Problems { check } = self.palette.mode() {
             self.note_line(&crate::structure_wording::check_message(check));
             return;
@@ -433,6 +449,7 @@ impl<'state> PalettePainter<'state> {
             PaletteMode::Keys => "キー",
             PaletteMode::About => "行",
             PaletteMode::Problems { .. } => "種類",
+            PaletteMode::EncodingIssues => "問題",
             PaletteMode::Themes { .. } => "配色",
             PaletteMode::Reading { aspect, .. } => aspect.noun(),
             PaletteMode::Candidates { .. } => "候補",
@@ -672,6 +689,10 @@ impl<'state> PalettePainter<'state> {
             }
             PaletteMode::Columns { task } => String::from(task.hint()),
             PaletteMode::Problems { check } => crate::structure_wording::check_message(check),
+            PaletteMode::EncodingIssues => self
+                .palette
+                .encoding()
+                .map_or_else(String::new, crate::encoding_wording::message),
             PaletteMode::Commands
             | PaletteMode::GoTo
             | PaletteMode::Find
@@ -742,6 +763,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
             | PaletteMode::Keys
+            | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Reading { .. }
@@ -793,6 +815,17 @@ impl<'state> PalettePainter<'state> {
                 String::from(crate::structure_wording::problem_name(kind)),
                 format!("{count} 件"),
             ),
+            PaletteItem::InspectEncoding => {
+                (String::from("取り消して問題の一覧を開く"), String::new())
+            }
+            PaletteItem::EncodingIssue(issue) => (
+                crate::encoding_wording::issue_name(issue),
+                String::from("Enter で移動"),
+            ),
+            PaletteItem::EncodingPage(request) => (
+                String::from(crate::encoding_wording::page_name(request)),
+                String::new(),
+            ),
             PaletteItem::Preview(index) => (self.preview_text(index), String::new()),
             PaletteItem::RoundtripDecision(proceed) => (
                 String::from(roundtrip_decision_name(proceed, self.palette.mode())),
@@ -809,6 +842,10 @@ impl<'state> PalettePainter<'state> {
                 )
             }
         };
+        self.row_label(row, left, (name, aside));
+    }
+
+    fn row_label(&mut self, row: PixelRect, left: u32, (name, aside): (String, String)) {
         // 名前は右の字（キー・印・点数）に重ねない。長ければ手前で切る。
         let reserved = self
             .width_of(&aside)
@@ -839,6 +876,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
             | PaletteMode::Keys
+            | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::RoundtripWarning { .. }
@@ -1071,6 +1109,7 @@ fn placeholder(mode: PaletteMode) -> &'static str {
         PaletteMode::Keys => "キーか操作の名前で絞る（例: ctrl, shift, kopi-）",
         PaletteMode::About => "このアプリについて（Esc で閉じる）",
         PaletteMode::Problems { .. } => "問題の一覧（Enter で最初の行へ）",
+        PaletteMode::EncodingIssues => "文字コードの問題（Enter で移動・Esc で中止）",
         PaletteMode::Themes { .. } => "配色の名前を英字で（例: solarized）",
         PaletteMode::Reading {
             aspect: ReadingAspect::Delimiter,
@@ -1153,7 +1192,7 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Open);
         let shown = texts(&commands);
         assert!(shown.contains(&"したいことを打って探す（例: 保存・置換・文字化け）"));
-        assert!(shown.contains(&"58 / 58"));
+        assert!(shown.contains(&"59 / 59"));
         // 空の一覧は見出しから：よく使う（開く・保存・探す・置換・元に戻す）と、その下の分類（GitHub Issue #420）。
         assert!(shown.contains(&"よく使う") && shown.contains(&"ファイル"));
         assert!(shown.contains(&"ファイルを開く…") && shown.contains(&"Ctrl+O"));
@@ -1239,7 +1278,7 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let shown = texts(&commands);
         assert!(shown.contains(&"“xyz” に合う操作は無い"));
-        assert!(shown.contains(&"0 / 58") && shown.contains(&"xyz"));
+        assert!(shown.contains(&"0 / 59") && shown.contains(&"xyz"));
         assert!(fills(&commands, colors().selection()).is_empty());
     }
 

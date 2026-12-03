@@ -338,6 +338,9 @@ mod tests {
                 PaletteItem::Theme(_)
                 | PaletteItem::Reading(_)
                 | PaletteItem::Key(_)
+                | PaletteItem::InspectEncoding
+                | PaletteItem::EncodingIssue(_)
+                | PaletteItem::EncodingPage(_)
                 | PaletteItem::Problem(_, _)
                 | PaletteItem::About(_)
                 | PaletteItem::RoundtripDecision(_)
@@ -412,6 +415,7 @@ mod tests {
                 CommandId::ZoomOut,
                 CommandId::ZoomReset,
                 CommandId::ChooseEncoding,
+                CommandId::EncodingIssues,
                 CommandId::EditRecord
             ]
         );
@@ -552,6 +556,9 @@ mod tests {
                     PaletteItem::Command(_)
                     | PaletteItem::Theme(_)
                     | PaletteItem::Key(_)
+                    | PaletteItem::InspectEncoding
+                    | PaletteItem::EncodingIssue(_)
+                    | PaletteItem::EncodingPage(_)
                     | PaletteItem::Problem(_, _)
                     | PaletteItem::About(_)
                     | PaletteItem::RoundtripDecision(_)

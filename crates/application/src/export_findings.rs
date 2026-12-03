@@ -24,13 +24,19 @@ impl ExportFindings {
     /// 表の行の位置 `row`・列の位置 `column` のセルを数える。
     pub fn add(&mut self, row: u64, column: usize) {
         self.count = self.count.saturating_add(1);
-        self.first = self.first.or(Some((row, column)));
+        self.first = Some(
+            self.first
+                .map_or((row, column), |first| first.min((row, column))),
+        );
     }
 
     /// 往復で変わる可能性のあるセルを数える（表せない字のあるセルとは別）。
     pub fn add_roundtrip(&mut self, row: u64, column: usize) {
         self.roundtrip = self.roundtrip.saturating_add(1);
-        self.roundtrip_first = self.roundtrip_first.or(Some((row, column)));
+        self.roundtrip_first = Some(
+            self.roundtrip_first
+                .map_or((row, column), |first| first.min((row, column))),
+        );
     }
 
     /// 往復で変わる可能性のあるセルの数。

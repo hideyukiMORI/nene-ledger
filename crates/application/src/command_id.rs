@@ -134,6 +134,8 @@ pub enum CommandId {
     ShowAbout,
     /// 構造上の問題を種類ごとに一覧する（ADR 0038）。
     Problems,
+    /// 保存・書き出しで問題になる文字の一覧。
+    EncodingIssues,
     /// 元の1レコードを詳細ペインで直す。
     EditRecord,
 }
@@ -170,8 +172,32 @@ const EXPORT_KEYWORDS: &[&str] = &[
 ];
 
 impl CommandId {
+    fn problem_name(self) -> &'static str {
+        if self == Self::EncodingIssues {
+            "文字コードの問題一覧…"
+        } else {
+            "問題の一覧…"
+        }
+    }
+
+    fn problem_reading(self) -> &'static str {
+        if self == Self::EncodingIssues {
+            "もじこーどのもんだいいちらん"
+        } else {
+            "もんだいのいちらん"
+        }
+    }
+
+    fn problem_aliases(self) -> &'static [&'static str] {
+        if self == Self::EncodingIssues {
+            &["書けない", "往復", "円記号", "波ダッシュ"]
+        } else {
+            &["検査", "不正", "引用符", "列数", "文字化け"]
+        }
+    }
+
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 59] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -202,6 +228,7 @@ impl CommandId {
         Self::FindPrevious,
         Self::Replace,
         Self::Problems,
+        Self::EncodingIssues,
         Self::EditRecord,
         Self::NextRaggedRow,
         Self::PreviousRaggedRow,
@@ -257,6 +284,7 @@ impl CommandId {
             | Self::Replace
             | Self::NextRaggedRow
             | Self::PreviousRaggedRow
+            | Self::EncodingIssues
             | Self::Problems
             | Self::GoToUnclosedQuote => PaletteHeading::Find,
             Self::Undo | Self::Redo | Self::Copy | Self::Cut | Self::ToggleReadOnly => {
@@ -364,7 +392,7 @@ impl CommandId {
             Self::EditRecord => "この行を元の文字のまま直す",
             Self::TrimExtraCells => "この行の見出しより後ろのセルを消す",
             Self::ShowKeys => "キーの一覧を見る…",
-            Self::Problems => "問題の一覧…",
+            Self::Problems | Self::EncodingIssues => self.problem_name(),
             Self::ShowAbout => "このアプリについて…",
         }
     }
@@ -429,7 +457,7 @@ impl CommandId {
             Self::EditRecord => "このぎょうをもとのもじのままなおす",
             Self::TrimExtraCells => "このぎょうのみだしよりうしろのせるをけす",
             Self::ShowKeys => "きーのいちらんをみる",
-            Self::Problems => "もんだいのいちらん",
+            Self::Problems | Self::EncodingIssues => self.problem_reading(),
             Self::ShowAbout => "このあぷりについて",
         }
     }
@@ -494,6 +522,7 @@ impl CommandId {
             Self::TrimExtraCells => &["trim", "extra cell", "ragged", "broken row"],
             Self::ShowKeys => &["keys", "shortcuts", "keyboard", "help"],
             Self::Problems => &["problems", "structure", "errors", "check"],
+            Self::EncodingIssues => &["encoding", "unrepresentable", "roundtrip"],
             Self::ShowAbout => &["about", "version", "license", "kono", "apuri"],
         }
     }
@@ -560,7 +589,7 @@ impl CommandId {
             Self::EditRecord => &["元の行", "引用符を直す", "区切りを直す"],
             Self::TrimExtraCells => &["余計なセル", "壊れた行", "列の数", "はみ出し"],
             Self::ShowKeys => &["ショートカット", "キーボード", "ヘルプ"],
-            Self::Problems => &["検査", "不正", "引用符", "列数", "文字化け"],
+            Self::Problems | Self::EncodingIssues => self.problem_aliases(),
             Self::ShowAbout => &["バージョン", "ライセンス", "版"],
         }
     }
@@ -596,6 +625,7 @@ impl CommandId {
             | Self::FreezeColumns
             | Self::UnfreezeColumns
             | Self::ShowKeys
+            | Self::EncodingIssues
             | Self::Problems
             | Self::ShowAbout
             | Self::InsertRowsBelow
@@ -645,66 +675,20 @@ impl CommandId {
     /// 2 段目で選ぶ読み方の面（読み方を選ぶ操作だけ）。
     #[must_use]
     pub fn reading_aspect(self) -> Option<ReadingAspect> {
-        match self {
-            Self::ChooseEncoding => Some(ReadingAspect::Encoding),
-            Self::ChooseDelimiter => Some(ReadingAspect::Delimiter),
-            Self::ChooseQuoting => Some(ReadingAspect::Quoting),
-            Self::ChooseUnclosedQuote => Some(ReadingAspect::UnclosedQuote),
-            Self::ChooseHeader => Some(ReadingAspect::Header),
-            Self::Top
-            | Self::Bottom
-            | Self::GoTo
-            | Self::SelectAll
-            | Self::SelectRows
-            | Self::SelectColumns
-            | Self::ToggleDetail
-            | Self::ToggleReadOnly
-            | Self::ZoomIn
-            | Self::ZoomOut
-            | Self::ZoomReset
-            | Self::ChooseTheme
-            | Self::ChooseDialect
-            | Self::MoveColumnsLeft
-            | Self::MoveColumnsRight
-            | Self::ResetColumns
-            | Self::ResetWidths
-            | Self::FreezeColumns
-            | Self::UnfreezeColumns
-            | Self::Copy
-            | Self::Cut
-            | Self::Find
-            | Self::FindNext
-            | Self::FindPrevious
-            | Self::Replace
-            | Self::NextRaggedRow
-            | Self::PreviousRaggedRow
-            | Self::GoToUnclosedQuote
-            | Self::OpenFile
-            | Self::Save
-            | Self::SaveAs
-            | Self::Reload
-            | Self::ExportAs
-            | Self::NewTable
-            | Self::Undo
-            | Self::Redo
-            | Self::InsertRowsAbove
-            | Self::InsertRowsBelow
-            | Self::AppendRow
-            | Self::DuplicateRows
-            | Self::DuplicateColumns
-            | Self::RenameColumn
-            | Self::SplitColumn
-            | Self::JoinColumns
-            | Self::RemoveRows
-            | Self::InsertColumnsLeft
-            | Self::InsertColumnsRight
-            | Self::RemoveColumns
-            | Self::EditRecord
-            | Self::TrimExtraCells
-            | Self::ShowKeys
-            | Self::Problems
-            | Self::ShowAbout => None,
-        }
+        const CHOICES: [(CommandId, ReadingAspect); 5] = [
+            (CommandId::ChooseEncoding, ReadingAspect::Encoding),
+            (CommandId::ChooseDelimiter, ReadingAspect::Delimiter),
+            (CommandId::ChooseQuoting, ReadingAspect::Quoting),
+            (CommandId::ChooseUnclosedQuote, ReadingAspect::UnclosedQuote),
+            (CommandId::ChooseHeader, ReadingAspect::Header),
+        ];
+        CHOICES
+            .into_iter()
+            .find_map(|(command, aspect)| (command == self).then_some(aspect))
+    }
+
+    fn ragged_intent(self) -> Intent {
+        ragged(self == Self::NextRaggedRow)
     }
 
     /// 実行する意図。配色と読み方を選ぶ操作は 2 段目を開くので `None`。
@@ -722,7 +706,9 @@ impl CommandId {
             Self::ZoomIn => Some(Intent::Zoom(ZoomStep::In)),
             Self::ZoomOut => Some(Intent::Zoom(ZoomStep::Out)),
             Self::ZoomReset => Some(Intent::Zoom(ZoomStep::Reset)),
-            Self::ChooseTheme
+            Self::Problems
+            | Self::EncodingIssues
+            | Self::ChooseTheme
             | Self::ChooseDialect
             | Self::ChooseEncoding
             | Self::ChooseDelimiter
@@ -733,7 +719,6 @@ impl CommandId {
             | Self::ExportAs
             | Self::SplitColumn
             | Self::JoinColumns
-            | Self::Problems
             | Self::ShowAbout => None,
             Self::MoveColumnsLeft => Some(Intent::MoveColumns(ColumnShift::Left)),
             Self::MoveColumnsRight => Some(Intent::MoveColumns(ColumnShift::Right)),
@@ -748,8 +733,7 @@ impl CommandId {
             Self::FindPrevious => Some(Intent::FindAgain { forward: false }),
             Self::Replace => Some(Intent::OpenFind { replace: true }),
             Self::GoToUnclosedQuote => Some(Intent::Root(RootCommand::GoToUnclosedQuote)),
-            Self::NextRaggedRow => Some(ragged(true)),
-            Self::PreviousRaggedRow => Some(ragged(false)),
+            Self::NextRaggedRow | Self::PreviousRaggedRow => Some(self.ragged_intent()),
             Self::OpenFile => Some(Intent::Root(RootCommand::OpenFile)),
             Self::Save => Some(Intent::Save),
             Self::Reload => Some(Intent::Root(RootCommand::Reload)),
@@ -793,6 +777,7 @@ mod tests {
                 || command == CommandId::ChooseDialect
                 || command == CommandId::ShowKeys
                 || command == CommandId::ShowAbout
+                || command == CommandId::EncodingIssues
                 || command == CommandId::Problems
                 || command == CommandId::ExportAs
                 || command.column_task().is_some()

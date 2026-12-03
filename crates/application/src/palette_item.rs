@@ -12,6 +12,12 @@ use crate::reading_choice::ReadingChoice;
 /// パレットの候補 1 つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteItem {
+    /// 保存を取り消して文字コードの問題を検査する。
+    InspectEncoding,
+    /// 現在表の問題セルへ移る。
+    EncodingIssue(crate::encoding_issue::EncodingIssue),
+    /// 問題一覧のページを替える。
+    EncodingPage(crate::encoding_page_request::EncodingPageRequest),
     /// 往復文字の警告への答え。trueなら続け、falseなら取り消す。
     RoundtripDecision(bool),
     /// 操作。

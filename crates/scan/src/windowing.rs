@@ -55,6 +55,35 @@ pub fn read_records_after(
     read_records_from(source, (index, format), mark, range)
 }
 
+/// 前の目印を使い、境界探索中にも中止を確認して読む。中止時の部分結果は返さない。
+///
+/// # Errors
+///
+/// 原本を読めなかった場合。
+pub fn read_records_stoppable<P: Fn() -> bool>(
+    source: &Source,
+    (index, format): (&SparseIndex, TextFormat),
+    (range, known): (RecordRange, Option<Mark>),
+    stopped: P,
+) -> Result<RecordWindow, ScanFailure> {
+    let mark = starting_mark(source, (index, format), range, known)?;
+    let mut records = Vec::new();
+    let last = visit_records_checked(source, (index, format), (mark, range), |event| {
+        if stopped() {
+            return ControlFlow::Break(());
+        }
+        match event {
+            RecordVisit::Record(record) => records.push(record),
+            RecordVisit::Check | RecordVisit::Candidate { .. } | RecordVisit::Skipped(_) => {}
+        }
+        ControlFlow::Continue(())
+    })?;
+    if stopped() {
+        return Ok(RecordWindow::new(Vec::new(), None));
+    }
+    Ok(RecordWindow::new(records, last))
+}
+
 /// [`read_records`] と同じレコードを、読んだ順に 1 つずつ `visit` に渡す（範囲の全部を一度に持たない・ADR 0033 の決定 2・
 /// GitHub Issue #22）。`visit` が `Break` を返せば、そこで止める。
 ///
@@ -443,6 +472,47 @@ fn cutting_dialect(index: &SparseIndex, dialect: Dialect, span: RecordSpan) -> D
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stoppable_window_checks_during_boundary_search_and_discards_partial_rows() {
+        let source = Source::from_bytes(&vec![b'x'; 2 * 1024 * 1024]);
+        let calls = core::cell::Cell::new(0_u32);
+        let stopped = || {
+            calls.set(calls.get().saturating_add(1));
+            calls.get() >= 3
+        };
+        let result = read_records_stoppable(
+            &source,
+            (
+                &SparseIndex::empty(),
+                TextFormat::new(
+                    nene_ledger_core::text_encoding::TextEncoding::Utf8,
+                    nene_ledger_core::dialect::Dialect::rfc4180(),
+                ),
+            ),
+            (RecordRange::new(0, 1), None),
+            stopped,
+        )
+        .unwrap();
+        assert!(result.records().is_empty());
+        assert!(result.last_mark().is_none());
+        assert_eq!(calls.get(), 4);
+    }
+
+    #[test]
+    fn stoppable_window_without_cancellation_matches_the_canonical_window() {
+        let source = Source::from_bytes(b"a,b\r\n1,\"two\nlines\"\r\n3,4\n");
+        let index = SparseIndex::empty();
+        let format = TextFormat::new(
+            nene_ledger_core::text_encoding::TextEncoding::Utf8,
+            nene_ledger_core::dialect::Dialect::rfc4180(),
+        );
+        let range = RecordRange::new(0, 3);
+        let expected = read_records_after(&source, &index, format, (range, None)).unwrap();
+        let actual =
+            read_records_stoppable(&source, (&index, format), (range, None), || false).unwrap();
+        assert_eq!(actual, expected);
+    }
 
     fn exact(start: u64, length: u64) -> RecordSpan {
         RecordSpan::new(start, RecordLength::Exact(length))

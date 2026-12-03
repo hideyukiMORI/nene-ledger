@@ -7,6 +7,8 @@
 
 mod dialect_doubt;
 mod dumping;
+mod encoding_inspection;
+mod encoding_snapshot;
 mod exporting;
 mod file_locations;
 mod find_fold;
