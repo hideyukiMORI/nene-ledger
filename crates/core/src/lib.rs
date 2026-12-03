@@ -86,6 +86,7 @@ pub mod split_kind;
 pub mod structure_problem;
 pub mod table_layout;
 pub mod text_caret;
+pub mod text_chunks;
 pub mod text_edit;
 pub mod text_encoding;
 pub mod text_format;

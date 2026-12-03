@@ -11,6 +11,8 @@ use crate::quoting::Quoting;
 pub enum CellWriteFailure {
     /// 引用もエスケープもしない方言（`Quoting::Plain`）で、値が区切りか改行を含む。
     NeedsQuoting,
+    /// 処理の途中で中止を求められた。
+    Stopped,
 }
 
 /// 値 `value` を、方言 `dialect` のセルとして書いた文字列（符号化の前）。
@@ -30,33 +32,55 @@ pub fn written_cell(
     dialect: &Dialect,
     line_break: LineEnding,
 ) -> Result<String, CellWriteFailure> {
-    let normalized = normalized_value(input, dialect, line_break);
+    written_cell_checked(input, was_quoted, (dialect, line_break), &|| false)
+}
+
+/// 同じ引用規則を使い、長いセルの処理中にも中止を確かめる。
+///
+/// # Errors
+/// 引用不能または中止。中止時は部分的な文字列を返さない。
+pub fn written_cell_checked(
+    input: &str,
+    was_quoted: bool,
+    (dialect, line_break): (&Dialect, LineEnding),
+    stopped: &dyn Fn() -> bool,
+) -> Result<String, CellWriteFailure> {
+    let normalized = normalized_value_checked(input, dialect, line_break, stopped)?;
     let value = normalized.as_ref();
     let delimiter = char::from(dialect.delimiter().byte());
     let quote = char::from(dialect.quote());
-    let has_break = value.contains(['\r', '\n']);
-    match dialect.quoting() {
-        Quoting::Doubled | Quoting::QuotedBackslash
-            if !(was_quoted || has_break || value.contains([delimiter, quote])) =>
-        {
-            Ok(String::from(value))
+    let mut needs_quote = was_quoted;
+    for part in crate::text_chunks::chunks(value) {
+        check(stopped)?;
+        let has_break = part.contains(['\r', '\n']);
+        if dialect.quoting() == Quoting::Plain && (has_break || part.contains(delimiter)) {
+            return Err(CellWriteFailure::NeedsQuoting);
         }
-        Quoting::Doubled => Ok(quoted(value, quote, |out, character| {
-            if character == quote {
-                out.push(quote);
-            }
-        })),
-        Quoting::QuotedBackslash => Ok(quoted(value, quote, |out, character| {
-            if character == quote || character == '\\' {
-                out.push('\\');
-            }
-        })),
-        Quoting::Backslash => Ok(backslashed(value, delimiter)),
-        Quoting::Plain if has_break || value.contains(delimiter) => {
-            Err(CellWriteFailure::NeedsQuoting)
-        }
-        Quoting::Plain => Ok(String::from(value)),
+        needs_quote |= has_break || part.contains([delimiter, quote]);
     }
+    let quoted = needs_quote
+        && matches!(
+            dialect.quoting(),
+            Quoting::Doubled | Quoting::QuotedBackslash
+        );
+    let mut out = String::with_capacity(value.len().saturating_add(2));
+    check(stopped)?;
+    if quoted {
+        out.push(quote);
+    }
+    for part in crate::text_chunks::chunks(value) {
+        check(stopped)?;
+        if !quoted && dialect.quoting() != Quoting::Backslash {
+            out.push_str(part);
+            continue;
+        }
+        append_part(&mut out, part, *dialect);
+    }
+    if quoted {
+        out.push(quote);
+    }
+    check(stopped)?;
+    Ok(out)
 }
 
 /// 保存のセル値。引用の前に改行を方言と行終端へ揃える（書込みと成功後の基準が共有する）。
@@ -66,60 +90,121 @@ pub fn normalized_value<'a>(
     dialect: &Dialect,
     line_break: LineEnding,
 ) -> alloc::borrow::Cow<'a, str> {
-    if !value.contains(['\r', '\n']) || dialect.quoting() == Quoting::Plain {
-        return alloc::borrow::Cow::Borrowed(value);
-    }
-    let ending = match dialect.quoting() {
-        Quoting::Backslash => LineEnding::Lf,
-        Quoting::Doubled | Quoting::QuotedBackslash | Quoting::Plain => line_break,
-    };
-    alloc::borrow::Cow::Owned(broken(value, ending))
+    // 中止を要求しない呼出しで失敗する経路は無い。
+    normalized_value_checked(value, dialect, line_break, &|| false)
+        .unwrap_or(alloc::borrow::Cow::Borrowed(value))
 }
 
-/// 改行（`\r\n`・`\r`・`\n`）を `line_break` に揃える。終わり方の無い行では `\n`。
-fn broken(value: &str, line_break: LineEnding) -> String {
-    let unified = value.replace("\r\n", "\n").replace('\r', "\n");
+/// 改行の正規化中にも中止を確かめる。
+///
+/// # Errors
+/// 中止時は部分値を返さない。
+pub fn normalized_value_checked<'a>(
+    value: &'a str,
+    dialect: &Dialect,
+    line_break: LineEnding,
+    stopped: &dyn Fn() -> bool,
+) -> Result<alloc::borrow::Cow<'a, str>, CellWriteFailure> {
+    check(stopped)?;
+    if dialect.quoting() == Quoting::Plain {
+        return Ok(alloc::borrow::Cow::Borrowed(value));
+    }
+    let mut has_break = false;
+    for part in crate::text_chunks::chunks(value) {
+        check(stopped)?;
+        has_break |= part.contains(['\r', '\n']);
+    }
+    if !has_break {
+        return Ok(alloc::borrow::Cow::Borrowed(value));
+    }
+    let ending = if dialect.quoting() == Quoting::Backslash {
+        LineEnding::Lf
+    } else {
+        line_break
+    };
+    broken(value, ending, stopped).map(alloc::borrow::Cow::Owned)
+}
+
+fn check(stopped: &dyn Fn() -> bool) -> Result<(), CellWriteFailure> {
+    if stopped() {
+        Err(CellWriteFailure::Stopped)
+    } else {
+        Ok(())
+    }
+}
+
+/// CRLFを区間境界で分断しても1個の改行として数える。
+fn broken(
+    value: &str,
+    line_break: LineEnding,
+    stopped: &dyn Fn() -> bool,
+) -> Result<String, CellWriteFailure> {
     let wanted = match line_break {
         LineEnding::CrLf => "\r\n",
         LineEnding::Cr => "\r",
         LineEnding::Lf | LineEnding::EndOfInput => "\n",
     };
-    if wanted == "\n" {
-        unified
-    } else {
-        unified.replace('\n', wanted)
-    }
-}
-
-/// `quote` で囲み、各字の前に `escape` が足すものを置く。
-fn quoted<F: Fn(&mut String, char)>(value: &str, quote: char, escape: F) -> String {
-    let mut out = String::with_capacity(value.len().saturating_add(2));
-    out.push(quote);
-    for character in value.chars() {
-        escape(&mut out, character);
-        out.push(character);
-    }
-    out.push(quote);
-    out
-}
-
-/// `\`・タブ・改行・区切りをバックスラッシュで逃がす。
-fn backslashed(value: &str, delimiter: char) -> String {
     let mut out = String::with_capacity(value.len());
-    for character in value.chars() {
-        match character {
-            '\\' => out.push_str("\\\\"),
-            '\t' => out.push_str("\\t"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            other if other == delimiter => {
-                out.push('\\');
-                out.push(other);
+    let mut after_cr = false;
+    for part in crate::text_chunks::chunks(value) {
+        check(stopped)?;
+        for character in part.chars() {
+            if character == '\n' && after_cr {
+                after_cr = false;
+                continue;
             }
-            other => out.push(other),
+            after_cr = character == '\r';
+            if matches!(character, '\r' | '\n') {
+                out.push_str(wanted);
+            } else {
+                out.push(character);
+            }
         }
     }
-    out
+    check(stopped)?;
+    Ok(out)
+}
+
+fn append_part(out: &mut String, part: &str, dialect: Dialect) {
+    let quote = char::from(dialect.quote());
+    match dialect.quoting() {
+        Quoting::Doubled => {
+            for piece in part.split_inclusive(quote) {
+                out.push_str(piece);
+                if piece.ends_with(quote) {
+                    out.push(quote);
+                }
+            }
+        }
+        Quoting::QuotedBackslash => {
+            for character in part.chars() {
+                if character == quote || character == '\\' {
+                    out.push('\\');
+                }
+                out.push(character);
+            }
+        }
+        Quoting::Backslash => {
+            for character in part.chars() {
+                append_backslashed(out, character, char::from(dialect.delimiter().byte()));
+            }
+        }
+        Quoting::Plain => out.push_str(part),
+    }
+}
+
+fn append_backslashed(out: &mut String, character: char, delimiter: char) {
+    match character {
+        '\\' => out.push_str("\\\\"),
+        '\t' => out.push_str("\\t"),
+        '\n' => out.push_str("\\n"),
+        '\r' => out.push_str("\\r"),
+        other if other == delimiter => {
+            out.push('\\');
+            out.push(other);
+        }
+        other => out.push(other),
+    }
 }
 
 #[cfg(test)]
@@ -208,5 +293,45 @@ mod tests {
             written_cell("a\nb", false, &plain, LineEnding::Lf),
             Err(CellWriteFailure::NeedsQuoting)
         );
+    }
+    #[test]
+    fn a_crlf_across_a_chunk_boundary_is_one_break_before_quoting() {
+        let prefix = "a".repeat(16 * 1024 - 1);
+        let value = alloc::format!("{prefix}\r\n漢\rZ\n\"\\");
+        let format = dialect(Quoting::Doubled, b',');
+        let expected = alloc::format!("\"{prefix}\n漢\nZ\n\"\"\\\"");
+        assert_eq!(
+            written_cell_checked(&value, false, (&format, LineEnding::Lf), &|| false),
+            Ok(expected)
+        );
+        let chunks: alloc::vec::Vec<_> = crate::text_chunks::chunks(&value).collect();
+        assert_eq!(chunks.concat(), value);
+        assert!(chunks.iter().all(|part| part.len() <= 16 * 1024));
+    }
+
+    #[test]
+    fn large_quoted_unquoted_and_normalized_values_can_stop_inside_the_value() {
+        for (value, quoting) in [
+            ("a".repeat(128 * 1024), Quoting::Doubled),
+            ("a\"".repeat(64 * 1024), Quoting::Doubled),
+            ("a\r\n".repeat(64 * 1024), Quoting::Backslash),
+        ] {
+            // 20回目は事前走査を通過し、前2例では出力、改行例ではbrokenの途中。
+            let calls = core::cell::Cell::new(0_u32);
+            let stopped = || {
+                calls.set(calls.get() + 1);
+                calls.get() >= 20
+            };
+            assert_eq!(
+                written_cell_checked(
+                    &value,
+                    false,
+                    (&dialect(quoting, b','), LineEnding::CrLf),
+                    &stopped
+                ),
+                Err(CellWriteFailure::Stopped)
+            );
+            assert_eq!(calls.get(), 20);
+        }
     }
 }

@@ -711,7 +711,7 @@ mod saving {
                 sink.text("a");
                 sink.text("😀");
                 assert!(sink.stopped());
-                Ok(())
+                Err(SaveFailure::Unplannable(String::from("Stopped")))
             },
         );
         assert_eq!(

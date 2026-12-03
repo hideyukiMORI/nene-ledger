@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 
 use nene_ledger_core::cell_edits::CellEdits;
 use nene_ledger_core::cell_value::CellValue;
-use nene_ledger_core::cell_writing::{CellWriteFailure, written_cell};
+use nene_ledger_core::cell_writing::{CellWriteFailure, written_cell, written_cell_checked};
 use nene_ledger_core::column_id::ColumnId;
 use nene_ledger_core::dialect::Dialect;
 use nene_ledger_core::line_ending::LineEnding;
@@ -247,8 +247,12 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                     .is_some_and(|field| field.quoted()),
                 ColumnId::Added(_) => false,
             };
-            let cell = written_cell(text, quoted, &self.dialect, record.terminator()).map_err(
-                |failure| match failure {
+            let cell =
+                written_cell_checked(text, quoted, (&self.dialect, record.terminator()), &|| {
+                    self.plan.stopped()
+                })
+                .map_err(|failure| match failure {
+                    CellWriteFailure::Stopped => SavePlanFailure::Stopped,
                     CellWriteFailure::NeedsQuoting => SavePlanFailure::Unwritable {
                         row: number,
                         column: match column {
@@ -256,8 +260,7 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                             ColumnId::Added(_) => usize::MAX,
                         },
                     },
-                },
-            )?;
+                })?;
             values.insert(column, cell);
         }
         let lone = written_cell("", true, &self.dialect, record.terminator()).unwrap_or_default();
@@ -304,7 +307,12 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         if !located.is_whole() {
             return Err(SavePlanFailure::TooLong(number));
         }
-        let pieces = row_pieces(number, located.record(), cells, self.dialect)?;
+        let pieces = row_pieces(
+            number,
+            located.record(),
+            cells,
+            (self.dialect, &|| self.plan.stopped()),
+        )?;
         self.plan
             .copy(cursor, located.offset().saturating_sub(cursor));
         let mut written = located.offset();
@@ -348,7 +356,12 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                 edits.added_width(RowId::Added(added), columns.len())
             };
             let kept = columns.get(..width).unwrap_or(&columns);
-            let line = added_line((added, kept), edits, shape, self.dialect)?;
+            let line = added_line(
+                (added, kept),
+                edits,
+                shape,
+                (self.dialect, &|| self.plan.stopped()),
+            )?;
             self.plan.text(&line);
             self.plan.text(line_break);
         }
@@ -363,7 +376,7 @@ fn added_line<F>(
     (added, columns): (u64, &[ColumnId]),
     edits: &CellEdits,
     shape: AddedRowShape,
-    dialect: Dialect,
+    (dialect, stopped): (Dialect, &dyn Fn() -> bool),
 ) -> Result<String, SavePlanFailure<F>> {
     let delimiter = char::from(dialect.delimiter().byte());
     let mut line = String::new();
@@ -377,12 +390,17 @@ fn added_line<F>(
         };
         let lone_empty = value.is_empty() && columns.len() == 1;
         let cell =
-            written_cell(value, lone_empty, &dialect, shape.line_ending()).map_err(|failure| {
-                match failure {
+            written_cell_checked(value, lone_empty, (&dialect, shape.line_ending()), stopped)
+                .map_err(|failure| match failure {
+                    CellWriteFailure::Stopped => SavePlanFailure::Stopped,
                     CellWriteFailure::NeedsQuoting => SavePlanFailure::UnwritableAdded { column },
-                }
-            })?;
-        line.push_str(&cell);
+                })?;
+        for part in nene_ledger_core::text_chunks::chunks(&cell) {
+            if stopped() {
+                return Err(SavePlanFailure::Stopped);
+            }
+            line.push_str(part);
+        }
     }
     Ok(line)
 }
@@ -402,7 +420,7 @@ fn row_pieces<F>(
     number: u64,
     record: &Record,
     cells: &[(ColumnId, &CellValue)],
-    dialect: Dialect,
+    (dialect, stopped): (Dialect, &dyn Fn() -> bool),
 ) -> Result<Vec<RowPiece>, SavePlanFailure<F>> {
     // 後ろの余計なセルを消した行（「セルが無い」にしたのが行の終わりまで続く原本のセル・GitHub Issue #413）。
     let kept = trimmed_from(record, cells)?;
@@ -421,13 +439,14 @@ fn row_pieces<F>(
             .get(column)
             .is_some_and(|field| field.quoted());
         let lone_empty = text.is_empty() && kept.unwrap_or(record.fields().len()) == 1;
-        let cell = written_cell(
+        let cell = written_cell_checked(
             text,
             was_quoted || lone_empty,
-            &dialect,
-            record.terminator(),
+            (&dialect, record.terminator()),
+            stopped,
         )
         .map_err(|failure| match failure {
+            CellWriteFailure::Stopped => SavePlanFailure::Stopped,
             CellWriteFailure::NeedsQuoting => SavePlanFailure::Unwritable {
                 row: number,
                 column,
@@ -1214,6 +1233,38 @@ mod tests {
         assert_eq!(
             apply(input, &plan),
             b"\xEF\xBB\xBF a ,\"\",,,x,\r\nshort,,\r\n\" q \",last,n"
+        );
+    }
+    #[test]
+    fn a_stop_during_a_large_edited_cell_reaches_the_planner() {
+        struct StopAfter(core::cell::Cell<u32>);
+        impl PlanSink for StopAfter {
+            fn copy(&mut self, _offset: u64, _length: u64) {}
+            fn text(&mut self, text: &str) {
+                assert!(text.len() < 16 * 1024);
+            }
+            fn stopped(&self) -> bool {
+                self.0.set(self.0.get() + 1);
+                self.0.get() >= 4
+            }
+        }
+        let mut lookup = InMemory {
+            input: b"a,b\n",
+            lookups: 0,
+        };
+        let mut edits = CellEdits::empty();
+        edits.set(
+            RowId::Source(0),
+            ColumnId::Source(1),
+            CellValue::Text("x".repeat(128 * 1024)),
+        );
+        let rows = RowOrder::whole();
+        let columns = ColumnOrder::whole();
+        let changes = TableChanges::new((&rows, &columns), &edits, shape());
+        let mut sink = StopAfter(core::cell::Cell::new(0));
+        assert_eq!(
+            write_plan(changes, &mut lookup, (4, Dialect::rfc4180()), &mut sink),
+            Err(SavePlanFailure::Stopped)
         );
     }
 }

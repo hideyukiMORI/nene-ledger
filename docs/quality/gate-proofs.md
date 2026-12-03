@@ -1954,3 +1954,17 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - ADR0016補足、LANG-04の説明のみ更新（未着手の状態は維持）。新依存・設定・unsafe・`#[expect]`なし。一般の複雑な組版/双方向テキスト/絵文字列合成は実装しない。利用可能な字体に依存する。通常文字の追加処理と代替描画の費用はbenchmarks35に記録。
 
 - 追加境界：generic字体が自然advance0のU+05B0を持っていても、正幅だけをsupportedとした初稿は枠へ落としていた。自然幅0も描き、縮尺は双方が正幅の場合だけ適用。`zero_natural_advance_keeps_ink_and_the_requested_cursor_width` は指定幅0/8で実glyphと画素一致、非空描画、指定した現在位置を検査する。U+05B0を既存カーソル規則も0幅と誤認した最初の試験は失敗した。coreでは1幅であり、規則は変えず自然幅と指定幅を分離して修正した。独立レビューもこの区別を指摘し、描画修正自体を確認した。
+
+## 149. 通常保存の巨大な編集値の途中でも取消を確認する（GitHub Issue #669・SAVE-02・BIG-05・KEEP-01/02・ARC-001・QLT-012/014）
+
+- 2026-12-03。64MiB級の編集セルで、保存仕事開始から10ms後の取消待ちがASCII約0.16〜0.18秒、Shift_JIS漢字約1.09〜1.18秒、引用符/CRLF約0.60〜0.66秒になることを実測。全試行で原本不変。入力・全値・費用と制限はbenchmarks36。
+- core `text_chunks` はUTF-8の文字を切らない最大16KiB区間を返す。`normalized_value_checked` / `written_cell_checked` が改行探索・改行正規化・引用要否・出力中に停止を確認する。旧APIは停止なしで同じ正典経路を通す。CRLFを区間境界でも1個として扱う。
+- appの準備は既存SaveControl照会を受け、旧来文字コードは小区間で既存encode/decodeを使う。変換結果は完了してから背景の差分へ渡し、取消時の画面値は変えない。Unicode値は符号化正規化を省く。保存前のrepresentableはfirst_unrepresentableへ集約し、全量出力の確保を避ける。削除済み行列の除外と不能文字優先は維持。
+- 保存計画の通常編集・列構造変更・追加行の引用へPlanSinkの停止を通す。WatchedSinkのtextも同じ区間で書く。書込み先失敗はFileSinkの元の理由を優先し、一律Cancelledへ変えない。既存のコピー・進捗の単位・原本保護は変更しない。
+- `a_crlf_across_a_chunk_boundary_is_one_break_before_quoting` は境界CRLFと漢字/引用符/バックスラッシュの具体的な出力、`large_quoted_unquoted_and_normalized_values_can_stop_inside_the_value` は先行走査後の引用/単純出力/改行変換中の中止、`a_stop_during_a_large_edited_cell_reaches_the_planner` は計画へ停止が伝わることを確認。
+- `chunked_legacy_normalization_matches_the_canonical_full_value` はShift_JIS/EUC-JP/Windows-1252の全量変換と一致、`cancelled_legacy_normalization_does_not_publish_a_partial_value` は取消時に元値保持。`text_chunks_keep_multibyte_values_and_stop_after_failure_or_cancellation` は多バイト境界、全出力、途中停止、取消印と書込み失敗の区別、進捗の値を確認。既存 `a_failing_stream_replaces_nothing` に、sink失敗後に計画停止を返しても元の失敗が優先する条件を追加。
+- 独立読取レビューでデータ同値/エラー優先に新しい欠陥なし。初稿の取消試験は前段走査で止まっていたため20回目まで進め、出力/改行変換の停止を確認する形へ修正。列構造変更時と原本の行幅外セルにはworker内の全量コピーが残り、今回の通常セル計測の対象外と明記する。
+- 試行：lintの小型値参照と数値型の省略を抑制せず修正。最初の引用出力はASCIIの完了時間を増やしたため、Doubledは区間内の引用符の間をまとめてコピーする形に調整し、旧出力との全バイト一致と費用を再測定した。計測専用のignored試験は削除し、証跡側に断片/実行ファイルを残す。
+- ADR0025へ補足。新依存・設定スキーマ・unsafe・`#[expect]`の追加なし。同期の旧来文字コード検査、差分clone、列構造変更/原本行幅外セルの全量コピーは残る。Windowsの性能や全入力の最大取消時間は主張しない。機能状態は据置。
+- Linux対象試験：core `cell_writing` 6件・`row_export` 2件、application `save_planning` 19件、store `watched_sink` 1件・`--test saving` 21件、app `prepared_edits` 2件・`saving::tests` 13件・`exporting::tests` 6件、合計70件成功。引用出力の最終調整後は直接影響する保存/書出し/引用試験を再実行し、不変の準備/書込み停止試験は再利用。
+- Windowsは同じ対象のexeをWindowsで実行し68件成功（Unix専用保存2件なし）。専用領域と一時ドライブ割当てを用い、割当ては解除。対象4crate全targetのLinux clippy、`make lint-windows fmt-check conformance` 成功（540ファイル）。画面の操作/保存許可は変更していないため、無関係なGUI操作は繰り返していない。
