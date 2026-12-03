@@ -6,7 +6,8 @@ use alloc::vec::Vec;
 use nene_ledger_core::cell_change::CellChange;
 
 use crate::find_scope::FindScope;
-use crate::replace_breakdown::ReplaceBreakdown;
+use crate::replace_completion::ReplacementLines;
+use crate::search_stamp::SearchStamp;
 
 /// 進んでいる全部の置換。探す問い（`scope`）と置き換える文字、数え始めたときの表の版、裏で数える仕事を合成ルートが
 /// 取ったか、進み具合、数え終えた書き換え（セルの書き換えと、そのセルのファイルの今の値）と飛ばしたレコードの数。
@@ -14,25 +15,25 @@ use crate::replace_breakdown::ReplaceBreakdown;
 pub(crate) struct ReplaceRun {
     scope: FindScope,
     replacement: String,
-    revision: u64,
+    stamp: SearchStamp,
     taken: bool,
     progress: Option<(u64, u64)>,
     counted: Option<(Vec<(CellChange, String)>, u64)>,
     /// 数え終えた書き換えの内訳（確かめの行に出す・GitHub Issue #289）。
-    breakdown: Option<ReplaceBreakdown>,
+    lines: ReplacementLines,
 }
 
 impl ReplaceRun {
     /// 表の版 `revision` で、`scope` の当たりを `replacement` に置き換える数えを始める。
-    pub(crate) const fn new(scope: FindScope, replacement: String, revision: u64) -> Self {
+    pub(crate) const fn new(scope: FindScope, replacement: String, stamp: SearchStamp) -> Self {
         Self {
             scope,
             replacement,
-            revision,
+            stamp,
             taken: false,
             progress: None,
             counted: None,
-            breakdown: None,
+            lines: Vec::new(),
         }
     }
 
@@ -45,7 +46,11 @@ impl ReplaceRun {
     }
 
     pub(crate) const fn revision(&self) -> u64 {
-        self.revision
+        self.stamp.revision()
+    }
+
+    pub(crate) const fn stamp(&self) -> SearchStamp {
+        self.stamp
     }
 
     /// 裏の仕事を合成ルートに渡す（1 度だけ・渡したら `true` を返さない）。
@@ -68,23 +73,24 @@ impl ReplaceRun {
         self.counted.as_ref()
     }
 
-    pub(crate) fn set_counted(&mut self, changes: Vec<(CellChange, String)>, skipped: u64) {
-        self.breakdown = Some(ReplaceBreakdown::of(
-            &changes,
-            &self.replacement,
-            self.scope.query(),
-        ));
+    pub(crate) fn set_counted(
+        &mut self,
+        changes: Vec<(CellChange, String)>,
+        skipped: u64,
+        lines: ReplacementLines,
+    ) {
+        self.lines = lines;
         self.counted = Some((changes, skipped));
     }
 
-    /// 数え終えた書き換えの内訳（件数を見せている間）。
-    pub(crate) const fn breakdown(&self) -> Option<&ReplaceBreakdown> {
-        self.breakdown.as_ref()
+    /// 背景で完成した表示文字列を借りる。ここでは巨大な値を読み直さない。
+    pub(crate) fn lines(&self) -> &[(String, bool)] {
+        &self.lines
     }
 
     /// 数え終えた書き換えを取り出す（置き換えるとき）。
     pub(crate) fn take_counted(&mut self) -> Option<(Vec<(CellChange, String)>, u64)> {
-        self.breakdown = None;
+        self.lines.clear();
         self.counted.take()
     }
 }

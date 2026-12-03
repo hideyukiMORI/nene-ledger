@@ -4,9 +4,10 @@ use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::ops::ControlFlow;
 
 use nene_ledger_core::cell_change::CellChange;
-use nene_ledger_core::display_width::display_columns;
+use nene_ledger_core::display_width::char_columns;
 use nene_ledger_core::find_query::FindQuery;
 
 use crate::pair_group::PairGroup;
@@ -38,15 +39,29 @@ impl ReplaceBreakdown {
     /// 正規表現は `$1` などで後の値が変わるので、すべてセル全体の組に数え、表記の違いも見ない（当たる形が決まっていない）。
     #[must_use]
     pub fn of(changes: &[(CellChange, String)], replacement: &str, query: &FindQuery) -> Self {
+        Self::of_checked(changes, (replacement, query), &mut || false)
+            .continue_value()
+            .unwrap_or(Self {
+                whole: None,
+                partial: None,
+                variant: None,
+            })
+    }
+
+    /// 内訳の準備中にも中止を照会する。完成していない分類や代表値は返さない。
+    pub fn of_checked<F: FnMut() -> bool>(
+        changes: &[(CellChange, String)],
+        (replacement, query): (&str, &FindQuery),
+        stopped: &mut F,
+    ) -> ControlFlow<(), Self> {
+        check(stopped)?;
         let literal = !query.options().regex();
         let mut whole: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         let mut partial: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         let mut variants: BTreeMap<&str, usize> = BTreeMap::new();
         for (change, _) in changes {
-            if let Some(found) = literal
-                .then(|| variant_of(query, change.before()))
-                .flatten()
-            {
+            check(stopped)?;
+            if literal && let Some(found) = variant_of_checked(query, change.before(), stopped)? {
                 let count = variants.entry(found).or_insert(0);
                 *count = count.saturating_add(1);
             }
@@ -68,11 +83,14 @@ impl ReplaceBreakdown {
                     .fold(0_usize, |sum, &cells| sum.saturating_add(cells));
                 (String::from(found), cells)
             });
-        Self {
+        check(stopped)?;
+        let breakdown = Self {
             whole: PairGroup::of(&whole),
             partial: PairGroup::of(&partial),
             variant,
-        }
+        };
+        check(stopped)?;
+        ControlFlow::Continue(breakdown)
     }
 
     /// 表記の違う所で当たったセル：いちばん多い当たった字と、セルの数。
@@ -98,36 +116,37 @@ impl ReplaceBreakdown {
     /// 3 つ以上あれば、注意を残してセル全体の組を落とし、なお多ければ先の 2 つの注意を残す。
     #[must_use]
     pub fn lines(&self, replacement: &str) -> Vec<(String, bool)> {
-        let whole = self.whole.as_ref().map(|group| {
-            let rest = group.kinds().saturating_sub(1);
-            let others = if rest > 0 {
-                format!(" · ほか {} 通り", digits(rest))
-            } else {
-                String::new()
-            };
-            (format!("{}{others}", pair(group.top())), false)
-        });
-        let partial = self.partial.as_ref().map(|group| {
-            (
-                format!(
-                    "一部だけ変わる {} セル: “{}”→“{}” など",
-                    digits(group.cells()),
-                    clipped(&group.top().0),
-                    clipped(&group.top().1)
-                ),
-                true,
-            )
-        });
-        let variant = self.variant.as_ref().map(|(found, cells)| {
-            (
+        self.lines_checked(replacement, &mut || false)
+            .continue_value()
+            .unwrap_or_default()
+    }
+
+    /// 背景で表示用の文字列まで完成させる。零幅文字が長く続く場合も中止を受ける。
+    pub fn lines_checked<F: FnMut() -> bool>(
+        &self,
+        replacement: &str,
+        stopped: &mut F,
+    ) -> ControlFlow<(), Vec<(String, bool)>> {
+        check(stopped)?;
+        let whole = match self.whole.as_ref() {
+            Some(group) => Some(whole_line(group, stopped)?),
+            None => None,
+        };
+        let partial = match self.partial.as_ref() {
+            Some(group) => Some(partial_line(group, stopped)?),
+            None => None,
+        };
+        let variant = match self.variant.as_ref() {
+            Some((found, cells)) => Some((
                 format!(
                     "表記の違う “{}” などにも当たる {} セル",
-                    clipped_to(found, VARIANT_COLUMNS),
+                    clipped_to_checked(found, VARIANT_COLUMNS, stopped)?,
                     digits(*cells)
                 ),
                 true,
-            )
-        });
+            )),
+            None => None,
+        };
         let erase = replacement
             .is_empty()
             .then(|| (String::from("置換後が空なので、当たった所を消します"), true));
@@ -139,65 +158,101 @@ impl ReplaceBreakdown {
             lines.retain(|&(_, warning)| warning);
         }
         lines.truncate(2);
-        lines
+        ControlFlow::Continue(lines)
     }
 }
 
 /// セルの値 `cell` で当たった所のうち、探す文字と字が違う最初の所（表記の違いで当たった・畳んで同じになった所）。
-fn variant_of<'cell>(query: &FindQuery, cell: &'cell str) -> Option<&'cell str> {
+fn variant_of_checked<'cell, F: FnMut() -> bool>(
+    query: &FindQuery,
+    cell: &'cell str,
+    stopped: &mut F,
+) -> ControlFlow<(), Option<&'cell str>> {
     query
-        .spans(cell)
-        .into_iter()
-        .filter_map(|span| cell.get(span))
-        .find(|&found| found != query.text())
+        .first_plain_variant_checked(cell, stopped)
+        .map_continue(|range| range.and_then(|range| cell.get(range)))
 }
 
-/// 組 1 つの短い形（値は切る）。
-fn pair((before, after, count): &(String, String, usize)) -> String {
-    format!(
-        "“{}”→“{}” {} セル",
-        clipped(before),
-        clipped(after),
-        digits(*count)
-    )
+fn check<F: FnMut() -> bool>(stopped: &mut F) -> ControlFlow<()> {
+    if stopped() {
+        ControlFlow::Break(())
+    } else {
+        ControlFlow::Continue(())
+    }
+}
+
+fn whole_line<F: FnMut() -> bool>(
+    group: &PairGroup,
+    stopped: &mut F,
+) -> ControlFlow<(), (String, bool)> {
+    let rest = group.kinds().saturating_sub(1);
+    let others = if rest > 0 {
+        format!(" · ほか {} 通り", digits(rest))
+    } else {
+        String::new()
+    };
+    let (before, after, count) = group.top();
+    ControlFlow::Continue((
+        format!(
+            "“{}”→“{}” {} セル{others}",
+            clipped_to_checked(before, VALUE_COLUMNS, stopped)?,
+            clipped_to_checked(after, VALUE_COLUMNS, stopped)?,
+            digits(*count)
+        ),
+        false,
+    ))
+}
+
+fn partial_line<F: FnMut() -> bool>(
+    group: &PairGroup,
+    stopped: &mut F,
+) -> ControlFlow<(), (String, bool)> {
+    ControlFlow::Continue((
+        format!(
+            "一部だけ変わる {} セル: “{}”→“{}” など",
+            digits(group.cells()),
+            clipped_to_checked(&group.top().0, VALUE_COLUMNS, stopped)?,
+            clipped_to_checked(&group.top().1, VALUE_COLUMNS, stopped)?
+        ),
+        true,
+    ))
 }
 
 fn digits(number: usize) -> String {
     group_digits(u64::try_from(number).unwrap_or(u64::MAX))
 }
 
-/// 値を `VALUE_COLUMNS` 桁で切る（越えれば `…`）。改行とタブは見える印にしない（1 行に収めるため空白に）。
-fn clipped(value: &str) -> String {
-    clipped_to(value, VALUE_COLUMNS)
-}
-
-/// 値を `columns` 桁で切る（[`clipped`] の桁を選べる形）。
-fn clipped_to(value: &str, columns: u32) -> String {
-    let flat: String = value
-        .chars()
-        .map(|character| {
-            if character.is_control() {
-                ' '
-            } else {
-                character
-            }
-        })
-        .collect();
-    if display_columns(&flat) <= columns {
-        return flat;
-    }
-    let mut kept = String::new();
-    for character in flat.chars() {
-        let mut one = [0_u8; 4];
-        let next =
-            display_columns(&kept).saturating_add(display_columns(character.encode_utf8(&mut one)));
-        if next > columns.saturating_sub(1) {
-            break;
+/// 幅を超えたら残りは読まない。幅が収まる零幅文字列は従来どおり残す。
+fn clipped_to_checked<F: FnMut() -> bool>(
+    value: &str,
+    columns: u32,
+    stopped: &mut F,
+) -> ControlFlow<(), String> {
+    check(stopped)?;
+    let mut flat = String::new();
+    let mut width = 0_u32;
+    let mut cut = None;
+    for (index, character) in value.chars().enumerate() {
+        if index.is_multiple_of(1024) {
+            check(stopped)?;
         }
-        kept.push(character);
+        let character = if character.is_control() {
+            ' '
+        } else {
+            character
+        };
+        width = width.saturating_add(char_columns(character));
+        if cut.is_none() && width > columns.saturating_sub(1) {
+            cut = Some(flat.len());
+        }
+        if width > columns {
+            flat.truncate(cut.unwrap_or(flat.len()));
+            flat.push('…');
+            return ControlFlow::Continue(flat);
+        }
+        flat.push(character);
     }
-    kept.push('…');
-    kept
+    ControlFlow::Continue(flat)
 }
 
 #[cfg(test)]
@@ -205,6 +260,7 @@ mod tests {
     use super::*;
     use alloc::vec;
     use nene_ledger_core::column_id::ColumnId;
+    use nene_ledger_core::display_width::display_columns;
     use nene_ledger_core::find_options::FindOptions;
     use nene_ledger_core::row_id::RowId;
 
@@ -230,6 +286,97 @@ mod tests {
 
     /// 980 → 990 を部分一致で置き換えると 1980 も 29800 も変わる。一部だけの組は、少なくても必ず強調の行に出る
     /// （#285 の 2 巡目：多い順の 2 組では 1980→1990 が「ほか」に埋もれた）。
+    /// 変更前の短縮を参照にして、境界・制御文字・零幅文字の意味を固定する。
+    fn reference_clip(value: &str, columns: u32) -> String {
+        let flat: String = value
+            .chars()
+            .map(|character| {
+                if character.is_control() {
+                    ' '
+                } else {
+                    character
+                }
+            })
+            .collect();
+        if display_columns(&flat) <= columns {
+            return flat;
+        }
+        let mut kept = String::new();
+        for character in flat.chars() {
+            let mut one = [0_u8; 4];
+            let next = display_columns(&kept)
+                .saturating_add(display_columns(character.encode_utf8(&mut one)));
+            if next > columns.saturating_sub(1) {
+                break;
+            }
+            kept.push(character);
+        }
+        kept.push('…');
+        kept
+    }
+
+    #[test]
+    fn bounded_clipping_preserves_exact_width_controls_and_zero_width_characters() {
+        let values = [
+            "",
+            "abc",
+            "abcd",
+            "界a",
+            "界ab",
+            "a\nb\tc",
+            "a\u{301}bc",
+            "abc\u{301}d",
+            "\u{301}\u{301}",
+            "\u{301}a",
+            "🙂\u{fe0f}b",
+        ];
+        for columns in 0..18 {
+            for value in values {
+                assert_eq!(
+                    clipped_to_checked(value, columns, &mut || false),
+                    ControlFlow::Continue(reference_clip(value, columns))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn long_values_stop_clipping_early_and_zero_width_values_can_cancel() {
+        let mut calls = 0_usize;
+        assert_eq!(
+            clipped_to_checked(&"漢".repeat(65536), 7, &mut || {
+                calls += 1;
+                false
+            }),
+            ControlFlow::Continue(String::from("漢漢漢…"))
+        );
+        assert_eq!(calls, 2);
+        let mut checks = 0_usize;
+        assert_eq!(
+            clipped_to_checked(&"\u{301}".repeat(8192), 7, &mut || {
+                checks += 1;
+                checks == 3
+            }),
+            ControlFlow::Break(())
+        );
+    }
+
+    #[test]
+    fn breakdown_cancellation_during_variant_detection_returns_no_partial_groups() {
+        let changes = [change(0, &"漢".repeat(16384), "字")];
+        let mut checks = 0_usize;
+        let result = ReplaceBreakdown::of_checked(&changes, ("字", &literal("漢")), &mut || {
+            checks += 1;
+            checks == 8
+        });
+        assert_eq!(result, ControlFlow::Break(()));
+        assert_eq!(checks, 8);
+        assert_eq!(
+            ReplaceBreakdown::of_checked(&[], ("", &literal("a")), &mut || true),
+            ControlFlow::Break(())
+        );
+    }
+
     #[test]
     fn partial_pairs_are_always_shown_apart_from_whole_cell_pairs() {
         let mut changes = vec![change(1, "1980", "1990")];

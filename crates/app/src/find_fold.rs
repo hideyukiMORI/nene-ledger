@@ -1,6 +1,8 @@
 //! 原本のレコードを裏の仕事で探す畳み込み（ADR 0030 の決定 2・4）。
 
 use core::ops::ControlFlow;
+use nene_ledger_application::{find_completion::FindCompletion, found_cell::FoundCell};
+use std::sync::Arc;
 
 use crate::structure_inspection::has_problem;
 use nene_ledger_application::find_scope::FindScope;
@@ -23,7 +25,7 @@ use nene_ledger_application::find_bound::FindBound;
 /// 足した行は application が探す（原本に無い）。
 #[derive(Debug, Clone)]
 pub(crate) struct FindFold {
-    scope: FindScope,
+    scope: Arc<FindScope>,
     format: TextFormat,
     header: Option<HeaderRows>,
     rows: RowOrder,
@@ -40,7 +42,7 @@ impl FindFold {
         bound: FindBound,
     ) -> Self {
         Self {
-            scope,
+            scope: Arc::new(scope),
             format,
             header,
             rows,
@@ -52,6 +54,20 @@ impl FindFold {
     /// 当たったレコードの番号と表示の列（無ければ `None`）。
     pub(crate) fn found(&self) -> Option<(u64, usize)> {
         self.found
+    }
+
+    /// 原本と追加行を同じスナップショットで合わせる。
+    pub(crate) fn complete<F: FnMut() -> bool>(
+        self,
+        plan: FindCompletion,
+        stopped: &mut F,
+    ) -> ControlFlow<(), FoundCell> {
+        let source = self.found.and_then(|(record, column)| {
+            self.rows
+                .position_of(RowId::Source(record))
+                .map(|line| (line, column))
+        });
+        plan.finish(&self.scope, source, stopped)
     }
 
     /// 値の検索は見出しを、列数の検査は前書きも除く。他の検査は全行。

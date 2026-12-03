@@ -2,12 +2,14 @@
 
 use crate::find_pass::FindPass;
 use crate::find_scope::FindScope;
+use crate::search_stamp::SearchStamp;
 
 /// 進んでいる検索。探す問い（`scope`）と向き、始めたセル（行の並びの位置・表示の列）、反対の端から続けているか、
 /// 裏で探している 1 回分（合成ルートが取りに来るまで `pending`）、進み具合。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FindRun {
     scope: FindScope,
+    stamp: SearchStamp,
     forward: bool,
     start: (u64, usize),
     wrapped: bool,
@@ -17,15 +19,25 @@ pub(crate) struct FindRun {
 
 impl FindRun {
     /// `start` のセルから `forward` の向きに `scope` を探し始める。
-    pub(crate) const fn new(scope: FindScope, forward: bool, start: (u64, usize)) -> Self {
+    pub(crate) const fn new(
+        scope: FindScope,
+        forward: bool,
+        start: (u64, usize),
+        stamp: SearchStamp,
+    ) -> Self {
         Self {
             scope,
+            stamp,
             forward,
             start,
             wrapped: false,
             pending: None,
             progress: None,
         }
+    }
+
+    pub(crate) const fn stamp(&self) -> SearchStamp {
+        self.stamp
     }
 
     pub(crate) const fn scope(&self) -> &FindScope {

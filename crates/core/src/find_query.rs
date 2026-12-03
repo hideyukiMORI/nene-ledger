@@ -214,8 +214,61 @@ impl FindQuery {
         cell: &str,
         stopped: &mut F,
     ) -> ControlFlow<(), Vec<Range<usize>>> {
+        let mut kept = Vec::new();
+        self.visit_plain_spans_checked(cell, stopped, &mut |range| {
+            kept.push(range);
+            ControlFlow::Continue(())
+        })?;
+        ControlFlow::Continue(kept)
+    }
+
+    /// 通常検索の表記差で当たった最初の元範囲。結果が決まった後の範囲は生成しない。
+    pub fn first_plain_variant_checked<F: FnMut() -> bool>(
+        &self,
+        cell: &str,
+        stopped: &mut F,
+    ) -> ControlFlow<(), Option<Range<usize>>> {
+        check(stopped)?;
+        if self.options.regex() || self.folded.is_empty() {
+            return ControlFlow::Continue(None);
+        }
+        if self.options.whole_cell() {
+            let different = !equal_checked(cell.as_bytes(), self.text.as_bytes(), true, stopped)?;
+            return self
+                .matches_checked(cell, stopped)
+                .map_continue(|matches| (matches && different).then_some(0..cell.len()));
+        }
+        let mut variant = None;
+        let flow = self.visit_plain_spans_checked(cell, stopped, &mut |range| {
+            if cell
+                .get(range.clone())
+                .is_some_and(|found| found != self.text)
+            {
+                variant = Some(range);
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        });
+        if variant.is_some() {
+            return ControlFlow::Continue(variant);
+        }
+        flow.map_continue(|()| None)
+    }
+
+    /// 元範囲を渡す正典。重なる元文字は一度だけ渡し、利用側が十分ならそこで止める。
+    fn visit_plain_spans_checked<F, V>(
+        &self,
+        cell: &str,
+        stopped: &mut F,
+        visit: &mut V,
+    ) -> ControlFlow<()>
+    where
+        F: FnMut() -> bool,
+        V: FnMut(Range<usize>) -> ControlFlow<()>,
+    {
         let (folded, origins) = fold_with_origins_checked(cell, self.options, stopped)?;
-        let mut kept: Vec<Range<usize>> = Vec::new();
+        let mut last_end = 0_usize;
         let mut start = 0_usize;
         while let Some(rest) = folded.get(start..) {
             let Some(found) = find_text_checked(rest, &self.folded, stopped)? else {
@@ -223,16 +276,17 @@ impl FindQuery {
             };
             let end = start.saturating_add(found.end);
             if let Some(original) = original_range(&origins, start.saturating_add(found.start)..end)
-                && kept.last().is_none_or(|last| last.end <= original.start)
+                && last_end <= original.start
             {
-                kept.push(original);
+                last_end = original.end;
+                visit(original)?;
             }
             if end <= start {
                 break;
             }
             start = end;
         }
-        ControlFlow::Continue(kept)
+        ControlFlow::Continue(())
     }
 
     /// 正規表現の条件で、セルの値 `cell` に長さのある当たりがあるか。ASCII だけのセルは写しを作らずに照らす（畳んでも
@@ -628,6 +682,47 @@ mod tests {
 
     fn query(text: &str) -> FindQuery {
         FindQuery::new(text, FindOptions::standard())
+    }
+
+    #[test]
+    fn the_first_plain_variant_matches_the_existing_original_spans() {
+        for (text, wanted, options) in [
+            ("a a Ａ", "a", FindOptions::standard()),
+            ("ｶﾞ ガ", "ガ", FindOptions::standard()),
+            ("İ i", "i", FindOptions::standard()),
+            ("Ａ", "a", FindOptions::standard().toggled_whole_cell()),
+            ("a a", "a", FindOptions::standard()),
+            ("abc", "", FindOptions::standard()),
+        ] {
+            let query = FindQuery::new(wanted, options);
+            let expected = query
+                .spans(text)
+                .into_iter()
+                .find(|range| text.get(range.clone()).is_some_and(|part| part != wanted));
+            assert_eq!(
+                query.first_plain_variant_checked(text, &mut || false),
+                ControlFlow::Continue(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn variant_preparation_can_stop_inside_a_large_value() {
+        let query = query("漢");
+        let cell = "漢".repeat(16384);
+        let mut checks = 0_usize;
+        assert_eq!(
+            query.first_plain_variant_checked(&cell, &mut || {
+                checks += 1;
+                checks == 8
+            }),
+            ControlFlow::Break(())
+        );
+        assert_eq!(checks, 8);
+        assert_eq!(
+            query.first_plain_variant_checked("", &mut || true),
+            ControlFlow::Break(())
+        );
     }
 
     #[test]

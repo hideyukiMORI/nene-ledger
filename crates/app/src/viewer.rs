@@ -53,6 +53,9 @@ use nene_ledger_core::header_rows::HeaderRows;
 use nene_ledger_core::text_format::TextFormat;
 use std::path::{Path, PathBuf};
 
+use crate::finishing_job::FinishingJob;
+use nene_ledger_application::found_cell::FoundCell;
+use nene_ledger_application::prepared_replacement::PreparedReplacement;
 use nene_ledger_core::frame::Frame;
 use nene_ledger_core::order_run::OrderRun;
 use nene_ledger_core::pixel_point::PixelPoint;
@@ -63,7 +66,6 @@ use nene_ledger_scan::index_outcome::IndexOutcome;
 use nene_ledger_scan::range_job::RangeJob;
 use nene_ledger_scan::range_outcome::RangeOutcome;
 use nene_ledger_scan::scan_failure::ScanFailure;
-use nene_ledger_scan::split_job::SplitJob;
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 
@@ -116,9 +118,9 @@ pub(crate) struct Viewer {
     /// 原本の構造上の問題を一度の背景走査で数える（ADR 0038）。
     structure: Option<RangeJob<StructureFold>>,
     /// 裏で回っている検索の 1 回分（ADR 0030 の決定 4）。
-    finding: Option<SplitJob<FindFold>>,
+    finding: Option<FinishingJob<FindFold, FoundCell>>,
     /// 裏で回っている全部の置換の数え（ADR 0030 の決定 6）。
-    replacing: Option<SplitJob<ReplaceFold>>,
+    replacing: Option<FinishingJob<ReplaceFold, PreparedReplacement>>,
     /// 前に置き換えた文字（次に置換の欄を開くときに入れておく）。
     replacement: String,
     /// パレットで最近使った操作（新しい順・この窓の間だけ・GitHub Issue #309）。
@@ -844,13 +846,13 @@ impl Viewer {
                 None
             }
             DocumentEffect::StopReplacing => {
-                if let Some(job) = &self.replacing {
+                if let Some(job) = &mut self.replacing {
                     job.cancel();
                 }
                 None
             }
             DocumentEffect::StopFinding => {
-                if let Some(job) = &self.finding {
+                if let Some(job) = &mut self.finding {
                     job.cancel();
                 }
                 None
@@ -1062,7 +1064,7 @@ impl Viewer {
     /// 検索の次の 1 回分を裏で探し始める（前の 1 回分は手放す）。始められなければ止まったと知らせる。
     fn start_find_pass(&mut self) {
         self.finding = None;
-        let Some((scope, pass)) = self.document.take_find_pass() else {
+        let Some((scope, pass, completion)) = self.document.take_find_pass() else {
             return;
         };
         let fold = FindFold::new(
@@ -1073,7 +1075,15 @@ impl Viewer {
         );
         let count = usize::try_from(pass.count()).unwrap_or(usize::MAX);
         match self.reader.spawn_split(pass.first(), count, fold) {
-            Ok(job) => self.finding = Some(job),
+            Ok(job) => {
+                self.finding = Some(FinishingJob::new(
+                    job,
+                    move |merged, control| {
+                        merged.complete(completion, &mut || control.check().is_break())
+                    },
+                    self.reader.wakeup(),
+                ));
+            }
             Err(_failure) => self.document.find_stopped(true),
         }
     }
@@ -1081,12 +1091,12 @@ impl Viewer {
     /// 全部の置換の当たりを、原本の全体から裏で数え始める（前の数えは手放す）。始められなければ止まったと知らせる。
     fn start_replace_count(&mut self) {
         self.replacing = None;
-        let Some(pass) = self.document.take_replace_pass() else {
+        let Some((scope, replacement, completion)) = self.document.take_replace_pass() else {
             return;
         };
         let limit = usize::try_from(MAX_PASTE_CELLS).unwrap_or(usize::MAX);
         let fold = ReplaceFold::new(
-            pass,
+            (scope, replacement),
             (self.reader.format(), self.document.header_record()),
             self.document.changes().order().clone(),
             limit,
@@ -1099,7 +1109,15 @@ impl Viewer {
                 (first, usize::try_from(count).unwrap_or(usize::MAX))
             });
         match self.reader.spawn_split(first, count, fold) {
-            Ok(job) => self.replacing = Some(job),
+            Ok(job) => {
+                self.replacing = Some(FinishingJob::new(
+                    job,
+                    move |merged, control| {
+                        merged.complete(completion, &mut || control.check().is_break())
+                    },
+                    self.reader.wakeup(),
+                ));
+            }
             Err(_failure) => self.document.replace_stopped(true),
         }
     }
@@ -1111,8 +1129,7 @@ impl Viewer {
         };
         match job.take_result() {
             Some(Ok(RangeOutcome::Finished(fold))) => {
-                let (counted, too_many) = fold.result();
-                self.document.replace_counted(counted, too_many);
+                self.document.replace_counted(fold);
             }
             Some(Ok(RangeOutcome::Cancelled)) => self.document.replace_stopped(false),
             Some(Err(_failure)) => self.document.replace_stopped(true),
@@ -1132,7 +1149,7 @@ impl Viewer {
             return;
         };
         let effect = match job.take_result() {
-            Some(Ok(RangeOutcome::Finished(fold))) => self.reveal_found(fold.found(), view),
+            Some(Ok(RangeOutcome::Finished(fold))) => self.reveal_found(fold, view),
             Some(Ok(RangeOutcome::Cancelled)) => {
                 self.document.find_stopped(false);
                 DocumentEffect::Stay
@@ -1154,7 +1171,7 @@ impl Viewer {
 
     /// 裏の検索の答えを渡す。見つけたセルを、開いている検索と置換の箱の下に隠さない：表を送り、表の端で送れなければ
     /// 箱を反対の端（上なら窓の下、下なら上）へ寄せる（GitHub Issue #286）。
-    fn reveal_found(&mut self, found: Option<(u64, usize)>, view: WindowView) -> DocumentEffect {
+    fn reveal_found(&mut self, found: FoundCell, view: WindowView) -> DocumentEffect {
         self.document.set_cover(self.find_cover(view));
         let effect = self.document.found(found, view);
         self.dodge_cover(view);
@@ -1897,7 +1914,7 @@ impl Session for Viewer {
             GuideNote {
                 text: note.as_deref(),
                 tone,
-                lines: &lines,
+                lines,
             },
         ));
         Frame::new(view.size(), commands)
@@ -3350,5 +3367,76 @@ mod tests {
         drop(source);
         drop(reader);
         std::fs::remove_file(parked).unwrap();
+    }
+    fn finish_search_jobs(viewer: &mut Viewer) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while viewer.finding.is_some() || viewer.replacing.is_some() {
+            viewer.finding_report(window());
+            viewer.replacing_report();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn added_search_and_replace_use_the_background_pipeline_without_writing_source() {
+        use nene_ledger_application::{
+            cursor_step::CursorStep, row_place::RowPlace, selection_mode::SelectionMode,
+        };
+        use nene_ledger_core::{
+            cell_value::CellValue, column_id::ColumnId, find_options::FindOptions,
+        };
+        let original = b"keep\n";
+        let path = fixture("added-background", original);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, None);
+        viewer
+            .document
+            .report(JobReport::Finished(IndexSummary::new(1, None)));
+        viewer
+            .document
+            .apply(Intent::InsertRows(RowPlace::End), window());
+        viewer
+            .document
+            .show(0, vec![CellRow::new(&["keep"]), CellRow::empty()]);
+        viewer.document.commit_text("tail");
+        viewer.document.apply(Intent::Confirm, window());
+        let added = viewer.document.changes().order().row_at(1).unwrap();
+        viewer.document.apply(
+            Intent::Move {
+                step: CursorStep::Top,
+                mode: SelectionMode::Collapse,
+            },
+            window(),
+        );
+        viewer
+            .document
+            .find(FindQuery::new("tail", FindOptions::standard()), true);
+        viewer.start_find_pass();
+        finish_search_jobs(&mut viewer);
+        assert_eq!(viewer.document.selection().cursor().body(), 1);
+        viewer
+            .document
+            .replace_all(FindQuery::new("tail", FindOptions::standard()), "new");
+        viewer.start_replace_count();
+        finish_search_jobs(&mut viewer);
+        assert!(!viewer.document.replace_detail().is_empty());
+        assert_eq!(
+            viewer.document.edits().get(added, ColumnId::Source(0)),
+            Some(&CellValue::Text(String::from("tail")))
+        );
+        viewer.document.apply(Intent::Confirm, window());
+        assert_eq!(
+            viewer.document.edits().get(added, ColumnId::Source(0)),
+            Some(&CellValue::Text(String::from("new")))
+        );
+        viewer.document.apply(Intent::Undo, window());
+        assert_eq!(
+            viewer.document.edits().get(added, ColumnId::Source(0)),
+            Some(&CellValue::Text(String::from("tail")))
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 }
