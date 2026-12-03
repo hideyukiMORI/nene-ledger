@@ -2302,3 +2302,14 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 実際のDocument変更からsave_planを組み立て、Copy/Textを適用した全CSVを独立期待文字列と比較。一手Undoで元の2列/空差分/原CSV、Redoで分割後の全CSVに一致。実ファイルIO、GUI操作、人の見えの確認ではない。
 - Linux/実Windowsで対象1試験（各3方法）成功。初回Linuxも成功、helperのcomplexityと数値型fallback lintを修正した後に同試験を再実行。両ターゲットのapplication all-targets clippy、fmt、conformance553、diff-check成功。製品コードは不変なので無関係な回帰試験を繰り返さない。
 - 新しい製品不具合なし。仕様/schema/依存/機能状態/`#[expect]`変更なし。M2の人による確認は未完了のまま。
+
+## 186. ファイル選択より前に新規作成の入口を出す（2026-12-03・GitHub Issue #747）
+
+- EDIT-15・FR-005・ARC-001/007/011・QLT-012/013・ADR0028。引数なしは空表の上に選択パネル。Windowsは新規/開く、X11は新規と引数案内。`--new`とファイル引数は従来どおり直行。入口の状態・描画・クリック配置はapplication、OS選択は既存ui-win32経路。読込は`prepare_file`を引数起動と共用する。
+- WindowsでOpen成功は同じ窓のdocument/reader/index jobを入れ替える。取消/準備失敗は入口を残し、実測字幅を新documentへ継ぐ。入口は文字入力・貼付・保存を遮断し、Enter/Escで新規へ進む。索引報告は入口中も既存refreshで回収する。
+- Linuxでapp対象2件とapplication対象3件、実Windowsでapp対象3件とapplication対象3件成功。キーボード、新規のみの環境、100%/200%のクリック位置、入口の入力遮断と解除後編集、未編集close、Windowsの読込失敗/成功と原本不変/字幅保持を確認。画面倍率の試験は配置計算の試験であり、実モニター全倍率の見えを保証しない。
+- 実Windowsの専用設定/合成CSVで引数なし入口、Tab/Enter、OS選択取消、Escから001入力と保存を確認。出力はBOM付きUTF-8の`001,,`とCRLF、保存後は未保存印なし。別起動で入口Openから日本語CSVを同PID/HWNDへ読み、元bytes不変を確認。125%で1280×800と500×350の画面を確認。最終版の`--new`とファイル引数でも入口を挟まずそれぞれ空表/日本語CSVへ進むことを実窓で確認。最終索引表示修正後は入口/小窓を再確認し、読込/保存の不変な経路の結果を再利用。
+- Xvfbで1024×640と400×260の入口、新規のみの案内、Enterによる解除を確認。試験用プロセスだけを終了。X11 IME、人の手応え、各実モニター倍率は未確認。機能状態は実装済みを維持する。
+- 初回試験は入口の空表view未準備を検出し、既存read_windowで修正。独立レビューの指摘で解除後refreshと字幅引継ぎを追加し、再レビューで必須修正なし。追加refresh試験の重複判定はcomplexity lintに従って整理した。GUI補助のOSダイアログ操作は初回に主窓へ送ってしまい保存できず、所有ダイアログを対象にして成功。X11窓探索もPID/名前の取得失敗とroot誤選択を経て、専用Xサーバの子窓を特定した結果だけを採用した。
+- 両ターゲットの対象all-targets clippy、fmt、conformance555、diff-check成功。最後の試験内の重複assert削除はLinuxで再実行し、Windowsは同一製品コードでより強いassertを含む成功結果を再利用。
+- 仕様の追加・設定schema・依存・`#[expect]`変更なし。人のIME確認は本変更で代替しない。

@@ -58,8 +58,7 @@
   - 新しい表を保存すると、BOM 付きの UTF-8・CRLF・カンマで、足した行と列が方言どおりに書かれる（app のテスト `a_blank_table_is_planned_as_utf8_with_a_bom_crlf_and_commas`。原本を BOM だけの 3 バイトにしたので、保存の計画が BOM を写す）
   - 名前を付けて保存は、元のファイルのバイト列を変えない（store のテスト `saving_as_a_new_file_creates_it_and_leaves_the_original_alone`）
   - 上書きの確認を出さずに、既にあるファイルを置き換えない（application のテスト `saving_as_needs_a_second_enter_to_overwrite`・store のテスト `saving_as_a_new_file_refuses_a_file_that_appeared`。Windows は OS の画面の `OFN_OVERWRITEPROMPT` が尋ねる）
-- **planned**:
-  - 引数が無いときの起動の入口に「新しい表を作る」を足す（決定 1 の 3 つ目。Ctrl+N とパレットは GitHub Issue #113 で入れた）
+  - 引数なしの入口で新規/開くを選び、入口中の入力が表を変更しない（GitHub Issue #747。application `startup_prompt` と app `startup_` の対象試験、gate-proofs 第186節。Windowsのファイル選択取消は入口へ戻り、X11は新規だけを出す）
 - **不能（レビュー事項）**:
   - プロセスを起こす経路が adapters の外に無いか（ARC-007・CNF-012 で見られるかは実装の Issue で確かめる）
 

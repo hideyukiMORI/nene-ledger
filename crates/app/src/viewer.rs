@@ -114,6 +114,7 @@ pub(crate) struct Viewer {
     preferences: Preferences,
     reading_memory: crate::reading_memory::ReadingMemory,
     palette: Option<OpenPalette>,
+    startup: Option<nene_ledger_application::startup_prompt::StartupPrompt>,
     totals: Option<RangeJob<TotalsFold>>,
     /// 原本の構造上の問題を一度の背景走査で数える（ADR 0038）。
     structure: Option<RangeJob<StructureFold>>,
@@ -165,6 +166,7 @@ impl Viewer {
             preferences,
             reading_memory: crate::reading_memory::ReadingMemory::without_store(),
             palette: None,
+            startup: None,
             totals: None,
             structure: None,
             finding: None,
@@ -194,6 +196,84 @@ impl Viewer {
             reading_memory,
             ..self
         }
+    }
+
+    /// 引数なし起動だけ、編集より前に入口を置く。
+    pub(crate) fn with_startup(mut self, enabled: bool) -> Self {
+        if enabled {
+            self.read_window(0);
+            self.startup = Some(nene_ledger_application::startup_prompt::StartupPrompt::new(
+                cfg!(windows),
+            ));
+        }
+        self
+    }
+
+    fn startup_intent(&mut self, intent: Intent, view: WindowView) {
+        use nene_ledger_application::startup_choice::StartupChoice;
+        if intent == Intent::Root(RootCommand::NewTable) {
+            self.open_new_window();
+            return;
+        }
+        let choice = self
+            .startup
+            .as_mut()
+            .and_then(|prompt| prompt.apply(intent, view));
+        match choice {
+            Some(StartupChoice::NewTable) => {
+                self.startup = None;
+            }
+            Some(StartupChoice::OpenFile) => self.open_startup_file(),
+            None => {}
+        }
+        if self.startup.is_none() {
+            self.refresh(view);
+        }
+    }
+
+    fn open_startup_file(&mut self) {
+        #[cfg(not(windows))]
+        self.document.notify(Notice::NoFileChooser);
+        #[cfg(windows)]
+        if let Some(path) = nene_ledger_ui_win32::desktop::choose_file()
+            && let Err(message) = self.replace_startup_file(&path)
+        {
+            crate::report(&message);
+        }
+    }
+
+    /// 入口の空表だけを取り替える。全準備が成功するまで現在の表を変えない。
+    #[cfg(windows)]
+    fn replace_startup_file(&mut self, path: &Path) -> Result<(), String> {
+        let Some((start, source)) =
+            crate::prepare_file(path).map_err(|failure| crate::describe(&failure))?
+        else {
+            return Ok(());
+        };
+        let wakeup = self.reader.wakeup();
+        let copy = source
+            .try_clone()
+            .map_err(|failure| format!("ファイルを読めなかった: {failure:?}"))?;
+        let job = IndexJob::spawn(
+            copy,
+            start.format,
+            nene_ledger_scan::block_size::BlockSize::MEBIBYTE,
+            wakeup.clone(),
+        )
+        .map_err(|failure| format!("索引の仕事を始められなかった: {failure:?}"))?;
+        let reader = Reader::new((source, start.path, start.stamp), start.format, wakeup);
+        let mut document = start.document;
+        document.set_detail(self.preferences.settings().detail());
+        document.set_detail_lines(self.preferences.settings().detail_lines());
+        if let Some(advances) = self.document.advances() {
+            document.set_advances(advances);
+        }
+        self.job = job;
+        self.reader = reader;
+        self.document = document;
+        self.reading_memory = start.memory;
+        self.startup = None;
+        Ok(())
     }
 
     fn remember_reading(&mut self, explicit: bool) {
@@ -1892,6 +1972,9 @@ impl Session for Viewer {
         let frame = self
             .document
             .frame_found(view, self.preferences.theme().palette(), found);
+        if let Some(prompt) = &self.startup {
+            return prompt.frame(frame, view, self.preferences.theme().palette());
+        }
         let Some(open) = &self.palette else {
             return frame;
         };
@@ -1948,6 +2031,10 @@ impl Session for Viewer {
             None => self.document.report(report),
         };
         self.effect(reread);
+        // 入口の背面でも索引の知らせを受け取り、準備中の表示を残さない。
+        if self.startup.is_some() {
+            return;
+        }
         // 索引を作り終えたら、ファイルの終わりまでの選択を数え直す（変わっていなければ何もしない）。
         self.refresh_totals();
         self.refresh_structure();
@@ -1971,6 +2058,10 @@ impl Session for Viewer {
 
     /// 意図を画面の状態に取り込み、求められたことをして、選んだ範囲の集計を作り直す。
     fn intent(&mut self, intent: Intent, view: WindowView) -> Option<ClipboardText> {
+        if self.startup.is_some() {
+            self.startup_intent(intent, view);
+            return None;
+        }
         let copied = self.apply_intent(intent, view);
         self.refresh_record();
         self.sync_found();
@@ -1982,6 +2073,9 @@ impl Session for Viewer {
     }
 
     fn compose(&mut self, preedit: Option<Preedit>, _view: WindowView) {
+        if self.startup.is_some() {
+            return;
+        }
         // パレットの欄は英字とローマ字で絞るので、確定前の文字列は描かない（確定は 1 字ずつ渡す）。
         if self.palette.is_none() {
             self.document.compose(preedit);
@@ -1989,6 +2083,9 @@ impl Session for Viewer {
     }
 
     fn commit_text(&mut self, text: &str, view: WindowView) {
+        if self.startup.is_some() {
+            return;
+        }
         if self.palette.is_none() {
             self.document.commit_text(text);
             return;
@@ -1997,6 +2094,9 @@ impl Session for Viewer {
     }
 
     fn paste(&mut self, text: &str, view: WindowView) {
+        if self.startup.is_some() {
+            return;
+        }
         if self.palette.is_none() {
             self.paste_into_table(text, view);
             self.refresh_totals();
@@ -2030,6 +2130,9 @@ impl Session for Viewer {
     }
 
     fn composition_area(&self, view: WindowView) -> Option<PixelRect> {
+        if self.startup.is_some() {
+            return None;
+        }
         self.palette
             .is_none()
             .then(|| self.document.composition_area(view))
@@ -2038,10 +2141,13 @@ impl Session for Viewer {
 
     fn hover(&mut self, at: Option<PixelPoint>, view: WindowView) -> bool {
         // パレットが開いている間は、下の表の見た目を変えない。
-        self.palette.is_none() && self.document.hover(at, view)
+        self.startup.is_none() && self.palette.is_none() && self.document.hover(at, view)
     }
 
     fn pointer_shape(&self) -> PointerShape {
+        if self.startup.is_some() {
+            return PointerShape::Arrow;
+        }
         // パレットが開いている間は、下の表の境目に載っても矢印のまま。
         match self.palette {
             Some(_) => PointerShape::Arrow,
@@ -2158,6 +2264,81 @@ mod tests {
         fn take(&self) -> u64 {
             0
         }
+    }
+
+    fn startup_viewer() -> Viewer {
+        let format = crate::opening::blank_summary();
+        let source = crate::opening::blank_source();
+        let job = IndexJob::spawn(
+            source.try_clone().unwrap(),
+            format.format(),
+            BlockSize::MEBIBYTE,
+            Arc::new(Quiet),
+        )
+        .unwrap();
+        let reader = Reader::new((source, None, None), format.format(), Arc::new(Quiet));
+        Viewer::new(
+            Document::blank(String::from("new"), format),
+            Workers::new(job, Box::new(Quiet)),
+            reader,
+            Preferences::load(None).0,
+        )
+        .with_startup(true)
+    }
+
+    #[test]
+    fn startup_blocks_edits_paste_and_save_until_dismissed() {
+        let mut viewer = startup_viewer();
+        viewer.intent(Intent::Type('x'), window());
+        viewer.commit_text("日本語", window());
+        viewer.paste("1,2", window());
+        viewer.intent(Intent::Save, window());
+        assert!(!viewer.document.has_unsaved());
+        assert!(viewer.document.edits().is_empty());
+        assert!(viewer.saving.is_none() && viewer.active_save.is_none());
+        assert!(viewer.composition_area(window()).is_none());
+        viewer.refresh(window());
+        assert!(viewer.startup.is_some());
+        assert!(!matches!(
+            viewer.document.index(),
+            nene_ledger_application::job_state::JobState::Waiting
+        ));
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.startup.is_none());
+        viewer.intent(Intent::Type('x'), window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.document.has_unsaved());
+    }
+
+    #[test]
+    fn startup_close_does_not_ask_to_save_an_untouched_table() {
+        let mut viewer = startup_viewer();
+        assert!(viewer.close());
+        assert!(!viewer.document.has_unsaved());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn startup_file_failure_preserves_the_entry_and_success_replaces_it() {
+        let path = fixture("startup-open", b"id,name\r\n001,Tokyo\r\n");
+        let mut viewer = startup_viewer();
+        let advances = CharAdvances::uniform(13);
+        viewer.measured(&advances);
+        assert!(
+            viewer
+                .replace_startup_file(&path.with_extension("missing-747"))
+                .is_err()
+        );
+        assert!(viewer.startup.is_some());
+        assert!(viewer.reader.path().is_none());
+        viewer.replace_startup_file(&path).unwrap();
+        assert!(viewer.startup.is_none());
+        assert_eq!(viewer.document.advances(), Some(&advances));
+        assert_eq!(viewer.reader.path(), Some(path.as_path()));
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), b"id,name\r\n001,Tokyo\r\n");
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     fn edited_viewer(path: &Path) -> Viewer {
