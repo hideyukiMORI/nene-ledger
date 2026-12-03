@@ -2217,3 +2217,10 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 新`raw_record_split_added_empty_column_is_present_after_rereading`は分割/追加→show→詳細の空値→編集→Undo→列追加Undo/Redoを確認。新`raw_record_split_added_width_follows_moved_column_ids`は追加列を先頭へ移動し、幅2、空/x/Absentの詳細、表示用原本が空のままであることを照合。
 - `cargo test -p nene-ledger-application --locked --lib`のfilter `raw_record_` / `duplicating_` / `pasting_` / `projected_` / `a_missing_cell_is_written` / `removing_rows_keeps`：Linuxと実Windows exe各42件成功。application all-target clippy、`make lint-windows`、fmt、`make conformance`（553ファイル）、diff成功。生の行/追加行を読み直す直接境界を選んだ。
 - 初回拡張試験はConfirmが次行へ移る既存仕様を考慮せず別行の空値とnewを比較して失敗した。対象位置へ戻して照合する試験の訂正で解消、製品のカーソル動作は変更しない。局所変更は自己レビュー。描画/OSイベントの実装は不変で、新しい実窓操作は行わずWindowsのDocument対象exeで確認した。仕様/依存/schema/機能状態/`#[expect]`変更なし。
+
+## 176. 編集した空行をCR行の直後へ移動する（2026-12-03・GitHub Issue #723）
+
+- SAVE-01・KEEP-02/03/05・QLT-012/013。原本a CR / b LF / 空行LFの最後の空行を先頭行の直後へ移動する。未編集はkeep_apart、編集ありは通常編集の引用を通る別の分岐が、同じ3行を保持することを確認した。今回、新たな製品不具合はなくproduction変更なし。
+- 新`an_edited_blank_row_moved_after_cr_stays_a_separate_record`は無編集/空文字/x/comma/quote/セル内LFの6条件で、期待保存byte列と再読3レコードを照合。通常Doubled CSVが対象。Plain/Backslashの空行表現の制約はADR0024で既に明記されたもので、今回仕様を変更しない。
+- `cargo test -p nene-ledger-application --locked --lib`のfilter `an_edited_blank_row_moved` / `an_empty_row_after_a_carriage` / `rows_added_after_an_unterminated` / `cells_beyond_a_short_row`：Linux/実Windows exe各4件成功。application all-target clippy、fmt、`make conformance`（553ファイル）、diff成功。最初の新テストコメントのdoc_markdown1件を規約どおりに直し、抑制なしで解消。
+- 変更は試験と文書だけ。Windows UI lintや実窓操作は行わず、今回の新しいapplication試験をWindowsで実行した。仕様/依存/schema/機能状態/`#[expect]`変更なし。混在終端のすべての操作や引用不能方言まで保証する結果ではない。
