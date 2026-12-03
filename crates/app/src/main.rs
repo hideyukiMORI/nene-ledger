@@ -104,12 +104,11 @@ fn main() -> ExitCode {
     if let [flag] = rest
         && flag == "--new"
     {
-        return show_blank(theme);
+        return show_blank(theme, false);
     }
-    // ファイルを渡されず、選ぶ画面もやめた（か無い）なら、空の新しい表で始める。スタートメニューやストアから起動して
-    // 何も出ずに終わらない（GitHub Issue #344・ADR 0035）。開くのは Ctrl+O か、窓にファイルを落とす。
-    let Some(path) = rest.first().map(PathBuf::from).or_else(chosen_file) else {
-        return show_blank(theme);
+    // 引数なしはファイル選択より前に、新規作成の入口を出す（ADR 0028）。
+    let Some(path) = rest.first().map(PathBuf::from) else {
+        return show_blank(theme, true);
     };
     open_and_show(&path, theme)
 }
@@ -171,18 +170,26 @@ fn find_command(text: &str, path: &Path) -> ExitCode {
 
 /// `path` を開いて窓に出す。文字のファイルでないようなら、開くかを尋ねる。
 fn open_and_show(path: &Path, theme: Option<ThemeState>) -> ExitCode {
-    // 🔴 印は開く前に取る。開いた後で外から変われば、保存の前に違いが分かる（FILE-01・ADR 0025）。
-    let stamp = nene_ledger_store::stamping::stamp_of(path).ok();
-    let mut memory = reading_memory::ReadingMemory::load();
-    let opened = Source::open(path)
-        .map_err(OpenFailure::from)
-        .and_then(|source| {
-            let profile = memory.restore(path, &source, stamp);
-            opening::open_source(path, &source, profile).map(|opened| (opened, source))
-        });
-    match opened {
-        Ok((opened, _source)) if opened.looks_binary() && !open_anyway(path) => ExitCode::SUCCESS,
-        Ok((opened, source)) => show(path, opened, (theme, stamp), (source, memory)),
+    match prepare_file(path) {
+        Ok(Some((start, source))) => {
+            let opened = run_window(
+                start,
+                || {
+                    source
+                        .try_clone()
+                        .map_err(|failure| format!("ファイルを読めなかった: {failure:?}"))
+                },
+                theme,
+            );
+            match opened {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(message) => {
+                    report(&message);
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Ok(None) => ExitCode::SUCCESS,
         Err(failure) => {
             report(&describe(&failure));
             ExitCode::FAILURE
@@ -190,8 +197,36 @@ fn open_and_show(path: &Path, theme: Option<ThemeState>) -> ExitCode {
     }
 }
 
+/// 引数起動と起動入口が共用する読込の正典。取消は何も置き換えない。
+fn prepare_file(path: &Path) -> Result<Option<(Start, Source)>, OpenFailure> {
+    let stamp = nene_ledger_store::stamping::stamp_of(path).ok();
+    let mut memory = reading_memory::ReadingMemory::load();
+    let source = Source::open(path)?;
+    let profile = memory.restore(path, &source, stamp);
+    let mut opened = opening::open_source(path, &source, profile)?;
+    if opened.looks_binary() && !open_anyway(path) {
+        return Ok(None);
+    }
+    let mut document = first_document(&mut opened);
+    if let Some(notice) = memory.notice() {
+        document.notify(notice);
+    }
+    document.start_read_only_if_blocked(nene_ledger_store::write_access::write_blocker(path));
+    Ok(Some((
+        Start {
+            document,
+            format: opened.summary().format(),
+            path: Some(path.to_path_buf()),
+            stamp,
+            memory,
+            startup: false,
+        },
+        source,
+    )))
+}
+
 /// 原本の無い新しい表（1 行 × 3 列・ADR 0028）を窓に出す。
-fn show_blank(theme: Option<ThemeState>) -> ExitCode {
+fn show_blank(theme: Option<ThemeState>, startup: bool) -> ExitCode {
     let summary = opening::blank_summary();
     let document = nene_ledger_application::document::Document::blank(
         String::from(opening::BLANK_TITLE),
@@ -203,6 +238,7 @@ fn show_blank(theme: Option<ThemeState>) -> ExitCode {
         path: None,
         stamp: None,
         memory: reading_memory::ReadingMemory::load(),
+        startup,
     };
     match run_window(start, || Ok(opening::blank_source()), theme) {
         Ok(()) => ExitCode::SUCCESS,
@@ -220,42 +256,7 @@ struct Start {
     path: Option<PathBuf>,
     stamp: Option<FileStamp>,
     memory: reading_memory::ReadingMemory,
-}
-
-/// 窓を開き、その起こす口で裏の索引の仕事を始め、閉じられるまで描く。開いた先頭の行は画面に持ち主ごと渡す（写しを作らず、
-/// 窓の行を 2 組持たない・GitHub Issue #22）。
-fn show(
-    path: &Path,
-    mut opened: opening::Opened,
-    (theme, stamp): (Option<ThemeState>, Option<FileStamp>),
-    (source, memory): (Source, reading_memory::ReadingMemory),
-) -> ExitCode {
-    let mut document = first_document(&mut opened);
-    if let Some(notice) = memory.notice() {
-        document.notify(notice);
-    }
-    // 書けないファイル（Excel が開いている・権限が無い）は読み取り専用で開く（FILE-04・GitHub Issue #240）。
-    document.start_read_only_if_blocked(nene_ledger_store::write_access::write_blocker(path));
-    let start = Start {
-        document,
-        format: opened.summary().format(),
-        path: Some(path.to_path_buf()),
-        stamp,
-        memory,
-    };
-    drop(opened);
-    let open_source = || {
-        source
-            .try_clone()
-            .map_err(|failure| format!("ファイルを読めなかった: {failure:?}"))
-    };
-    match run_window(start, open_source, theme) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            report(&message);
-            ExitCode::FAILURE
-        }
-    }
+    startup: bool,
 }
 
 /// 窓を開いて画面を結ぶ。窓（ui）と時計は OS ごとに取り替え、画面の状態と仕事の結び方は 1 つ（Issue #55）。
@@ -279,6 +280,7 @@ fn run_window(
         path,
         stamp,
         memory,
+        startup,
     } = start;
     let ui =
         Ui::open(document.title()).map_err(|failure| format!("窓を出せなかった: {failure:?}"))?;
@@ -310,7 +312,8 @@ fn run_window(
         preferences,
     )
     .with_text_scale(text_scale)
-    .with_reading_memory(memory);
+    .with_reading_memory(memory)
+    .with_startup(startup);
     ui.run(&mut viewer)
         .map_err(|failure| format!("窓が止まった: {failure:?}"))
 }
@@ -351,19 +354,6 @@ fn open_anyway(path: &Path) -> bool {
 #[cfg(not(windows))]
 fn open_anyway(_path: &Path) -> bool {
     true
-}
-
-/// ファイルを渡されなかったとき。Windows は「ファイルを開く」画面で選ばせる（やめれば `None`）。X11 は選ぶ画面が無いので
-/// `None`（空の新しい表で始める・GitHub Issue #344）。
-fn chosen_file() -> Option<PathBuf> {
-    #[cfg(windows)]
-    {
-        nene_ledger_ui_win32::desktop::choose_file()
-    }
-    #[cfg(not(windows))]
-    {
-        None
-    }
 }
 
 /// `--dump` の注意を標準エラーに書く（どの OS でも端末に・Windows は `--dump` でコンソールに結んである）。

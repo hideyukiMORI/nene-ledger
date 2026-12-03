@@ -162,6 +162,8 @@ pub mod settings_file;
 pub mod settings_port;
 pub mod shown_body;
 pub mod source_bytes;
+pub mod startup_choice;
+pub mod startup_prompt;
 pub mod status_line;
 pub mod structure_check;
 pub mod structure_counts;
