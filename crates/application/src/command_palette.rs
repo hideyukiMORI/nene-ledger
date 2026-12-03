@@ -235,7 +235,9 @@ impl CommandPalette {
     pub fn field_text(&self) -> &str {
         match self.mode {
             PaletteMode::Replace { with: true } => &self.replacement,
-            PaletteMode::EncodingIssues => self.scope.as_deref().unwrap_or(&self.query),
+            PaletteMode::EncodingIssues | PaletteMode::RoundtripWarning { .. } => {
+                self.scope.as_deref().unwrap_or(&self.query)
+            }
             PaletteMode::Commands
             | PaletteMode::GoTo
             | PaletteMode::Find
@@ -246,7 +248,6 @@ impl CommandPalette {
             | PaletteMode::Themes { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
-            | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => &self.query,
@@ -351,9 +352,21 @@ impl CommandPalette {
 
     /// 往復文字の確認を開く。初めは「やめる」を選ぶ。
     #[must_use]
-    pub fn open_roundtrip_warning(cells: u64, kind: crate::write_kind::WriteKind) -> Self {
+    pub fn open_roundtrip_warning(
+        cells: u64,
+        kind: crate::write_kind::WriteKind,
+        encoding: nene_ledger_core::text_encoding::TextEncoding,
+    ) -> Self {
         let mut palette = Self::open();
         palette.mode = PaletteMode::RoundtripWarning { cells, kind };
+        let action = match kind {
+            crate::write_kind::WriteKind::Save => "保存",
+            crate::write_kind::WriteKind::Export => "書き出し",
+        };
+        palette.scope = Some(alloc::format!(
+            "{}の{action}を続けますか（↑ ↓ · Enter 確定）",
+            crate::status_line::encoding_name(encoding)
+        ));
         palette
     }
 
@@ -2218,8 +2231,11 @@ mod tests {
 
     #[test]
     fn encoding_palette_opens_from_warning_without_authorizing_a_write() {
-        let mut palette =
-            CommandPalette::open_roundtrip_warning(2, crate::write_kind::WriteKind::Save);
+        let mut palette = CommandPalette::open_roundtrip_warning(
+            2,
+            crate::write_kind::WriteKind::Save,
+            nene_ledger_core::text_encoding::TextEncoding::ShiftJis,
+        );
         palette.selected = 2;
         assert_eq!(
             palette.handle(Intent::Confirm, 0),
@@ -2260,9 +2276,33 @@ mod tests {
     }
 
     #[test]
+    fn roundtrip_warning_names_the_actual_target_encoding_and_operation() {
+        use crate::write_kind::WriteKind;
+        use nene_ledger_core::text_encoding::TextEncoding;
+        for (kind, action) in [(WriteKind::Save, "保存"), (WriteKind::Export, "書き出し")] {
+            for encoding in [TextEncoding::ShiftJis, TextEncoding::EucJp] {
+                let mut palette = CommandPalette::open_roundtrip_warning(1, kind, encoding);
+                assert!(
+                    palette
+                        .field_text()
+                        .starts_with(crate::status_line::encoding_name(encoding))
+                );
+                assert!(palette.field_text().contains(action));
+                let before = String::from(palette.field_text());
+                palette.insert_text("change");
+                assert_eq!(palette.field_text(), before);
+                assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Close);
+            }
+        }
+    }
+
+    #[test]
     fn roundtrip_warning_defaults_to_cancel_and_requires_selecting_continue() {
-        let mut palette =
-            CommandPalette::open_roundtrip_warning(7, crate::write_kind::WriteKind::Export);
+        let mut palette = CommandPalette::open_roundtrip_warning(
+            7,
+            crate::write_kind::WriteKind::Export,
+            nene_ledger_core::text_encoding::TextEncoding::ShiftJis,
+        );
         assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Close);
         palette.handle(
             Intent::Move {

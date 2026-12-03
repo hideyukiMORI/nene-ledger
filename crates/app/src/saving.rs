@@ -877,6 +877,47 @@ mod tests {
         }
     }
     #[test]
+    fn euc_jp_save_roundtrip_counts_edits_and_checks_unrepresentable_first() {
+        let mut rows = RowOrder::whole();
+        let mut columns = ColumnOrder::whole();
+        let mut edits = CellEdits::empty();
+        for (row, column, value) in [(0, 0, "¥¥"), (1, 0, "−"), (1, 1, "‾"), (2, 0, "safe")] {
+            edits.set(RowId::Source(row), ColumnId::Source(column), text(value));
+        }
+        let added = rows.insert(2, 1)[0];
+        edits.set(added, ColumnId::Source(0), text("¥"));
+        edits.set(RowId::Source(2), ColumnId::Source(1), CellValue::Absent);
+        let shape = AddedRowShape::new(2, LineEnding::CrLf);
+        let check = |current_rows: &RowOrder, current_columns: &ColumnOrder, count| {
+            let changes = TableChanges::new((current_rows, current_columns), &edits, shape);
+            assert_eq!(
+                changes
+                    .roundtrip_findings(TextEncoding::EucJp)
+                    .roundtrip_count(),
+                count
+            );
+            assert!(inspect_edits(&changes, TextEncoding::Utf8, (false, &|| false)).is_ok());
+            assert!(inspect_edits(&changes, TextEncoding::EucJp, (true, &|| false)).is_ok());
+            assert!(
+                matches!(inspect_edits(&changes, TextEncoding::EucJp, (false, &|| false)),
+                Err(SaveFailure::RoundtripCells { count: found, .. }) if found == count)
+            );
+        };
+        check(&rows, &columns, 4);
+        columns.remove(1, 1);
+        check(&rows, &columns, 3);
+        rows.remove(1, 1);
+        check(&rows, &columns, 2);
+        edits.set(RowId::Source(0), ColumnId::Source(0), text("¥😀"));
+        let changes = TableChanges::new((&rows, &columns), &edits, shape);
+        for confirmed in [false, true] {
+            assert!(matches!(
+                inspect_edits(&changes, TextEncoding::EucJp, (confirmed, &|| false)),
+                Err(SaveFailure::Unrepresentable(_))
+            ));
+        }
+    }
+    #[test]
     fn background_checks_stop_inside_values_and_report_only_the_problem_character() {
         let rows = RowOrder::whole();
         let columns = ColumnOrder::whole();

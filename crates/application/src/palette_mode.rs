@@ -10,7 +10,7 @@ use crate::reading_choice::ReadingChoice;
 pub enum PaletteMode {
     /// 現在表の文字コード問題のページ一覧。
     EncodingIssues,
-    /// `Shift_JIS` の往復で変わる文字を書く前の確認。
+    /// 旧来文字コードの往復で変わる文字を書く前の確認。
     RoundtripWarning {
         /// 確認している仕事。
         kind: crate::write_kind::WriteKind,

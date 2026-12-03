@@ -1995,3 +1995,17 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 対象core/application/app全target clippy、`make lint-windows fmt-check conformance` 成功（542ファイル）。依存・設定スキーマ・unsafe・`#[expect]`追加なし。ADR0036とFEATURESへ説明を追記。機能状態は限定候補の適用範囲を残して記録する。
 - 試行記録：最初のpackage名誤りを訂正。小窓修正後は省略文言の古い期待値でLinux/Windowsとも失敗し、表示方針に合わせて修正。後続成功コマンドの終了値で先行失敗を見落とした報告も訂正し、以後は失敗で後続を止めた。引数5/4のlintは寸法の組へまとめ、抑制せず解消。
 - 費用はbenchmarks38。候補は同じ意味の保証でもセル全体の問題解消でもない。一般的なUnicode正規化や似た漢字の辞書は導入せず、候補なしが正常な結果になる。候補後も往復注意が残る場合があり、保存前検査を省略しない。
+
+## 152. EUC-JPの読み戻し変化も保存前に確認する（GitHub Issue #675）
+
+2026-12-03。FR-023・SAVE-04・JP-02・ARC-001/007/011・QLT-012/013。実際に変わる円記号・上線・マイナスを、既存の保存確認と問題一覧へ接続した。
+
+- 変更前 `a20983cc` でEUC-JP書き出しの未確認要求が `Ok(())` になり、元の `¥‾−` が `5C 7E A1 DD` として書かれることを失敗試験で再現。通常保存の注意件数も0だった。出力先と原本のバイトを証跡へ保存した。EUC-JPの対応範囲は既存の符号化表の実読み戻し3字で、Shift_JISの6対すべてを警告対象へ広げない。
+- Linux対象コマンド：`cargo test --locked -p nene-ledger-core shift_jis_roundtrip` 4件、app `euc_jp` 4件・`roundtrip` 18件・`encoding_` 16件・`background_checks` 1件、application `roundtrip` 8件、計51実行成功（フィルタの重複を含む）。同じWindows対象をWindows上で実行し計51実行成功。表示文言変更後は影響するapplication8件と画面を再実行し、不変の符号化/保存境界の成功を再利用した。
+- `euc_jp_warns_only_for_the_three_actual_readback_changes` は3字と読み戻し先/安定した「～」の区別、`roundtrip_non_japanese_encodings_short_circuit_but_keep_cancellation` はUnicode/Windows-1252の不要警告なしと取消保持。旧Shift_JIS集合と巨大値の途中停止も同じ試験で固定。
+- `euc_jp_save_roundtrip_counts_edits_and_checks_unrepresentable_first` は現存編集セル/削除行列/追加行/不能優先。`euc_jp_roundtrip_warning_writes_nothing_until_explicitly_confirmed` は拒否時出力なし、明示続行、期待読戻し、次の要求でも再確認。`euc_jp_encoding_inspection_matches_the_encoder_and_current_table` は保存/書き出しの一覧件数・位置・候補と実encoder/decoderの一致。`euc_jp_save_and_save_as_require_one_confirmation_and_keep_edits_on_cancel` は通常/別名保存で既定取消・編集保持・成功後見出しを確認。
+- 既存Shift_JISの外部変更/保存先印/続行許可/原本不変を同時に検証。独立読取レビューで追加欠陥なし。途中停止をOptionへ落とす呼出し元も外側の取消確認で部分結果を破棄する。
+- Windows実行候補SHA-256 `af567da75b16f422a9274ee0af62a9bb96b11ee9bbee49eb3a24a02dcd309ece`。EUC-JP選択→見出し `¥‾−` 編集→Ctrl+S確認→既定Enter取消→原本全バイト/編集コピー保持→保存して閉じる→再確認→明示続行→終了を実操作。期待先頭 `5C 7E A1 DD` と出力全体が一致。最終確認画面のEUC-JP見出しも画像で確認した。
+- 対象core/application/app全target clippy、`make lint-windows fmt-check conformance` 成功（542ファイル）。新依存・設定スキーマ・unsafe・`#[expect]`なし。ADR0036/FEATURES補足、機能状態の値は維持。
+- 試行：複合試験のネスト/複雑度を補助関数と出力先の事前選択へ整理し、条件を減らさず再確認。初回Windows画面でShift_JIS固定の見出しを発見し、実対象encodingを表示専用scopeへ渡した。最初のqueryへの格納は既存のquery空契約の試験で失敗したため採用しない。引数更新漏れとno_stdテストのToOwnedも修正。いずれの失敗ログも保持。
+- 限界：EUC-JPの一般的な受け取り側差まで保証しない。Unicode/Windows-1252を含む全文字の網羅検査でも、Windows性能/IME/施主の手応えの確認でもない。局所の判定費用はbenchmarks39。

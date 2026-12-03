@@ -164,10 +164,7 @@ impl Table {
 
 /// 同じ往復判定の途中でも取消を受ける。
 fn roundtrip_risk(text: &str, encoding: TextEncoding, stopped: &dyn Fn() -> bool) -> Option<char> {
-    if encoding != TextEncoding::ShiftJis {
-        return None;
-    }
-    nene_ledger_core::shift_jis_roundtrip::first_risk_checked(text, stopped)
+    nene_ledger_core::shift_jis_roundtrip::first_risk_in_checked(text, encoding, stopped)
         .continue_value()
         .flatten()
 }
@@ -327,6 +324,38 @@ mod tests {
         let another = WriteDestination::new(&target).unwrap();
         assert_eq!(
             failure_of(export_request(&reader, &another, TextEncoding::ShiftJis)),
+            warning
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), written);
+    }
+
+    #[test]
+    fn euc_jp_roundtrip_warning_writes_nothing_until_explicitly_confirmed() {
+        let original = "\u{FEFF}id,memo\n1,¥‾−\n2,～\n";
+        let path = fixture("euc-roundtrip-confirm", original.as_bytes());
+        let target = path.with_file_name("out.csv");
+        let reader = reader_of(&path);
+        let destination = WriteDestination::new(&target).unwrap();
+        let warning = SaveFailure::RoundtripCells {
+            count: 1,
+            row: 1,
+            column: 1,
+        };
+        assert_eq!(
+            failure_of(export_request(&reader, &destination, TextEncoding::EucJp)),
+            warning
+        );
+        assert_eq!(names(path.parent().unwrap()), ["source.csv"]);
+        export_request(&reader, &destination.confirmed(), TextEncoding::EucJp).unwrap();
+        let written = std::fs::read(&target).unwrap();
+        assert_eq!(
+            nene_ledger_scan::decoding::decode(TextEncoding::EucJp, &written).text(),
+            "id,memo\n1,\\~－\n2,～\n"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), original.as_bytes());
+        let another = WriteDestination::new(&target).unwrap();
+        assert_eq!(
+            failure_of(export_request(&reader, &another, TextEncoding::EucJp)),
             warning
         );
         assert_eq!(std::fs::read(&target).unwrap(), written);
