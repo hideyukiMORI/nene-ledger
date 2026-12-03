@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.png binary
+# Store screenshots show this sample's CRLF and embedded newline verbatim.
+docs/store/screenshots/products.csv -text
