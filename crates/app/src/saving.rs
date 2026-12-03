@@ -237,10 +237,11 @@ fn representable(
     encoding: TextEncoding,
     stopped: &dyn Fn() -> bool,
 ) -> Result<(), SaveFailure> {
-    for (_, _, value) in changes.edits_in_table() {
-        if stopped() {
-            return Err(SaveFailure::Cancelled);
-        }
+    for item in changes.edits_in_table_checked(stopped) {
+        let value = match item {
+            ControlFlow::Continue((_, _, value)) => value,
+            ControlFlow::Break(()) => return Err(SaveFailure::Cancelled),
+        };
         if let CellValue::Text(text) = value {
             match first_unrepresentable_checked(text, encoding, stopped) {
                 ControlFlow::Break(()) => return Err(SaveFailure::Cancelled),
@@ -917,6 +918,42 @@ mod tests {
             ));
         }
     }
+    #[test]
+    fn background_checks_stop_while_skipping_deleted_edits() {
+        let mut rows = RowOrder::whole();
+        rows.remove(0, 1);
+        let columns = ColumnOrder::whole();
+        let mut edits = CellEdits::empty();
+        for column in 0..3000 {
+            edits.set(RowId::Source(0), ColumnId::Source(column), text("x"));
+        }
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(1, LineEnding::Lf),
+        );
+        let calls = core::cell::Cell::new(0_usize);
+        let stopped = || {
+            calls.set(calls.get() + 1);
+            calls.get() == 2
+        };
+        assert_eq!(
+            inspect_edits(&changes, TextEncoding::ShiftJis, (false, &stopped)),
+            Err(SaveFailure::Cancelled)
+        );
+        assert_eq!(calls.get(), 2);
+        let risk_calls = core::cell::Cell::new(0_usize);
+        let risk_stopped = || {
+            risk_calls.set(risk_calls.get() + 1);
+            risk_calls.get() == 3
+        };
+        assert_eq!(
+            changes.roundtrip_findings_checked(TextEncoding::ShiftJis, &risk_stopped),
+            ControlFlow::Break(())
+        );
+        assert_eq!(risk_calls.get(), 3);
+    }
+
     #[test]
     fn background_checks_stop_inside_values_and_report_only_the_problem_character() {
         let rows = RowOrder::whole();

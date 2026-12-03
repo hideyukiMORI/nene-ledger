@@ -4,7 +4,7 @@ use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use nene_ledger_core::cell_edits::CellEdits;
+use nene_ledger_core::cell_edits::{CellEdits, EditedRows};
 use nene_ledger_core::cell_value::CellValue;
 use nene_ledger_core::cell_writing::{CellWriteFailure, written_cell, written_cell_checked};
 use nene_ledger_core::column_id::ColumnId;
@@ -25,9 +25,6 @@ use crate::record_columns::{RecordColumns, added_cells};
 use crate::record_lookup::RecordLookup;
 use crate::save_plan_failure::SavePlanFailure;
 use crate::table_changes::TableChanges;
-
-/// 書き換えた行ごとの、列と値の列（`CellEdits::rows` の形）。
-type EditedRows<'edits> = Vec<(RowId, Vec<(ColumnId, &'edits CellValue)>)>;
 
 /// 列を足し消しした表で、続いた原本の行をまとめて読む数。
 const CHUNK_RECORDS: usize = 4_096;
@@ -67,7 +64,10 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
     (source_length, dialect): (u64, Dialect),
     sink: &mut S,
 ) -> Result<(), SavePlanFailure<L::Failure>> {
-    let edited = changes.edits().rows();
+    let edited = match changes.edits().rows_checked(&|| sink.stopped()) {
+        core::ops::ControlFlow::Continue(rows) => rows,
+        core::ops::ControlFlow::Break(()) => return Err(SavePlanFailure::Stopped),
+    };
     let width = changes.shape().columns();
     let restructured =
         (!changes.columns().is_whole()).then(|| RecordColumns::new(changes.columns(), width));
@@ -145,7 +145,11 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                 None => return Ok(()),
             }
         };
-        if self.after_cr && !edited.iter().any(|(row, _)| *row == RowId::Source(first)) {
+        if self.after_cr
+            && edited
+                .binary_search_by_key(&RowId::Source(first), |(row, _)| *row)
+                .is_err()
+        {
             self.keep_apart(first)?;
         }
         let end_record = count.map(|count| first.saturating_add(count));
@@ -155,6 +159,9 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         };
         let mut cursor = start;
         for (row, cells) in edited {
+            if self.plan.stopped() {
+                return Err(SavePlanFailure::Stopped);
+            }
             let RowId::Source(number) = *row else {
                 continue;
             };
@@ -186,10 +193,6 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         (first, count): (u64, Option<u64>),
         edited: &EditedRows<'_>,
     ) -> Result<(), SavePlanFailure<L::Failure>> {
-        let cells: BTreeMap<RowId, &[(ColumnId, &CellValue)]> = edited
-            .iter()
-            .map(|(row, cells)| (*row, cells.as_slice()))
-            .collect();
         let end = count.map(|count| first.saturating_add(count));
         let mut number = first;
         let mut ending = None;
@@ -202,16 +205,20 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
             if left == 0 {
                 break;
             }
+            if self.plan.stopped() {
+                return Err(SavePlanFailure::Stopped);
+            }
             let records = self
                 .lookup
                 .records(number, left)
                 .map_err(SavePlanFailure::Lookup)?;
             let read = records.len();
             for located in records {
-                let row = cells
-                    .get(&RowId::Source(number))
-                    .copied()
-                    .unwrap_or_default();
+                let row = edited
+                    .binary_search_by_key(&RowId::Source(number), |(row, _)| *row)
+                    .ok()
+                    .and_then(|at| edited.get(at))
+                    .map_or(&[][..], |(_, cells)| cells.as_slice());
                 self.restructured_record(number, &located, row)?;
                 ending = Some(located.record().terminator());
                 number = number.saturating_add(1);
@@ -1517,8 +1524,12 @@ mod tests {
     fn a_stopped_sink_stops_the_plan() {
         struct Broken;
         impl PlanSink for Broken {
-            fn copy(&mut self, _: u64, _: u64) {}
-            fn text(&mut self, _: &str) {}
+            fn copy(&mut self, _: u64, _: u64) {
+                panic!("stopped before output");
+            }
+            fn text(&mut self, _: &str) {
+                panic!("stopped before output");
+            }
             fn stopped(&self) -> bool {
                 true
             }
@@ -1541,6 +1552,64 @@ mod tests {
             &mut Broken,
         );
         assert_eq!(stopped, Err(SavePlanFailure::Stopped));
+        assert_eq!(lookup.lookups, 0);
+    }
+
+    #[test]
+    fn stopping_while_collecting_edits_never_reads_the_source() {
+        struct Stop(core::cell::Cell<usize>);
+        impl PlanSink for Stop {
+            fn copy(&mut self, _: u64, _: u64) {
+                panic!("stopped before output");
+            }
+            fn text(&mut self, _: &str) {
+                panic!("stopped before output");
+            }
+            fn stopped(&self) -> bool {
+                self.0.set(self.0.get() + 1);
+                self.0.get() == 2
+            }
+        }
+        let mut edits = CellEdits::empty();
+        for column in 0..3000 {
+            edits.set(RowId::Source(0), ColumnId::Source(column), text("x"));
+        }
+        let rows = RowOrder::whole();
+        let columns = ColumnOrder::whole();
+        let changes = TableChanges::new((&rows, &columns), &edits, shape());
+        let mut lookup = InMemory {
+            input: b"a,b\n",
+            lookups: 0,
+        };
+        let mut sink = Stop(core::cell::Cell::new(0));
+        assert_eq!(
+            write_plan(changes, &mut lookup, (4, Dialect::rfc4180()), &mut sink),
+            Err(SavePlanFailure::Stopped)
+        );
+        assert_eq!(sink.0.get(), 2);
+        assert_eq!(lookup.lookups, 0);
+    }
+
+    #[test]
+    fn restructured_reversed_rows_find_edits_by_source_identity() {
+        let input = b"a,b\nc,d\ne,f\n";
+        let mut rows = RowOrder::whole();
+        let last = rows.remove(2, 1);
+        rows.restore(0, last);
+        let middle = rows.remove(2, 1);
+        rows.restore(1, middle);
+        let mut columns = ColumnOrder::whole();
+        columns.insert(0, 1);
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(0), ColumnId::Source(1), text("B"));
+        edits.set(RowId::Source(2), ColumnId::Source(1), text("F"));
+        let plan = plan_with_columns(
+            input,
+            (&rows, &columns),
+            (&edits, AddedRowShape::new(3, LineEnding::Lf)),
+        )
+        .unwrap();
+        assert_eq!(apply(input, &plan), b",e,F\n,c,d\n,a,B\n");
     }
 
     /// 書き換えた行でも、触っていないセルの見た目のバイト列を保つ：BOM・最後の行の改行の無さ・末尾の区切り・

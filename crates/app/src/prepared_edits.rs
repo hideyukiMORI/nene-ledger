@@ -19,7 +19,13 @@ pub(crate) fn prepare(
     (format, shape, stopped): (TextFormat, AddedRowShape, &dyn Fn() -> bool),
 ) -> Result<(), SaveFailure> {
     let mut known = None;
-    edits.try_map_text(|row, column, value| {
+    edits.try_map_values(|row, column, value| {
+        if stopped() {
+            return Err(SaveFailure::Cancelled);
+        }
+        let nene_ledger_core::cell_value::CellValue::Text(value) = value else {
+            return Ok(());
+        };
         if rows.position_of(row).is_none() || columns.position_of(column).is_none() {
             return Ok(());
         }
@@ -109,6 +115,42 @@ fn ending_of(
 mod tests {
     use super::*;
     use nene_ledger_core::text_encoding::TextEncoding;
+
+    #[test]
+    fn normalization_can_stop_in_deleted_or_absent_edits() {
+        use nene_ledger_core::{cell_value::CellValue, column_id::ColumnId, dialect::Dialect};
+        use nene_ledger_scan::{source::Source, sparse_index::SparseIndex};
+        for value in [CellValue::Absent, CellValue::Text(String::from("x"))] {
+            let source = Source::from_bytes(b"a,b\n");
+            let index = SparseIndex::empty();
+            let format = TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180());
+            let mut lookup = ScanLookup::new(&source, &index, format);
+            let mut rows = RowOrder::whole();
+            rows.remove(0, 1);
+            let columns = ColumnOrder::whole();
+            let mut edits = CellEdits::empty();
+            for column in 0..3000 {
+                edits.set(RowId::Source(0), ColumnId::Source(column), value.clone());
+            }
+            let original = edits.clone();
+            let calls = core::cell::Cell::new(0_usize);
+            let stopped = || {
+                calls.set(calls.get() + 1);
+                calls.get() == 2
+            };
+            assert_eq!(
+                prepare(
+                    &mut edits,
+                    &mut lookup,
+                    (&rows, &columns),
+                    (format, AddedRowShape::new(2, LineEnding::Lf), &stopped)
+                ),
+                Err(SaveFailure::Cancelled)
+            );
+            assert_eq!(calls.get(), 2);
+            assert_eq!(edits, original);
+        }
+    }
 
     #[test]
     fn chunked_legacy_normalization_matches_the_canonical_full_value() {
