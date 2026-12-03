@@ -6,11 +6,15 @@ use core::ops::RangeInclusive;
 use crate::bounded_text::append;
 
 /// 値を変えずにHTMLへ逃がす。生成中に上限で止め、部分表を返さない。
-pub(crate) fn table_html(
-    rows: &[&[String]],
+pub(crate) fn table_html<'rows, Row, Cell>(
+    rows: &'rows [Row],
     columns: &[RangeInclusive<usize>],
     limit: usize,
-) -> Option<String> {
+    cell: Cell,
+) -> Option<String>
+where
+    Cell: Fn(&'rows Row, usize) -> &'rows str,
+{
     let mut html = String::new();
     append(
         &mut html,
@@ -25,7 +29,7 @@ pub(crate) fn table_html(
                 "<td style=\"mso-number-format:'\\@';white-space:pre-wrap\" x:str=\"",
                 limit,
             )?;
-            let cell = row.get(column).map_or("", String::as_str);
+            let cell = cell(row, column);
             // Excelは表示用HTMLの空白を畳む。値属性にも同じ文字列を置き、タブ・改行・前後空白を保つ。
             escape(&mut html, cell, limit)?;
             append(&mut html, "\">", limit)?;
@@ -60,6 +64,16 @@ fn escape(html: &mut String, cell: &str, limit: usize) -> Option<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn table_html(
+        rows: &[&[String]],
+        columns: &[RangeInclusive<usize>],
+        limit: usize,
+    ) -> Option<String> {
+        super::table_html(rows, columns, limit, |row, column| {
+            row.get(column).map_or("", String::as_str)
+        })
+    }
     use alloc::vec;
     use alloc::vec::Vec;
 

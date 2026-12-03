@@ -10,15 +10,28 @@ use crate::bounded_text::{append, fits};
 /// 欠けたセルは空。値は変えない（型を推し量らない・KEEP-01）。上限 `limit` byteを超えたら部分結果を返さない。
 #[must_use]
 pub fn tsv(rows: &[&[String]], columns: &[RangeInclusive<usize>], limit: usize) -> Option<String> {
+    tsv_cells(rows, columns, limit, |row, column| {
+        row.get(column).map_or("", String::as_str)
+    })
+}
+
+/// 選択したセルを必要な時だけ借用し、同じ上限付き生成経路へ渡す。
+pub(crate) fn tsv_cells<'rows, Row, Cell>(
+    rows: &'rows [Row],
+    columns: &[RangeInclusive<usize>],
+    limit: usize,
+    cell: Cell,
+) -> Option<String>
+where
+    Cell: Fn(&'rows Row, usize) -> &'rows str,
+{
     let mut text = String::new();
     for row in rows {
         for (index, column) in columns.iter().cloned().flatten().enumerate() {
             if index > 0 {
                 append(&mut text, "\t", limit)?;
             }
-            if let Some(cell) = row.get(column) {
-                push_field(&mut text, cell, limit)?;
-            }
+            push_field(&mut text, cell(row, column), limit)?;
         }
         append(&mut text, "\r\n", limit)?;
     }

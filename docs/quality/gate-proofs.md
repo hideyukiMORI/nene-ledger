@@ -2147,3 +2147,12 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - application all-target clippy、Windows lint、fmt-check、conformance552ファイル、差分空白、Windows release成功。独立読取レビューでUTF-8/倍化/上限/部分結果/共有HTMLに修正必須なし。naive bytecount・単独range配列・if_not_elseのlintは標準文字列処理と試験側記述を訂正し、依存や抑制を追加せず通した。
 - Windows実窓で5MiB編集値を表からコピーし、既存の容量超過通知、事前clipboard保持、欄から読み戻した5,242,880文字の完全一致、原本不変を確認。コピーを許可する上限や欄コピーの仕様は変えていない。
 - 最初の引用符入力の時間退行と再確保のメモリ増も測って修正した。詳細はbenchmarks第42節。前段読取/値複製/OS転送の総メモリや全条件の高速化は主張しない。FEATURES状態値、schema/依存/unsafe/`#[expect]`追加なし。Rust内のtsv関数は上限引数とOption返却へ更新し、全呼出しを同じ経路へ揃えた。
+
+## 168. コピー前段で選択外セルを複製しない（2026-12-03・GitHub Issue #707）
+
+- CLIP-01・KEEP-01・ARC-001/012・QLT-012/013/014。変更前ee71a3bでは小さい選択でも読込行の全列をto_strings/overlaidへ複製していた。選択外の32MiB編集値の隣のtinyをコピーする実Document経路で中央値11.33msを測定。変更後との同一入力比較はbenchmarks第43節。
+- copied_textは見出しと離れた選択の隙間を除いた行を借用し、選択列の値だけをTSV/HTML生成時に解決する。表示順→表位置→ColumnId→原本セル、編集Text優先・Absent/未編集Addedは空。借用overlaid_cellを従来の所有値経路と共有する。公開tsvは同じ上限付きtsv_cellsへ委譲し、別の整形実装を作らない。セル数分の参照行列も作らない。
+- `cargo test -p nene-ledger-application --locked --lib <filter>`：`tsv::`8、`html_copy`4、`projected_copy`2、`copying_`6、`ranges_on_the_same_rows`1、`a_huge_selection`1、`a_cut_row_says`1、`every_small_cut_overlap`1、`cutting_after_a_column_insert`1、`dragging_a_selected_column_header`1、`a_missing_cell_is_written`1。Linux/Windows各27件成功。Windows target test exeをWindows上で実行。
+- 新2件は巨大な選択外原本/編集値と、物理列移動＋表示順＋追加行列＋Absent＋短い行を確認。既存試験で見出し跨ぎ、離れた選択、切詰め通知、HTML超過時全拒否、内部ドラッグ、3,364条件のCut/貼付/Undo/Redoを照合した。
+- application all-target clippy、Windows lint、fmt-check、conformance552ファイル、差分検査成功。独立読取レビューは修正必須なし。最初のclosure lifetime不足、shadow_unrelated、needless_borrows_for_generic_argsは明示借用期間・変数名・引数を訂正し、抑制を増やさず解決。
+- OS転送/GUIを変更していないためGUI/Excel試験は繰り返していない。CutのUndo用原本収集、前段ファイル読取、入力保持はこの最適化に含めない。schema/依存/unsafe/`#[expect]`追加なし。機能状態値とM2範囲は不変。
