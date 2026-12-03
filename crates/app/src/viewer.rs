@@ -239,7 +239,8 @@ impl Viewer {
 
     fn saving_failed(&mut self, failure: &SavingFailure) {
         warn(&describe(failure));
-        self.document.save_failed(problem_of(failure));
+        self.document
+            .save_failed(problem_of(failure, self.reader.format().encoding()));
         self.check_outside();
     }
 
@@ -512,7 +513,8 @@ impl Viewer {
             Err(failure) => {
                 let failure = SavingFailure::Save(failure);
                 warn(&describe(&failure));
-                self.document.save_failed(problem_of(&failure));
+                self.document
+                    .save_failed(problem_of(&failure, self.reader.format().encoding()));
                 // 外からの変更で保存できなかったのなら、読み直すまで動かさない（ADR 0039）。
                 self.check_outside();
                 return;
@@ -2367,6 +2369,42 @@ mod tests {
         let outcome = state.handle(Intent::Confirm, 0);
         viewer.settle(outcome, window());
         finish_memory_save(viewer);
+    }
+
+    #[test]
+    fn unrepresentable_notice_names_the_bad_character_after_a_valid_prefix() {
+        for save_as in [false, true] {
+            let original = b"id,name\r\n1,keep\r\n";
+            let path = fixture(&format!("bad-character-{save_as}"), original);
+            let target = path.with_extension("saved");
+            let mut viewer = normalization_viewer(
+                &path,
+                TextFormat::new(TextEncoding::ShiftJis, Dialect::rfc4180()),
+            );
+            for character in "prefix-safe".chars() {
+                viewer.document.apply(Intent::Type(character), window());
+            }
+            viewer.document.apply(Intent::Confirm, window());
+            rename_first_header(&mut viewer, "prefix😀");
+            if save_as {
+                viewer.start_saving_as(&target);
+            } else {
+                viewer.start_saving();
+            }
+            let frame = viewer
+                .document
+                .frame(window(), viewer.preferences.theme().palette());
+            assert!(frame.commands().iter().any(|command| {
+                matches!(command, nene_ledger_core::draw_command::DrawCommand::Text { text, .. }
+                    if text == "1 行目 · 1 列目 の「😀」U+1F600 は Shift_JIS（CP932） で表せないので保存できませんでした（直してから Ctrl+S · 直した値は残っています）")
+            }), "{frame:?}");
+            assert!(viewer.document.has_unsaved());
+            assert!(viewer.saving.is_none());
+            assert!(!target.exists());
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+            drop(viewer);
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

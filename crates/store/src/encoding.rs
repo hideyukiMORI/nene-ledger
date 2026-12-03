@@ -1,6 +1,6 @@
 //! 書き換えた値を、原本の文字コードで符号化する（ADR 0025 の決定 1）。
 
-use encoding_rs::{EUC_JP, SHIFT_JIS, WINDOWS_1252};
+use encoding_rs::{EUC_JP, EncoderResult, Encoding, SHIFT_JIS, WINDOWS_1252};
 use nene_ledger_core::text_encoding::TextEncoding;
 
 /// `text` を `encoding` で符号化したバイト列（BOM を除く）。表せない字があれば `None`（SAVE-04・JP-03）。
@@ -8,7 +8,7 @@ use nene_ledger_core::text_encoding::TextEncoding;
 /// UTF-16 は `encoding_rs` が符号化しないので、ここで書く。
 #[must_use]
 pub fn encoded(text: &str, encoding: TextEncoding) -> Option<Vec<u8>> {
-    let table = match encoding {
+    match encoding {
         TextEncoding::Utf8 | TextEncoding::Utf8WithBom => return Some(text.as_bytes().to_vec()),
         TextEncoding::Utf16LeWithBom | TextEncoding::Utf16Le => {
             return Some(text.encode_utf16().flat_map(u16::to_le_bytes).collect());
@@ -16,12 +16,43 @@ pub fn encoded(text: &str, encoding: TextEncoding) -> Option<Vec<u8>> {
         TextEncoding::Utf16BeWithBom | TextEncoding::Utf16Be => {
             return Some(text.encode_utf16().flat_map(u16::to_be_bytes).collect());
         }
-        TextEncoding::ShiftJis => SHIFT_JIS,
-        TextEncoding::EucJp => EUC_JP,
-        TextEncoding::Windows1252 => WINDOWS_1252,
-    };
-    let (bytes, _, unmappable) = table.encode(text);
+        TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252 => {}
+    }
+    let (bytes, _, unmappable) = legacy(encoding)?.encode(text);
     (!unmappable).then(|| bytes.into_owned())
+}
+
+/// 既存の符号化表で表せない最初の文字。Unicodeならすべて表せる。
+/// 固定長の出力バッファを使い、長い正常な接頭辞でも値全体の複製は作らない。
+#[must_use]
+pub fn first_unrepresentable(text: &str, encoding: TextEncoding) -> Option<char> {
+    let mut encoder = legacy(encoding)?.new_encoder();
+    let mut remaining = text;
+    let mut bytes = [0_u8; 1024];
+    loop {
+        let (result, read, _written) =
+            encoder.encode_from_utf8_without_replacement(remaining, &mut bytes, true);
+        match result {
+            EncoderResult::InputEmpty => return None,
+            EncoderResult::Unmappable(character) => return Some(character),
+            EncoderResult::OutputFull => remaining = &remaining[read..],
+        }
+    }
+}
+
+/// 書込みと問題文字の案内が共有する旧来文字コードの写像。
+const fn legacy(encoding: TextEncoding) -> Option<&'static Encoding> {
+    match encoding {
+        TextEncoding::ShiftJis => Some(SHIFT_JIS),
+        TextEncoding::EucJp => Some(EUC_JP),
+        TextEncoding::Windows1252 => Some(WINDOWS_1252),
+        TextEncoding::Utf8
+        | TextEncoding::Utf8WithBom
+        | TextEncoding::Utf16Le
+        | TextEncoding::Utf16LeWithBom
+        | TextEncoding::Utf16Be
+        | TextEncoding::Utf16BeWithBom => None,
+    }
 }
 
 #[cfg(test)]
@@ -45,5 +76,30 @@ mod tests {
         );
         assert_eq!(encoded("😀", TextEncoding::ShiftJis), None);
         assert_eq!(encoded("日", TextEncoding::Windows1252), None);
+    }
+    #[test]
+    fn unrepresentable_character_follows_the_actual_encoding_after_a_long_prefix() {
+        for (encoding, prefix, expected) in [
+            (TextEncoding::ShiftJis, "prefix日本髙﨑¥", '😀'),
+            (TextEncoding::EucJp, "prefix日本", '😀'),
+            (TextEncoding::Windows1252, "prefixé€", '日'),
+        ] {
+            let writable = prefix.repeat(2048);
+            assert_eq!(first_unrepresentable(&writable, encoding), None);
+            let text = format!("{writable}{expected}𠮷");
+            assert_eq!(encoded(&text, encoding), None);
+            assert_eq!(first_unrepresentable(&text, encoding), Some(expected));
+        }
+        for encoding in [
+            TextEncoding::Utf8,
+            TextEncoding::Utf8WithBom,
+            TextEncoding::Utf16Le,
+            TextEncoding::Utf16LeWithBom,
+            TextEncoding::Utf16Be,
+            TextEncoding::Utf16BeWithBom,
+        ] {
+            assert_eq!(first_unrepresentable("日本😀𠮷", encoding), None);
+            assert!(encoded("日本😀𠮷", encoding).is_some());
+        }
     }
 }

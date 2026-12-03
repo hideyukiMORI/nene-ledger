@@ -1879,3 +1879,15 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 設定スキーマ・依存・抑制の追加なし。書き出しの別文字コード変換はこの修正の対象外。性能改善の主張、IMEと施主自身の操作確認はしていない。機械固有のログ・画像の所在は内部日報に残す。
 - Windows：対象のテストexeを実行し、appの `roundtrip` 16件、`reading_memory` 6件、`saving::tests` 13件、`exporting::tests` 6件、storeの `saving` 19件が成功（Linux専用2件なし）。試験起動スクリプトで最初はapp名のハイフンと下線を取り違えてstoreだけ実行されたため、実行ログの件数で気づき修正してappを実行した。Linuxの `exporting::tests` 6件も成功。Windows GUI候補のSHA-256は `e2436be7743395b22d14b3b4d0fd189413c77abbd8abfde75160cfcfe8eb60c0`。
 - `make fmt-check lint lint-windows conformance` 成功（521ファイル）、`make build-windows` 成功。保存用の差分コピーを移動して戻し、追加の全差分コピーは作らない。変換の一時領域はセル単位で、改行を含む編集値だけ元の行終端を参照する。追加の時間計測はしていない。
+
+
+## 144. 保存できない文字をセルの先頭文字と取り違えない（GitHub Issue #659・FR-023・SAVE-04・JP-03・ARC-001）
+
+- 2026-12-03。通常保存の符号化検査は書けないセル値全体を返すが、案内への変換が先頭の1文字を使っていた。Shift_JISで見出し `prefix😀` と正常な本文 `prefix-safe` を編集すると、書ける `p` U+0070を「表せない」と案内し、正常な本文まで含む2セルを数えた。保存拒否自体は動いていた。
+- storeの符号化表を `encoded` と `first_unrepresentable` が共有する。案内は実際の保存文字コードで、置換なしのencoderが返す最初の符号化不能文字を使う。1024バイトの作業領域を繰り返し使い、長い正常な接頭辞も読み切る。Unicodeは全字を表せる。失敗の元データ・拒否・未保存編集保持の経路は変えない。
+- `unrepresentable_notice_names_the_bad_character_after_a_valid_prefix` は通常保存と別名保存の案内文、正常なセルを含めないこと、元バイト・編集保持・保存先未作成を確認。修正済みの試験で旧先頭文字の処理へ戻す負の対照は `p` と2セルの実際の描画命令で失敗し、補正後は成功。
+- `unrepresentable_character_follows_the_actual_encoding_after_a_long_prefix` はShift_JIS・EUC-JP・Windows-1252の2,048回繰返し接頭辞の後の最初の不能文字、書ける長い値、Unicode6形式を確認。Shift_JISで書ける髙・﨑・往復注意の¥を誤って不能としない。
+- Linux：`cargo test -p nene-ledger saving::tests` 13件、`unrepresentable_notice_names` 1件（通常/別名の2条件）、`exporting::tests` 6件、`cargo test -p nene-ledger-application unrepresentable` 4件、`cargo test -p nene-ledger-store --lib encoding::tests` 2件、`--test saving` 21件。合計47件成功。
+- Windows：テストexeでstore encoding2件・saving19件（Linux専用2なし）、appの案内1件・saving13件・exporting6件、合計41件成功。GUIは修正前の `p` U+0070・2セルと、修正後の😀 U+1F600の画像を照合。原本不変と編集欄 `prefix😀` の保持は両候補でassert。修正後候補SHA-256 `c70603bda2f7fae46ff4c23d145c64d40d0de597641d6a47bc8fd1717c9330e1`。
+- 試行中の修正：試験から非公開noticeへアクセスしようとしてコンパイル失敗したため公開の描画結果へ変更。1セル時に件数を省く既存表示を試験が誤認していたため実際の仕様どおりの全文比較へ変更し、その後に負の対照を実行した。GUI補助の破棄キーをNと誤指定して終了待ちとなり、自分の試験プロセスを終了した。既存のDへ直した再試行は通常終了。これらを製品退行とは扱わない。
+- `make fmt-check lint lint-windows conformance` 成功（521ファイル）、`make build-windows` 成功。依存・設定スキーマ・抑制の追加なし。一覧画面・置換候補はこの修正の対象外、機能状態は据え置く。IME・施主自身の操作・性能改善は主張しない。機械固有の証跡位置は内部日報へ記録。
