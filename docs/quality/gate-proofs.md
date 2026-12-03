@@ -1938,3 +1938,19 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 独立読取レビューで描画/測定の集約、clip/パス/状態、位置・量子化、割当てを確認し、具体的欠陥なし。大量の非文字は1字ずつ枠を描くコストがありbenchmarks34に記録。未対応の字体を補う#665とは切り分けた。
 - 試行：字体probeでcairo-rsのtext_to_glyphsを3要素と仮定してcompile失敗、実APIの2要素へ訂正。そのprobeの非文字でInvalidStringを発見し、製品で再現した。最初の描画案はglyph0を幅に縮尺する形、レビュー助言を受け字体に依存しない枠へ整理。lintが試験の結合文字リテラルの非NFCを検出し、同じ値のUnicodeエスケープへ変更。ゲート緩和・抑制なし。
 - ADR0016へ実装補足。依存・設定スキーマ・unsafe・`#[expect]`追加なし。セル値や機能状態は変更しない。一般文字の字体fallback、複雑な組版、Windowsの描画変更は含めない。
+
+
+## 148. X11の欠落字だけを既存字体で補完し字送りを合わせる（GitHub Issue #665・ARC-001/011・QLT-012/014）
+
+- 2026-12-03。第145節の問題一覧でU+1F600が欠落表示となり、本文/詳細も同じことを確認。Noto Sans CJK JPではglyph0、generic sans-serifでは実glyphを持つと実測した。一方、𠮷/𩸽は基本字体にありgeneric字体には無いため、基本字体を丸ごと替えない。
+- `cairo_glyph_run` が元のglyph配置と幅を共有し、欠落があるrunだけ `cairo_mapping` で単独文字のglyph index・x/y・累積advance・全体幅と一致するか確かめる。一致した場合だけ欠落の送りをCharAdvancesと同じ0/国へ合わせ、描けるならgeneric sans-serifで代替する。元配置が一致しない場合は元のglyph列と幅を維持する。単独変換はrun内の同じ文字で再利用する。
+- 代替字体にも無い文字は欠落の枠。横縮尺は送り幅を合わせるが字形の張り出しを保証するものではなく、既存clipを保持する。ゼロ幅は進めない。原文字列・byte range・クリップボード・保存値は変えない。非文字保護は第147節の同じ境界を使う。
+- `simple_mapping_rejects_reverse_order_adjusted_positions_and_wrong_advance` は同じUTF-8長でも逆順/位置補正/全体幅差/複数glyphを拒否。`supported_glyph_runs_keep_pixels_and_advance_of_the_existing_renderer` はASCII・和文・結合文字の従来描画と画素/送り一致。`fallback_keeps_the_font_and_advance_for_supported_and_missing_characters` は字体/位置復元とゼロ幅を確認する。
+- `missing_glyph_runs_match_cursor_advance_at_every_zoom` は絵文字・未割当・音楽記号・U+FFEF/U+FFBEを全12倍率で確認。`fallback_span_uses_the_same_edges_as_the_cursor_metrics` は125%で絵文字と欠落字の元byte範囲の選択端を確認。第147節の66非文字/NUL・選択・倍率も成功している。
+- 読取レビューで、U+FFEF等の直接実測範囲ではカーソルだけ旧字体幅が残ると判明。試験追加で50%の `A<U+FFEF>B` が描画832対カーソル1024 subpixelと失敗した。直接実測も共通advanceへ通して修正し、全倍率で成功。再レビューで循環呼出しが無いことと修正を確認、追加欠陥なし。
+- `cargo test -p nene-ledger-ui-x11 cairo_` 7件、`... frame_surface` 8件、合計15件成功。ui-x11全target clippy、`make fmt-check conformance` 成功（539ファイル）、Linux releaseビルド成功。Windows描画は変更していないため再試験しない。
+- 実機X11：表/編集/詳細/検索/文字コード問題一覧で絵文字と稀な漢字を確認。66非文字＋NUL、非文字名のファイルも併用し、表と編集のコピーは元値と完全一致、検索/一覧は生存、原本全バイト不変。画面を目視確認。候補SHA-256 `9a45253426a159d35b44b9d0a50aeda39df35e488c7cac8e6fdd66e1cdebc5dc`。この候補後の直接実測範囲の修正はUFFEF/FFBEの単体試験で検証し、不変のGUI条件を再利用した。
+- 試行：クラスタのglyph数/UTF-8長だけを使う初期案は、cairo-rsが方向フラグを返さないため不十分とのレビューを受け、単独配置一致の確認へ修正。旧試験の「字体にない未割当字も元幅と一致」という期待は新しい幅補正と衝突し、通常字の画素同値/非文字分類/欠落幅一致へ分けた。Glyph/TextClusterにはPartialEqがないため型全体の比較はcompile失敗し、復元を確かめるglyph index比較へ修正。ゲート緩和・抑制なし。
+- ADR0016補足、LANG-04の説明のみ更新（未着手の状態は維持）。新依存・設定・unsafe・`#[expect]`なし。一般の複雑な組版/双方向テキスト/絵文字列合成は実装しない。利用可能な字体に依存する。通常文字の追加処理と代替描画の費用はbenchmarks35に記録。
+
+- 追加境界：generic字体が自然advance0のU+05B0を持っていても、正幅だけをsupportedとした初稿は枠へ落としていた。自然幅0も描き、縮尺は双方が正幅の場合だけ適用。`zero_natural_advance_keeps_ink_and_the_requested_cursor_width` は指定幅0/8で実glyphと画素一致、非空描画、指定した現在位置を検査する。U+05B0を既存カーソル規則も0幅と誤認した最初の試験は失敗した。coreでは1幅であり、規則は変えず自然幅と指定幅を分離して修正した。独立レビューもこの区別を指摘し、描画修正自体を確認した。

@@ -370,7 +370,7 @@
 | LANG-01 | 6 言語の画面（日本語・English・简体中文・繁體中文・한국어・Español）。文言は core の 1 表 | 1 | 未着手 | FR-034 | 少 | ADR 0011・文言は仮の日本語を各所に直に書いている（Issue #21・#41 など）。core の文言の表と 6 言語はまだ |
 | LANG-02 | 既定は OS の言語に従う（起動時に観測・分からなければ English） | 1 | 未着手 | FR-034 | 少 | ADR 0011・OS の言語はまだ読まない |
 | LANG-03 | 切り替えがその場で全部の語に効き、版付きの設定に残る | 1 | 未着手 | FR-034 | 少 | ADR 0011・切り替えも設定への保存もまだ（設定の v1 に残すのは配色・拡大・詳細ペインだけ・Issue #40） |
-| LANG-04 | 言語ごとの字形の選び直し（X11）・地域名の受け渡し（DirectWrite） | 1 | 未着手 | FR-034 | 無 | ADR 0011・字体は Noto Sans CJK JP の固定（Issue #20）。言語ごとの字形の選び直しと DirectWrite はまだ |
+| LANG-04 | 言語ごとの字形の選び直し（X11）・地域名の受け渡し（DirectWrite） | 1 | 未着手 | FR-034 | 無 | ADR 0011・基本字体は Noto Sans CJK JP（Issue #20）。GitHub Issue #665で、単純配置を確認した欠落字だけgeneric sans-serifで補完する（gate-proofs第148節）。言語ごとの字形の選び直しと DirectWrite はまだ |
 
 ## 27. 配色テーマ（THEME）
 

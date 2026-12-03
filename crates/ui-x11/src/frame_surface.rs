@@ -14,8 +14,8 @@ use nene_ledger_core::text_role::TextRole;
 use crate::pixels::to_pixels;
 use crate::ui_failure::UiFailure;
 
-/// 字体の名前。🔴 設定（表示言語・字体）を入れるまでの仮。日本語の字を持つ字体を名指しする
-/// （cairo の簡易な文字の API は字ごとの代わりの字体を探さない）。
+/// 基本字体の名前。設定（表示言語・字体）を入れるまで、日本語の字を持つ字体を名指しする。
+/// 欠落字だけの補完は `cairo_glyph_run` が担う（cairo自身の自動fallbackではない）。
 const FONT_FAMILY: &str = "Noto Sans CJK JP";
 
 /// 字の大きさ（物理画素）。窓の部品の字と、100% の中身の字。X11 の画面の倍率は当面 100%（Xft.dpi などを読むのは別の Issue・Issue #58）。
@@ -65,9 +65,7 @@ pub(crate) fn measure_advances(zoom: ZoomLevel) -> Result<CharAdvances, UiFailur
     set_font(&context, content_size(zoom));
     let mut advances = CharAdvances::uniform(to_pixels(context.text_extents("0")?.x_advance()));
     for character in CharAdvances::measured_characters() {
-        let advance = context
-            .text_extents(character.encode_utf8(&mut [0_u8; 4]))?
-            .x_advance();
+        let advance = crate::cairo_text::advance(&context, character.encode_utf8(&mut [0_u8; 4]))?;
         advances.set(character, subpixels(advance));
     }
     advances.set_wide(subpixels(context.text_extents("国")?.x_advance()));
@@ -351,5 +349,52 @@ mod tests {
                 assert_eq!((pixel(left, 0), pixel(left, 3)), (0, 0));
             })
             .unwrap();
+    }
+    #[test]
+    fn missing_glyph_runs_match_cursor_advance_at_every_zoom() {
+        for percent in [50, 67, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300] {
+            let zoom = ZoomLevel::from_percent(percent).unwrap();
+            let expected = measure_advances(zoom).unwrap();
+            let surface = ImageSurface::create(Format::Rgb24, 1, 1).unwrap();
+            let context = Context::new(&surface).unwrap();
+            set_font(&context, content_size(zoom));
+            for text in ["A😀B", "A\u{378}B", "A𝄞B", "A\u{ffef}B", "A\u{ffbe}B"] {
+                let actual = subpixels(crate::cairo_text::advance(&context, text).unwrap());
+                let expected_width = text.chars().map(|ch| expected.of(ch)).sum::<u32>();
+                assert_eq!(actual, expected_width, "{percent}% {text:?}");
+            }
+        }
+    }
+    #[test]
+    fn fallback_span_uses_the_same_edges_as_the_cursor_metrics() {
+        let zoom = ZoomLevel::from_percent(125).unwrap();
+        let metrics = measure_advances(zoom).unwrap();
+        for (text, end) in [("A😀B", 5), ("A\u{378}B", 3)] {
+            let left = metrics.width("A");
+            let right = metrics.width(&text[..end]);
+            let frame = Frame::new(
+                PixelSize::new(120, 8),
+                vec![DrawCommand::TextSpan {
+                    baseline: PixelPoint::new(0, 3),
+                    text: String::from(text),
+                    start: 1,
+                    end,
+                    band: PixelRect::new(PixelPoint::new(0, 1), PixelSize::new(120, 2)),
+                    color: Color::new(255, 255, 255),
+                    ink: Color::new(255, 255, 255),
+                    role: TextRole::Content,
+                }],
+            );
+            let painted = paint(&frame, zoom).unwrap();
+            painted
+                .with_data(|bytes| {
+                    let pixel = |x: u32| bytes[480 + usize::try_from(x).unwrap() * 4];
+                    assert_eq!(pixel(left - 1), 0);
+                    assert_eq!(pixel(left), 255);
+                    assert_eq!(pixel(right - 1), 255);
+                    assert_eq!(pixel(right), 0);
+                })
+                .unwrap();
+        }
     }
 }
