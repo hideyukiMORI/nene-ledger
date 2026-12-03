@@ -71,3 +71,9 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 最新の保存取消修正#727を含むコードから、ローカル試験用Identityの0.1.3.0 x64 MSIXを2回構築した。makepri/makeappx成功、同梱exe・LICENSE・著作権表示・各PNGの一致、manifestとZIPの検査はgate-proofs第179節。以前の固定作業領域は削除せず、実行ごとの専用領域を使う。`CARGO_TARGET_DIR`を指定した場合もCargoに出力先を問い合わせる。
 
 これは包みの構築確認であり、最新候補のインストール・WACK・Store認定を済ませた記録ではない。正式な製品IDは引き続き未設定。作業領域は検証用に残して場所を出力するため、内容を保存してから不要な領域を片付ける。
+
+## 2026-12-03 のパッケージ内起動確認（GitHub Issue #731）
+
+上の2回目のlayoutを、開発者モードで`Add-AppxPackage -Register <layout>\AppxManifest.xml`により登録し、`Invoke-CommandInDesktopPackage`で専用CSVを開いた。日本語・引用されたカンマ・先頭ゼロを含む表示、通常終了、登録解除、CSV原本不変を確認（gate-proofs第180節）。開発用のlayout登録では`-DisableDevelopmentMode`を付けない。
+
+これは署名済みパッケージの通常インストール/更新試験とは別。WACKは未実行、正式Identityも未設定であり、Store提出の準備完了とはしていない。
