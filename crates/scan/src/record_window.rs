@@ -30,4 +30,18 @@ impl RecordWindow {
     pub fn last_mark(&self) -> Option<Mark> {
         self.last
     }
+    /// 完全に読んだ最後の行の次の始まり。長行の境界を再走査せず順に読むための目印。
+    /// 最後の行を途中までしか読めなかった場合は返さない。
+    #[must_use]
+    pub fn following_mark(&self) -> Option<Mark> {
+        let last = self.records.last()?;
+        if last.is_truncated() {
+            return None;
+        }
+        let number = self.last?.record().checked_add(1)?;
+        let offset = last
+            .offset()
+            .checked_add(u64::try_from(last.bytes().len()).ok()?)?;
+        Some(Mark::new(number, offset))
+    }
 }

@@ -195,7 +195,7 @@ fn spawn_saving(
         reader.index_copy(),
         reader.source_length(),
     );
-    let produce = move |sink: &mut dyn PlanSink| {
+    let produce = move |sink: &mut dyn PlanSink, _stopped: &dyn Fn() -> bool| {
         let mut lookup = ScanLookup::new(&source, &index, format);
         crate::prepared_edits::prepare(
             &mut edits,

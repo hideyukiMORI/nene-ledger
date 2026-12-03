@@ -8,7 +8,9 @@ use nene_ledger_scan::record_range::RecordRange;
 use nene_ledger_scan::scan_failure::ScanFailure;
 use nene_ledger_scan::source::Source;
 use nene_ledger_scan::sparse_index::SparseIndex;
-use nene_ledger_scan::windowing::{read_records_after, read_records_stoppable};
+use nene_ledger_scan::windowing::{
+    read_records_after, read_records_prefix, read_records_stoppable,
+};
 
 /// 原本のレコードを、範囲の取り出しで引く。最近 2 回に引いたレコードの始まりを覚えておき、番号の順に引くときは目印からでなく
 /// そこから探す（GitHub Issue #209）。2 つ覚えるのは、保存の計画が区間の終わりを先に引いてから、区間の中の行を順に引くため
@@ -44,16 +46,11 @@ impl<'a> ScanLookup<'a> {
             ..Self::new(source, index, format)
         }
     }
-}
-
-impl RecordLookup for ScanLookup<'_> {
-    type Failure = ScanFailure;
-
-    fn record(&mut self, number: u64) -> Result<Option<LocatedRecord>, ScanFailure> {
-        Ok(self.records(number, 1)?.into_iter().next())
-    }
-
-    fn records(&mut self, first: u64, count: usize) -> Result<Vec<LocatedRecord>, ScanFailure> {
+    fn read_prefix(
+        &mut self,
+        (first, count): (u64, usize),
+        byte_limit: Option<usize>,
+    ) -> Result<Vec<LocatedRecord>, ScanFailure> {
         let best = self
             .known
             .into_iter()
@@ -61,14 +58,25 @@ impl RecordLookup for ScanLookup<'_> {
             .filter(|mark| mark.record() <= first)
             .max_by_key(|mark| mark.record());
         let range = (RecordRange::new(first, count), best);
-        let window = match self.stopped {
-            Some(stopped) => {
+        let window = match (byte_limit, self.stopped) {
+            (Some(limit), stopped) => read_records_prefix(
+                self.source,
+                (self.index, self.format),
+                (range.0, range.1, limit),
+                || stopped.is_some_and(|stopped| stopped()),
+            )?,
+            (None, Some(stopped)) => {
                 read_records_stoppable(self.source, (self.index, self.format), range, stopped)?
             }
-            None => read_records_after(self.source, self.index, self.format, range)?,
+            (None, None) => read_records_after(self.source, self.index, self.format, range)?,
         };
         if let Some(mark) = window.last_mark() {
             self.known = [self.known[1], Some(mark)];
+        }
+        if byte_limit.is_some()
+            && let Some(next) = window.following_mark()
+        {
+            self.known = [window.last_mark(), Some(next)];
         }
         Ok(window
             .records()
@@ -82,5 +90,79 @@ impl RecordLookup for ScanLookup<'_> {
                 )
             })
             .collect())
+    }
+}
+
+impl RecordLookup for ScanLookup<'_> {
+    type Failure = ScanFailure;
+
+    fn record(&mut self, number: u64) -> Result<Option<LocatedRecord>, ScanFailure> {
+        Ok(self.records(number, 1)?.into_iter().next())
+    }
+
+    fn records(&mut self, first: u64, count: usize) -> Result<Vec<LocatedRecord>, ScanFailure> {
+        self.read_prefix((first, count), None)
+    }
+
+    fn records_prefix(
+        &mut self,
+        first: u64,
+        count: usize,
+        byte_limit: usize,
+    ) -> Result<Vec<LocatedRecord>, ScanFailure> {
+        self.read_prefix((first, count), Some(byte_limit))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nene_ledger_core::dialect::Dialect;
+    use nene_ledger_core::text_encoding::TextEncoding;
+    use nene_ledger_core::unclosed_quote::UnclosedQuote;
+
+    #[test]
+    fn bounded_lookup_continues_at_the_next_row_for_multibyte_and_literal_input() {
+        for encoding in [
+            TextEncoding::Utf8,
+            TextEncoding::ShiftJis,
+            TextEncoding::Utf16LeWithBom,
+            TextEncoding::Utf16BeWithBom,
+        ] {
+            let text = "表,名前\r\n1,\"二\n行\"\r\n\n末尾,\"未閉鎖\n3,終端";
+            let bytes = nene_ledger_store::encoding::encoded(text, encoding).unwrap();
+            let source = Source::from_bytes(&bytes);
+            let format = TextFormat::new(
+                encoding,
+                Dialect::rfc4180().with_unclosed_quote(UnclosedQuote::Literal),
+            );
+            assert_lookup_prefixes(&source, format);
+        }
+    }
+
+    fn assert_lookup_prefixes(source: &Source, format: TextFormat) {
+        let index = SparseIndex::empty();
+        let expected = ScanLookup::new(source, &index, format)
+            .records(0, 100)
+            .unwrap();
+        for budget in [0, 1, 7, 20, 1024] {
+            let mut lookup = ScanLookup::new(source, &index, format);
+            let actual = lookup_all_prefixes(&mut lookup, budget);
+            assert_eq!(actual, expected, "budget={budget} format={format:?}");
+            assert_eq!(lookup.records(0, 100).unwrap(), expected);
+        }
+    }
+
+    fn lookup_all_prefixes(lookup: &mut ScanLookup<'_>, budget: usize) -> Vec<LocatedRecord> {
+        let mut actual = Vec::new();
+        loop {
+            let prefix = lookup
+                .records_prefix(u64::try_from(actual.len()).unwrap(), 3, budget)
+                .unwrap();
+            if prefix.is_empty() {
+                return actual;
+            }
+            actual.extend(prefix);
+        }
     }
 }

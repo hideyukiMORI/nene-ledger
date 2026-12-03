@@ -13,7 +13,7 @@ use nene_ledger_scan::decoding::decode_into;
 use nene_ledger_scan::scan_failure::ScanFailure;
 use nene_ledger_scan::source::Source;
 use nene_ledger_scan::sparse_index::SparseIndex;
-use nene_ledger_store::encoding::first_unrepresentable;
+use nene_ledger_store::encoding::first_unrepresentable_checked;
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 
@@ -60,10 +60,10 @@ pub(crate) fn start_exporting(
         index: reader.index_copy(),
         format: reader.format(),
     };
-    let produce = move |sink: &mut dyn PlanSink| {
+    let produce = move |sink: &mut dyn PlanSink, stopped: &dyn Fn() -> bool| {
         let owned = TableChanges::new((&rows, &columns), &edits, added);
         table
-            .export(owned, (encoding, shape, confirmed), sink)
+            .export(owned, (encoding, shape, confirmed), (sink, stopped))
             .map(|()| nene_ledger_core::cell_edits::CellEdits::empty())
     };
     #[cfg(windows)]
@@ -92,57 +92,84 @@ impl Table {
         &self,
         changes: TableChanges<'_>,
         (encoding, shape, confirmed): (TextEncoding, ExportShape, bool),
-        sink: &mut dyn PlanSink,
+        (sink, stopped): (&mut dyn PlanSink, &dyn Fn() -> bool),
     ) -> Result<(), SaveFailure> {
-        let format = self.format;
-        let decode = |bytes: &[u8]| {
-            let mut text = String::new();
-            decode_into(format.encoding(), bytes, &mut text);
-            text
-        };
         if !writes_every_character(encoding) {
-            let mut lookup = ScanLookup::new(&self.source, &self.index, format);
-            let found = count_cells(
-                changes,
-                (&mut lookup, format.dialect(), decode),
-                (
-                    |text: &str| first_unrepresentable(text, encoding),
-                    |text: &str| {
-                        (encoding == TextEncoding::ShiftJis)
-                            .then(|| nene_ledger_core::shift_jis_roundtrip::first_risk(text))
-                            .flatten()
-                    },
-                    || sink.stopped(),
-                ),
-            )
-            .map_err(|failure| unplannable(&failure))?;
-            if let Some((row, column)) = found.first() {
-                return Err(SaveFailure::UnrepresentableCells {
-                    count: found.count(),
-                    row,
-                    column,
-                });
-            }
-            if !confirmed && let Some((row, column)) = found.roundtrip_first() {
-                return Err(SaveFailure::RoundtripCells {
-                    count: found.roundtrip_count(),
-                    row,
-                    column,
-                });
-            }
+            self.inspect(changes, (encoding, confirmed), stopped)?;
         }
         if !encoding.bom().is_empty() {
             sink.text(BYTE_ORDER_MARK);
         }
-        let mut lookup = ScanLookup::new(&self.source, &self.index, format);
+        let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), stopped);
         write_export(
             changes,
-            (&mut lookup, format.dialect(), decode),
+            (&mut lookup, self.format.dialect(), |bytes| {
+                self.decode(bytes)
+            }),
             shape,
             sink,
         )
         .map_err(|failure| unplannable(&failure))
     }
+
+    fn inspect(
+        &self,
+        changes: TableChanges<'_>,
+        (encoding, confirmed): (TextEncoding, bool),
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<(), SaveFailure> {
+        let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), stopped);
+        let found = count_cells(
+            changes,
+            (&mut lookup, self.format.dialect(), |bytes| {
+                self.decode(bytes)
+            }),
+            (
+                |text: &str| {
+                    first_unrepresentable_checked(text, encoding, stopped)
+                        .continue_value()
+                        .flatten()
+                },
+                |text: &str| roundtrip_risk(text, encoding, stopped),
+                stopped,
+            ),
+        )
+        .map_err(|failure| unplannable(&failure))?;
+        if stopped() {
+            return Err(SaveFailure::Cancelled);
+        }
+        if let Some((row, column)) = found.first() {
+            return Err(SaveFailure::UnrepresentableCells {
+                count: found.count(),
+                row,
+                column,
+            });
+        }
+        if !confirmed && let Some((row, column)) = found.roundtrip_first() {
+            return Err(SaveFailure::RoundtripCells {
+                count: found.roundtrip_count(),
+                row,
+                column,
+            });
+        }
+        Ok(())
+    }
+
+    fn decode(&self, bytes: &[u8]) -> String {
+        let mut text = String::new();
+        decode_into(self.format.encoding(), bytes, &mut text);
+        text
+    }
+}
+
+/// 同じ往復判定の途中でも取消を受ける。
+fn roundtrip_risk(text: &str, encoding: TextEncoding, stopped: &dyn Fn() -> bool) -> Option<char> {
+    if encoding != TextEncoding::ShiftJis {
+        return None;
+    }
+    nene_ledger_core::shift_jis_roundtrip::first_risk_checked(text, stopped)
+        .continue_value()
+        .flatten()
 }
 
 /// 書き出しの中身を作れなかった理由を、保存の失敗にする。
