@@ -58,12 +58,13 @@ impl Splitter {
         let cuts: Vec<(usize, usize)> = match self.kind {
             SplitKind::Literal => value
                 .match_indices(self.text.as_str())
+                .take(MAX_PARTS.saturating_sub(1))
                 .map(|(start, found)| (start, start.saturating_add(found.len())))
                 .collect(),
             SplitKind::Pattern => self
                 .pattern
                 .as_ref()
-                .map(|pattern| pattern.spans(value))
+                .map(|pattern| pattern.spans_up_to(value, MAX_PARTS.saturating_sub(1)))
                 .unwrap_or_default()
                 .into_iter()
                 .map(|span| (span.start, span.end))
@@ -103,13 +104,11 @@ fn parsed_widths(text: &str) -> Option<Vec<usize>> {
 
 /// 値 `value` を、字の数 `widths` で切る位置（長さ 0 の切れ目の並び）。値が短ければ、そこまで。
 fn width_cuts(value: &str, widths: &[usize]) -> Vec<(usize, usize)> {
-    let starts: Vec<usize> = value.char_indices().map(|(at, _)| at).collect();
-    let mut cuts = Vec::with_capacity(widths.len());
-    let mut position = 0_usize;
-    for &width in widths {
-        position = position.saturating_add(width);
-        match starts.get(position) {
-            Some(&at) => cuts.push((at, at)),
+    let mut starts = value.char_indices().skip(1);
+    let mut cuts = Vec::with_capacity(widths.len().min(MAX_PARTS.saturating_sub(1)));
+    for &width in widths.iter().take(MAX_PARTS.saturating_sub(1)) {
+        match starts.nth(width.saturating_sub(1)) {
+            Some((at, _)) => cuts.push((at, at)),
             None => break,
         }
     }
@@ -212,6 +211,49 @@ mod tests {
         let parts = split(SplitKind::Literal, ",", &value);
         assert_eq!(parts.len(), MAX_PARTS);
         assert_eq!(parts.last().unwrap(), &vec!["x"; 37].join(","));
+    }
+
+    #[test]
+    fn every_split_kind_keeps_the_tail_at_the_limit() {
+        for count in [62_usize, 63, 64, 100] {
+            let value = vec!["漢"; count].join(",");
+            for kind in [SplitKind::Literal, SplitKind::Pattern] {
+                let parts = split(kind, ",", &value);
+                let kept = count.min(MAX_PARTS);
+                assert_eq!(parts.len(), kept);
+                assert!(parts.iter().take(kept - 1).all(|part| part == "漢"));
+                assert_eq!(
+                    parts.last().unwrap(),
+                    &vec!["漢"; count - kept + 1].join(",")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn widths_keep_the_tail_and_count_unicode_scalars() {
+        for count in [62_usize, 63, 64, 100] {
+            let widths = vec!["1"; count].join(",");
+            let value = "漢".repeat(count + 1);
+            let parts = split(SplitKind::Widths, &widths, &value);
+            let kept = (count + 1).min(MAX_PARTS);
+            assert_eq!(parts.len(), kept);
+            assert_eq!(parts.concat(), value);
+            assert_eq!(parts.last().unwrap(), &"漢".repeat(count + 2 - kept));
+        }
+        assert_eq!(
+            split(SplitKind::Widths, "1,2,3", "a漢😀bc語z"),
+            ["a", "漢😀", "bc語", "z"]
+        );
+        assert_eq!(
+            split(
+                SplitKind::Widths,
+                &alloc::format!("1,{}", usize::MAX),
+                "漢字"
+            ),
+            ["漢", "字"]
+        );
+        assert_eq!(split(SplitKind::Pattern, "x*", "漢字"), ["漢字"]);
     }
 
     #[test]

@@ -2286,3 +2286,11 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、各22固有試験が成功。初回/関数分割/判定再利用後で延べ各66件。最後の変数名変更は同値のためLinux成功結果を再利用、Windowsは最終コードで実行した。対象all-targets clippyは両OS成功、fmt/conformance（553ファイル）/diff成功。独立レビューは初回・最終とも必須修正なし。
 
 初回clippyの過剰な入れ子はprefixコピー関数への分離で直した。分離直後のfmt差分を修正。判定bool追加後のshadow_unrelatedは変数名を分けて修正した。抑制/ゲート緩和はない。最初の計測と再比較除去後の最終計測、変更なし条件のメモリ削減と末尾変化条件の時間増はbenchmarks第51節へ記録した。製品仕様・設定形式・依存・機能状態・`#[expect]`に変更はない。開始時snapshot cloneはこの変更では減らない。
+
+## 184. 列分割の区切り収集を出力上限に合わせる（2026-12-03・GitHub Issue #743）
+
+- EDIT-08・ARC-001・QLT-012/013・ADR0037。Literal/Patternは必要な63区切りで収集を止め、Widthsは全文字位置の配列を作らず必要なUnicode scalar位置まで順に進む。64列目に残りを保つ仕様は不変。
+- FindQueryの範囲取得は上限付きの正典へ委譲。全表記を区別する正規表現は畳み込みが恒等なので原文を照合し、それ以外は従来の元範囲対応と重複除去を維持してから上限を適用する。零長一致は引き続き除く。
+- Linux/実Windowsで`cargo test --locked -p nene-ledger-core find_query`相当27件と`column_split`相当9件、各36固有試験成功。新規のbounded_spans試験は6条件×10式×6値×通常/regexで上限0/1/2/3/64を確認し、regexは従来のfoldと元範囲変換とも照合。分割は62/63/64/100個、多バイト幅、usize最大幅、零長式を確認。
+- Linuxの初回分割7件・追加後8件・検索27件が成功した後、テストのnesting/complexity/shadow lintを修正。変更したbounded_spans1件と分割9件を再実行し、変更のない検索26件を再利用。両ターゲットの対象all-targets clippy、conformance553、diff-check成功。読み取り専用レビューで必須修正なし。
+- 同一入力の計測はbenchmarks第52節。表記を畳む条件の全文字対応表、正規表現の一回の探索、最終出力文字列の複製は残る。GUI応答/Windows性能は未計測。仕様/schema/依存/機能状態/`#[expect]`変更なし。

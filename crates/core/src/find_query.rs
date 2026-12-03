@@ -175,7 +175,12 @@ impl FindQuery {
     /// セル全体の一致ならセルの全体。
     #[must_use]
     pub fn spans(&self, cell: &str) -> Vec<Range<usize>> {
-        if self.folded.is_empty() {
+        self.spans_up_to(cell, usize::MAX)
+    }
+
+    /// 元の範囲を左から最大 `limit` 個返す。十分な範囲が得られたら後続を収集しない。
+    pub(crate) fn spans_up_to(&self, cell: &str, limit: usize) -> Vec<Range<usize>> {
+        if limit == 0 || self.folded.is_empty() {
             return Vec::new();
         }
         // 当たるかを先に `matches` で確かめると、同じセルを 2 回畳むことになる。範囲が空なら当たらない（`matches` と同じ
@@ -184,12 +189,21 @@ impl FindQuery {
             let Some(regex) = &self.regex else {
                 return Vec::new();
             };
+            if self.options.match_case() && self.options.match_width() && self.options.match_kana()
+            {
+                return regex
+                    .find_iter(cell)
+                    .filter(|found| !found.is_empty())
+                    .take(limit)
+                    .map(|found| found.range())
+                    .collect();
+            }
             let (folded, origins) = fold_with_origins(cell, self.options);
             let found = regex
                 .find_iter(folded.as_str())
                 .filter(|found| !found.is_empty())
                 .filter_map(|found| original_range(&origins, found.range()));
-            return without_overlaps(found);
+            return without_overlaps(found, limit);
         }
         if self.options.whole_cell() {
             return if self.matches(cell) {
@@ -198,15 +212,16 @@ impl FindQuery {
                 Vec::new()
             };
         }
-        self.plain_spans(cell)
-    }
-
-    /// 正規表現でない部分一致の、当たった所の元の範囲。畳んだ写しで左から重ならずに当たった所を元の文字列の範囲に戻す。
-    /// 小文字にして 1 字が数字に増えた字の途中で切れても元の字を丸ごと含め、前と重なれば飛ばす。
-    fn plain_spans(&self, cell: &str) -> Vec<Range<usize>> {
-        self.plain_spans_checked(cell, &mut || false)
-            .continue_value()
-            .unwrap_or_default()
+        let mut kept = Vec::new();
+        let _flow = self.visit_plain_spans_checked(cell, &mut || false, &mut |range| {
+            kept.push(range);
+            if kept.len() == limit {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        });
+        kept
     }
 
     fn plain_spans_checked<F: FnMut() -> bool>(
@@ -591,11 +606,14 @@ fn has_long_match(regex: &Regex, haystack: &str) -> bool {
 }
 
 /// 左から並んだ元の範囲 `ranges` のうち、前に残した範囲と重なるものを飛ばした並び。
-fn without_overlaps(ranges: impl Iterator<Item = Range<usize>>) -> Vec<Range<usize>> {
+fn without_overlaps(ranges: impl Iterator<Item = Range<usize>>, limit: usize) -> Vec<Range<usize>> {
     let mut kept: Vec<Range<usize>> = Vec::new();
     for range in ranges {
         if kept.last().is_none_or(|last| last.end <= range.start) {
             kept.push(range);
+            if kept.len() == limit {
+                break;
+            }
         }
     }
     kept
@@ -1165,6 +1183,52 @@ mod tests {
     }
 
     /// 当たった所の範囲は置き換える所と同じ（範囲を `#` に替えると `replaced` と同じ値）で、当たるときだけ空でない。
+    fn check_bounded_spans(text: &str, cell: &str, options: FindOptions) {
+        let find = FindQuery::new(text, options);
+        let expected = find.spans(cell);
+        for limit in [0_usize, 1, 2, 3, 64] {
+            assert_eq!(
+                find.spans_up_to(cell, limit),
+                expected.iter().take(limit).cloned().collect::<Vec<_>>(),
+                "{text:?} {cell:?} {options:?} {limit}"
+            );
+        }
+        if let Some(regex) = &find.regex {
+            let (folded, origins) = fold_with_origins(cell, options);
+            let legacy = without_overlaps(
+                regex
+                    .find_iter(&folded)
+                    .filter(|found| !found.is_empty())
+                    .filter_map(|found| original_range(&origins, found.range())),
+                usize::MAX,
+            );
+            assert_eq!(expected, legacy, "{text:?} {cell:?} {options:?}");
+        }
+    }
+
+    #[test]
+    fn bounded_spans_preserve_folded_original_ranges() {
+        let standard = FindOptions::standard();
+        let options = [
+            standard,
+            standard.toggled_case(),
+            standard.toggled_width(),
+            standard.toggled_kana(),
+            standard.toggled_case().toggled_width(),
+            standard.toggled_whole_cell(),
+        ];
+        let texts = ["a", "ガ", "i", "İ", "漢", "", ".", "x*", "[", "(?i)a"];
+        let cells = ["aAａＡa", "ｶﾞガがガ", "İiİ", "漢漢", "", "aaa"];
+        for (condition, text, cell) in options.into_iter().flat_map(|condition| {
+            texts
+                .into_iter()
+                .flat_map(move |text| cells.into_iter().map(move |cell| (condition, text, cell)))
+        }) {
+            check_bounded_spans(text, cell, condition);
+            check_bounded_spans(text, cell, condition.toggled_regex());
+        }
+    }
+
     #[test]
     fn spans_are_the_parts_that_replacing_rewrites() {
         const CELLS: [&str; 8] = [
