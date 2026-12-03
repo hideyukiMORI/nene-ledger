@@ -2240,3 +2240,10 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 新6試験：`row_collection_can_stop_inside_one_wide_row`、`stopping_while_collecting_edits_never_reads_the_source`、`restructured_reversed_rows_find_edits_by_source_identity`、`hidden_edits_can_stop_before_the_first_visible_cell`、`background_checks_stop_while_skipping_deleted_edits`、`normalization_can_stop_in_deleted_or_absent_edits`。既存`a_stopped_sink_stops_the_plan`をlookup0/output禁止へ強化。
 - Linux/実Windows各74固有試験成功。coreのcell_edits、applicationのsave_planning/table_changes/raw_record/saved、appのsaving/encoding_snapshot/prepared_editsを直接境界として選んだ。途中の修正に対応した再試験とfilter重複込みでLinux129/Windows126実行。0件filterは件数に含めない。core/application/app all-target clippy、Windowslint、fmt、conformance、diff成功。独立レビューの追加境界指摘を修正後、必須修正なし。
 - 初回lintの型複雑度/既定値表記、残存用途があるimportの削除、新テストの深いifを抑制なしで修正。appへの誤った`--lib`指定は試験前のコマンド失敗で、`--bin nene-ledger`に訂正。性能と限界はbenchmarks第50節。UIの同期snapshot cloneは残り、OS保存全体の取消上限を保証しない。実窓を繰り返さずWindows対象exeで確認。仕様/schema/依存/機能状態/`#[expect]`変更なし。
+
+## 179. MSIX構築は専用作業領域と実際のビルド出力を使う（2026-12-03・GitHub Issue #729）
+
+- QLT-012/013・GIT-005・ADR0035。旧tools/msix.shは固定のWindows一時領域を再帰削除し、CARGO_TARGET_DIRを指定してもtarget固定のexeをコピーしていた。以前の検証物を残したまま実行ごとのmktemp領域へ変更し、既存Windows試験ツールと同じcargo metadataのtarget_directoryからexeを取得する。
+- `bash -n tools/msix.sh`成功、`make msix-check`は版写像7例と現0.1.0-preview.3→0.1.3.0成功。CARGO_TARGET_DIRを指定した`make msix`を実Windows SDKで2回実行、makepri/makeappxの検査を通過。各実行の領域が異なり、旧固定領域にあったexeのSHA256不変を確認した。
+- 両パッケージをZIPとして検査し、17entriesのCRC、同梱exeと実ビルドexe、LICENSE/THIRD-PARTY-NOTICESと原本、全PNGと資源の原本が一致。manifestのLocalTest Identity、x64、版0.1.3.0を確認。exe SHA256は`737fa67cbc97cb5a638062098847c3e2447c250f101cd7bd8b4b17a69f1aa5f1`。パッケージ全体のハッシュは異なり、再現可能ビルドを主張しない。
+- 今回は梱包ツールとその出力だけの検証。アプリの全件試験やGUIを繰り返さず、WACK・Store提出・公開・最新候補のインストールは未実行。正式Identityへの切替/ADR0035の受理は別途。仕様/schema/依存/機能状態/`#[expect]`変更なし。
