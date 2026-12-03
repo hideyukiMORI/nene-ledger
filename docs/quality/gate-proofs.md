@@ -2087,3 +2087,11 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - Windows release GUIでCRLF入りCSVセルをF2で開き、全選択コピー/貼付けを3回繰り返した。毎回OS clipboardはa・CRLF・bと完全一致し、原本全byteは不変。所有する試験GUIを終了。人の操作感や全文字列の網羅ではなく今回条件の実測。
 - core/application all-target clippy、Windows lint、fmt-check、conformance551ファイル、Windows release組立、差分空白成功。追加往復試験の整数型fallback指摘は0_u8へ修正。挙動不変の型注釈/文書変更ではLinux成功結果を再利用した。最初の再現は意図した失敗、修正後は成功。
 - 依存/schema/unsafe/#[expect]追加なし。小さい共通処理への接続なので追加独立レビューなし、自己確認と両OS対象検証を実施。FEATURES状態値据置。欄貼付け時にLFへ揃える既存仕様と未編集原本の保持を変えず、性能改善を主張しない。
+
+## 161. 行操作とセル編集の履歴を参照表で確認（2026-12-03・GitHub Issue #693）
+
+- EDIT-01/03・UNDO-01・KEEP-01・ADR0024/0027・QLT-008/012/013。RowOrder単体の既存参照試験と分け、Documentの行挿入/削除/セル編集を混ぜた履歴を独立したVec表と比較した。製品不具合は今回の範囲で見つからず、回帰試験だけを追加した。
+- 初期3行2列（日本語を含む固有値）、行数1〜9、固定64種それぞれ24操作。期待値は表へのinsert/remove/文字列代入のみで作り、製品の履歴を参照しない。実値は現在の行IDとoverlayを原本値に重ねて取得。毎手、全Undo、全Redoの4,608状態照合に加え、12手Undoから新しい編集をしてRedoを拒否し値が不変であることも64種で確認。合計4,736回の表状態照合と64回のRedo拒否確認を1試験内で行う。
+- `cargo test -p nene-ledger-application mixed_row_edits_match` はLinuxで1件成功。同じWindows target test exeをWindows上で実行して1件成功。application all-target clippyは両ターゲット成功、fmt-check/conformance551ファイルと差分空白も成功。
+- 試行: 初期4,608状態とRedo分岐追加はいずれもLinux成功。永続化のlintで深い入れ子・unreachableマクロ・複雑度を検出し、セル読取/一つの操作/1ケース/Redo分岐を分離した。抑制を追加せず、整理後LinuxとWindowsで再確認した。
+- 限界: 選択位置は試験内で設定し、GUI操作や保存I/Oは対象外。列操作・全行削除・巨大表・全操作列を網羅したとはしない。製品コード/依存/schema/unsafe/#[expect]変更なし、FEATURES状態値据置。試験追加なので独立レビューは追加せず参照値の独立性を自己確認した。
