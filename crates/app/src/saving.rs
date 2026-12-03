@@ -28,7 +28,7 @@ use nene_ledger_scan::indexing::build_index;
 use nene_ledger_scan::scan_failure::ScanFailure;
 use nene_ledger_scan::source::Source;
 use nene_ledger_scan::sparse_index::SparseIndex;
-use nene_ledger_store::encoding::encoded;
+use nene_ledger_store::encoding::{encoded, first_unrepresentable};
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 use nene_ledger_store::saving::{discard, save};
@@ -195,13 +195,13 @@ fn spawn_saving(
         reader.index_copy(),
         reader.source_length(),
     );
-    let produce = move |sink: &mut dyn PlanSink, _stopped: &dyn Fn() -> bool| {
+    let produce = move |sink: &mut dyn PlanSink, stopped: &dyn Fn() -> bool| {
         let mut lookup = ScanLookup::new(&source, &index, format);
         crate::prepared_edits::prepare(
             &mut edits,
             &mut lookup,
             (&rows, &columns),
-            (format, shape),
+            (format, shape, stopped),
         )?;
         let owned = TableChanges::new((&rows, &columns), &edits, shape);
         write_plan(owned, &mut lookup, (length, format.dialect()), sink)
@@ -227,7 +227,7 @@ fn spawn_saving(
 fn representable(changes: &TableChanges<'_>, encoding: TextEncoding) -> Result<(), SavingFailure> {
     for (_, _, value) in changes.edits_in_table() {
         if let CellValue::Text(text) = value
-            && encoded(text, encoding).is_none()
+            && first_unrepresentable(text, encoding).is_some()
         {
             return Err(SavingFailure::Save(SaveFailure::Unrepresentable(
                 text.clone(),
