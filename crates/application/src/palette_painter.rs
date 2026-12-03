@@ -366,6 +366,10 @@ impl<'state> PalettePainter<'state> {
         let Some(hint) = self.layout.hint() else {
             return;
         };
+        if self.palette.mode() == PaletteMode::EncodingIssues {
+            self.encoding_hint(hint);
+            return;
+        }
         let text = match self.palette.items().get(self.palette.selected()) {
             Some(&PaletteItem::Theme(position)) => {
                 format!(
@@ -679,6 +683,38 @@ impl<'state> PalettePainter<'state> {
             String::from(text),
             self.colors.gutter_text(),
         );
+    }
+
+    /// 問題一覧の補足は選択した1文字だけ。元の詳細ペインは覆わない。
+    fn encoding_hint(&mut self, hint: PixelRect) {
+        let mut lines = alloc::vec![self.columns_hint()];
+        if let Some(&PaletteItem::EncodingIssue(issue)) =
+            self.palette.items().get(self.palette.selected())
+        {
+            lines.extend(crate::encoding_wording::candidate_lines(issue));
+        }
+        let height = self.layout.row(0).size().height().max(1);
+        let room = usize::try_from(hint.size().height() / height).unwrap_or(1);
+        if lines.len() == 5 && room < 5 {
+            lines.remove(3);
+            if room < 4 {
+                lines.remove(0);
+            }
+        }
+        lines.truncate(room);
+        let left = hint.origin().x().saturating_add(self.px(TEXT_INSET));
+        for (index, text) in lines.into_iter().enumerate() {
+            let top = hint.origin().y().saturating_add(
+                u32::try_from(index)
+                    .unwrap_or(u32::MAX)
+                    .saturating_mul(height),
+            );
+            let area = PixelRect::new(
+                PixelPoint::new(hint.origin().x(), top),
+                PixelSize::new(hint.size().width(), height),
+            );
+            self.text_at(from_left(area, left), text, self.colors.gutter_text());
+        }
     }
 
     /// 列の分割と結合の段の案内の行（ほかの段では空）。
@@ -1184,6 +1220,58 @@ mod tests {
                 | DrawCommand::TextSpan { .. } => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn encoding_candidate_hint_preserves_navigation_and_fits_before_the_issue_rows() {
+        use crate::encoding_candidate::EncodingCandidate;
+        use crate::encoding_issue::EncodingIssue;
+        use crate::encoding_issue_kind::EncodingIssueKind;
+        let mut palette = CommandPalette::open();
+        palette.enter_encoding(crate::encoding_listing::EncodingListing::new(
+            crate::encoding_target::EncodingTarget::new(
+                crate::write_kind::WriteKind::Save,
+                nene_ledger_core::text_encoding::TextEncoding::ShiftJis,
+            ),
+            (1, 1),
+        ));
+        let mut collector = crate::encoding_page_collector::EncodingPageCollector::new(
+            crate::encoding_page_request::EncodingPageRequest::First,
+        );
+        collector.add(EncodingIssue::new(
+            (0, 0),
+            EncodingIssueKind::Unrepresentable('〜'),
+        ));
+        palette.complete_encoding_page(
+            (1, 1),
+            Ok(collector
+                .finish()
+                .with_candidates(|_issue| Some(EncodingCandidate::Mapping('～')))),
+        );
+        for size in [
+            PixelSize::new(1024, 640),
+            PixelSize::new(640, 480),
+            PixelSize::new(640, 240),
+        ] {
+            let window = WindowView::new(size, view().metrics(), WindowPlacement::Normal, None);
+            let layout = PaletteLayout::new(window, &palette);
+            let hint = layout.hint().unwrap();
+            assert!(hint.origin().y() + hint.size().height() <= layout.row(0).origin().y());
+            assert!(layout.panel().origin().y() + layout.panel().size().height() <= size.height());
+            let commands = palette.paint(window, colors(), DetailPane::Open);
+            let shown = texts(&commands);
+            assert!(shown.contains(&"置換候補「～」U+FF5E · 写像差"));
+            assert!(shown.iter().any(|text| text.contains("同じ意味か")));
+            if size.height() >= 480 {
+                assert!(shown.iter().any(|text| text.contains("保存前に再検査")));
+            }
+            assert!(
+                shown
+                    .iter()
+                    .any(|text| text.contains("Ctrl+C は候補コピー"))
+            );
+            assert!(shown.contains(&"Enter で移動"));
+        }
     }
 
     #[test]

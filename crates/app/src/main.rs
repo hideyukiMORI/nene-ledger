@@ -7,6 +7,7 @@
 
 mod dialect_doubt;
 mod dumping;
+mod encoding_candidates;
 mod encoding_inspection;
 mod encoding_snapshot;
 mod exporting;

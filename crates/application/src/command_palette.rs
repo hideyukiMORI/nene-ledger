@@ -625,6 +625,21 @@ impl CommandPalette {
         self.encoding.as_ref()
     }
 
+    /// 完了した一覧で選んだ候補だけをコピーする。値・選択・保存許可は変えない。
+    #[must_use]
+    pub fn copy_encoding_candidate(&self) -> Option<crate::clipboard_text::ClipboardText> {
+        if self.mode != PaletteMode::EncodingIssues {
+            return None;
+        }
+        let PaletteItem::EncodingIssue(issue) = *self.items().get(self.selected)? else {
+            return None;
+        };
+        Some(crate::clipboard_text::ClipboardText::new(alloc::format!(
+            "{}",
+            issue.candidate()?.character()
+        )))
+    }
+
     /// 次のページを待つ間、前の選択とスクロールを残さない。
     pub fn begin_encoding_page(&mut self, key: (u64, u64)) {
         if let Some(listing) = self.encoding_mut() {
@@ -2161,6 +2176,44 @@ mod tests {
         palette.selected = 5;
         palette.complete_encoding_page((0, 1), Err(String::from("old")));
         assert_eq!(palette.selected(), 5);
+    }
+
+    #[test]
+    fn encoding_candidate_copy_is_reference_only_and_stale_pages_cannot_copy() {
+        use crate::encoding_candidate::EncodingCandidate;
+        use crate::encoding_issue::EncodingIssue;
+        use crate::encoding_issue_kind::EncodingIssueKind;
+        let mut palette = CommandPalette::open();
+        palette.enter_encoding(crate::encoding_listing::EncodingListing::new(
+            crate::encoding_target::EncodingTarget::new(
+                crate::write_kind::WriteKind::Save,
+                nene_ledger_core::text_encoding::TextEncoding::ShiftJis,
+            ),
+            (1, 1),
+        ));
+        let mut collector = crate::encoding_page_collector::EncodingPageCollector::new(
+            crate::encoding_page_request::EncodingPageRequest::First,
+        );
+        collector.add(EncodingIssue::new(
+            (0, 1),
+            EncodingIssueKind::Roundtrip('¥'),
+        ));
+        let page = collector
+            .finish()
+            .with_candidates(|_issue| Some(EncodingCandidate::Readback('\\')));
+        let issue = page.issues()[0];
+        palette.complete_encoding_page((1, 1), Ok(page));
+        let before = palette.clone();
+        assert_eq!(palette.copy_encoding_candidate().unwrap().as_str(), "\\");
+        assert_eq!(palette.items(), before.items());
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::EncodingIssue(issue)
+        );
+        palette.begin_encoding_page((1, 2));
+        assert!(palette.copy_encoding_candidate().is_none());
+        palette.complete_encoding_page((1, 2), Err(String::from("changed")));
+        assert!(palette.copy_encoding_candidate().is_none());
     }
 
     #[test]

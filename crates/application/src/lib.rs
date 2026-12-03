@@ -54,6 +54,7 @@ pub mod edit_step;
 pub mod edit_surface;
 pub mod edit_target;
 mod editing_cell;
+pub mod encoding_candidate;
 pub mod encoding_issue;
 pub mod encoding_issue_kind;
 pub mod encoding_list_state;

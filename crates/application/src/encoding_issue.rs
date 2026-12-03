@@ -7,13 +7,34 @@ use crate::encoding_issue_kind::EncodingIssueKind;
 pub struct EncodingIssue {
     position: (u64, usize),
     kind: EncodingIssueKind,
+    candidate: Option<crate::encoding_candidate::EncodingCandidate>,
 }
 
 impl EncodingIssue {
     /// 0始まりの表内位置。前書き・見出しも行として数える。
     #[must_use]
     pub const fn new(position: (u64, usize), kind: EncodingIssueKind) -> Self {
-        Self { position, kind }
+        Self {
+            position,
+            kind,
+            candidate: None,
+        }
+    }
+
+    /// 背景検査が確かめた候補を付ける。値や保存許可を保持しない。
+    #[must_use]
+    pub const fn with_candidate(
+        mut self,
+        candidate: Option<crate::encoding_candidate::EncodingCandidate>,
+    ) -> Self {
+        self.candidate = candidate;
+        self
+    }
+
+    /// 最初の問題文字に対する参考候補。
+    #[must_use]
+    pub const fn candidate(self) -> Option<crate::encoding_candidate::EncodingCandidate> {
+        self.candidate
     }
 
     /// 現在表の行・列位置。
