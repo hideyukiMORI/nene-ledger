@@ -26,12 +26,12 @@ type Outcome<F> = Result<RangeOutcome<F>, ScanFailure>;
 /// 裏のスレッドで範囲のレコードを畳み込む仕事（ADR 0014）。塊ごとに進み具合（畳み込んだレコードの数）を残し、
 /// `Wakeup` で画面のスレッドを起こす。手放すと中止して合流する（`IndexJob` と同じ）。
 #[derive(Debug)]
-pub struct RangeJob<F: RecordFold + 'static> {
+pub struct RangeJob<F: Send + 'static> {
     control: Arc<JobControl>,
     worker: Option<JoinHandle<Outcome<F>>>,
 }
 
-impl<F: RecordFold + 'static> RangeJob<F> {
+impl<F: Send + 'static> RangeJob<F> {
     /// `from` の `range` を `fold` に畳み込む仕事を、裏のスレッドで始める。
     ///
     /// # Errors
@@ -42,27 +42,62 @@ impl<F: RecordFold + 'static> RangeJob<F> {
         range: RecordRange,
         mut fold: F,
         wakeup: Arc<dyn Wakeup>,
-    ) -> Result<Self, ScanFailure> {
+    ) -> Result<Self, ScanFailure>
+    where
+        F: RecordFold,
+    {
         let total = u64::try_from(range.count())?;
+        Self::spawn_work(total, wakeup, move |control, wake| {
+            let mut last_reported = None;
+            let flow = fold_range(
+                &from,
+                range.chunks(usize::from(CHUNK_RECORDS)),
+                &mut fold,
+                |done| report_progress(control, wake, (done, total), &mut last_reported),
+            )?;
+            Ok(match flow {
+                ControlFlow::Continue(()) => RangeOutcome::Finished(fold),
+                ControlFlow::Break(()) => RangeOutcome::Cancelled,
+            })
+        })
+    }
+
+    /// 原本の部分結果を合わせた後の処理を、一度だけ裏で実行する。原本レコードは読まない。
+    ///
+    /// # Errors
+    /// 作業のスレッドを作れないとき。
+    pub fn spawn_completion<W>(finish: W, wakeup: Arc<dyn Wakeup>) -> Result<Self, ScanFailure>
+    where
+        W: FnOnce(&JobControl) -> ControlFlow<(), F> + Send + 'static,
+    {
+        Self::spawn_work(0, wakeup, move |control, _wake| {
+            if control.check().is_break() {
+                return Ok(RangeOutcome::Cancelled);
+            }
+            let flow = finish(control);
+            if control.check().is_break() {
+                return Ok(RangeOutcome::Cancelled);
+            }
+            Ok(match flow {
+                ControlFlow::Continue(result) => RangeOutcome::Finished(result),
+                ControlFlow::Break(()) => RangeOutcome::Cancelled,
+            })
+        })
+    }
+
+    /// スレッド生成・起床・回収の経路は範囲読み取りと仕上げで共通。
+    fn spawn_work<W>(total: u64, wakeup: Arc<dyn Wakeup>, work: W) -> Result<Self, ScanFailure>
+    where
+        W: FnOnce(&JobControl, &dyn Wakeup) -> Outcome<F> + Send + 'static,
+    {
         let control = Arc::new(JobControl::new(total));
         let shared = Arc::clone(&control);
         let worker = Builder::new()
             .name(String::from(THREAD_NAME))
             .spawn(move || {
-                let mut last_reported = None;
-                let flow = fold_range(
-                    &from,
-                    range.chunks(usize::from(CHUNK_RECORDS)),
-                    &mut fold,
-                    |done| {
-                        report_progress(&shared, wakeup.as_ref(), (done, total), &mut last_reported)
-                    },
-                );
+                let result = work(&shared, wakeup.as_ref());
                 wakeup.wake();
-                match flow? {
-                    ControlFlow::Continue(()) => Ok(RangeOutcome::Finished(fold)),
-                    ControlFlow::Break(()) => Ok(RangeOutcome::Cancelled),
-                }
+                result
             })
             .map_err(|error| ScanFailure::Spawn(error.kind()))?;
         Ok(Self {
@@ -103,7 +138,7 @@ impl<F: RecordFold + 'static> RangeJob<F> {
     }
 }
 
-impl<F: RecordFold + 'static> Drop for RangeJob<F> {
+impl<F: Send + 'static> Drop for RangeJob<F> {
     fn drop(&mut self) {
         self.control.cancel();
         if let Some(worker) = self.worker.take() {
@@ -146,6 +181,47 @@ mod tests {
         fn wake(&self) {
             self.0.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    #[test]
+    fn completion_runs_once_without_a_source_range() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&calls);
+        let job = RangeJob::spawn_completion(
+            move |control| {
+                control.check()?;
+                counted.fetch_add(1, Ordering::Relaxed);
+                ControlFlow::Continue(42_u64)
+            },
+            Arc::new(Counter(AtomicUsize::new(0))),
+        )
+        .unwrap();
+        assert_eq!(job.progress().total(), 0);
+        assert!(matches!(job.wait().unwrap(), RangeOutcome::Finished(42)));
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn completion_cancelled_before_return_does_not_deliver_a_finished_value() {
+        let (entered, arrived) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel();
+        let job = RangeJob::spawn_completion(
+            move |_control| {
+                entered.send(()).unwrap();
+                released
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap();
+                ControlFlow::Continue(42_u64)
+            },
+            Arc::new(Counter(AtomicUsize::new(0))),
+        )
+        .unwrap();
+        arrived
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        job.cancel();
+        release.send(()).unwrap();
+        assert!(matches!(job.wait().unwrap(), RangeOutcome::Cancelled));
     }
 
     #[test]

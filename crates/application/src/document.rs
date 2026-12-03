@@ -55,12 +55,14 @@ use crate::export_format::ExportFormat;
 use crate::export_notice::ExportNotice;
 use crate::find_area::FindArea;
 use crate::find_bound::FindBound;
+use crate::find_completion::FindCompletion;
 use crate::find_notice::FindNotice;
 use crate::find_pass::FindPass;
 use crate::find_run::FindRun;
 use crate::find_scope::FindScope;
 use crate::fixed_parts::FixedParts;
 use crate::format_summary::FormatSummary;
+use crate::found_cell::FoundCell;
 use crate::frame_drag::FrameDrag;
 use crate::frame_painter::FramePainter;
 use crate::go_to_target::GoToTarget;
@@ -86,6 +88,7 @@ use crate::ranges::Ranges;
 use crate::read_only_notice::ReadOnlyNotice;
 use crate::record_notice::RecordNotice;
 use crate::record_text::record_cells;
+use crate::replace_completion::ReplaceCompletion;
 use crate::replace_failure::ReplaceFailure;
 use crate::replace_notice::ReplaceNotice;
 use crate::replace_run::ReplaceRun;
@@ -100,6 +103,7 @@ use crate::scroll_orientation::ScrollOrientation;
 use crate::scrollbar_painter::ScrollbarPainter;
 use crate::scrollbars::Scrollbars;
 use crate::scrolling::{clamp_first, reveal_row, reveal_row_below};
+use crate::search_stamp::SearchStamp;
 use crate::selection::Selection;
 use crate::selection_mode::SelectionMode;
 use crate::selection_stats::SelectionStats;
@@ -122,6 +126,7 @@ use crate::unrepresentable_notice::UnrepresentableNotice;
 use crate::view_row::ViewRow;
 use crate::window_view::WindowView;
 use crate::write_kind::WriteKind;
+use crate::{prepared_replacement::PreparedReplacement, replacement_outcome::ReplacementOutcome};
 use nene_ledger_core::cell_change::CellChange;
 use nene_ledger_core::cell_edits::CellEdits;
 use nene_ledger_core::cell_value::CellValue;
@@ -233,6 +238,8 @@ pub struct Document {
     pasting: Option<PendingPaste>,
     /// 切り取りの枠（ADR 0029 の決定 5）。表を変える操作・Esc・編集で消える。
     cut: Option<CutMark>,
+    /// 古い完成結果を区別する要求番号。
+    search_request: u64,
     /// 前に探した問い（F3 で続けて探す・ADR 0030 の決定 1）。
     find_query: Option<FindQuery>,
     /// 進んでいる検索。
@@ -373,6 +380,7 @@ impl Document {
             save_progress: None,
             pasting: None,
             cut: None,
+            search_request: 0,
             find_query: None,
             finding: None,
             cover: None,
@@ -2511,6 +2519,7 @@ impl Document {
             scope,
             forward,
             (self.line_of(cursor.body()), cursor.column()),
+            self.next_search_stamp(),
         );
         run.set_pending(self.find_pass(&run));
         self.finding = Some(run);
@@ -2555,6 +2564,7 @@ impl Document {
             FindScope::structure(self.structure.selected(), expected, columns),
             forward,
             (start, cursor.column()),
+            self.next_search_stamp(),
         );
         run.set_pending(self.find_pass(&run));
         self.finding = Some(run);
@@ -2711,16 +2721,23 @@ impl Document {
         self.replacing = Some(ReplaceRun::new(
             scope,
             String::from(replacement),
-            self.history.revision(),
+            self.next_search_stamp(),
         ));
         DocumentEffect::Replace
     }
 
     /// 全部の置換で裏で数える問いと置き換える文字（合成ルートが 1 度だけ取りに来る）。無ければ `None`。
-    pub fn take_replace_pass(&mut self) -> Option<(FindScope, String)> {
-        let run = self.replacing.as_mut()?;
-        run.take()
-            .then(|| (run.scope().clone(), String::from(run.replacement())))
+    pub fn take_replace_pass(&mut self) -> Option<(FindScope, String, ReplaceCompletion)> {
+        if !self.replacing.as_mut()?.take() {
+            return None;
+        }
+        let run = self.replacing.as_ref()?;
+        let added = self.added_rows().into_iter().map(|(_, id)| id).collect();
+        Some((
+            run.scope().clone(),
+            String::from(run.replacement()),
+            ReplaceCompletion::new(run.stamp(), added),
+        ))
     }
 
     /// 裏の数えの進み具合（読んだレコードの数・読む見込み）。
@@ -2741,14 +2758,16 @@ impl Document {
         }
     }
 
-    /// 裏で数え終えた原本の行の書き換え `changes`（セルの書き換えと、そのセルのファイルの今の値）と、切り詰めたので飛ばした
-    /// レコードの数 `skipped`。`too_many` は上限を越えて数えるのをやめた。足した行の当たりを足して、件数を見せる。
-    /// 数えている間に表が変わっていれば置き換えない。
-    pub fn replace_counted(
-        &mut self,
-        (mut changes, skipped): (Vec<(CellChange, String)>, u64),
-        too_many: bool,
-    ) {
+    /// 背景で原本・追加行・確認文まで仕上げた結果を受け取り、件数を見せる。
+    /// 別の要求の結果は捨て、数えている間に表が変わっていれば置き換えない。
+    pub fn replace_counted(&mut self, prepared: PreparedReplacement) {
+        if self
+            .replacing
+            .as_ref()
+            .is_none_or(|run| run.stamp() != prepared.stamp())
+        {
+            return;
+        }
         let Some(mut run) = self.replacing.take() else {
             return;
         };
@@ -2756,32 +2775,22 @@ impl Document {
             self.notice = Some(Notice::Replace(ReplaceNotice::Changed));
             return;
         }
-        changes.extend(self.added_replacements(&run));
-        if too_many || u128::try_from(changes.len()).unwrap_or(u128::MAX) > MAX_PASTE_CELLS {
-            self.notice = Some(Notice::Replace(ReplaceNotice::TooMany));
-            return;
+        match prepared.into_outcome() {
+            ReplacementOutcome::TooMany => {
+                self.notice = Some(Notice::Replace(ReplaceNotice::TooMany));
+            }
+            ReplacementOutcome::Nothing(skipped) => {
+                self.notice = Some(Notice::Replace(ReplaceNotice::NothingToReplace { skipped }));
+            }
+            ReplacementOutcome::Ready {
+                changes,
+                skipped,
+                lines,
+            } => {
+                run.set_counted(changes, skipped, lines);
+                self.replacing = Some(run);
+            }
         }
-        if changes.is_empty() {
-            self.notice = Some(Notice::Replace(ReplaceNotice::NothingToReplace { skipped }));
-            return;
-        }
-        run.set_counted(changes, skipped);
-        self.replacing = Some(run);
-    }
-
-    /// 足した行の当たりを置き換える書き換え（ファイルの値は空）。
-    fn added_replacements(&self, run: &ReplaceRun) -> Vec<(CellChange, String)> {
-        let width = self.widths.columns().len();
-        let none = |_: usize| None;
-        self.added_rows()
-            .into_iter()
-            .flat_map(|(_, id)| {
-                (0..width).filter_map(move |display| {
-                    run.scope()
-                        .replaced_cell((RowId::Added(id), display), &none, run.replacement())
-                })
-            })
-            .collect()
     }
 
     /// 全部の置換を数えている間と、件数を見せている間の意図。数えている間の Esc はやめる。件数を見せている間は Enter で
@@ -2911,14 +2920,8 @@ impl Document {
     /// 全部の置換の件数を見せている間の、内訳の行（何が何に変わるか・残りの組の数・注意。注意は `true`・GitHub Issue #289）。
     /// 件数を見せていなければ空。置換の欄の条件の札の代わりに出す。
     #[must_use]
-    pub fn replace_detail(&self) -> Vec<(String, bool)> {
-        self.replacing
-            .as_ref()
-            .and_then(|run| {
-                run.breakdown()
-                    .map(|breakdown| breakdown.lines(run.replacement()))
-            })
-            .unwrap_or_default()
+    pub fn replace_detail(&self) -> &[(String, bool)] {
+        self.replacing.as_ref().map_or(&[], ReplaceRun::lines)
     }
 
     /// 行へ飛ぶ段（Ctrl+G）の知らせ（GitHub Issue #307）。打つ前は表の行と列の範囲（書き方は欄の案内）、範囲の外の番号はどこまでか
@@ -3032,10 +3035,15 @@ impl Document {
     }
 
     /// 裏で探す 1 回分と、探す問い・列・書き換えの写し（合成ルートが裏の仕事を始める）。無ければ `None`。
-    pub fn take_find_pass(&mut self) -> Option<(FindScope, FindPass)> {
-        let run = self.finding.as_mut()?;
-        let pass = run.take_pending()?;
-        Some((run.scope().clone(), pass))
+    pub fn take_find_pass(&mut self) -> Option<(FindScope, FindPass, FindCompletion)> {
+        let pass = self.finding.as_mut()?.take_pending()?;
+        let run = self.finding.as_ref()?;
+        Some((run.scope().clone(), pass, self.find_completion(run)))
+    }
+
+    fn next_search_stamp(&mut self) -> SearchStamp {
+        self.search_request = self.search_request.wrapping_add(1);
+        SearchStamp::new(self.search_request, self.history.revision())
     }
 
     /// 裏の検索の進み具合（読んだレコードの数・読む見込み）。
@@ -3056,27 +3064,24 @@ impl Document {
         }
     }
 
-    /// 裏の 1 回分の答え（当たったレコードと表示の列・無ければ `None`）。足した行の当たりと比べて近い方へカーソルを動かす。
+    /// 原本と追加行を背景で比べ終えた1回分の答え（表示位置）へカーソルを動かす。
     /// どちらにも無ければ、反対の端から始めたセルまでを 1 度だけ続けて探す（`DocumentEffect::Find`）。それでも無ければ知らせる。
-    pub fn found(&mut self, found: Option<(u64, usize)>, window: WindowView) -> DocumentEffect {
+    pub fn found(&mut self, found: FoundCell, window: WindowView) -> DocumentEffect {
+        if self
+            .finding
+            .as_ref()
+            .is_none_or(|run| run.stamp() != found.stamp())
+        {
+            return DocumentEffect::Stay;
+        }
         let Some(mut run) = self.finding.take() else {
             return DocumentEffect::Stay;
         };
-        let source = found.and_then(|(record, column)| {
-            self.rows
-                .position_of(RowId::Source(record))
-                .map(|line| (line, column))
-        });
-        let added = self.added_match(&run);
-        let best = match (source, added) {
-            (Some(left), Some(right)) => Some(if run.forward() {
-                left.min(right)
-            } else {
-                left.max(right)
-            }),
-            (Some(one), None) | (None, Some(one)) => Some(one),
-            (None, None) => None,
-        };
+        if run.stamp().revision() != self.history.revision() {
+            self.notice = Some(Notice::Find(FindNotice::Stopped));
+            return DocumentEffect::Stay;
+        }
+        let best = found.cell();
         if let Some((line, column)) = best {
             if run.wrapped() {
                 self.notice = Some(Notice::Find(FindNotice::Wrapped));
@@ -3252,25 +3257,16 @@ impl Document {
             .collect()
     }
 
-    /// 足した行のうち、今の 1 回分の範囲で当たる、いちばん近いセル（行の並びの位置・表示の列）。
-    fn added_match(&self, run: &FindRun) -> Option<(u64, usize)> {
+    /// 今の1回分で照らす追加行の表示位置・列範囲を背景処理へ渡す。
+    fn find_completion(&self, run: &FindRun) -> FindCompletion {
         let (line, column) = run.start();
         let width = self.widths.columns().len();
-        let hits = self.added_rows().into_iter().filter_map(|(at, id)| {
-            let columns = find_columns(run, (at, line), (column, width));
-            let row = RowId::Added(id);
-            let hit = if run.forward() {
-                run.scope().first_in_row(row, columns, |_| None)
-            } else {
-                run.scope().last_in_row(row, columns, |_| None)
-            };
-            hit.map(|found| (at, found))
-        });
-        if run.forward() {
-            hits.min()
-        } else {
-            hits.max()
-        }
+        let rows = self
+            .added_rows()
+            .into_iter()
+            .map(|(at, id)| (at, id, find_columns(run, (at, line), (column, width))))
+            .collect();
+        FindCompletion::new(run.stamp(), run.forward(), rows)
     }
 
     /// 検査の開始時と受取時に照合する編集履歴の世代。保存・読み直しをまたぐ識別は合成ルートが持つ。
@@ -7911,6 +7907,7 @@ mod tests {
     use crate::index_summary::IndexSummary;
     use crate::scroll::Scroll;
     use crate::selection_mode::SelectionMode;
+    use core::ops::ControlFlow;
     use nene_ledger_core::char_advances::SUBPIXELS;
     use nene_ledger_core::chrome_button::ChromeButton;
     use nene_ledger_core::color::Color;
@@ -14095,13 +14092,33 @@ mod tests {
         );
     }
 
+    /// 原本の答えに背景の仕上げを適用して渡す、合成ルートの試験用代役。
+    fn deliver_found(
+        document: &mut Document,
+        source: Option<(u64, usize)>,
+        window: WindowView,
+    ) -> DocumentEffect {
+        let run = document.finding.as_ref().unwrap();
+        let plan = document.find_completion(run);
+        let source = source.and_then(|(record, column)| {
+            document
+                .rows
+                .position_of(RowId::Source(record))
+                .map(|line| (line, column))
+        });
+        let ControlFlow::Continue(found) = plan.finish(run.scope(), source, &mut || false) else {
+            panic!("unexpected cancellation");
+        };
+        document.found(found, window)
+    }
+
     /// 裏の検索の 1 回分を、表 `editable_rows` の原本で済ませる（合成ルートと app の `FindFold` の代わり）。
     fn finish_finding(document: &mut Document, first: DocumentEffect) -> DocumentEffect {
         let mut effect = first;
         while effect == DocumentEffect::Find {
-            let (scope, pass) = document.take_find_pass().unwrap();
+            let (scope, pass, _completion) = document.take_find_pass().unwrap();
             let found = scan_pass(document, &scope, pass);
-            effect = document.found(found, normal());
+            effect = deliver_found(document, found, normal());
         }
         effect
     }
@@ -14234,7 +14251,7 @@ mod tests {
         let looking = |shown: &mut Document, record: u64| {
             let query = FindQuery::new("x", FindOptions::standard());
             assert_eq!(shown.find(query, true), DocumentEffect::Find);
-            shown.found(Some((record, 0)), window)
+            deliver_found(shown, Some((record, 0)), window)
         };
         // 表示の先頭を 40 に。本体の 41 行目（レコード 42）は面の下に入るので、面のすぐ下へ。
         document.show(41, cell_rows(&vec![vec![String::from("x")]; 20]));
@@ -14301,7 +14318,7 @@ mod tests {
         assert_eq!(document.find(query, true), DocumentEffect::Find);
         // 本体の page - 1 行目（面の下）は、面の上の端の行へ。
         assert_eq!(
-            document.found(Some((page, 0)), window),
+            deliver_found(&mut document, Some((page, 0)), window),
             DocumentEffect::Read { first_body: 2 }
         );
         // 表の末尾の行は上へ送れないので、下の面の下に残ると分かる。
@@ -14309,7 +14326,7 @@ mod tests {
             document.find(FindQuery::new("x", FindOptions::standard()), true),
             DocumentEffect::Find
         );
-        let _effect = document.found(Some((99, 0)), window);
+        let _effect = deliver_found(&mut document, Some((99, 0)), window);
         assert_eq!(document.selection().cursor(), CellPosition::new(98, 0));
         assert!(document.cover_hides_cursor(window));
         // 面が無ければ今までどおり。
@@ -14323,13 +14340,13 @@ mod tests {
     fn the_next_ragged_row_is_searched_like_a_find() {
         let mut document = tall();
         assert_eq!(document.find_ragged(true), DocumentEffect::Find);
-        let (scope, _) = document.take_find_pass().unwrap();
+        let (scope, _, _completion) = document.take_find_pass().unwrap();
         assert_eq!(scope.expected_cells(), Some(2));
         assert_eq!(document.find_query(), None);
         // 一周して無ければ「ありません」。
-        let mut effect = document.found(None, normal());
+        let mut effect = deliver_found(&mut document, None, normal());
         while effect == DocumentEffect::Find {
-            effect = document.found(None, normal());
+            effect = deliver_found(&mut document, None, normal());
         }
         assert_eq!(
             document.replace_guide().as_deref(),
@@ -14417,10 +14434,10 @@ mod tests {
     }
 
     /// 合成ルートの裏の数えの代わり：原本の行を並びの順に照らして、置き換える書き換えを集める。
-    fn counted_replacements(document: &mut Document) -> Vec<(CellChange, String)> {
-        let (scope, replacement) = document.take_replace_pass().unwrap();
+    fn counted_replacements(document: &mut Document) -> PreparedReplacement {
+        let (scope, replacement, completion) = document.take_replace_pass().unwrap();
         assert!(document.take_replace_pass().is_none(), "1 度だけ渡す");
-        editable_rows()
+        let changes = editable_rows()
             .iter()
             .zip(0_u64..)
             .filter(|&(_, record)| document.rows.position_of(RowId::Source(record)).is_some())
@@ -14432,7 +14449,52 @@ mod tests {
                     })
                     .collect::<Vec<_>>()
             })
-            .collect()
+            .collect();
+        let ControlFlow::Continue(prepared) =
+            completion.finish((&scope, &replacement), ((changes, 0), false), &mut || false)
+        else {
+            panic!("unexpected cancellation");
+        };
+        prepared
+    }
+
+    #[test]
+    fn an_old_find_completion_cannot_consume_a_new_request_at_the_same_revision() {
+        let mut document = indexed_editable();
+        document.find(FindQuery::new("b", FindOptions::standard()), true);
+        let (scope, _pass, completion) = document.take_find_pass().unwrap();
+        let ControlFlow::Continue(old) = completion.finish(&scope, Some((1, 0)), &mut || false)
+        else {
+            panic!("unexpected cancellation");
+        };
+        document.find(FindQuery::new("c", FindOptions::standard()), true);
+        let stamp = document.finding.as_ref().unwrap().stamp();
+        let before = document.selection().cursor();
+        assert_eq!(document.found(old, normal()), DocumentEffect::Stay);
+        assert_eq!(document.selection().cursor(), before);
+        assert_eq!(document.finding.as_ref().unwrap().stamp(), stamp);
+        assert_eq!(
+            finish_finding(&mut document, DocumentEffect::Find),
+            DocumentEffect::Stay
+        );
+        assert_eq!(document.selection().cursor(), CellPosition::new(2, 0));
+    }
+
+    #[test]
+    fn an_old_replace_completion_cannot_consume_a_new_request_at_the_same_revision() {
+        let mut document = indexed_editable();
+        document.replace_all(FindQuery::new("1", FindOptions::standard()), "old");
+        let old = counted_replacements(&mut document);
+        document.replace_all(FindQuery::new("b", FindOptions::standard()), "new");
+        let stamp = document.replacing.as_ref().unwrap().stamp();
+        document.replace_counted(old);
+        assert_eq!(document.replacing.as_ref().unwrap().stamp(), stamp);
+        assert!(document.replace_detail().is_empty());
+        let current = counted_replacements(&mut document);
+        document.replace_counted(current);
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(cell_text(&document, 1, 0), Some("new1"));
+        assert_eq!(cell_text(&document, 0, 0), None);
     }
 
     fn replacing_all(document: &mut Document, text: &str, replacement: &str) {
@@ -14442,7 +14504,7 @@ mod tests {
             DocumentEffect::Replace
         );
         let changes = counted_replacements(document);
-        document.replace_counted((changes, 0), false);
+        document.replace_counted(changes);
     }
 
     /// 全部の置換は件数を見せてから Enter で 1 手の束として書き、Ctrl+Z 1 回ですべて戻る（ADR 0030 の決定 6・強制）。
@@ -14604,7 +14666,7 @@ mod tests {
         assert_eq!(document.replace_all(query, "#"), DocumentEffect::Replace);
         let late = counted_replacements(&mut document);
         document.replace_prompt_intent(Intent::Type('2'));
-        document.replace_counted((late, 0), false);
+        document.replace_counted(late);
         assert_eq!(
             document.replace_guide().as_deref(),
             Some("置き換えをやめました")
@@ -14715,17 +14777,28 @@ mod tests {
         let outdated = counted_replacements(&mut changed);
         typed(&mut changed, "x");
         changed.apply(Intent::Confirm, normal());
-        changed.replace_counted((outdated, 0), false);
+        changed.replace_counted(outdated);
         text_at(
             &changed.frame(normal(), palette()),
             "数えている間に表が変わったので置き換えませんでした（もう一度数えてください）",
         );
         assert_eq!(cell_text(&changed, 1, 0), None);
+    }
 
+    #[test]
+    fn replacing_all_rejects_a_source_count_over_the_limit() {
+        let query = FindQuery::new("1", FindOptions::standard());
         let mut many = indexed_editable();
         assert_eq!(many.replace_all(query, "#"), DocumentEffect::Replace);
-        let _taken = many.take_replace_pass();
-        many.replace_counted((Vec::new(), 2), true);
+        let (scope, replacement, completion) = many.take_replace_pass().unwrap();
+        let ControlFlow::Continue(prepared) =
+            completion.finish((&scope, &replacement), ((Vec::new(), 2), true), &mut || {
+                false
+            })
+        else {
+            panic!("unexpected cancellation");
+        };
+        many.replace_counted(prepared);
         text_at(
             &many.frame(normal(), palette()),
             "100 万セルを越えるので置き換えませんでした（範囲や条件を狭めてください）",
@@ -14757,8 +14830,15 @@ mod tests {
         let mut nothing = indexed_editable();
         let query = FindQuery::new("zzz", FindOptions::standard());
         assert_eq!(nothing.replace_all(query, "#"), DocumentEffect::Replace);
-        let _taken = nothing.take_replace_pass();
-        nothing.replace_counted((Vec::new(), 2), false);
+        let (scope, replacement, completion) = nothing.take_replace_pass().unwrap();
+        let ControlFlow::Continue(prepared) = completion.finish(
+            (&scope, &replacement),
+            ((Vec::new(), 2), false),
+            &mut || false,
+        ) else {
+            panic!("unexpected cancellation");
+        };
+        nothing.replace_counted(prepared);
         text_at(
             &nothing.frame(normal(), palette()),
             "置き換えるセルがありませんでした・1 MiB で切り詰めた 2 行は値の全体が見えないので飛ばしました",
@@ -15446,25 +15526,25 @@ mod tests {
             document.select_problem(StructureProblem::InvalidEncoding),
             DocumentEffect::Find
         );
-        let (scope, pass) = document.take_find_pass().unwrap();
+        let (scope, pass, _completion) = document.take_find_pass().unwrap();
         assert_eq!(
             scope.problem_kind(),
             Some(StructureProblem::InvalidEncoding)
         );
         assert_eq!((pass.first(), pass.bound()), (0, FindBound::After(None)));
-        document.found(Some((0, 0)), normal());
+        deliver_found(&mut document, Some((0, 0)), normal());
         assert_eq!(
             document.notice,
             Some(Notice::Find(FindNotice::HeaderProblem(0)))
         );
         assert_eq!(document.find_ragged(true), DocumentEffect::Find);
-        let (next_scope, next_pass) = document.take_find_pass().unwrap();
+        let (next_scope, next_pass, _next_completion) = document.take_find_pass().unwrap();
         assert_eq!(
             next_scope.problem_kind(),
             Some(StructureProblem::InvalidEncoding)
         );
         assert_eq!(next_pass.bound(), FindBound::After(Some((0, 0))));
-        document.found(Some((2, 0)), normal());
+        deliver_found(&mut document, Some((2, 0)), normal());
         assert_eq!(document.selection().cursor(), CellPosition::new(1, 0));
     }
 
@@ -15472,7 +15552,7 @@ mod tests {
     fn structure_navigation_goes_back_from_the_found_body_row() {
         let mut document = tall();
         document.select_problem(StructureProblem::InvalidEncoding);
-        document.found(Some((2, 0)), normal());
+        deliver_found(&mut document, Some((2, 0)), normal());
         assert_eq!(document.find_ragged(false), DocumentEffect::Find);
         assert_eq!(
             document.take_find_pass().unwrap().1.bound(),

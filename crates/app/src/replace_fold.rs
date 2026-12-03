@@ -6,6 +6,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nene_ledger_application::find_scope::FindScope;
+use nene_ledger_application::{
+    prepared_replacement::PreparedReplacement, replace_completion::ReplaceCompletion,
+};
 use nene_ledger_core::cell_change::CellChange;
 use nene_ledger_core::header_rows::HeaderRows;
 use nene_ledger_core::row_id::RowId;
@@ -24,7 +27,7 @@ use nene_ledger_scan::window_record::WindowRecord;
 /// 数える（原本に無い）。
 #[derive(Debug, Clone)]
 pub(crate) struct ReplaceFold {
-    scope: FindScope,
+    scope: Arc<FindScope>,
     replacement: String,
     format: TextFormat,
     header: Option<HeaderRows>,
@@ -46,7 +49,7 @@ impl ReplaceFold {
         limit: usize,
     ) -> Self {
         Self {
-            scope,
+            scope: Arc::new(scope),
             replacement,
             format,
             header,
@@ -59,7 +62,21 @@ impl ReplaceFold {
         }
     }
 
+    /// 全部分を合わせた後、追加行と確認文を一度だけ仕上げる。
+    pub(crate) fn complete<F: FnMut() -> bool>(
+        self,
+        plan: ReplaceCompletion,
+        stopped: &mut F,
+    ) -> ControlFlow<(), PreparedReplacement> {
+        plan.finish(
+            (&self.scope, &self.replacement),
+            ((self.changes, self.skipped), self.too_many),
+            stopped,
+        )
+    }
+
     /// 集めた書き換えと、切り詰めたので飛ばしたレコードの数。上限を越えたかどうか。
+    #[cfg(test)]
     pub(crate) fn result(self) -> ((Vec<(CellChange, String)>, u64), bool) {
         ((self.changes, self.skipped), self.too_many)
     }

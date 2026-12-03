@@ -2020,3 +2020,16 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 独立レビューで全体一致の短い置換結果が元セル長のcapacityを保持する新規退行を検出。全体一致だけ置換値長で確保し、`a_whole_cell_replacement_keeps_only_the_replacement_capacity` で64KiB→xの結果capacityが1024未満であることを確認した。正常完了時の置換費用増加と、長い検索語も別途計測。性能改善の主張は取消の上記条件だけ。
 - 試行: 初期計測の `let _` はdrop lintで失敗し名前付き束縛へ修正。scanの最初の `range_folding` フィルタは0件で、成功件数に含めず実integration targetを実行。型の複雑さ・引数数・ネスト・試験/FindFoldの複雑度・変数shadowは抑制せず型alias/役割整理/tuple/試験分割で解消した。core/application/scan/app all-target clippy、Windows lint、fmt-check、conformance（543ファイル）成功。全件回帰は実行していない。
 - 残る境界: 正規表現エンジンと補間内部、大きな確保/解放、長い検索語単位の比較。追加行の検索/全部置換はDocument側同期処理で、#678で別途調査する。GUIの応答時間、Windows性能、hideの手応えを今回確認済みとはしない。機能の状態値は据置。
+
+## 154. 検索・全部置換の追加行と確認文を背景で仕上げる（2026-12-03・GitHub Issue #678）
+
+- 対象: FR-008/010、FIND-01/02/03/05/06、KEEP-01、ARC-001/007/011、QLT-008/013/014、ADR0014/0030。16MiB追加セルの結果受取が検索約123〜139ms・全部置換約2.6秒を要することを再現し、完成済みセルの内訳分類だけでも約1.24秒かかることを確認した。条件・全試行はbenchmarks第41節。
+- 原本のSplitJobを統合した後、既存RangeJobの生成・取消・回収経路でcompletionを一度だけ実行する。追加行の照合/置換、原本を合わせた100万セル上限、内訳分類、確認用表示文字列を完成してからDocumentへ渡す。FindScopeは原本part間でArc共有し、追加行用の巨大値の別cloneを増やさない。確認文は再描画ごとに再集計せず借用する。
+- SearchStampで要求番号と編集世代を確認する。古い結果で新しい要求を取り出さない。FinishingJobは原本完了後の引継ぎ前と、仕上げ完了・未回収の取消も破棄する。追加行の範囲・前後・折返し、原本と追加行の表示位置比較、分類代表の順位/同数時の選び方、確認後の適用・一回Undoは既存経路を維持。
+- 専用試験: `an_empty_source_still_finishes_exactly_once`、`cancellation_before_handoff_never_starts_the_completion`、`cancellation_after_completion_discards_the_finished_value`。`an_old_find_completion_cannot_consume_a_new_request_at_the_same_revision` と置換版で同じ編集世代の再要求を検証。`added_only_and_source_matches_use_display_order_in_both_directions`、`an_added_only_replacement_prepares_values_and_the_same_confirmation_lines`、追加セル内取消2件、`source_and_added_changes_share_the_one_million_cell_limit` を追加した。
+- coreの最初の表記違い検出は既存の一致範囲訪問を共有し、最初の必要な表記だけで止める。表示切詰めは制御文字・結合文字・ちょうど幅以内の値との同値試験、長い通常値の早期終了とゼロ幅列の取消試験で確認。既存のPairGroup全値は変えず、背景で表示文字列まで作った後に解放する。
+- Windows実行: core `find_query`26、scan `range_job::`3/`--test folding`14、app `find_fold::`6/`replace_fold::`2/`finishing_job::`3、application `find`30/`replac`37/`source_and_added_changes`1、計122フィルタ実行（重複あり）が成功。Linuxは同じ変更境界を各実装段階の対象フィルタで確認し、変更されない成功を再利用した。全件回帰は実行していない。
+- 試行: 初回計測のCellRow型変換を修正。公開フィールドdoc不足・入れ子・セミコロン・不要な値渡し/借用・試験行数・shadow・整数型推論を抑制せず整理。初回conformanceで結果型の同居とDefault派生が拒否されたため、1ファイル1主要宣言と既存factoryへ合わせた。誤ったpackage名/存在しないpython名、試験のControlFlow import不足、CellRowの存在しないconstructorで失敗した試行は修正して再実行し、失敗を成功件数へ含めない。ログと一時計測コードは内部の試行記録へ保持。
+- 保存/設定schema/依存/unsafe/`#[expect]`の追加なし。M2機能の状態値は据置。正規表現内部・巨大な確保解放・長い比較・原本part回収などの限界はbenchmarks第41節。Windows GUIの応答時間やhideの手応えを確認済みとはしない。
+
+- 追加の合成ルート試験 `added_search_and_replace_use_the_background_pipeline_without_writing_source` をLinux/Windowsで各1件実行。実Reader/SplitJob/completionから追加行の検索、確認前の値保持、置換、一回Undo、原本全byte不変を確認した。Windows対象実行は計123件。対象all-target clippy、Windows lint、fmt-check、conformance（550ファイル）成功。型分離後も製品コードのWindows組立と追加試験を実行し、変更のない試験結果は再利用した。読み取り専用の独立レビュー2回で修正必須の追加欠陥なし。

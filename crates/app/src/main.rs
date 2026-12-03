@@ -16,6 +16,7 @@ mod file_locations;
 mod find_cancellation_tests;
 mod find_fold;
 mod finding;
+mod finishing_job;
 mod guessed;
 mod open_failure;
 mod open_palette;
