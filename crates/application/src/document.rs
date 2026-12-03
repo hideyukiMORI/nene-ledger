@@ -12574,6 +12574,90 @@ mod tests {
         assert!(document.edits().is_empty());
     }
 
+    /// coreの上限を通った結果が、見本/保存/一手Undo/Redoでも一致する。
+    #[test]
+    fn splitting_sixty_four_columns_preserves_preview_save_and_undo() {
+        let separators = "漢|".repeat(99) + "漢";
+        let widths = vec!["1"; 100].join(",");
+        for (kind, rule, value, tail) in [
+            (
+                SplitKind::Literal,
+                "|",
+                separators.as_str(),
+                "漢|".repeat(36) + "漢",
+            ),
+            (
+                SplitKind::Pattern,
+                "[|]",
+                separators.as_str(),
+                "漢|".repeat(36) + "漢",
+            ),
+            (
+                SplitKind::Widths,
+                widths.as_str(),
+                "漢".repeat(100).as_str(),
+                "漢".repeat(37),
+            ),
+        ] {
+            check_split_boundary(kind, rule, value, &tail);
+        }
+    }
+
+    fn check_split_boundary(kind: SplitKind, rule: &str, value: &str, tail: &str) {
+        let rows = table(&[&["value", "keep"], &[value, "001"]]);
+        let mut document = closed(Document::open(
+            String::from("split-boundary"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            rows.clone(),
+        ));
+        document.report(JobReport::Finished(IndexSummary::new(2, None)));
+        document.apply(moving(CursorStep::Down), normal());
+        let splitter = Splitter::parse(kind, rule).unwrap();
+        let mut parts = vec!["漢"; 63];
+        parts.push(tail);
+        assert_eq!(
+            document.split_preview(&splitter, 1),
+            [format!("{value} → {}", parts.join(" ｜ "))]
+        );
+        assert_eq!(document.split_column_request(), Some((0, 2)));
+        document.split_column(0, (&rows, &[]), &splitter);
+        assert_eq!(document.widths.columns().len(), 66);
+        assert_eq!(written_in(&document, 0, 2), [None, None]);
+        assert_eq!(written_in(&document, 65, 2), [None, None]);
+        assert_eq!(document.history.undo_count(), 1);
+        let names: Vec<String> = (1_usize..=64)
+            .map(|number| format!("value {number}"))
+            .collect();
+        let original = format!("value,keep\r\n{value},001");
+        let expected = format!(
+            "value,{},keep\r\n{value},{},001",
+            names.join(","),
+            parts.join(",")
+        );
+        assert_eq!(
+            raw_saved(&document, original.as_bytes()),
+            expected.as_bytes()
+        );
+        check_split_history(&mut document, &original, &expected);
+    }
+
+    fn check_split_history(document: &mut Document, original: &str, expected: &str) {
+        document.apply(Intent::Undo, normal());
+        assert!(document.edits.is_empty());
+        assert!(document.columns.is_whole());
+        assert_eq!(document.widths.columns().len(), 2);
+        assert_eq!(
+            raw_saved(document, original.as_bytes()),
+            original.as_bytes()
+        );
+        document.apply(Intent::Redo, normal());
+        assert_eq!(
+            raw_saved(document, original.as_bytes()),
+            expected.as_bytes()
+        );
+    }
+
     /// どの値も分かれない分け方では列を足さない。2 列以上を選んでいれば分けない。
     #[test]
     fn a_split_that_parts_nothing_or_spans_columns_adds_nothing() {

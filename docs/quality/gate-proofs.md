@@ -2294,3 +2294,11 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - Linux/実Windowsで`cargo test --locked -p nene-ledger-core find_query`相当27件と`column_split`相当9件、各36固有試験成功。新規のbounded_spans試験は6条件×10式×6値×通常/regexで上限0/1/2/3/64を確認し、regexは従来のfoldと元範囲変換とも照合。分割は62/63/64/100個、多バイト幅、usize最大幅、零長式を確認。
 - Linuxの初回分割7件・追加後8件・検索27件が成功した後、テストのnesting/complexity/shadow lintを修正。変更したbounded_spans1件と分割9件を再実行し、変更のない検索26件を再利用。両ターゲットの対象all-targets clippy、conformance553、diff-check成功。読み取り専用レビューで必須修正なし。
 - 同一入力の計測はbenchmarks第52節。表記を畳む条件の全文字対応表、正規表現の一回の探索、最終出力文字列の複製は残る。GUI応答/Windows性能は未計測。仕様/schema/依存/機能状態/`#[expect]`変更なし。
+
+## 185. 分割64列の見本・保存計画・Undo/Redoを照合する（2026-12-03・GitHub Issue #745）
+
+- EDIT-08・KEEP-01・UNDO-01・QLT-012/013・ADR0037。application `document::tests::splitting_sixty_four_columns_preserves_preview_save_and_undo`を追加。既存2〜3列の試験から、64列目に残余を保つ編集境界を直接確認する。
+- Literal/Patternは漢100個を`|`でつないだ値、Widthsは漢100文字と幅1を100個。各方法で見本が先頭63個+残り37個に一致し、元列+新64列+右隣001の66列になることを確認。見出しはvalue 1〜64、元列と右隣に差分を書かない。
+- 実際のDocument変更からsave_planを組み立て、Copy/Textを適用した全CSVを独立期待文字列と比較。一手Undoで元の2列/空差分/原CSV、Redoで分割後の全CSVに一致。実ファイルIO、GUI操作、人の見えの確認ではない。
+- Linux/実Windowsで対象1試験（各3方法）成功。初回Linuxも成功、helperのcomplexityと数値型fallback lintを修正した後に同試験を再実行。両ターゲットのapplication all-targets clippy、fmt、conformance553、diff-check成功。製品コードは不変なので無関係な回帰試験を繰り返さない。
+- 新しい製品不具合なし。仕様/schema/依存/機能状態/`#[expect]`変更なし。M2の人による確認は未完了のまま。
