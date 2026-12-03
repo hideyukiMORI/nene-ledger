@@ -33,6 +33,14 @@ impl RowChange {
         }
     }
 
+    /// 足した・消した区間。移動では削除した区間を同じ順序で戻す。
+    #[must_use]
+    pub fn runs(&self) -> &[OrderRun] {
+        match self {
+            Self::Inserted { runs, .. } | Self::Removed { runs, .. } => runs,
+        }
+    }
+
     /// 足した（消した）行の数。
     #[must_use]
     pub fn count(&self) -> u64 {

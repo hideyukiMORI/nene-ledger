@@ -3936,7 +3936,8 @@ impl Document {
             self.notice = Some(Notice::Rows(RowsNotice::TooMany));
             return None;
         }
-        Some((self.line_of(top), count))
+        let lines = self.selected_line_range();
+        Some((lines.start, lines.end.saturating_sub(lines.start)))
     }
 
     /// 列の複製（パレット・GitHub Issue #488）の前に、合成ルートに読ませる行（表の全部の行・前書きと見出しを含む）。
@@ -4241,8 +4242,12 @@ impl Document {
         };
         let (top, bottom) = self.row_span();
         let count = bottom.saturating_sub(top).saturating_add(1);
-        let read = first_line..first_line.saturating_add(count);
-        if cuts.iter().any(|cut| read.contains(&cut.record())) {
+        let read = self.selected_line_range();
+        let header = self.header_line();
+        if cuts.iter().any(|cut| {
+            read.contains(&cut.record())
+                && !header.is_some_and(|header| header.contains(cut.record()))
+        }) {
             self.notice = Some(Notice::EditCut);
             return DocumentEffect::Stay;
         }
@@ -4325,25 +4330,10 @@ impl Document {
             return DocumentEffect::Stay;
         }
         let (top, bottom, _) = self.chosen_rows();
-        let (first, last) = (self.line_of(top), self.line_of(bottom));
-        let spans = match self.header_line() {
-            Some(header) if first < header.first() && header.end() <= last => {
-                vec![
-                    (header.end(), last),
-                    (first, header.first().saturating_sub(1)),
-                ]
-            }
-            Some(_) | None => vec![(first, last)],
-        };
-        let mut removed = 0_u64;
-        let mut changes = Vec::new();
-        for (from, to) in spans {
-            let count = to.saturating_sub(from).saturating_add(1);
-            let runs = self.rows.remove(from, count);
-            let change = RowChange::Removed { at: from, runs };
-            removed = removed.saturating_add(change.count());
-            changes.push(change);
-        }
+        let mut changes = self.remove_body_rows(top, bottom);
+        let removed = changes
+            .iter()
+            .fold(0_u64, |sum, change| sum.saturating_add(change.count()));
         if changes.len() == 1 {
             if let Some(change) = changes.pop() {
                 self.history.record_rows(change);
@@ -4357,6 +4347,28 @@ impl Document {
         }
         self.notice = Some(Notice::Rows(RowsNotice::Removed(removed)));
         self.after_rows_changed(top, window)
+    }
+
+    /// 本体の範囲を後ろから抜く。見出しを挟む場合も見出しそのものを抜かない。
+    fn remove_body_rows(&mut self, top: u64, bottom: u64) -> Vec<RowChange> {
+        let (first, last) = (self.line_of(top), self.line_of(bottom));
+        let spans = match self.header_line() {
+            Some(header) if first < header.first() && header.end() <= last => {
+                vec![
+                    (header.end(), last),
+                    (first, header.first().saturating_sub(1)),
+                ]
+            }
+            Some(_) | None => vec![(first, last)],
+        };
+        let mut changes = Vec::new();
+        for (from, to) in spans {
+            let count = to.saturating_sub(from).saturating_add(1);
+            let runs = self.rows.remove(from, count);
+            let change = RowChange::Removed { at: from, runs };
+            changes.push(change);
+        }
+        changes
     }
 
     /// 行を足し消しした（戻した）後。カーソルを本体の `body` 番目（最後の行で止める）に置き、見えるように読み直させる。
@@ -5646,8 +5658,12 @@ impl Document {
         }
         self.commit_edit();
         let count = end.saturating_sub(start).saturating_add(1);
-        let from = self.line_of(start);
-        let runs = self.rows.remove(from, count);
+        let removed = self.remove_body_rows(start, end);
+        let runs: Vec<OrderRun> = removed
+            .iter()
+            .rev()
+            .flat_map(|change| change.runs().iter().cloned())
+            .collect();
         let at = if before > end {
             before.saturating_sub(count)
         } else {
@@ -5655,13 +5671,8 @@ impl Document {
         };
         let to = self.line_of(at);
         self.rows.restore(to, runs.clone());
-        let steps = vec![
-            EditStep::Rows(RowChange::Removed {
-                at: from,
-                runs: runs.clone(),
-            }),
-            EditStep::Rows(RowChange::Inserted { at: to, runs }),
-        ];
+        let mut steps: Vec<EditStep> = removed.into_iter().map(EditStep::Rows).collect();
+        steps.push(EditStep::Rows(RowChange::Inserted { at: to, runs }));
         self.history
             .record_batch(steps, Vec::new(), &mut self.edits);
         self.notice = Some(Notice::Rows(RowsNotice::Moved(count)));
@@ -6373,12 +6384,17 @@ impl Document {
             self.notice = Some(Notice::TooLargeToCopy);
             return DocumentEffect::Stay;
         }
-        let first_line = self.line_of(top);
-        let last_line = self.line_of(bottom);
+        let lines = self.selected_line_range();
         DocumentEffect::Copy {
-            first_line,
-            count: last_line.saturating_sub(first_line).saturating_add(1),
+            first_line: lines.start,
+            count: lines.end.saturating_sub(lines.start),
         }
+    }
+
+    /// 選択の先頭から末尾までの並び位置。途中の固定見出しも読取範囲には含める。
+    fn selected_line_range(&self) -> Range<u64> {
+        let (top, bottom) = self.row_span();
+        self.line_of(top)..self.line_of(bottom).saturating_add(1)
     }
 
     /// レコード `first_record` から読んだ行 `rows`（復号したセルの値）から、見出しのレコードを除いて選択の列だけを
@@ -8451,6 +8467,218 @@ mod tests {
         assert_eq!(document.notice, Some(Notice::NothingToRedo));
         reread(&mut document, &source);
         assert_eq!(shown_cells(&document, 0), ["P", "D", "B", "2"]);
+    }
+
+    /// 行番号ドラッグは、見出しを挟む選択でも選択した本体行だけを移す。
+    #[test]
+    fn moving_rows_across_headers_keeps_headers_together() {
+        let (mut document, _) = two_header_rows();
+        let window = view(600, 700, WindowPlacement::Normal);
+        let bars = document.bars(window);
+        let y = |body: u32| {
+            bars.body().origin().y()
+                + bars.fixed().header()
+                + body * bars.fixed().row()
+                + bars.fixed().row() / 2
+        };
+        document.apply(pointing(10, y(0), SelectionMode::Collapse), window);
+        document.apply(Intent::Release, window);
+        document.apply(pointing(10, y(1), SelectionMode::Extend), window);
+        document.apply(Intent::Release, window);
+        assert_eq!(document.selection().top_left(), CellPosition::new(0, 0));
+        assert_eq!(document.selection().bottom_right(), CellPosition::new(1, 1));
+        document.apply(pointing(10, y(0), SelectionMode::Collapse), window);
+        let drop = PointerPoint::new(10, i32::try_from(y(2) + 1).unwrap());
+        assert_eq!(document.row_drop_index(drop, window), 3);
+        document.apply(Intent::Drag { at: drop }, window);
+        document.apply(Intent::Release, window);
+        let actual: Vec<RowId> = (0_u64..5)
+            .map(|line| document.rows.row_at(line).unwrap())
+            .collect();
+        let expected: Vec<RowId> = [1_u64, 2, 4, 0, 3].into_iter().map(RowId::Source).collect();
+        assert_eq!(actual, expected);
+        assert_eq!(document.header_line(), HeaderRows::new(0, 2));
+        document.apply(Intent::Undo, window);
+        assert!(document.rows.is_whole());
+        assert_eq!(document.header_line(), HeaderRows::new(1, 2));
+        document.apply(Intent::Redo, window);
+        let redone: Vec<RowId> = (0_u64..5)
+            .map(|line| document.rows.row_at(line).unwrap())
+            .collect();
+        assert_eq!(redone, expected);
+    }
+
+    /// 独立した行IDの配列と照合し、前後どちらへ動かしても見出しとUndo/Redoを保つ。
+    #[test]
+    fn moving_rows_across_headers_matches_body_order() {
+        let (_, mut source) = two_header_rows();
+        source.extend(table(&[&["3"], &["4"]]));
+        for count in 1_u64..=3 {
+            let header = HeaderRows::new(2, count).unwrap();
+            check_header_row_moves(&source, header);
+        }
+    }
+
+    fn check_header_row_moves(source: &[CellRow], header: HeaderRows) {
+        let len = 7 - header.count();
+        let blocks = (0..len).flat_map(|first| (first..len).map(move |last| first..=last));
+        for block in blocks {
+            let targets =
+                (0..=len).filter(|before| !(*block.start()..=block.end() + 1).contains(before));
+            for before in targets {
+                check_header_row_move(source, header, block.clone(), before);
+            }
+        }
+    }
+
+    fn check_header_row_move(
+        source: &[CellRow],
+        header: HeaderRows,
+        block: RangeInclusive<u64>,
+        before: u64,
+    ) {
+        let mut document = closed(Document::open(
+            String::from("headers.csv"),
+            summary(),
+            Some(header),
+            source.to_vec(),
+        ));
+        document.report(JobReport::Finished(IndexSummary::new(7, None)));
+        let body: Vec<u64> = (0_u64..7).filter(|&row| !header.contains(row)).collect();
+        let first = usize::try_from(*block.start()).unwrap();
+        let last = usize::try_from(*block.end()).unwrap();
+        let chosen = &body[first..=last];
+        let mut expected: Vec<u64> = (0_u64..7).filter(|row| !chosen.contains(row)).collect();
+        let target = body.get(usize::try_from(before).unwrap());
+        let at = target
+            .and_then(|row| expected.iter().position(|item| item == row))
+            .unwrap_or(expected.len());
+        expected.splice(at..at, chosen.iter().copied());
+        document.move_rows_in_file(block, before, normal());
+        let actual: Vec<RowId> = (0_u64..7)
+            .map(|line| document.rows.row_at(line).unwrap())
+            .collect();
+        let expected: Vec<RowId> = expected.into_iter().map(RowId::Source).collect();
+        assert_eq!(actual, expected);
+        let position = actual
+            .iter()
+            .position(|row| *row == RowId::Source(header.first()))
+            .unwrap();
+        assert_eq!(
+            document.header_line(),
+            HeaderRows::new(u64::try_from(position).unwrap(), header.count())
+        );
+        document.apply(Intent::Undo, normal());
+        assert!(document.rows.is_whole());
+        assert_eq!(document.header_line(), Some(header));
+        document.apply(Intent::Redo, normal());
+        let redone: Vec<RowId> = (0_u64..7)
+            .map(|line| document.rows.row_at(line).unwrap())
+            .collect();
+        assert_eq!(redone, expected);
+    }
+
+    /// 前書きと本文を複製するとき、間の見出しを読み飛ばすための原本範囲も読む。
+    #[test]
+    fn duplicating_rows_across_headers_reads_every_selected_body_row() {
+        let (mut document, source) = two_header_rows();
+        document.select(CellPosition::new(0, 0), SelectionMode::Collapse);
+        document.select(CellPosition::new(1, 0), SelectionMode::Extend);
+        document.apply(Intent::Release, normal());
+        let (first, count) = document.duplicate_rows_request().unwrap();
+        let start = usize::try_from(first).unwrap();
+        let end = start + usize::try_from(count).unwrap();
+        document.duplicate_rows(first, (&source[start..end], &[]));
+        assert_eq!(document.rows.len(5), 7);
+        reread(&mut document, &source);
+        assert_eq!(shown_cells(&document, 0), ["note", "1", "note", "1", "2"]);
+        document.apply(Intent::Undo, normal());
+        assert!(document.rows.is_whole());
+        reread(&mut document, &source);
+        assert_eq!(shown_cells(&document, 0), ["note", "1", "2"]);
+        document.apply(Intent::Redo, normal());
+        reread(&mut document, &source);
+        assert_eq!(shown_cells(&document, 0), ["note", "1", "note", "1", "2"]);
+    }
+
+    /// 原本行の編集と追加行を、見出しを跨いで移動・複製しても値と1手の履歴を保つ。
+    #[test]
+    fn moving_and_duplicating_rows_across_headers_preserves_edits() {
+        let (mut document, source) = two_header_rows();
+        document.select(CellPosition::new(0, 0), SelectionMode::Collapse);
+        typed(&mut document, "P");
+        document.apply(Intent::Confirm, normal());
+        document.apply(Intent::InsertRows(RowPlace::Above), normal());
+        reread(&mut document, &source);
+        typed(&mut document, "A");
+        document.apply(Intent::Confirm, normal());
+        let original: Vec<RowId> = (0_u64..6)
+            .map(|line| document.rows.row_at(line).unwrap())
+            .collect();
+        let edits = document.edits.clone();
+        document.move_rows_in_file(0..=1, 4, normal());
+        reread(&mut document, &source);
+        assert_eq!(shown_cells(&document, 0), ["1", "2", "P", "A"]);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(
+            (0_u64..6)
+                .map(|line| document.rows.row_at(line).unwrap())
+                .collect::<Vec<_>>(),
+            original
+        );
+        assert_eq!(document.edits, edits);
+        reread(&mut document, &source);
+        assert_eq!(shown_cells(&document, 0), ["P", "A", "1", "2"]);
+        document.select(CellPosition::new(0, 0), SelectionMode::Collapse);
+        document.select(CellPosition::new(2, 0), SelectionMode::Extend);
+        let (first, count) = document.duplicate_rows_request().unwrap();
+        let rows: Vec<CellRow> = (first..first + count)
+            .map(|line| match document.rows.row_at(line).unwrap() {
+                RowId::Source(row) => source[usize::try_from(row).unwrap()].clone(),
+                RowId::Added(_) => CellRow::empty(),
+            })
+            .collect();
+        document.duplicate_rows(first, (&rows, &[]));
+        reread(&mut document, &source);
+        assert_eq!(
+            shown_cells(&document, 0),
+            ["P", "A", "1", "P", "A", "1", "2"]
+        );
+        document.apply(Intent::Undo, normal());
+        assert_eq!(
+            (0_u64..6)
+                .map(|line| document.rows.row_at(line).unwrap())
+                .collect::<Vec<_>>(),
+            original
+        );
+        assert_eq!(document.edits, edits);
+        document.apply(Intent::Redo, normal());
+        reread(&mut document, &source);
+        assert_eq!(
+            shown_cells(&document, 0),
+            ["P", "A", "1", "P", "A", "1", "2"]
+        );
+    }
+
+    /// 読み切れない本文は複製せず、複製の対象でない見出しだけなら続ける。
+    #[test]
+    fn duplicating_rows_across_headers_checks_only_selected_body_cuts() {
+        for cut in [0_u64, 1, 2, 3, 4] {
+            let (mut document, source) = two_header_rows();
+            document.select(CellPosition::new(0, 0), SelectionMode::Collapse);
+            document.select(CellPosition::new(1, 0), SelectionMode::Extend);
+            document.apply(Intent::Release, normal());
+            assert_eq!(document.duplicate_rows_request(), Some((0, 4)));
+            document.duplicate_rows(0, (&source[..4], &[CutRecord::new(cut, None)]));
+            if cut == 0 || cut == 3 {
+                assert!(document.rows.is_whole());
+                assert_eq!(document.notice, Some(Notice::EditCut));
+                document.apply(Intent::Undo, normal());
+                assert_eq!(document.notice, Some(Notice::NothingToUndo));
+            } else {
+                assert_eq!(document.rows.len(5), 7);
+            }
+        }
     }
 
     #[test]

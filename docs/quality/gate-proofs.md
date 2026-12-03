@@ -2104,3 +2104,11 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - application all-target clippy、Windows lint、fmt-check、conformance551ファイル、差分空白成功。独立読取レビューで履歴の順序・差分保持・既存Batchの分岐・保存後の構造履歴判定を確認し、修正必須事項なし。最後の追加試験以外の成功結果は実装不変のため再利用した。
 - 試行: 初回の再現試験は意図した失敗、修正後は成功。行移動フィルタdragging_rowは0件だったため証拠とせず正しい試験名で再実行し成功。GUIや保存I/Oの新しい実機試験は今回実施していない。
 - 依存/schema/unsafe/#[expect]追加なし。既存仕様への復帰であり、見出しを削除する機能は追加しない。FEATURES状態値とM2判断は据置。
+
+## 163. 見出しを跨ぐ行移動と複製（2026-12-03・GitHub Issue #697）
+
+- EDIT-03・UNDO-01・KEEP-01・ADR0027/0034・QLT-012/013。変更前f72e38cで前書き1行/見出し2行/本文2行の前書き＋本文先頭を行番号ドラッグすると、原本行IDの期待順 `[1,2,4,0,3]` に対し `[2,0,1,3,4]` になり見出しを分断した。複製は要求された2行を読むと本文が不足して何も足さず、期待7行に対して5行のままだった。いずれも単体試験で失敗を再現。
+- 削除と移動が同じ `remove_body_rows` を通り、固定見出しを残す。複数区間の本体順を保って移し、削除群＋挿入を既存Batchの一手にする。コピーと複製の読取要求を同じ物理範囲へ揃え、複製対象の本体数とは区別する。複製のcut判定は全対象範囲から見出しだけ除く。複数選択の隙間を含める従来の行複製仕様は維持。
+- 新規 `rows_across_headers`5件で実際のPoint/Drag/Release意図列、見出し1〜3行・7原本行の全有効移動元/先130条件を独立した配列と照合、Undo/Redo、編集原行と追加行、切り詰めた本文の拒否と見出し/範囲外cutの許容を確認。既存 `deleting_across_header_rows`3、`duplicating_rows_adds`1、`dragging_a_selected_row_number`1、`copying_across_a_header`2、`mixed_row_edits_match`1を含むLinux/Windows各13件成功。Windows target test exeはWindows上で実行。
+- `cargo clippy -p nene-ledger-application --all-targets --locked -- -D warnings`、`make lint-windows fmt-check conformance`（551ファイル）、差分空白成功。独立読取レビューで履歴順・共有削除/コピーの同値性・複数選択cut判定に修正必須なし。FEATURES状態は据置、schema/依存/unsafe/`#[expect]`追加なし。
+- 試験準備時、ドラッグの中央丸めで無変更位置へ落としていた試行は再現証拠から除外し、1px下の移動先で再現した。CellRowの型違い、過剰ネスト/複雑度/引数数は試験側を訂正。複製Undo後の単調採番カウンタは戻らないため、RowOrder全体の内部比較を行ID順と編集値の比較に訂正した。GUI・保存I/Oの新しい実機試験、全入力/全行操作の網羅やM2完了は主張しない。
