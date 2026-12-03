@@ -15993,4 +15993,176 @@ mod tests {
         assert!(!document.await_export_confirmation());
         assert_eq!(document.close_state(), CloseState::Finished);
     }
+
+    // 制御文字を含む固有値で、TSV往復と表示位置→原本同一性の取り違えも検出する。
+    fn cut_matrix_grid() -> Vec<Vec<String>> {
+        (0_usize..4)
+            .map(|row| {
+                (0_usize..4)
+                    .map(|column| format!("{row},{column}\t\"\n"))
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn cut_matrix_source_record(document: &Document, line: usize) -> usize {
+        match document.rows.row_at(u64::try_from(line).unwrap()).unwrap() {
+            RowId::Source(record) => usize::try_from(record).unwrap(),
+            RowId::Added(_) => panic!("unexpected added row"),
+        }
+    }
+
+    fn cut_matrix_snapshot(document: &Document, original: &[Vec<String>]) -> Vec<Vec<String>> {
+        (0_usize..4)
+            .map(|line| {
+                let record = cut_matrix_source_record(document, line);
+                (0_usize..4)
+                    .map(|display| {
+                        let column = document.source_column(display);
+                        String::from(
+                            text_of(
+                                document,
+                                RowId::Source(u64::try_from(record).unwrap()),
+                                ColumnId::Source(column),
+                            )
+                            .unwrap_or(&original[record][column]),
+                        )
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn cut_matrix_read_lines(
+        document: &Document,
+        original: &[Vec<String>],
+        first: u64,
+        count: u64,
+    ) -> Vec<CellRow> {
+        (first..first + count)
+            .map(|line| {
+                CellRow::new(
+                    &original[cut_matrix_source_record(document, usize::try_from(line).unwrap())],
+                )
+            })
+            .collect()
+    }
+
+    fn cut_matrix_document(original: &[Vec<String>], mode: usize) -> Document {
+        let cells = cell_rows(original);
+        let mut document = closed(Document::open(
+            String::from("matrix.csv"),
+            summary(),
+            None,
+            cells,
+        ));
+        document.report(JobReport::Finished(IndexSummary::new(4, None)));
+        if mode % 2 == 1 {
+            document.apply(Intent::Type('修'), normal());
+            document.apply(Intent::Confirm, normal());
+        }
+        if mode >= 2 {
+            document.order = vec![3, 1, 0, 2];
+            let moved = document.rows.remove(0, 1);
+            document.rows.restore(3, moved);
+        }
+        document
+    }
+
+    // 実装のcovered集合や履歴を使わず、移動前の独立した表から元を消して先へ写す。
+    fn cut_matrix_expected(
+        before: &[Vec<String>],
+        (height, width): (usize, usize),
+        (source, target): (usize, usize),
+    ) -> Vec<Vec<String>> {
+        let (sy, sx, ty, tx) = (source / 4, source % 4, target / 4, target % 4);
+        let mut expected = before.to_vec();
+        for row in 0..height {
+            for column in 0..width {
+                expected[sy + row][sx + column].clear();
+            }
+        }
+        for row in 0..height {
+            for column in 0..width {
+                expected[ty + row][tx + column] = before[sy + row][sx + column].clone();
+            }
+        }
+        expected
+    }
+
+    fn cut_matrix_run_case(
+        (height, width): (usize, usize),
+        (source, target): (usize, usize),
+        mode: usize,
+    ) {
+        let original = cut_matrix_grid();
+        let mut document = cut_matrix_document(&original, mode);
+        let before = cut_matrix_snapshot(&document, &original);
+        let (sy, sx, ty, tx) = (source / 4, source % 4, target / 4, target % 4);
+        let expected = cut_matrix_expected(&before, (height, width), (source, target));
+        let pos = |row, column| CellPosition::new(u64::try_from(row).unwrap(), column);
+        document.selection = Selection::at(pos(sy, sx))
+            .moved(pos(sy + height - 1, sx + width - 1), SelectionMode::Extend);
+        let DocumentEffect::Copy { first_line, count } = document.apply(Intent::Cut, normal())
+        else {
+            panic!("cut did not read");
+        };
+        let read = cut_matrix_read_lines(&document, &original, first_line, count);
+        let text = String::from(document.copy_text(first_line, &read, &[]).unwrap().as_str());
+        assert_eq!(cut_matrix_snapshot(&document, &original), before);
+        document.selection = Selection::at(pos(ty, tx));
+        let PasteRequest::Read {
+            first_line: paste_first,
+            count: paste_count,
+        } = document.paste(&text)
+        else {
+            panic!("paste did not read");
+        };
+        let read_target = cut_matrix_read_lines(&document, &original, paste_first, paste_count);
+        let revision = document.history.revision();
+        document.paste_rows(paste_first, (&read_target, &[]), normal());
+        assert_eq!(
+            cut_matrix_snapshot(&document, &original),
+            expected,
+            "size={height}x{width} from={source} to={target} mode={mode}"
+        );
+        if before == expected {
+            assert_eq!(document.history.revision(), revision);
+            return;
+        }
+        document.apply(Intent::Undo, normal());
+        assert_eq!(
+            cut_matrix_snapshot(&document, &original),
+            before,
+            "undo size={height}x{width} from={source} to={target} mode={mode}"
+        );
+        document.apply(Intent::Redo, normal());
+        assert_eq!(
+            cut_matrix_snapshot(&document, &original),
+            expected,
+            "redo size={height}x{width} from={source} to={target} mode={mode}"
+        );
+    }
+
+    // 4×4内の1〜3行/列、全始点の組×編集有無×行列順変更有無 = 3,364条件。
+    #[test]
+    fn every_small_cut_overlap_matches_snapshot_move_and_one_undo_redo() {
+        let mut cases = 0_usize;
+        for dimensions in 0_usize..9 {
+            let (height, width) = (dimensions / 3 + 1, dimensions % 3 + 1);
+            let starts: Vec<usize> = (0_usize..16)
+                .filter(|&at| at / 4 + height <= 4 && at % 4 + width <= 4)
+                .collect();
+            for combination in 0..starts.len() * starts.len() * 4 {
+                let pair = combination / 4;
+                cut_matrix_run_case(
+                    (height, width),
+                    (starts[pair / starts.len()], starts[pair % starts.len()]),
+                    combination % 4,
+                );
+                cases += 1;
+            }
+        }
+        assert_eq!(cases, 3364);
+    }
 }

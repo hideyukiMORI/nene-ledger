@@ -2040,3 +2040,12 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 複数セルの範囲入力では、欄の値の複製・原本読み取り・欄を閉じるより前に共通の `MAX_PASTE_BYTES` とUTF-8 byte長を比較し、超過なら既存TooLarge案内を返す。セル・履歴・入力欄は保持する。単一セル確定、見出し改名、原本行の直接編集の分岐は変えない。入力64MiBを展開後の総byte量の上限へ読み替えてはいない。
 - `cargo test -p nene-ledger-application ctrl_enter --lib` はLinux8件成功。Windows targetで同じapplication test exeを組み立て、Windows上でも `ctrl_enter` 8件成功。新規3件は `ctrl_enter_rejects_more_than_64_mib_and_keeps_the_field`、`ctrl_enter_accepts_exactly_64_mib_and_returns_the_field_if_reading_fails`、`ctrl_enter_limits_utf8_bytes_instead_of_character_count`。ちょうど上限の受理・1byte超過・日本語のbyte長・拒否時の欄/履歴保持を確認し、既存の範囲入力とUndo・単一セル・見出し改名・パレット確定も同じフィルタで確認した。
 - application all-target clippy、fmt-check、conformance（550ファイル）成功。対象外の全件回帰やGUI性能計測は実行していない。保存/設定schema/依存/unsafe/`#[expect]`追加なし。FEATURES状態値据置。試験コードの失敗再現と実行ログは内部試行記録へ保持。
+
+## 156. 切り取りの重複移動を参照表で確認する（2026-12-03・GitHub Issue #683）
+
+- EDIT-16・UNDO-01・KEEP-01・FR-005/016・ADR0029決定5・QLT-008/012/013。既存の下方向重複の具体例を補うため、4×4表の小さい矩形を全有効な移動元・移動先へ動かし、移動前snapshotから作る参照表と比較した。製品コードの不具合は今回の条件では見つからず、試験だけを追加した。
+- 条件は1〜3行×1〜3列、各矩形が表内に収まるすべての移動元/先、編集値あり/なし、行0を末尾へ移し列順を[3,1,0,2]にした初期状態あり/なし。合計3,364条件。上下左右・対角・非重複・同じ場所を含む。値はタブ・二重引用符・改行を含む固有文字列で、貼付け前のTSV往復も通す。
+- 期待値は元のsnapshotの対象を空にし、元snapshotの値を先へ写すだけで作る。製品の重複除外集合や履歴生成のロジックは参照しない。切り取っただけでは値が不変、貼付け後の全セル一致、1回Undoで移動前/1回Redoで移動後へ全セル復元、同じ場所では履歴世代不変を確認した。既存編集値がある場合もUndoはその値まで戻る。
+- `cargo test -p nene-ledger-application every_small_cut_overlap --lib` はLinuxで1試験内3,364条件成功。同じapplication test exeをWindows向けに組み立て、Windows上でも同フィルタの1試験内3,364条件成功。対象名は `every_small_cut_overlap_matches_snapshot_move_and_one_undo_redo`。application all-target clippyは両ターゲット成功、fmt-check、conformance（550ファイル）、差分空白も成功。試験の意味が不変のコメント整理後は結果を再利用した。
+- 試行: 初回はno_stdのToString import不足でコンパイル失敗。修正後の1,682条件成功に表示順変更を足して3,364条件も成功。永続化のlintで入れ子・関数の行数/複雑度・str_to_stringを検出したため、初期化/期待表/試行を分けてString::fromを使い、整理後に同じ3,364条件を再実行した。抑制で規約を緩めていない。
+- 限界: 行列順は試験の初期状態として設定しており、GUIでの並べ替え操作やOSのクリップボード取得を試験したわけではない。表外への追加行列・欠落セル・全サイズ/全文字は既存の個別試験と分ける。製品挙動/設定/schema/依存/unsafe/`#[expect]`の変更なし。FEATURES状態値とM2の完了判断は据置。
