@@ -86,6 +86,7 @@ use crate::pointer_shape::PointerShape;
 use crate::press_kind::PressKind;
 use crate::ranges::Ranges;
 use crate::read_only_notice::ReadOnlyNotice;
+use crate::record_columns::added_cells;
 use crate::record_notice::RecordNotice;
 use crate::record_text::record_cells;
 use crate::replace_completion::ReplaceCompletion;
@@ -1098,7 +1099,6 @@ impl Document {
     pub fn show(&mut self, first_line: u64, rows: Vec<CellRow>) {
         self.record_reread = false;
         self.see_source(&rows);
-        let columns = self.columns.len(self.logical_source_width());
         let shown: Vec<ViewRow> = rows
             .into_iter()
             .zip(first_line..)
@@ -1106,10 +1106,13 @@ impl Document {
                 let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
                 match row {
                     RowId::Source(_) => ViewRow::from_values(line, self.arranged_owned(cells)),
-                    RowId::Added(_) => ViewRow::new(
-                        line,
-                        &vec![String::new(); self.edits.added_width(row, columns)],
-                    ),
+                    RowId::Added(_) => {
+                        let width = added_cells(&self.edits, row, &self.table_ids()).len();
+                        ViewRow::from_values(
+                            line,
+                            CellRow::collect(core::iter::repeat_n("", width)),
+                        )
+                    }
                 }
                 .with_row(row)
             })
@@ -17078,6 +17081,71 @@ mod tests {
         document.apply(Intent::Undo, normal());
         document.apply(Intent::Undo, normal());
         assert_eq!(raw_saved(&document, original), original);
+    }
+
+    fn split_short_row_with_right_column() -> Document {
+        let mut document = opened_with(&table(&[
+            &["one", "two", "three"],
+            &["a", "b", "c"],
+            &["keep", "001", ""],
+        ]));
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        document.edit_record(1, "a,b,c");
+        replace_record_field(&mut document, "a,b\nx");
+        document.apply(Intent::Confirm, normal());
+        document.selection = Selection::at(CellPosition::new(1, 2));
+        document.apply(Intent::InsertColumns(ColumnPlace::Right), normal());
+        reread_short_split(&mut document);
+        document
+    }
+
+    fn reread_short_split(document: &mut Document) {
+        document.show(
+            0,
+            table(&[
+                &["one", "two", "three"],
+                &["a", "b", "c"],
+                &[],
+                &["keep", "001", ""],
+            ]),
+        );
+    }
+
+    #[test]
+    fn raw_record_split_added_empty_column_is_present_after_rereading() {
+        let mut document = split_short_row_with_right_column();
+        document.selection = Selection::at(CellPosition::new(1, 3));
+        assert_eq!(document.detail_content(), DetailContent::Value(""));
+        typed(&mut document, "new");
+        document.apply(Intent::Confirm, normal());
+        document.selection = Selection::at(CellPosition::new(1, 3));
+        assert_eq!(document.detail_content(), DetailContent::Value("new"));
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.detail_content(), DetailContent::Value(""));
+        document.apply(Intent::Undo, normal());
+        reread_short_split(&mut document);
+        assert_eq!(document.view_row(1).unwrap().cells().len(), 1);
+        document.apply(Intent::Redo, normal());
+        reread_short_split(&mut document);
+        document.selection = Selection::at(CellPosition::new(1, 3));
+        assert_eq!(document.detail_content(), DetailContent::Value(""));
+    }
+
+    #[test]
+    fn raw_record_split_added_width_follows_moved_column_ids() {
+        let mut document = split_short_row_with_right_column();
+        let moved = document.columns.remove(3, 1);
+        document.columns.restore(0, moved);
+        reread_short_split(&mut document);
+        assert_eq!(document.view_row(1).unwrap().cells().len(), 2);
+        document.selection = Selection::at(CellPosition::new(1, 0));
+        assert_eq!(document.detail_content(), DetailContent::Value(""));
+        document.selection = Selection::at(CellPosition::new(1, 1));
+        assert_eq!(document.detail_content(), DetailContent::Value("x"));
+        document.selection = Selection::at(CellPosition::new(1, 2));
+        assert_eq!(document.detail_content(), DetailContent::Missing);
+        // 表示用の原本へ編集値を焼き込まない。
+        assert_eq!(document.view_row(1).unwrap().values().get(1), Some(""));
     }
 
     #[test]
