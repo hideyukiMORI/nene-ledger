@@ -28,6 +28,8 @@ pub enum Notice {
     },
     /// 開いたファイルが文字のファイルでないようだ（NUL のバイトがある・Issue #57）。
     LooksBinary,
+    /// OSのクリップボードへコピーできなかった。
+    CopyFailed,
     /// 選択が大きすぎてコピーしなかった。
     TooLargeToCopy,
     /// 離れた範囲の行も列も揃っていないのでコピーしなかった（Issue #46）。

@@ -255,10 +255,12 @@ impl Ui {
             // 離すまで、指の動きはドラッグとして中身へ渡す（押している間は X が指を窓に結び付ける）。
             screen.set_holding(true);
         }
-        if let Some(text) = session.intent(intent, screen.view())
-            && self.window.own_clipboard(time)?
-        {
-            screen.set_clipboard(Some(text));
+        if let Some(text) = session.intent(intent, screen.view()) {
+            let owned = self.window.own_clipboard(time);
+            session.clipboard_written(matches!(owned, Ok(true)));
+            if owned? {
+                screen.set_clipboard(Some(text));
+            }
         }
         Ok(Some(Step::Redraw))
     }

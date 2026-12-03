@@ -195,7 +195,7 @@ pub struct Document {
     /// 選んだ範囲の枠のドラッグの段（掴めば範囲の値を動かす・EDIT-17・GitHub Issue #498）。
     frame: FrameDrag,
     /// 直している欄の中でコピー・切り取りした字（合成ルートが `field_text` で取る・GitHub Issue #474）。
-    field_clip: Option<ClipboardText>,
+    field_clip: crate::field_clipboard::FieldClipboard,
     /// 詳細ペインの本文の行の数（境の線で変える・設定に覚える・GitHub Issue #452）。
     detail_lines: u32,
     /// 詳細ペインの本文を見せる最初の行と、そのときのカーソルのセル（カーソルが動けば先頭に戻る・GitHub Issue #454）。
@@ -360,7 +360,7 @@ impl Document {
             custom: BTreeMap::new(),
             grip: false,
             frame: FrameDrag::Idle,
-            field_clip: None,
+            field_clip: crate::field_clipboard::FieldClipboard::empty(),
             detail_lines: DETAIL_LINES,
             detail_scroll: None,
             advances: None,
@@ -1312,6 +1312,7 @@ impl Document {
     /// 意図 `intent` を取り込む前に、前の知らせと切り取りの枠を消す。押したまま動かすことと離すことは、押したときの
     /// 知らせを消さない（ダブルクリックで断った知らせが、離したとたんに消えないように・GitHub Issue #496）。
     fn forget_before(&mut self, intent: Intent) {
+        self.field_clip = crate::field_clipboard::FieldClipboard::empty();
         if !matches!(intent, Intent::Drag { .. } | Intent::Release) {
             self.notice = None;
         }
@@ -1659,8 +1660,8 @@ impl Document {
             Intent::Cancel => self.editor = None,
             // 欄の中の選んだ字（改行はクリップボードでは CRLF・表のコピーと同じ・GitHub Issue #474）。
             Intent::Copy | Intent::Cut => {
-                let taken = editor.take_selection(intent == Intent::Cut);
-                self.field_clip = taken.map(|text| ClipboardText::new(text.replace('\n', "\r\n")));
+                self.field_clip
+                    .prepare(editor.selected_text(), intent == Intent::Cut);
             }
             Intent::Move { step, mode } => return self.arrow_in_field(step, mode),
             Intent::Confirm => return Some(self.committed_move(CursorStep::Down)),
@@ -1714,7 +1715,7 @@ impl Document {
     /// 欄が受けた意図 `intent` の後。欄の字をコピー・切り取りしたなら、合成ルートにクリップボードへ置かせる（GitHub
     /// Issue #474）。
     fn field_effect(&self, intent: Intent) -> DocumentEffect {
-        if matches!(intent, Intent::Copy | Intent::Cut) && self.field_clip.is_some() {
+        if matches!(intent, Intent::Copy | Intent::Cut) && self.field_clip.has_text() {
             DocumentEffect::CopyField
         } else {
             DocumentEffect::Stay
@@ -6425,6 +6426,20 @@ impl Document {
         Some(clipboard)
     }
 
+    /// 直前に返した文字列をOSへ置けたか。次の操作より前に一度だけ戻す。
+    /// 入力欄の切り取りは成功後に確定し、失敗なら値と選択を保持する。
+    pub fn clipboard_written(&mut self, succeeded: bool) {
+        let cutting = self.field_clip.written(succeeded);
+        if !succeeded {
+            self.cut = None;
+            self.notice = Some(Notice::CopyFailed);
+            return;
+        }
+        if cutting && let Some(editor) = self.editor.as_mut() {
+            editor.erase_after();
+        }
+    }
+
     /// OSへ渡す表の二形式。内部ドラッグは従来どおりTSVだけ。
     fn copy_formats(
         &self,
@@ -10334,6 +10349,72 @@ mod tests {
         ));
     }
 
+    /// OSへの書込みがまだ成功していない切り取りは、入力中の値を失わない。
+    #[test]
+    fn field_cut_preserves_text_until_clipboard_accepts_it() {
+        let window = normal();
+        let mut document = editing_two_lines();
+        document.apply(Intent::SelectAll, window);
+        assert_eq!(
+            document.apply(Intent::Cut, window),
+            DocumentEffect::CopyField
+        );
+        assert_eq!(
+            taken_field_text(&mut document),
+            Some(String::from("ab\r\ncd"))
+        );
+        assert_eq!(document.editor().unwrap().field().text(), "ab\ncd");
+    }
+
+    /// コピー失敗では欄の値・選択・未確定状態を保ち、遅い成功通知でも消さない。
+    #[test]
+    fn field_cut_failure_keeps_value_and_selection() {
+        let mut document = editing_two_lines();
+        document.apply(Intent::SelectAll, normal());
+        let caret = document.editor().unwrap().field().caret();
+        document.apply(Intent::Cut, normal());
+        assert!(taken_field_text(&mut document).is_some());
+        document.clipboard_written(false);
+        document.clipboard_written(true);
+        assert_eq!(document.editor().unwrap().field().text(), "ab\ncd");
+        assert_eq!(document.editor().unwrap().field().caret(), caret);
+        assert_eq!(document.notice, Some(Notice::CopyFailed));
+        assert!(document.edits().is_empty());
+    }
+
+    /// 成功通知は選択を一度だけ消し、残りの次の文字を重ねて消さない。
+    #[test]
+    fn field_cut_success_removes_selection_only_once() {
+        let mut document = editing_two_lines();
+        document.apply(moving(CursorStep::Left), normal());
+        document.apply(moving(CursorStep::Left), normal());
+        document.apply(extending(CursorStep::Right), normal());
+        document.apply(Intent::Cut, normal());
+        assert!(taken_field_text(&mut document).is_some());
+        document.clipboard_written(true);
+        let after = String::from(document.editor().unwrap().field().text());
+        document.clipboard_written(true);
+        assert_eq!(document.editor().unwrap().field().text(), after);
+        assert!(!after.is_empty());
+        assert!(document.edits().is_empty());
+    }
+
+    /// 表の切り取りの転送失敗では枠を外し、同じ文字列の貼付けでも元を消さない。
+    #[test]
+    fn clipboard_failure_drops_table_cut_without_changing_source() {
+        let mut document = indexed_editable();
+        let text = cut_text(&mut document);
+        assert!(document.live_cut().is_some());
+        document.clipboard_written(false);
+        assert!(document.live_cut().is_none());
+        assert_eq!(document.notice, Some(Notice::CopyFailed));
+        assert!(document.edits().is_empty());
+        document.apply(moving(CursorStep::Down), normal());
+        pasted(&mut document, &text);
+        assert_eq!(cell_text(&document, 0, 0), None);
+        assert_eq!(cell_text(&document, 1, 0), Some("0012"));
+    }
+
     /// 直している欄の Ctrl+X は選んだ字をクリップボードへ置いてから欄から消す。確定はしない（GitHub Issue #474）。
     #[test]
     fn cut_in_the_field_removes_the_selected_characters() {
@@ -10350,6 +10431,7 @@ mod tests {
             DocumentEffect::CopyField
         );
         assert_eq!(taken_field_text(&mut document), Some(String::from("cd")));
+        document.clipboard_written(true);
         assert_eq!(document.editor().unwrap().field().text(), "ab\n");
         assert!(document.edits().is_empty());
         document.apply(Intent::Cancel, window);

@@ -2058,3 +2058,13 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - Linux: `cargo test -p nene-ledger-application structural_save --lib` 2件、`edit_history`5件、`saving`15件成功。Windows targetで同じapplication test exeを組み立ててWindows上で同じ3フィルタを実行し、各2/5/15件成功（計22フィルタ実行、重複あり）。通常セル保存後Undo、構造変更後の履歴破棄、保存状態の既存試験を維持。GUIや実ファイルの再保存を今回の試験で行ったとはしない。
 - application all-target clippy、Windows lint、fmt-check、conformance（550ファイル）、差分空白が成功。読み取り専用の独立レビューで、世代更新・旧原本基準破棄と通常セル保存経路の不変性を確認し、追加欠陥なし。初回の検索/置換試験は意図した不一致で失敗し、修正後に成功した。成功済みの不変試験は再利用し、全件回帰は実行していない。
 - 構造変更後に履歴を残さない仕様は変更しない。設定/schema/依存/unsafe/`#[expect]`追加なし。FEATURES状態値据置。世代は従来と同じu64のwrapping incrementで、無限長の実行での一意性を保証する変更ではない。
+
+## 158. OSコピー失敗時に入力欄の切り取りを確定しない（2026-12-03・GitHub Issue #687）
+
+- EDIT-01/16・CLIP-01・KEEP-01・ARC-011・QLT-012/013・ADR0026/0029。変更前2faa33dで、入力中の「ab\ncd」を全選択してCtrl+Xし、OSへ渡す文字列を受け取っただけで入力欄が空になる失敗を再現。Windowsの書込み失敗は無視され、X11の所有権取得falseでも入力だけ削除されていた。
+- Session::clipboard_writtenで、UIが直前のコピー成否を次のイベント前に一度戻す。FieldClipboardが欄の選択削除を保留し、成功後だけ既存の選択削除へ進む。失敗時は値/選択/未確定状態を保持し、表の切り取り枠を解除して状態行に失敗を表示。表の移動は従来どおり貼付け時、内部ドラッグはOS非経由を維持する。
+- LinuxとWindowsそれぞれ `field_cut`3件、`clipboard_failure`1件、`in_the_field`2件の計6件成功。成功前の値保持、失敗後の値と選択保持、失敗後の重複通知で削除しないこと、成功の重複通知で追加削除しないこと、表Cut失敗後の貼付けが元セルを消さないこと、既存欄コピー/切り取りを確認した。
+- Windows release実行で別プロセスがOpenClipboardを保持してCtrl+Xを失敗させ、失敗表示を画面で確認。解除後Ctrl+Cの取得文字列が入力中のunsaved-textと一致し、選択も残っていた。同じ選択でCtrl+Xを再試行して同じ文字列を取得、続けてZを入力/全選択コピーするとZだけになり、成功時の削除を確認。元CSV全byteは不変。所有する試験プロセスは終了し、ロックはfinallyで解除。
+- application/app/ui-x11のall-target clippy、Windows lint、fmt-check、conformance551ファイル、差分空白成功。読み取り専用独立レビューは追加欠陥なし。状態/選択の単体試験はWindows上でも実行し、GUI失敗はWindowsで確認した。X11の所有権取得失敗の実機再現は未実施。
+- 試行: 初回再現は意図した失敗。追加試験の存在しないHome variantと、overlayのみを読むhelperで未変更原本値を期待した誤りを修正。lintでbool数と関数行数を検出し、コピー待ちをFieldClipboardへ集約、既存配色通知をhelper化。新型のClone/Eq派生漏れを修正し再検証。抑制やゲート緩和なし。
+- 依存/schema/unsafe/#[expect]追加なし。コピーの形式/上限は不変。OSへの複数形式転送中の部分成功は巻き戻せないが、失敗時に入力を消さない。埋込NULなど形式自体の表現境界は別調査。FEATURES状態値とM2判断は据置。

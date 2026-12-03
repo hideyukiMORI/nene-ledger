@@ -1977,6 +1977,10 @@ impl Session for Viewer {
         copied
     }
 
+    fn clipboard_written(&mut self, succeeded: bool) {
+        self.document.clipboard_written(succeeded);
+    }
+
     fn compose(&mut self, preedit: Option<Preedit>, _view: WindowView) {
         // パレットの欄は英字とローマ字で絞るので、確定前の文字列は描かない（確定は 1 字ずつ渡す）。
         if self.palette.is_none() {
