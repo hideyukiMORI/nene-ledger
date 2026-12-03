@@ -721,7 +721,7 @@ impl<'state> PalettePainter<'state> {
     fn columns_hint(&self) -> String {
         match self.palette.mode() {
             PaletteMode::RoundtripWarning { cells, .. } => {
-                format!("読み戻すと字が変わる可能性：{cells} セル（波ダッシュ・円記号など）")
+                format!("読み戻すと字が変わる可能性：{cells} セル（円記号・上線など）")
             }
             PaletteMode::Columns { task } => String::from(task.hint()),
             PaletteMode::Problems { check } => crate::structure_wording::check_message(check),
@@ -1133,11 +1133,9 @@ fn placeholder(mode: PaletteMode) -> &'static str {
             export: Some(_), ..
         } => "書き出す先のファイルの道筋（例: /srv/data/表-書き出し.csv）",
         PaletteMode::RoundtripWarning { kind, .. } => match kind {
-            crate::write_kind::WriteKind::Save => {
-                "Shift_JISの保存を続けますか（↑ ↓ で選ぶ・Enter 確定）"
-            }
+            crate::write_kind::WriteKind::Save => "保存を続けますか（↑ ↓ で選ぶ・Enter 確定）",
             crate::write_kind::WriteKind::Export => {
-                "Shift_JISの書き出しを続けますか（↑ ↓ で選ぶ・Enter 確定）"
+                "書き出しを続けますか（↑ ↓ で選ぶ・Enter 確定）"
             }
         },
         PaletteMode::Export { .. } => "書き出す形式を選ぶ（↑ ↓ で行 · ← → で値）",
@@ -1887,8 +1885,11 @@ mod tests {
     }
     #[test]
     fn roundtrip_warning_shows_count_and_both_choices() {
-        let palette =
-            CommandPalette::open_roundtrip_warning(12, crate::write_kind::WriteKind::Export);
+        let palette = CommandPalette::open_roundtrip_warning(
+            12,
+            crate::write_kind::WriteKind::Export,
+            nene_ledger_core::text_encoding::TextEncoding::ShiftJis,
+        );
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let labels = texts(&commands);
         assert!(labels.iter().any(|text| text.contains("12 セル")));
@@ -1897,10 +1898,15 @@ mod tests {
     }
     #[test]
     fn save_roundtrip_warning_names_saving_and_both_choices() {
-        let palette = CommandPalette::open_roundtrip_warning(2, crate::write_kind::WriteKind::Save);
+        let palette = CommandPalette::open_roundtrip_warning(
+            2,
+            crate::write_kind::WriteKind::Save,
+            nene_ledger_core::text_encoding::TextEncoding::EucJp,
+        );
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let labels = texts(&commands);
         assert!(labels.iter().any(|text| text.contains("2 セル")));
+        assert!(labels.iter().any(|text| text.starts_with("EUC-JPの保存")));
         assert!(labels.contains(&"保存をやめる"));
         assert!(labels.contains(&"字が変わる可能性を確認して保存する"));
         assert!(!labels.iter().any(|text| text.contains("書き出し")));

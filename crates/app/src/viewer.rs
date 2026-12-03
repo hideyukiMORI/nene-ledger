@@ -251,6 +251,7 @@ impl Viewer {
             CommandPalette::open_roundtrip_warning(
                 count,
                 nene_ledger_application::write_kind::WriteKind::Save,
+                self.reader.format().encoding(),
             ),
             self.preferences.theme().palette(),
         ));
@@ -645,6 +646,7 @@ impl Viewer {
             CommandPalette::open_roundtrip_warning(
                 count,
                 nene_ledger_application::write_kind::WriteKind::Export,
+                format.encoding(),
             ),
             self.preferences.theme().palette(),
         ));
@@ -2571,6 +2573,66 @@ mod tests {
         let outcome = state.handle(Intent::Confirm, 0);
         viewer.settle(outcome, window());
         finish_memory_save(viewer);
+    }
+
+    fn request_test_save(viewer: &mut Viewer, target: Option<&Path>) {
+        match target {
+            Some(path) => viewer.start_saving_as(path),
+            None => viewer.start_saving(),
+        }
+        finish_memory_save(viewer);
+    }
+
+    fn settle_euc_test_warning(viewer: &mut Viewer, proceed: bool) {
+        if proceed {
+            viewer.settle(PaletteOutcome::ContinueWriting, window());
+            finish_memory_save(viewer);
+            return;
+        }
+        let outcome = viewer
+            .palette
+            .as_mut()
+            .unwrap()
+            .state_mut()
+            .handle(Intent::Confirm, 0);
+        assert_eq!(outcome, PaletteOutcome::Close);
+        viewer.settle(outcome, window());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(viewer.document.column_name(0).as_deref(), Some("¥‾−"));
+    }
+
+    #[test]
+    fn euc_jp_save_and_save_as_require_one_confirmation_and_keep_edits_on_cancel() {
+        for save_as in [false, true] {
+            let original = b"id,name\r\n1,keep\r\n";
+            let path = fixture(&format!("euc-save-confirm-{save_as}"), original);
+            let target = path.with_extension("saved");
+            let mut viewer = normalization_viewer(
+                &path,
+                TextFormat::new(TextEncoding::EucJp, Dialect::rfc4180()),
+            );
+            rename_first_header(&mut viewer, "¥‾−");
+            let destination = save_as.then_some(target.as_path());
+            for proceed in [false, true] {
+                request_test_save(&mut viewer, destination);
+                assert!(viewer.pending_save.is_some());
+                assert_eq!(std::fs::read(&path).unwrap(), original);
+                assert!(!target.exists());
+                settle_euc_test_warning(&mut viewer, proceed);
+            }
+            let written = std::fs::read(destination.unwrap_or(&path)).unwrap();
+            assert_eq!(
+                nene_ledger_scan::decoding::decode(TextEncoding::EucJp, &written).text(),
+                "\\~－,name\r\n1,keep\r\n"
+            );
+            assert_eq!(viewer.document.column_name(0).as_deref(), Some("\\~－"));
+            assert!(!viewer.document.has_unsaved());
+            drop(viewer);
+            if save_as {
+                std::fs::remove_file(target).unwrap();
+            }
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

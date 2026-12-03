@@ -17,7 +17,6 @@ use nene_ledger_core::cell_edits::CellEdits;
 use nene_ledger_core::cell_value::CellValue;
 use nene_ledger_core::column_order::ColumnOrder;
 use nene_ledger_core::row_order::RowOrder;
-use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_scan::decoding::decode_into;
 use nene_ledger_scan::source::Source;
@@ -182,13 +181,13 @@ impl EncodingSnapshot {
     }
 
     fn roundtrip(&self, text: &str, control: &EncodingCheckControl) -> Option<char> {
-        if self.target.encoding() == TextEncoding::ShiftJis {
-            nene_ledger_core::shift_jis_roundtrip::first_risk_checked(text, || control.stopped())
-                .continue_value()
-                .flatten()
-        } else {
-            None
-        }
+        nene_ledger_core::shift_jis_roundtrip::first_risk_in_checked(
+            text,
+            self.target.encoding(),
+            || control.stopped(),
+        )
+        .continue_value()
+        .flatten()
     }
 }
 
@@ -225,6 +224,7 @@ mod tests {
     use nene_ledger_core::dialect::Dialect;
     use nene_ledger_core::line_ending::LineEnding;
     use nene_ledger_core::row_id::RowId;
+    use nene_ledger_core::text_encoding::TextEncoding;
     use nene_ledger_store::encoding_check_job::EncodingCheckJob;
     use std::sync::Arc;
 
@@ -268,6 +268,44 @@ mod tests {
             EncodingTarget::new(kind, TextEncoding::ShiftJis),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn euc_jp_encoding_inspection_matches_the_encoder_and_current_table() {
+        for kind in [WriteKind::Save, WriteKind::Export] {
+            let mut snapshot = changed_snapshot(kind);
+            snapshot.target = EncodingTarget::new(kind, TextEncoding::EucJp);
+            snapshot.edits.set(
+                RowId::Source(2),
+                ColumnId::Source(1),
+                CellValue::Text(String::from("¥‾−")),
+            );
+            let page = run(snapshot).unwrap();
+            assert_eq!(
+                (page.findings().count(), page.findings().roundtrip_count()),
+                (0, 1)
+            );
+            assert_eq!(page.issues()[0].position(), (2, 1));
+            assert_eq!(
+                page.issues()[0].candidate(),
+                Some(
+                    nene_ledger_application::encoding_candidate::EncodingCandidate::Readback('\\')
+                )
+            );
+        }
+        for character in "¥‾−\\~－～∥￠￡￢".chars() {
+            let text = character.to_string();
+            let bytes = nene_ledger_store::encoding::encoded(&text, TextEncoding::EucJp).unwrap();
+            let readback = nene_ledger_scan::decoding::decode(TextEncoding::EucJp, &bytes);
+            let risk = nene_ledger_core::shift_jis_roundtrip::first_risk_in_checked(
+                &text,
+                TextEncoding::EucJp,
+                || false,
+            )
+            .continue_value()
+            .unwrap();
+            assert_eq!(risk.is_some(), readback.text() != text);
+        }
     }
 
     #[test]

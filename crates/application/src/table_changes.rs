@@ -97,7 +97,7 @@ impl<'changes> TableChanges<'changes> {
             return core::ops::ControlFlow::Break(());
         }
         let mut found = crate::export_findings::ExportFindings::none();
-        if encoding != nene_ledger_core::text_encoding::TextEncoding::ShiftJis {
+        if !nene_ledger_core::shift_jis_roundtrip::checks_encoding(encoding) {
             return core::ops::ControlFlow::Continue(found);
         }
         for (row, column, value) in self.edits_in_table() {
@@ -107,7 +107,11 @@ impl<'changes> TableChanges<'changes> {
             let nene_ledger_core::cell_value::CellValue::Text(text) = value else {
                 continue;
             };
-            if nene_ledger_core::shift_jis_roundtrip::first_risk_checked(text, stopped)?.is_some() {
+            if nene_ledger_core::shift_jis_roundtrip::first_risk_in_checked(
+                text, encoding, stopped,
+            )?
+            .is_some()
+            {
                 found.add_roundtrip(row, column);
             }
         }
