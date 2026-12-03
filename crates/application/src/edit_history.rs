@@ -222,6 +222,15 @@ impl EditHistory {
         }
     }
 
+    /// 行列の同一性が変わる保存の後、手と原本基準を捨てる。古い背景結果を再受理しないよう世代は進める。
+    pub fn clear_after_save(&mut self) {
+        self.advance();
+        *self = Self {
+            revision: self.revision,
+            ..Self::empty()
+        };
+    }
+
     /// 現在も有効な元の行の書き直しの最大幅。原本から観測した幅とは分けて持つ。
     #[must_use]
     pub const fn rewritten_width(&self) -> usize {
@@ -409,6 +418,33 @@ mod tests {
             &mut ColumnOrder::whole(),
         ));
         assert!(edits.is_empty());
+    }
+
+    #[test]
+    fn clearing_after_save_advances_revision_and_forgets_steps_and_source_values() {
+        let mut history = EditHistory::empty();
+        let mut edits = CellEdits::empty();
+        let mut rows = RowOrder::whole();
+        let mut columns = ColumnOrder::whole();
+        history.record(change(1, "a", "b"), "a", &mut edits);
+        history.record(change(1, "b", "c"), "a", &mut edits);
+        history.undo((&mut edits, &mut rows, &mut columns));
+        assert_eq!((history.undo_count(), history.redo_count()), (1, 1));
+        let previous = history.revision();
+        history.clear_after_save();
+        assert_eq!(history.revision(), previous + 1);
+        assert_eq!((history.undo_count(), history.redo_count()), (0, 0));
+        let mut current = CellEdits::empty();
+        history.record(
+            change(1, "new source", "edited"),
+            "new source",
+            &mut current,
+        );
+        history.undo((&mut current, &mut rows, &mut columns));
+        assert!(
+            current.is_empty(),
+            "the old source value must not survive the structural save"
+        );
     }
 
     /// 無作為な数 `state` を進める（xorshift）。
