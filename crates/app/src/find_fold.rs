@@ -1,5 +1,7 @@
 //! 原本のレコードを裏の仕事で探す畳み込み（ADR 0030 の決定 2・4）。
 
+use core::ops::ControlFlow;
+
 use crate::structure_inspection::has_problem;
 use nene_ledger_application::find_scope::FindScope;
 use nene_ledger_core::header_rows::HeaderRows;
@@ -95,8 +97,18 @@ impl RecordFold for FindFold {
     }
 
     fn record(&mut self, number: u64, record: &WindowRecord) {
+        let _flow = self.record_checked(number, record, || ControlFlow::Continue(()));
+    }
+
+    fn record_checked<R: FnMut() -> ControlFlow<()>>(
+        &mut self,
+        number: u64,
+        record: &WindowRecord,
+        mut report: R,
+    ) -> ControlFlow<()> {
+        report()?;
         if self.skips_record(number, record.bytes()) {
-            return;
+            return ControlFlow::Continue(());
         }
         let row = RowId::Source(number);
         if let Some(kind) = self.scope.problem_kind() {
@@ -104,7 +116,7 @@ impl RecordFold for FindFold {
                 number,
                 has_problem(record, self.format, kind, self.scope.expected_cells()),
             );
-            return;
+            return ControlFlow::Continue(());
         }
         let width = self.scope.width();
         let dialect = self.format.dialect();
@@ -116,26 +128,28 @@ impl RecordFold for FindFold {
                 String::from(decode(encoding, &raw).text())
             })
         };
-        match self.bound {
+        let found = match self.bound {
             FindBound::After(after) => {
                 let first = match after {
                     Some((at, column)) if at == number => column.saturating_add(1),
                     Some(_) | None => 0,
                 };
-                if let Some(column) = self.scope.first_in_row(row, first..width, source) {
-                    self.found = Some((number, column));
-                }
+                self.scope
+                    .in_row_checked((row, first..width), source, &mut || report().is_break())?
             }
             FindBound::Before(before) => {
                 let end = match before {
                     Some((at, column)) if at == number => column,
                     Some(_) | None => width,
                 };
-                if let Some(column) = self.scope.last_in_row(row, 0..end, source) {
-                    self.found = Some((number, column));
-                }
+                self.scope
+                    .in_row_checked((row, (0..end).rev()), source, &mut || report().is_break())?
             }
+        };
+        if let Some(column) = found {
+            self.found = Some((number, column));
         }
+        report()
     }
 
     fn is_done(&self) -> bool {

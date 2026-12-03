@@ -2,7 +2,7 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::ops::Range;
+use core::ops::{ControlFlow, Range};
 
 use crate::find_options::FindOptions;
 
@@ -24,6 +24,20 @@ const HALF_SEMI_VOICED: char = '\u{FF9F}';
 /// カタカナを区別しなければカタカナをひらがなに。
 #[must_use]
 pub fn fold_for_find(text: &str, options: FindOptions) -> String {
+    fold_for_find_checked(text, options, &mut || false)
+        .continue_value()
+        .unwrap_or_default()
+}
+
+/// 畳み込み中にも中止を照会する。半角カナと濁点の結合は走査の区切りで変えない。
+pub fn fold_for_find_checked<F: FnMut() -> bool>(
+    text: &str,
+    options: FindOptions,
+    stopped: &mut F,
+) -> ControlFlow<(), String> {
+    if stopped() {
+        return ControlFlow::Break(());
+    }
     // 検索の熱い道なので、元の範囲を数えずに畳む（範囲を数える `fold_steps` と同じ字を出すことはテストで固定）。
     let mut folded = String::with_capacity(text.len());
     // 位置は使わないので数えない（`char_indices` より速い）。
@@ -31,24 +45,49 @@ pub fn fold_for_find(text: &str, options: FindOptions) -> String {
         .chars()
         .map(|character| (0_usize, character))
         .peekable();
+    let mut visited = 0_usize;
     while let Some((start, first)) = chars.next() {
+        if visited.is_multiple_of(1024) && stopped() {
+            return ControlFlow::Break(());
+        }
+        visited = visited.saturating_add(1);
         let character = fold_one(first, start, &mut chars, options).0;
         push_folded(&mut folded, character, options);
     }
-    folded
+    ControlFlow::Continue(folded)
 }
+
+/// 畳んだ写しのバイト位置と、元の文字範囲の並び。
+pub type FindOrigins = Vec<(usize, Range<usize>)>;
 
 /// `fold_for_find` と同じ写しと、写しの字ごとの元の範囲（写しの何バイト目から、元の `text` のどのバイトの範囲か）。
 /// 写しで当たった所を元の文字列に戻すのに使う（置換・ADR 0030 の決定 6）。範囲は写しの順に並び、重ならない。
 #[must_use]
 pub fn fold_with_origins(text: &str, options: FindOptions) -> (String, Vec<(usize, Range<usize>)>) {
+    fold_with_origins_checked(text, options, &mut || false)
+        .continue_value()
+        .unwrap_or_default()
+}
+
+/// 元の範囲を保った畳み込み。途中で中止された写しと範囲は返さない。
+pub fn fold_with_origins_checked<F: FnMut() -> bool>(
+    text: &str,
+    options: FindOptions,
+    stopped: &mut F,
+) -> ControlFlow<(), (String, FindOrigins)> {
+    if stopped() {
+        return ControlFlow::Break(());
+    }
     let mut folded = String::with_capacity(text.len());
     let mut origins = Vec::with_capacity(text.len());
-    for (character, range) in fold_steps(text, options) {
+    for (index, (character, range)) in fold_steps(text, options).enumerate() {
+        if index.is_multiple_of(1024) && stopped() {
+            return ControlFlow::Break(());
+        }
         origins.push((folded.len(), range));
         push_folded(&mut folded, character, options);
     }
-    (folded, origins)
+    ControlFlow::Continue((folded, origins))
 }
 
 /// 畳んだ字 `character` を写し `folded` に足す（大文字小文字を区別しなければ小文字にして）。
@@ -159,6 +198,58 @@ mod tests {
 
     fn standard(text: &str) -> String {
         fold_for_find(text, FindOptions::standard())
+    }
+
+    #[test]
+    fn checked_folding_stops_inside_a_value_and_keeps_joined_character_boundaries() {
+        let options = FindOptions::standard();
+        let text = alloc::format!("{}ｶﾞİ{}", "a".repeat(1023), "漢".repeat(2048));
+        let expected = alloc::format!("{}ガi\u{307}{}", "a".repeat(1023), "漢".repeat(2048));
+        let mut checks = 0_usize;
+        let folded = fold_for_find_checked(&text, options, &mut || {
+            checks += 1;
+            false
+        });
+        assert_eq!(folded, ControlFlow::Continue(expected.clone()));
+        assert!(checks >= 4);
+        let (copy, origins) = fold_with_origins_checked(&text, options, &mut || false)
+            .continue_value()
+            .unwrap();
+        assert_eq!(copy, expected);
+        assert_eq!(origins.get(1023), Some(&(1023, 1023..1029)));
+        assert_eq!(origins.get(1024), Some(&(1026, 1029..1031)));
+    }
+
+    #[test]
+    fn checked_folding_discards_partial_values_on_cancellation() {
+        let options = FindOptions::standard();
+        let text = "漢".repeat(4096);
+        let mut checks = 0_usize;
+        assert_eq!(
+            fold_for_find_checked(&text, options, &mut || {
+                checks += 1;
+                checks == 3
+            }),
+            ControlFlow::Break(())
+        );
+        assert_eq!(checks, 3);
+        checks = 0_usize;
+        assert_eq!(
+            fold_with_origins_checked(&text, options, &mut || {
+                checks += 1;
+                checks == 3
+            }),
+            ControlFlow::Break(())
+        );
+        assert_eq!(checks, 3);
+        assert_eq!(
+            fold_for_find_checked("", options, &mut || true),
+            ControlFlow::Break(())
+        );
+        assert_eq!(
+            fold_with_origins_checked("", options, &mut || true),
+            ControlFlow::Break(())
+        );
     }
 
     #[test]

@@ -34,6 +34,11 @@ impl JobControl {
     pub fn report(&self, progress: Progress) -> ControlFlow<()> {
         // 進み具合は値を丸ごと置き換えるだけなので、別のスレッドが途中で落ちても中身は壊れていない。
         *self.latest.lock().unwrap_or_else(PoisonError::into_inner) = progress;
+        self.check()
+    }
+
+    /// 進捗のロックを取らず、セル内の処理から中止だけを照会する。
+    pub fn check(&self) -> ControlFlow<()> {
         if self.cancelled.load(Ordering::Acquire) {
             ControlFlow::Break(())
         } else {

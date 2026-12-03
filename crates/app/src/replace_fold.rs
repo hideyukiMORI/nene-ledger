@@ -1,5 +1,7 @@
 //! 全部の置換で、原本のレコードの当たりを裏の仕事で数える畳み込み（ADR 0030 の決定 6）。
 
+use core::ops::ControlFlow;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -65,28 +67,38 @@ impl ReplaceFold {
 
 impl RecordFold for ReplaceFold {
     fn record(&mut self, number: u64, record: &WindowRecord) {
+        let _flow = self.record_checked(number, record, || ControlFlow::Continue(()));
+    }
+
+    fn record_checked<R: FnMut() -> ControlFlow<()>>(
+        &mut self,
+        number: u64,
+        record: &WindowRecord,
+        mut report: R,
+    ) -> ControlFlow<()> {
+        report()?;
         if self.too_many || self.found.load(Ordering::Relaxed) > self.limit {
             self.too_many = true;
             self.changes.clear();
-            return;
+            return ControlFlow::Continue(());
         }
         if self.header.is_some_and(|header| header.contains(number)) {
-            return;
+            return ControlFlow::Continue(());
         }
         let row = RowId::Source(number);
         if !self.rows.is_whole() && self.rows.position_of(row).is_none() {
-            return;
+            return ControlFlow::Continue(());
         }
         if record.is_truncated() {
             self.skipped = self.skipped.saturating_add(1);
-            return;
+            return ControlFlow::Continue(());
         }
         if self.format.encoding().keeps_ascii()
             && self
                 .scope
                 .skips_ascii_record(row, record.bytes(), &self.format.dialect())
         {
-            return;
+            return ControlFlow::Continue(());
         }
         let dialect = self.format.dialect();
         let encoding = self.format.encoding();
@@ -98,9 +110,11 @@ impl RecordFold for ReplaceFold {
             })
         };
         for display in 0..self.scope.width() {
-            let Some(change) = self
-                .scope
-                .replaced_cell((row, display), &source, &self.replacement)
+            let Some(change) = self.scope.replaced_cell_checked(
+                (row, display),
+                (&source, &self.replacement),
+                &mut || report().is_break(),
+            )?
             else {
                 continue;
             };
@@ -109,9 +123,10 @@ impl RecordFold for ReplaceFold {
             if total > self.limit {
                 self.too_many = true;
                 self.changes.clear();
-                return;
+                return ControlFlow::Continue(());
             }
         }
+        report()
     }
 
     fn is_done(&self) -> bool {

@@ -553,4 +553,40 @@ mod folding {
         assert_eq!(from.index().records(), 300_002);
         assert_folds_every_record(&from, &[4096, 100_000]);
     }
+    struct Waiting(std::sync::mpsc::Sender<()>);
+    impl RecordFold for Waiting {
+        fn record(&mut self, _number: u64, _record: &WindowRecord) {}
+        fn record_checked<R: FnMut() -> ControlFlow<()>>(
+            &mut self,
+            _number: u64,
+            _record: &WindowRecord,
+            mut report: R,
+        ) -> ControlFlow<()> {
+            self.0.send(()).unwrap();
+            loop {
+                report()?;
+            }
+        }
+        fn is_done(&self) -> bool {
+            true
+        }
+    }
+    /// 必ずセル内へ入ってから取消を送る。待ち時間の閾値に依存しない。
+    #[test]
+    fn a_job_cancelled_inside_a_record_discards_even_a_finished_fold() {
+        let (entered, arrived) = std::sync::mpsc::channel();
+        let source = from("cancel-inside", 1, SparseIndex::empty());
+        let job = RangeJob::spawn(
+            source,
+            RecordRange::new(0, 1),
+            Waiting(entered),
+            Arc::new(Quiet),
+        )
+        .unwrap();
+        arrived
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        job.cancel();
+        assert!(matches!(job.wait().unwrap(), RangeOutcome::Cancelled));
+    }
 }

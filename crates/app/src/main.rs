@@ -12,6 +12,8 @@ mod encoding_inspection;
 mod encoding_snapshot;
 mod exporting;
 mod file_locations;
+#[cfg(test)]
+mod find_cancellation_tests;
 mod find_fold;
 mod finding;
 mod guessed;
