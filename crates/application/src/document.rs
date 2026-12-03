@@ -2238,6 +2238,7 @@ impl Document {
             self.notice = Some(Notice::EditCut);
             return DocumentEffect::Stay;
         }
+        self.see_source(rows);
         let mut targets_rows = self.pasted_rows(&plan, first_record, rows);
         let width = self.widths.columns().len();
         let targets = self.paste_targets(&plan, width);
@@ -3977,6 +3978,7 @@ impl Document {
         if u64::try_from(rows.len()).ok() != Some(self.rows.len(records)) {
             return DocumentEffect::Stay;
         }
+        self.see_source(rows);
         let values = self.overlaid(first_line, rows);
         let at = last.saturating_add(1);
         let change = self.add_columns(at, count);
@@ -4158,6 +4160,7 @@ impl Document {
         if u64::try_from(rows.len()).ok() != Some(self.rows.len(records)) {
             return None;
         }
+        self.see_source(rows);
         Some((window, first, self.overlaid(first_line, rows)))
     }
 
@@ -4229,8 +4232,8 @@ impl Document {
             self.notice = Some(Notice::EditCut);
             return DocumentEffect::Stay;
         }
+        self.see_source(rows);
         let values = self.overlaid(first_line, rows);
-        let width = self.widths.columns().len();
         let body: Vec<&Vec<String>> = self.body_cells(first_line, &values);
         if u64::try_from(body.len()).ok() != Some(count) {
             return DocumentEffect::Stay;
@@ -4244,7 +4247,6 @@ impl Document {
             .flat_map(|(&row, cells)| {
                 cells
                     .iter()
-                    .take(width)
                     .enumerate()
                     .filter_map(move |(table, value)| shown.pasted_cell((row, table), "", value))
                     .collect::<Vec<_>>()

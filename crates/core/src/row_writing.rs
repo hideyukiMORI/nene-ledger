@@ -120,16 +120,22 @@ pub fn trimmed_row(
 /// セルは空のセルにする。区切りは `delimiter`、終わり方は原本のまま。書くのは、原本にあるセル・足した列・書いた
 /// セルのうち最後の列まで（原本の行より後ろの、何も無い原本の列は書かない）。空の行になるとき（1 つのセルだけで
 /// 空・セルが 1 つも残らない）は、`lone_empty`（引用の方言なら `""`）と書く（空の行にしない・ADR 0024 の決定 4）。
+/// `values` の項目なしは未編集、`Some`は引用済み文字列、`None`は「セルが無い」。
+/// 中間の欠落は空欄として位置を保ち、末尾の欠落は出力しない。
 #[must_use]
 pub fn restructured_row(
     record: &Record,
     columns: &[ColumnId],
-    values: &BTreeMap<ColumnId, String>,
+    values: &BTreeMap<ColumnId, Option<String>>,
     (delimiter, lone_empty): (char, &str),
 ) -> Vec<RowPiece> {
-    let present = |column: &ColumnId| match column {
-        ColumnId::Source(source) => *source < record.fields().len() || values.contains_key(column),
-        ColumnId::Added(_) => true,
+    let present = |column: &ColumnId| match values.get(column) {
+        Some(Some(_)) => true,
+        Some(None) => false,
+        None => match column {
+            ColumnId::Source(source) => *source < record.fields().len(),
+            ColumnId::Added(_) => true,
+        },
     };
     let last = columns.iter().rposition(present);
     let mut pieces = Vec::new();
@@ -147,7 +153,7 @@ pub fn restructured_row(
             ColumnId::Added(_) => None,
         };
         match (values.get(column), field) {
-            (Some(text), _) => {
+            (Some(Some(text)), _) => {
                 empty &= text.is_empty();
                 pieces.push(RowPiece::Text(text.clone()));
             }
@@ -155,7 +161,7 @@ pub fn restructured_row(
                 empty &= field.raw().is_empty();
                 push_source(&mut pieces, field.raw().start(), field.raw().end());
             }
-            (None, None) => {}
+            (Some(None), _) | (None, None) => {}
         }
     }
     // セルが 1 つも残らない行も、空の行にしない（行が消えたように読まれる）。
@@ -232,7 +238,7 @@ mod tests {
         let blank = restructured_row(&record, &columns, &none, (',', "\"\""));
         assert_eq!(assembled(input, &blank), b"a,,d\r\n");
         let mut values = BTreeMap::new();
-        values.insert(ColumnId::Added(0), String::from("\"x,y\""));
+        values.insert(ColumnId::Added(0), Some(String::from("\"x,y\"")));
         let filled = restructured_row(&record, &columns, &values, (',', "\"\""));
         assert_eq!(assembled(input, &filled), b"a,\"x,y\",d\r\n");
         // 原本の行より後ろの原本の列は書かない。足した列は書く。
@@ -250,6 +256,53 @@ mod tests {
         let gone = [ColumnId::Source(1)];
         let emptied = restructured_row(&short, &gone, &none, (',', "\"\""));
         assert_eq!(assembled(b"1\n", &emptied), b"\"\"\n");
+    }
+
+    #[test]
+    fn restructured_rows_keep_absent_cells_distinct_from_empty_text() {
+        let input = b"a,\"b\",c\r\n";
+        let record = first_record(input);
+        let columns = [
+            ColumnId::Source(0),
+            ColumnId::Added(0),
+            ColumnId::Source(1),
+            ColumnId::Source(2),
+        ];
+        let mut values = BTreeMap::new();
+        values.insert(ColumnId::Source(1), None);
+        values.insert(ColumnId::Source(2), None);
+        assert_eq!(
+            assembled(
+                input,
+                &restructured_row(&record, &columns, &values, (',', "\"\""))
+            ),
+            b"a,\r\n"
+        );
+        values.insert(ColumnId::Source(2), Some(String::new()));
+        assert_eq!(
+            assembled(
+                input,
+                &restructured_row(&record, &columns, &values, (',', "\"\""))
+            ),
+            b"a,,,\r\n"
+        );
+        values.insert(ColumnId::Source(2), None);
+        values.insert(ColumnId::Added(0), None);
+        assert_eq!(
+            assembled(
+                input,
+                &restructured_row(&record, &columns, &values, (',', "\"\""))
+            ),
+            b"a\r\n"
+        );
+        values.insert(ColumnId::Source(0), None);
+        assert_eq!(
+            assembled(
+                input,
+                &restructured_row(&record, &columns, &values, (',', "\"\""))
+            ),
+            b"\"\"\r\n"
+        );
     }
 
     #[test]

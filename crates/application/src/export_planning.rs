@@ -20,6 +20,7 @@ use nene_ledger_core::value::value;
 use crate::export_findings::ExportFindings;
 use crate::export_shape::ExportShape;
 use crate::located_record::LocatedRecord;
+use crate::record_columns::RecordColumns;
 use crate::record_lookup::RecordLookup;
 use crate::save_plan_failure::SavePlanFailure;
 use crate::table_changes::TableChanges;
@@ -205,7 +206,8 @@ where
     T: FnMut(u64, &[String], RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
 {
     let width = changes.shape().columns();
-    let restructured = (!changes.columns().is_whole()).then(|| changes.columns().columns(width));
+    let restructured =
+        (!changes.columns().is_whole()).then(|| RecordColumns::new(changes.columns(), width));
     let mut exporter = Exporter {
         lookup,
         source,
@@ -232,7 +234,7 @@ struct Exporter<'export, L, D, T> {
     decode: D,
     take: T,
     edits: &'export CellEdits,
-    restructured: Option<Vec<ColumnId>>,
+    restructured: Option<RecordColumns<'export>>,
     position: u64,
     chunk_records: usize,
 }
@@ -287,8 +289,10 @@ where
         let row = RowId::Source(number);
         let touched = self.edits.touches_row(row);
         let fields = located.record().fields();
-        let columns = match &self.restructured {
-            Some(columns) => columns.clone(),
+        let columns = match &mut self.restructured {
+            Some(columns) => columns
+                .for_source(fields.len().max(self.edits.edited_width(row)))
+                .to_vec(),
             None => (0..self.edits.edited_width(row).max(fields.len()))
                 .map(ColumnId::Source)
                 .collect(),
@@ -326,10 +330,10 @@ where
             let row_width = self.edits.added_width(row, width);
             // 表示列数と原本の列番号は別。末尾Absentが無い通常行には、原本列の上限を設けない。
             let source_end = self.edits.added_width(row, usize::MAX);
-            let columns = self
-                .restructured
-                .clone()
-                .unwrap_or_else(|| (0..row_width).map(ColumnId::Source).collect());
+            let columns = self.restructured.as_mut().map_or_else(
+                || (0..row_width).map(ColumnId::Source).collect(),
+                |columns| columns.for_source(0).to_vec(),
+            );
             let cells = columns
                 .iter()
                 .map(|&column| match (self.edits.get(row, column), column) {
@@ -494,6 +498,83 @@ mod tests {
         out.0
     }
 
+    #[test]
+    fn unseen_wide_tail_is_exported_and_inspected_without_padding_later_rows() {
+        let input = "a,b\nx,y,😀,\nz,w";
+        let mut inserted = ColumnOrder::whole();
+        inserted.insert(1, 1);
+        let mut removed = ColumnOrder::whole();
+        removed.remove(0, 1);
+        let mut moved = ColumnOrder::whole();
+        let block = moved.remove(1, 1);
+        moved.restore(0, block);
+        for (columns, width, column, expected) in [
+            (inserted, 3, 3, "a;;b\nx;;y;😀;\nz;;w"),
+            (removed, 1, 1, "b\ny;😀;\nw"),
+            (moved, 2, 2, "b;a\ny;x;😀;\nw;z"),
+        ] {
+            let order = RowOrder::whole();
+            let edits = CellEdits::empty();
+            let changes = TableChanges::new(
+                (&order, &columns),
+                &edits,
+                AddedRowShape::new(width, LineEnding::Lf),
+            );
+            let mut lookup = InMemory {
+                input: input.as_bytes(),
+                dialect: dialect(b','),
+            };
+            let mut out = Collected(String::new());
+            write_export(
+                changes,
+                (&mut lookup, dialect(b','), decode),
+                shape(b';', QuotePolicy::AsNeeded, LineEnding::Lf),
+                &mut out,
+            )
+            .unwrap();
+            assert_eq!(out.0, expected);
+            let findings = count_cells(
+                changes,
+                (&mut lookup, dialect(b','), decode),
+                (
+                    |text: &str| text.contains('😀').then_some('😀'),
+                    |_| None,
+                    || false,
+                ),
+            )
+            .unwrap();
+            assert_eq!((findings.count(), findings.first()), (1, Some((1, column))));
+        }
+    }
+
+    #[test]
+    fn a_wide_source_does_not_expand_the_shape_of_a_later_added_export_row() {
+        let input = "a,b\nx,y,tail,\nz,w";
+        let mut order = RowOrder::whole();
+        order.insert(2, 1);
+        let mut columns = ColumnOrder::whole();
+        columns.insert(1, 1);
+        let edits = CellEdits::empty();
+        let changes = TableChanges::new(
+            (&order, &columns),
+            &edits,
+            AddedRowShape::new(3, LineEnding::Lf),
+        );
+        let mut lookup = InMemory {
+            input: input.as_bytes(),
+            dialect: dialect(b','),
+        };
+        let mut out = Collected(String::new());
+        write_export(
+            changes,
+            (&mut lookup, dialect(b','), decode),
+            shape(b';', QuotePolicy::AsNeeded, LineEnding::Lf),
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(out.0, "a;;b\nx;;y;tail;\n;;\nz;;w");
+    }
+
     fn untouched(input: &str, shape: ExportShape) -> String {
         exported(
             input,
@@ -574,7 +655,7 @@ mod tests {
         );
         assert_eq!(
             exported(input, (&order, &columns, &edits), shape),
-            "head,1\n,new,\n,2\n,3\n"
+            "head,1\n,new,\n,2,,far\n,3\n"
         );
     }
 
