@@ -130,8 +130,8 @@ pub(crate) struct Viewer {
     trial: Option<Document>,
     /// 裏で回っている保存（ADR 0026 の決定 6）。
     saving: Option<SaveJob>,
-    /// 裏で回っている保存が名前を付けて保存なら、その保存先（終われば窓がそこを指す・ADR 0028 の決定 5）。
-    saving_as: Option<PathBuf>,
+    /// 背景検査から完了まで保持する一回の要求。別名先の印も確認前のまま持つ。
+    active_save: Option<SaveRequest>,
     /// 裏で回っている保存が書き出しなら、その形式（終わっても窓は元のファイルのまま・ADR 0036 の決定 3）。
     exporting: Option<(ExportFormat, WriteDestination)>,
     pending_export: Option<(ExportFormat, WriteDestination)>,
@@ -172,7 +172,7 @@ impl Viewer {
             found: None,
             trial: None,
             saving: None,
-            saving_as: None,
+            active_save: None,
             exporting: None,
             pending_export: None,
             pending_save: None,
@@ -233,26 +233,27 @@ impl Viewer {
         };
         match result {
             Ok(job) => {
-                self.saving_as = match request {
-                    SaveRequest::Original { .. } => None,
-                    SaveRequest::As(destination) => Some(destination.path().to_path_buf()),
-                };
+                self.active_save = Some(request);
                 self.saving = Some(job);
                 self.document.begin_saving();
             }
-            Err(SavingFailure::Save(SaveFailure::RoundtripCells { count, .. })) => {
-                self.document.begin_saving();
-                self.pending_save = Some(request);
-                self.palette = Some(OpenPalette::new(
-                    CommandPalette::open_roundtrip_warning(
-                        count,
-                        nene_ledger_application::write_kind::WriteKind::Save,
-                    ),
-                    self.preferences.theme().palette(),
-                ));
-            }
             Err(failure) => self.saving_failed(&failure),
         }
+    }
+
+    /// 背景検査の警告へ移り、閉じる要求と編集禁止を確認が終わるまで保つ。
+    fn await_save_confirmation(&mut self, count: u64, request: SaveRequest) {
+        if !self.document.await_save_confirmation() {
+            return;
+        }
+        self.pending_save = Some(request);
+        self.palette = Some(OpenPalette::new(
+            CommandPalette::open_roundtrip_warning(
+                count,
+                nene_ledger_application::write_kind::WriteKind::Save,
+            ),
+            self.preferences.theme().palette(),
+        ));
     }
 
     fn saving_failed(&mut self, failure: &SavingFailure) {
@@ -678,7 +679,14 @@ impl Viewer {
             }
             return;
         }
-        let saved_as = self.saving_as.take();
+        let request = self.active_save.take();
+        if let Err(SaveFailure::RoundtripCells { count, .. }) = outcome {
+            if let Some(request) = request {
+                self.await_save_confirmation(count, request);
+            }
+            return;
+        }
+        let saved_as = request.and_then(SaveRequest::into_path);
         let written = match outcome {
             Ok(written) => written,
             Err(failure) => {
@@ -2545,6 +2553,7 @@ mod tests {
 
     fn continue_roundtrip_save(viewer: &mut Viewer) {
         viewer.start_saving();
+        finish_memory_save(viewer);
         assert!(viewer.pending_save.is_some());
         let state = viewer.palette.as_mut().unwrap().state_mut();
         state.click(1, 0);
@@ -2573,6 +2582,7 @@ mod tests {
             } else {
                 viewer.start_saving();
             }
+            finish_memory_save(&mut viewer);
             let frame = viewer
                 .document
                 .frame(window(), viewer.preferences.theme().palette());
@@ -2614,6 +2624,7 @@ mod tests {
         let mut viewer = roundtrip_viewer(&path);
         rename_first_header(&mut viewer, "¥n");
         viewer.start_saving_as(&target);
+        finish_memory_save(&mut viewer);
         assert!(viewer.pending_save.is_some());
         viewer.target_outcome(PaletteOutcome::ContinueWriting, window());
         finish_memory_save(&mut viewer);
@@ -2690,6 +2701,7 @@ mod tests {
             DocumentEffect::Save
         );
         viewer.start_saving();
+        finish_memory_save(&mut viewer);
         assert!(viewer.pending_save.is_some());
         viewer.settle(PaletteOutcome::InspectEncoding, window());
         assert_eq!(
@@ -2715,6 +2727,7 @@ mod tests {
         assert!(viewer.document.has_unsaved());
         assert_eq!(std::fs::read(&path).unwrap(), original);
         viewer.start_saving();
+        finish_memory_save(&mut viewer);
         assert!(viewer.pending_save.is_some());
         viewer.close_palette();
         drop(viewer);
@@ -2738,6 +2751,7 @@ mod tests {
                 WriteKind::Export
             } else {
                 viewer.start_saving_as(&target);
+                finish_memory_save(&mut viewer);
                 WriteKind::Save
             };
             viewer.inspect_encoding();
@@ -2775,6 +2789,7 @@ mod tests {
         let path = fixture("inspection-current-format", b"id,name\n1,keep\n");
         let mut viewer = roundtrip_viewer(&path);
         viewer.start_saving();
+        finish_memory_save(&mut viewer);
         viewer.close_palette();
         viewer.document.apply(Intent::Undo, window());
         assert!(!viewer.document.has_unsaved());
@@ -2867,6 +2882,7 @@ mod tests {
             DocumentEffect::Save
         );
         viewer.start_saving();
+        finish_memory_save(&mut viewer);
         assert!(viewer.saving.is_none());
         assert!(viewer.document.is_saving());
         assert_eq!(viewer.document.close_state(), CloseState::AfterSave);
@@ -2892,6 +2908,7 @@ mod tests {
         );
         assert_eq!(std::fs::read(&path).unwrap(), original);
         viewer.start_saving();
+        finish_memory_save(&mut viewer);
         assert!(viewer.pending_save.is_some());
         viewer.close_palette();
         drop(viewer);
@@ -2904,6 +2921,7 @@ mod tests {
         let mut viewer = roundtrip_viewer(&path);
         assert!(!viewer.close());
         viewer.intent(Intent::Confirm, window());
+        finish_memory_save(&mut viewer);
         assert!(viewer.pending_save.is_some());
         assert!(matches!(
             viewer.palette.as_ref().unwrap().state().mode(),
@@ -2927,6 +2945,7 @@ mod tests {
         );
         let mut viewer = roundtrip_viewer(&path);
         viewer.start_saving();
+        finish_memory_save(&mut viewer);
         let state = viewer.palette.as_mut().unwrap().state_mut();
         state.click(1, 0);
         let outcome = state.handle(Intent::Confirm, 0);
@@ -2941,6 +2960,7 @@ mod tests {
         drop(viewer);
         let mut again = roundtrip_viewer(&path);
         again.start_saving();
+        finish_memory_save(&mut again);
         assert!(again.pending_save.is_some());
         assert!(again.saving.is_none());
         again.close_palette();
@@ -2955,14 +2975,18 @@ mod tests {
         let target = path.with_extension("saved");
         let mut viewer = roundtrip_viewer(&path);
         viewer.start_saving_as(&target);
+        finish_memory_save(&mut viewer);
         assert!(viewer.pending_save.is_some());
         assert!(!target.exists());
         viewer.close_palette();
         assert!(!target.exists());
         viewer.start_saving_as(&target);
+        finish_memory_save(&mut viewer);
         viewer.target_outcome(PaletteOutcome::ContinueWriting, window());
         viewer.saving.take().unwrap().wait().unwrap();
-        assert_eq!(viewer.saving_as.as_ref(), Some(&target));
+        assert!(
+            matches!(&viewer.active_save, Some(SaveRequest::As(destination)) if destination.path() == target)
+        );
         assert_eq!(std::fs::read(&target).unwrap(), b"id,name\r\n\\,keep\r\n");
         assert_eq!(std::fs::read(&path).unwrap(), original);
         drop(viewer);
@@ -2983,6 +3007,7 @@ mod tests {
             }
             let mut viewer = roundtrip_viewer(&path);
             viewer.start_saving_as(&target);
+            finish_memory_save(&mut viewer);
             assert!(viewer.pending_save.is_some());
             std::fs::write(&target, b"externally changed target").unwrap();
             viewer.target_outcome(PaletteOutcome::ContinueWriting, window());
@@ -3005,6 +3030,7 @@ mod tests {
         let path = fixture("roundtrip-source", b"id,name\r\n1,keep\r\n");
         let mut viewer = roundtrip_viewer(&path);
         viewer.start_saving();
+        finish_memory_save(&mut viewer);
         assert!(viewer.pending_save.is_some());
         replace(&path, b"external replacement");
         viewer.target_outcome(PaletteOutcome::ContinueWriting, window());
@@ -3012,6 +3038,58 @@ mod tests {
         assert!(viewer.document.has_unsaved());
         assert!(viewer.document.outside_question());
         assert_eq!(std::fs::read(&path).unwrap(), b"external replacement");
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn background_save_warning_preserves_after_save_and_explicit_continue_finishes() {
+        let path = fixture("background-after-save", b"id,name\r\n1,keep\r\n");
+        let mut viewer = roundtrip_viewer(&path);
+        assert!(!viewer.close());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.active_save.is_some());
+        assert_eq!(viewer.document.close_state(), CloseState::AfterSave);
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            (
+                viewer.active_save.is_none(),
+                viewer.pending_save.is_some(),
+                viewer.document.close_state()
+            ),
+            (true, true, CloseState::AfterSave)
+        );
+        viewer.target_outcome(PaletteOutcome::ContinueWriting, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            (
+                viewer.document.close_state(),
+                viewer.document.has_unsaved(),
+                viewer.pending_save.is_none(),
+                viewer.active_save.is_none()
+            ),
+            (CloseState::Finished, false, true, true)
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"id,name\r\n\\,keep\r\n");
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn background_save_warning_does_not_reopen_a_finished_window() {
+        let original = b"id,name\r\n1,keep\r\n";
+        let path = fixture("background-finished", original);
+        let mut viewer = roundtrip_viewer(&path);
+        viewer.start_saving();
+        viewer.document.ask_close();
+        viewer.document.apply(Intent::Type('d'), window());
+        assert_eq!(viewer.document.close_state(), CloseState::Finished);
+        finish_memory_save(&mut viewer);
+        assert!(viewer.palette.is_none());
+        assert!(viewer.active_save.is_none());
+        assert!(viewer.pending_save.is_none());
+        assert!(!viewer.document.is_saving());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }

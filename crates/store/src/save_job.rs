@@ -83,7 +83,7 @@ impl SaveJob {
     pub fn spawn_streamed<S, R, P>(
         target: PathBuf,
         (encoding, expected): (TextEncoding, SaveTarget),
-        (mut source, replacing, produce): (S, R, P),
+        (source, replacing, produce): (S, R, P),
         wakeup: Arc<dyn Wakeup>,
     ) -> Result<Self, SaveFailure>
     where
@@ -93,24 +93,50 @@ impl SaveJob {
             + Send
             + 'static,
     {
+        Self::spawn_prepared(
+            target,
+            (encoding, expected),
+            (source, replacing, move |_stopped: &dyn Fn() -> bool| {
+                Ok(produce)
+            }),
+            wakeup,
+        )
+    }
+
+    /// 書込み先を調べたり一時ファイルを作る前に、同じ背景仕事で取消可能な検査を行う。
+    /// 検査は成功したときだけ既存の書込みproducerを返す。
+    ///
+    /// # Errors
+    /// スレッドを作れないとき。背景の検査失敗は通常の結果として取り出す。
+    pub fn spawn_prepared<S, R, P, F>(
+        target: PathBuf,
+        (encoding, expected): (TextEncoding, SaveTarget),
+        (mut source, replacing, prepare): (S, R, F),
+        wakeup: Arc<dyn Wakeup>,
+    ) -> Result<Self, SaveFailure>
+    where
+        S: SourceBytes<Failure = ErrorKind> + Send + 'static,
+        R: Replacing<Location = Path> + Send + 'static,
+        P: FnOnce(&mut dyn PlanSink, &dyn Fn() -> bool) -> Result<CellEdits, SaveFailure>
+            + Send
+            + 'static,
+        F: FnOnce(&dyn Fn() -> bool) -> Result<P, SaveFailure> + Send + 'static,
+    {
         let control = Arc::new(SaveControl::new());
         let watched = Arc::clone(&control);
         let worker = Builder::new()
             .name(String::from(THREAD_NAME))
             .spawn(move || {
-                let waker = Arc::clone(&wakeup);
-                let mut prepared = CellEdits::empty();
-                let outcome = save_streamed(
-                    &target,
-                    (encoding, expected),
-                    (&mut source, &replacing),
-                    |sink: &mut dyn PlanSink| {
-                        prepared = watched_produce(sink, (&watched, waker), produce)?;
-                        Ok(())
-                    },
-                );
+                let outcome = checked_prepare(&watched, prepare).and_then(|produce| {
+                    prepared_write(
+                        (&target, encoding, expected),
+                        (&mut source, &replacing),
+                        (&watched, Arc::clone(&wakeup)),
+                        produce,
+                    )
+                });
                 wakeup.wake();
-                outcome.map(|stamp| SaveOutput::new(stamp, prepared))
+                outcome
             })
             .map_err(|error| SaveFailure::Spawn(error.kind()))?;
         Ok(Self {
@@ -136,7 +162,9 @@ impl SaveJob {
         if !finished {
             return None;
         }
-        self.worker.take().map(join)
+        self.worker
+            .take()
+            .map(|worker| delivered(join(worker), &self.control))
     }
 
     /// 終わるまで待って結果を返す。
@@ -145,7 +173,8 @@ impl SaveJob {
     ///
     /// 保存できなかったとき。
     pub fn wait(mut self) -> Outcome {
-        self.worker.take().map_or(Err(SaveFailure::Panicked), join)
+        let result = self.worker.take().map_or(Err(SaveFailure::Panicked), join);
+        delivered(result, &self.control)
     }
 }
 
@@ -176,6 +205,93 @@ where
     planned
 }
 
+fn prepared_write<S, R, P>(
+    (target, encoding, expected): (&Path, TextEncoding, SaveTarget),
+    (source, replacing): (&mut S, &R),
+    (control, wakeup): (&Arc<SaveControl>, Arc<dyn Wakeup>),
+    produce: P,
+) -> Result<SaveOutput, SaveFailure>
+where
+    S: SourceBytes<Failure = ErrorKind>,
+    R: Replacing<Location = Path>,
+    P: FnOnce(&mut dyn PlanSink, &dyn Fn() -> bool) -> Result<CellEdits, SaveFailure>,
+{
+    let mut prepared = CellEdits::empty();
+    let stamp = save_streamed(target, (encoding, expected), (source, replacing), |sink| {
+        prepared = watched_produce(sink, (control, wakeup), produce)?;
+        Ok(())
+    })?;
+    Ok(SaveOutput::new(stamp, prepared))
+}
+
+/// 検査が警告や失敗を返すときも、検査中に受けた取消を優先する。
+fn checked_prepare<P, F>(control: &SaveControl, prepare: F) -> Result<P, SaveFailure>
+where
+    F: FnOnce(&dyn Fn() -> bool) -> Result<P, SaveFailure>,
+{
+    if control.is_cancelled() {
+        return Err(SaveFailure::Cancelled);
+    }
+    let result = prepare(&|| control.is_cancelled());
+    if control.is_cancelled() {
+        return Err(SaveFailure::Cancelled);
+    }
+    result
+}
+
+/// 完了済みでも、まだ受け取っていない確認はEscで取り消す。成功やI/O失敗は書き換えない。
+fn delivered(result: Outcome, control: &SaveControl) -> Outcome {
+    if control.is_cancelled() && matches!(result, Err(SaveFailure::RoundtripCells { .. })) {
+        return Err(SaveFailure::Cancelled);
+    }
+    result
+}
+
 fn join(worker: JoinHandle<Outcome>) -> Outcome {
     worker.join().unwrap_or(Err(SaveFailure::Panicked))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn finished_job(outcome: Outcome) -> SaveJob {
+        let worker = std::thread::spawn(move || outcome);
+        while !worker.is_finished() {
+            std::thread::yield_now();
+        }
+        SaveJob {
+            worker: Some(worker),
+            control: Arc::new(SaveControl::new()),
+        }
+    }
+
+    #[test]
+    fn cancellation_after_completion_discards_only_an_undelivered_warning() {
+        for poll in [false, true] {
+            let warning = SaveFailure::RoundtripCells {
+                count: 1,
+                row: 0,
+                column: 0,
+            };
+            let mut job = finished_job(Err(warning));
+            job.cancel();
+            let result = if poll {
+                job.take_result().unwrap()
+            } else {
+                job.wait()
+            };
+            assert_eq!(result.unwrap_err(), SaveFailure::Cancelled);
+        }
+        let stamp = nene_ledger_application::file_stamp::FileStamp::new(4, None, None);
+        let saved = finished_job(Ok(SaveOutput::new(stamp, CellEdits::empty())));
+        saved.cancel();
+        assert_eq!(saved.wait().unwrap().stamp(), stamp);
+        let failed = finished_job(Err(SaveFailure::Write(ErrorKind::PermissionDenied)));
+        failed.cancel();
+        assert_eq!(
+            failed.wait().unwrap_err(),
+            SaveFailure::Write(ErrorKind::PermissionDenied)
+        );
+    }
 }

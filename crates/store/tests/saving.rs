@@ -769,4 +769,72 @@ mod saving {
         assert_eq!(std::fs::read(&target).unwrap(), b"keep");
         assert!(leftovers(&dir).is_empty());
     }
+    type PreparedProducer = fn(
+        &mut dyn PlanSink,
+        &dyn Fn() -> bool,
+    ) -> Result<nene_ledger_core::cell_edits::CellEdits, SaveFailure>;
+
+    #[test]
+    fn background_inspection_rejects_before_target_validation_or_temporary_creation() {
+        use nene_ledger_store::save_job::SaveJob;
+        let dir = folder("inspection-before-target");
+        let target = dir.join("missing-parent").join("target.csv");
+        for failure in [
+            SaveFailure::Unrepresentable(String::from("😀")),
+            SaveFailure::RoundtripCells {
+                count: 1,
+                row: 0,
+                column: 0,
+            },
+        ] {
+            let expected = failure.clone();
+            let prepare =
+                move |_stopped: &dyn Fn() -> bool| -> Result<PreparedProducer, SaveFailure> {
+                    Err(failure)
+                };
+            let job = SaveJob::spawn_prepared(
+                target.clone(),
+                (TextEncoding::ShiftJis, SaveTarget::Absent),
+                (Bytes(Vec::new()), RenameReplacing, prepare),
+                std::sync::Arc::new(Quiet),
+            )
+            .unwrap();
+            assert_eq!(job.wait().unwrap_err(), expected);
+            assert!(!target.parent().unwrap().exists());
+            assert!(leftovers(&dir).is_empty());
+        }
+    }
+
+    #[test]
+    fn cancellation_during_background_inspection_suppresses_a_late_warning() {
+        use nene_ledger_store::save_job::SaveJob;
+        let dir = folder("inspection-cancel");
+        let target = dir.join("missing-parent").join("target.csv");
+        let (ready, entered) = std::sync::mpsc::channel();
+        let prepare = move |stopped: &dyn Fn() -> bool| -> Result<PreparedProducer, SaveFailure> {
+            ready.send(()).unwrap();
+            while !stopped() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            Err(SaveFailure::RoundtripCells {
+                count: 1,
+                row: 0,
+                column: 0,
+            })
+        };
+        let job = SaveJob::spawn_prepared(
+            target.clone(),
+            (TextEncoding::ShiftJis, SaveTarget::Absent),
+            (Bytes(Vec::new()), RenameReplacing, prepare),
+            std::sync::Arc::new(Quiet),
+        )
+        .unwrap();
+        entered
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .unwrap();
+        job.cancel();
+        assert_eq!(job.wait().unwrap_err(), SaveFailure::Cancelled);
+        assert!(!target.parent().unwrap().exists());
+        assert!(leftovers(&dir).is_empty());
+    }
 }
