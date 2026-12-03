@@ -21,6 +21,7 @@ use nene_ledger_core::save_plan::SavePlan;
 
 use crate::added_row_shape::AddedRowShape;
 use crate::located_record::LocatedRecord;
+use crate::record_columns::RecordColumns;
 use crate::record_lookup::RecordLookup;
 use crate::save_plan_failure::SavePlanFailure;
 use crate::table_changes::TableChanges;
@@ -68,9 +69,11 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
 ) -> Result<(), SavePlanFailure<L::Failure>> {
     let edited = changes.edits().rows();
     let width = changes.shape().columns();
-    let restructured = (!changes.columns().is_whole()).then(|| changes.columns().columns(width));
+    let restructured =
+        (!changes.columns().is_whole()).then(|| RecordColumns::new(changes.columns(), width));
     let mut planner = Planner {
         lookup,
+        edits: changes.edits(),
         source_length,
         dialect,
         plan: sink,
@@ -102,6 +105,7 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
 /// `after_cr` は、書いた最後の行が `\r` だけで終わったか（次に `\n` で始まる行を書くとつながる）。
 struct Planner<'lookup, L, S: ?Sized> {
     lookup: &'lookup mut L,
+    edits: &'lookup CellEdits,
     source_length: u64,
     dialect: Dialect,
     plan: &'lookup mut S,
@@ -109,7 +113,7 @@ struct Planner<'lookup, L, S: ?Sized> {
     after_cr: bool,
     body_start: u64,
     /// 列を足し消ししていれば、表の列の順の同一性（原本の行を全部組み立て直す）。
-    restructured: Option<Vec<ColumnId>>,
+    restructured: Option<RecordColumns<'lookup>>,
 }
 
 impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
@@ -238,6 +242,7 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         let mut values = BTreeMap::new();
         for &(column, value) in cells {
             let CellValue::Text(text) = value else {
+                values.insert(column, None);
                 continue;
             };
             let quoted = match column {
@@ -261,11 +266,18 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                         },
                     },
                 })?;
-            values.insert(column, cell);
+            values.insert(column, Some(cell));
         }
         let lone = written_cell("", true, &self.dialect, record.terminator()).unwrap_or_default();
         let delimiter = char::from(self.dialect.delimiter().byte());
-        let columns = self.restructured.as_deref().unwrap_or_default();
+        let source_width = record
+            .fields()
+            .len()
+            .max(self.edits.edited_width(RowId::Source(number)));
+        let columns = self
+            .restructured
+            .as_mut()
+            .map_or(&[][..], |columns| columns.for_source(source_width));
         let pieces = restructured_row(record, columns, &values, (delimiter, &lone));
         for piece in pieces {
             match piece {
@@ -345,10 +357,10 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
             self.plan.text(line_break);
             self.unterminated = false;
         }
-        let columns: Vec<ColumnId> = self
-            .restructured
-            .clone()
-            .unwrap_or_else(|| (0..shape.columns()).map(ColumnId::Source).collect());
+        let columns: Vec<ColumnId> = self.restructured.as_mut().map_or_else(
+            || (0..shape.columns()).map(ColumnId::Source).collect(),
+            |columns| columns.for_source(0).to_vec(),
+        );
         for &added in rows {
             let width = if self.restructured.is_some() {
                 columns.len()
@@ -562,6 +574,222 @@ mod tests {
             }
         }
         out
+    }
+
+    /// 表の既知幅より広い後続行でも、列操作で選んでいない原本末尾は残す。
+    #[test]
+    fn unseen_wide_source_tail_survives_column_changes() {
+        let input = b"a,b\r\nx,y,\"hidden\",\r\n";
+        let mut inserted = ColumnOrder::whole();
+        inserted.insert(1, 1);
+        let mut removed = ColumnOrder::whole();
+        removed.remove(0, 1);
+        let mut moved = ColumnOrder::whole();
+        let block = moved.remove(1, 1);
+        moved.restore(0, block);
+        for (columns, width, expected) in [
+            (inserted, 3, "a,,b\r\nx,,y,\"hidden\",\r\n"),
+            (removed, 1, "b\r\ny,\"hidden\",\r\n"),
+            (moved, 2, "b,a\r\ny,x,\"hidden\",\r\n"),
+        ] {
+            let order = RowOrder::whole();
+            let edits = CellEdits::empty();
+            let changes = TableChanges::new(
+                (&order, &columns),
+                &edits,
+                AddedRowShape::new(width, LineEnding::CrLf),
+            );
+            let plan = save_plan(
+                changes,
+                &mut InMemory { input, lookups: 0 },
+                u64::try_from(input.len()).unwrap(),
+                Dialect::rfc4180(),
+            )
+            .unwrap();
+            assert_eq!(apply(input, &plan), expected.as_bytes());
+        }
+    }
+
+    #[test]
+    fn a_wide_source_does_not_expand_the_shape_of_a_later_added_saved_row() {
+        let input = b"a,b\r\nx,y,tail,\r\nz,w";
+        let mut order = RowOrder::whole();
+        order.insert(2, 1);
+        let mut columns = ColumnOrder::whole();
+        columns.insert(1, 1);
+        let edits = CellEdits::empty();
+        let changes = TableChanges::new(
+            (&order, &columns),
+            &edits,
+            AddedRowShape::new(3, LineEnding::CrLf),
+        );
+        let plan = save_plan(
+            changes,
+            &mut InMemory { input, lookups: 0 },
+            u64::try_from(input.len()).unwrap(),
+            Dialect::rfc4180(),
+        )
+        .unwrap();
+        assert_eq!(apply(input, &plan), b"a,,b\r\nx,,y,tail,\r\n,,\r\nz,,w");
+    }
+
+    #[test]
+    fn a_source_edit_beyond_known_width_survives_structured_save() {
+        let input = b"a,b\n";
+        let order = RowOrder::whole();
+        let mut columns = ColumnOrder::whole();
+        columns.insert(1, 1);
+        let mut edits = CellEdits::empty();
+        edits.set(
+            RowId::Source(0),
+            ColumnId::Source(3),
+            CellValue::Text(String::from("tail")),
+        );
+        let changes = TableChanges::new(
+            (&order, &columns),
+            &edits,
+            AddedRowShape::new(3, LineEnding::Lf),
+        );
+        let plan = save_plan(
+            changes,
+            &mut InMemory { input, lookups: 0 },
+            u64::try_from(input.len()).unwrap(),
+            Dialect::rfc4180(),
+        )
+        .unwrap();
+        assert_eq!(apply(input, &plan), b"a,,b,,tail\n");
+    }
+
+    #[test]
+    fn absent_source_tail_is_not_restored_by_a_column_insert() {
+        let input = b"a,b,hidden,tail\n";
+        let order = RowOrder::whole();
+        let mut columns = ColumnOrder::whole();
+        columns.insert(1, 1);
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(0), ColumnId::Source(2), CellValue::Absent);
+        edits.set(RowId::Source(0), ColumnId::Source(3), CellValue::Absent);
+        let changes = TableChanges::new(
+            (&order, &columns),
+            &edits,
+            AddedRowShape::new(3, LineEnding::Lf),
+        );
+        let plan = save_plan(
+            changes,
+            &mut InMemory { input, lookups: 0 },
+            u64::try_from(input.len()).unwrap(),
+            Dialect::rfc4180(),
+        )
+        .unwrap();
+        assert_eq!(apply(input, &plan), b"a,,b\n");
+    }
+
+    fn narrow_document() -> (crate::document::Document, crate::window_view::WindowView) {
+        use crate::{
+            cell_row::CellRow, document::Document, format_summary::FormatSummary,
+            index_summary::IndexSummary, job_report::JobReport, window_view::WindowView,
+        };
+        use nene_ledger_core::{
+            glyph_metrics::GlyphMetrics, line_ending_counts::LineEndingCounts,
+            pixel_size::PixelSize, text_encoding::TextEncoding, text_format::TextFormat,
+            window_placement::WindowPlacement,
+        };
+        let format = FormatSummary::new(
+            TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180()),
+            LineEndingCounts::tally([LineEnding::CrLf].into_iter()),
+        );
+        let mut document = Document::open(
+            String::from("wide.csv"),
+            format,
+            None,
+            vec![CellRow::new(&["a", "b"])],
+        );
+        document.report(JobReport::Finished(IndexSummary::new(2, None)));
+        let window = WindowView::new(
+            PixelSize::new(800, 600),
+            GlyphMetrics::new(8, 16, 12),
+            WindowPlacement::Normal,
+            None,
+        );
+        document.apply(
+            crate::intent::Intent::Move {
+                step: crate::cursor_step::CursorStep::Down,
+                mode: crate::selection_mode::SelectionMode::Collapse,
+            },
+            window,
+        );
+        (document, window)
+    }
+
+    fn document_output(document: &crate::document::Document, input: &[u8]) -> Vec<u8> {
+        let plan = save_plan(
+            document.changes(),
+            &mut InMemory { input, lookups: 0 },
+            u64::try_from(input.len()).unwrap(),
+            Dialect::rfc4180(),
+        )
+        .unwrap();
+        apply(input, &plan)
+    }
+
+    fn duplicate_wide_output(insert: bool, (before, after): (&str, &str)) {
+        use crate::{cell_row::CellRow, column_place::ColumnPlace, intent::Intent};
+        let input = b"a,b\r\nx,y,\"hidden\",\r\n";
+        let (mut document, window) = narrow_document();
+        if insert {
+            document.apply(Intent::InsertColumns(ColumnPlace::Left), window);
+        }
+        assert_eq!(document.duplicate_rows_request(), Some((1, 1)));
+        let rows = [CellRow::new(&["x", "y", "hidden", ""])];
+        document.duplicate_rows(1, (&rows, &[]));
+        assert_eq!(document_output(&document, input), after.as_bytes());
+        document.apply(Intent::Undo, window);
+        assert_eq!(document_output(&document, input), before.as_bytes());
+        document.apply(Intent::Redo, window);
+        assert_eq!(document_output(&document, input), after.as_bytes());
+    }
+
+    #[test]
+    fn duplicating_unseen_wide_row_keeps_saved_tail_and_history() {
+        duplicate_wide_output(
+            false,
+            (
+                "a,b\r\nx,y,\"hidden\",\r\n",
+                "a,b\r\nx,y,\"hidden\",\r\nx,y,hidden,\r\n",
+            ),
+        );
+        duplicate_wide_output(
+            true,
+            (
+                ",a,b\r\n,x,y,\"hidden\",\r\n",
+                ",a,b\r\n,x,y,\"hidden\",\r\n,x,y,hidden,\r\n",
+            ),
+        );
+    }
+
+    #[test]
+    fn pasting_into_added_column_keeps_unseen_source_in_saved_bytes() {
+        use crate::{
+            cell_row::CellRow, cursor_step::CursorStep, intent::Intent,
+            selection_mode::SelectionMode,
+        };
+        let input = b"a,b\r\nx,y,\"hidden\",\r\n";
+        let (mut document, window) = narrow_document();
+        document.apply(
+            Intent::Move {
+                step: CursorStep::Right,
+                mode: SelectionMode::Collapse,
+            },
+            window,
+        );
+        document.paste("new\thidden");
+        document.paste_rows(1, (&[CellRow::new(&["x", "y", "hidden", ""])], &[]), window);
+        let expected = b"a,b,\r\nx,new,hidden,\"hidden\",\r\n";
+        assert_eq!(document_output(&document, input), expected);
+        document.apply(Intent::Undo, window);
+        assert_eq!(document_output(&document, input), input);
+        document.apply(Intent::Redo, window);
+        assert_eq!(document_output(&document, input), expected);
     }
 
     fn shape() -> AddedRowShape {

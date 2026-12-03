@@ -2173,3 +2173,14 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 新試験は未知幅の追加列と、巨大な対象外原本＋同値貼付no-op＋Undo/Redo。既存試験で行列追加、表示順、Absent拒否、範囲入力、見出しを跨ぐ複製、3,364条件のCut重複貼付を確認。TSV/HTML整形自体は不変のため第168〜169節の成功結果を再利用した。
 - application all-target clippy、Windows lint、fmt-check、conformance552ファイル、差分検査成功。独立読取設計/実装レビューに修正必須なし。試験のcognitive_complexity 15/10は共通状態照合helperへ整理し、抑制追加なし。同じ入力の実Document計測はbenchmarks第45節。
 - OS転送/GUIは変更せず、対象単体試験を両OSで実行した。前段読取と必要なUndo用原本保持は最適化範囲外。schema/依存/unsafe/`#[expect]`追加なし。M2と機能状態値は据置。
+
+## 171. 未観測の原本末尾を複製・保存・書き出しで保持する（2026-12-03・GitHub Issue #713）
+
+- EDIT-03・SAVE-01/03・KEEP-01/05・UNDO-01・ARC-001/012・QLT-012/013/014。dffd13dの実Documentで、既知2列から読み込んだ3列行を複製すると追加行のSource2がNoneになる失敗を再現。保存も固定のcolumns(shape幅)で全行を再構成し、未読の幅広行の引用付きhiddenと末尾空セルを捨てることをSavePlanのbyte比較で再現した。Exportにも同じ固定列一覧があった。
+- private RecordColumnsを保存/Exportで共有。各原本行のraw幅とSource編集幅をColumnOrderへ通し、既知shape幅以上の列集合を使う。必要な位置だけcacheを延長し、返すsliceは要求幅へ戻すので後続短行/Added行へ過去の最大幅を漏らさない。Source番号の直接追加は行わず、削除済み列と移動順を保つ。Exportの文字検査/件数も同じeach_rowを通る。
+- paste/行列複製/列分割結合は既存see_sourceで受領した原本幅を認識し、行複製を表示幅で切らない。表示幅を同時に変更して貼付け位置を変えることはしない。独立レビューの指摘を受けSaveもSource編集幅を含め、旧Export試験で落としていた削除対象外のfar編集を保持する期待へ修正した。
+- 動的幅でAbsent末尾が復活しないことも実再現した。coreの再構成へ、項目なし=未編集・Some=引用済み値・None=欠落を渡す。中間の欠落は空欄として位置を保ち、末尾欠落は省く。明示した空文字と欠落を混同しない。
+- Linux/Windows各61固有試験（延べ62実行）成功。application：`save_planning::`25、`export_planning::`12、`document::tests::pasting_`8、`one_undo_takes_back_a_paste`1、`duplicating_`7（保存の新複製試験1件が重複）、`splitting_a_column_adds`1、`a_split_that_parts`1、`joining_columns_writes`1、`every_small_cut_overlap`1、`deleting_across_header_rows`3。core：`restructured_rows`2。Windows target test exeはWindows上で実行。
+- 新9試験は列挿入/削除/移動後の未観測末尾、Document操作→保存byte→Undo/Redo（通常/列挿入後複製、Added貼付と元Source）、短行/追加行の幅、問題文字の位置と件数、原本より右の編集、Absent/空文字を確認。既存の保存/Export乱数参照試験・3,364条件Cutも成功。core/application all-target clippy、Windows lint、fmt、conformance553、差分検査、Windows release成功。設計/実装読取レビューの最終結果は追加修正必須なし。
+- Windows実窓で先頭2列・末尾4列の10,002行を開き、左に列を追加して保存。初期2列/保存後3列の画像を確認し、未表示末尾の引用付きhiddenと最後の空セルも含む127,813byteが期待値と完全一致。保存前の原本不変も成功。窓は検証後終了。
+- 同一入力の保存処理比較はbenchmarks第46節。試行中の存在しないQuotePolicy名、map_unwrap_or、match_same_armsは実在variant/標準記法へ訂正、抑制追加なし。schema/依存/unsafe/`#[expect]`と機能状態値は不変。全入力・全規模・Windows性能やM2完了は主張しない。
