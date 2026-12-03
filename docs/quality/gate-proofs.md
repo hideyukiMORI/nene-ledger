@@ -2049,3 +2049,12 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - `cargo test -p nene-ledger-application every_small_cut_overlap --lib` はLinuxで1試験内3,364条件成功。同じapplication test exeをWindows向けに組み立て、Windows上でも同フィルタの1試験内3,364条件成功。対象名は `every_small_cut_overlap_matches_snapshot_move_and_one_undo_redo`。application all-target clippyは両ターゲット成功、fmt-check、conformance（550ファイル）、差分空白も成功。試験の意味が不変のコメント整理後は結果を再利用した。
 - 試行: 初回はno_stdのToString import不足でコンパイル失敗。修正後の1,682条件成功に表示順変更を足して3,364条件も成功。永続化のlintで入れ子・関数の行数/複雑度・str_to_stringを検出したため、初期化/期待表/試行を分けてString::fromを使い、整理後に同じ3,364条件を再実行した。抑制で規約を緩めていない。
 - 限界: 行列順は試験の初期状態として設定しており、GUIでの並べ替え操作やOSのクリップボード取得を試験したわけではない。表外への追加行列・欠落セル・全サイズ/全文字は既存の個別試験と分ける。製品挙動/設定/schema/依存/unsafe/`#[expect]`の変更なし。FEATURES状態値とM2の完了判断は据置。
+
+## 157. 構造変更の保存後も編集世代を進める（2026-12-03・GitHub Issue #685）
+
+- FIND-01/02/05・UNDO-01・KEEP-01・SAVE-01・ADR0024/0027/0030・QLT-012/013。変更前 `628b2fa` で検索開始時のrevision0の完成値を保持→先頭に行挿入→保存成功→古い完成値を受け取ると、選択が行0から旧表示位置の行1へ移る失敗を再現した。全部置換でも同じ順で、古い原本同一性に対する置換確認文が残ることを失敗試験で確認した。
+- 原因は構造変更後の保存が履歴を `EditHistory::empty` へ差し替えて世代0へ戻し、既存SearchStampの世代と再一致したこと。`clear_after_save` は既存advanceで世代を進めた後、同じempty factoryでUndo/Redo・原本基準・書き直し幅を破棄し、進めた世代だけを保持する。別の世代カウンタは増やさず、検索と置換の既存受取時照合へ接続した。
+- `a_find_completion_from_before_structural_save_is_discarded` と置換版で保存前の完成値を拒否し、選択/編集を変えず、置換確認も出さないことを確認。`clearing_after_save_advances_revision_and_forgets_steps_and_source_values` でUndo/Redo両方がある履歴を破棄しても世代が進み、次の編集は新しい原本基準を使うことを確認した。
+- Linux: `cargo test -p nene-ledger-application structural_save --lib` 2件、`edit_history`5件、`saving`15件成功。Windows targetで同じapplication test exeを組み立ててWindows上で同じ3フィルタを実行し、各2/5/15件成功（計22フィルタ実行、重複あり）。通常セル保存後Undo、構造変更後の履歴破棄、保存状態の既存試験を維持。GUIや実ファイルの再保存を今回の試験で行ったとはしない。
+- application all-target clippy、Windows lint、fmt-check、conformance（550ファイル）、差分空白が成功。読み取り専用の独立レビューで、世代更新・旧原本基準破棄と通常セル保存経路の不変性を確認し、追加欠陥なし。初回の検索/置換試験は意図した不一致で失敗し、修正後に成功した。成功済みの不変試験は再利用し、全件回帰は実行していない。
+- 構造変更後に履歴を残さない仕様は変更しない。設定/schema/依存/unsafe/`#[expect]`追加なし。FEATURES状態値据置。世代は従来と同じu64のwrapping incrementで、無限長の実行での一意性を保証する変更ではない。

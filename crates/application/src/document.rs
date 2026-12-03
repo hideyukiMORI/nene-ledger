@@ -740,7 +740,7 @@ impl Document {
         // 履歴は残し、触ったセルのファイルの値を保存した値に進める（保存の後も元に戻せる）。
         // 行を足し消しした手があれば、保存の後は原本のレコードの番号が変わるので、履歴を残せない（ADR 0027）。
         if self.history.has_row_steps() || !self.rows.is_whole() || !self.columns.is_whole() {
-            self.history = EditHistory::empty();
+            self.history.clear_after_save();
         } else {
             self.history.saved(&self.edits);
         }
@@ -14549,6 +14549,49 @@ mod tests {
             panic!("unexpected cancellation");
         };
         prepared
+    }
+
+    #[test]
+    fn a_replace_completion_from_before_structural_save_is_discarded() {
+        let mut document = indexed_editable();
+        document.replace_all(FindQuery::new("1", FindOptions::standard()), "old");
+        let old = counted_replacements(&mut document);
+        document.apply(Intent::InsertRows(RowPlace::Above), normal());
+        document.begin_saving();
+        document.saved(document.edits().clone());
+        document.replace_counted(old);
+        assert!(
+            document.replace_detail().is_empty(),
+            "old replacements must not be offered against new source identities"
+        );
+        assert!(document.replacing.is_none());
+        assert_eq!(
+            document.notice,
+            Some(Notice::Replace(ReplaceNotice::Changed))
+        );
+        document.apply(Intent::Confirm, normal());
+        assert!(document.edits().is_empty());
+    }
+
+    #[test]
+    fn a_find_completion_from_before_structural_save_is_discarded() {
+        let mut document = indexed_editable();
+        document.find(FindQuery::new("b", FindOptions::standard()), true);
+        let (scope, _pass, completion) = document.take_find_pass().unwrap();
+        let ControlFlow::Continue(old) = completion.finish(&scope, Some((1, 0)), &mut || false)
+        else {
+            panic!("unexpected cancellation");
+        };
+        document.apply(Intent::InsertRows(RowPlace::Above), normal());
+        document.begin_saving();
+        document.saved(document.edits().clone());
+        let cursor = document.selection().cursor();
+        document.found(old, normal());
+        assert_eq!(
+            document.selection().cursor(),
+            cursor,
+            "the old display position must not select a different saved row"
+        );
     }
 
     #[test]
