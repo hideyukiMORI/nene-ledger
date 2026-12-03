@@ -3984,17 +3984,18 @@ impl Document {
             return DocumentEffect::Stay;
         }
         self.see_source(rows);
-        let values = self.overlaid(first_line, rows);
         let at = last.saturating_add(1);
         let change = self.add_columns(at, count);
         let shown: &Self = self;
-        let cells: Vec<(CellChange, String)> = values
+        let cells: Vec<(CellChange, String)> = rows
             .iter()
             .zip(first_line..)
             .flat_map(|(cells, line)| {
                 let row = shown.rows.row_at(line).unwrap_or(RowId::Source(line));
                 (0..count).filter_map(move |offset| {
-                    let value = cells.get(first.saturating_add(offset))?;
+                    // 追加位置は選択元の右なので、元の列位置/同一性は変わらない。
+                    let source = first.saturating_add(offset);
+                    let value = shown.overlaid_cell(row, source, shown.source_cell(source, cells));
                     shown.pasted_cell((row, at.saturating_add(offset)), "", value)
                 })
             })
@@ -12398,6 +12399,109 @@ mod tests {
         document.apply(Intent::Undo, normal());
         assert_eq!(document.widths.columns().len(), 2);
         assert_eq!(text_of(&document, RowId::Source(1), copy), None);
+    }
+
+    /// 選択元が移動済み/追加列でも、右側への複製で同じIDの値を使う。追加行と欠落も含む。
+    #[test]
+    fn projected_duplicate_columns_keeps_ids_added_rows_and_missing_values() {
+        let mut document = indexed_editable();
+        document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
+        let moved = document.columns.remove(2, 1);
+        document.columns.restore(0, moved);
+        let added = document.rows.insert(0, 1)[0];
+        for (row, column, value) in [
+            (
+                added,
+                ColumnId::Source(1),
+                CellValue::Text(String::from("new")),
+            ),
+            (RowId::Source(0), ColumnId::Source(1), CellValue::Absent),
+            (
+                RowId::Source(1),
+                ColumnId::Added(0),
+                CellValue::Text(String::from("added")),
+            ),
+            (
+                RowId::Source(2),
+                ColumnId::Source(1),
+                CellValue::Text(String::from("edited")),
+            ),
+        ] {
+            document.edits.set(row, column, value);
+        }
+        let before = document.edits.clone();
+        let rows = table(&[&[], &["a"], &["b", ""], &["c", "d", "unseen"]]);
+        document.selection = Selection::at(CellPosition::new(0, 0));
+        document.apply(Intent::SelectColumns, normal());
+        document.apply(
+            Intent::Move {
+                step: CursorStep::Right,
+                mode: SelectionMode::Extend,
+            },
+            normal(),
+        );
+        assert_eq!(document.duplicate_columns_request(), Some((0, 4)));
+        document.duplicate_columns(0, (&rows, &[]));
+        let ids = [added, RowId::Source(0), RowId::Source(1), RowId::Source(2)];
+        let expected = [
+            (Some("new"), None),
+            (None, None),
+            (None, Some("added")),
+            (Some("edited"), None),
+        ];
+        assert_duplicated_pairs(&document, &ids, &expected);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.edits, before);
+        document.apply(Intent::Redo, normal());
+        assert_duplicated_pairs(&document, &ids, &expected);
+        assert_eq!(document.source_width, 3);
+        assert_eq!(rows[3].get(2), Some("unseen"));
+    }
+
+    fn assert_duplicated_pairs(
+        document: &Document,
+        rows: &[RowId],
+        expected: &[(Option<&str>, Option<&str>)],
+    ) {
+        let actual: Vec<_> = rows
+            .iter()
+            .map(|&row| {
+                (
+                    text_of(document, row, document.column_id(2)),
+                    text_of(document, row, document.column_id(3)),
+                )
+            })
+            .collect();
+        assert_eq!(actual, expected);
+    }
+
+    /// 原本と編集値の大きな選択外セルを保ち、選んだ小さい列だけを複製する。
+    #[test]
+    fn projected_duplicate_columns_keeps_large_unselected_values() {
+        let large = "x".repeat(65536);
+        let rows = table(&[&[large.as_str(), "tiny"], &["b", "second"], &["c"]]);
+        let mut document = indexed_editable();
+        document.edits.set(
+            RowId::Source(1),
+            ColumnId::Source(0),
+            CellValue::Text(large.clone()),
+        );
+        let before = document.edits.clone();
+        document.apply(moving(CursorStep::Right), normal());
+        assert_eq!(document.duplicate_columns_request(), Some((0, 3)));
+        document.duplicate_columns(0, (&rows, &[]));
+        assert_eq!(
+            written_in(&document, 2, 3),
+            [Some("tiny"), Some("second"), None]
+        );
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.edits, before);
+        document.apply(Intent::Redo, normal());
+        assert_eq!(
+            written_in(&document, 2, 3),
+            [Some("tiny"), Some("second"), None]
+        );
+        assert_eq!(rows[0].get(0), Some(large.as_str()));
     }
 
     /// 名前の列を分ける見本の表（見出し 1 行 ＋ 3 行。3 行目は列が足りない）。索引は作り終えてある。

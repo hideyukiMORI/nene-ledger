@@ -2193,3 +2193,11 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - `cargo test -p nene-ledger-application --locked --lib`の各filter `projected_join` / `projected_split` / `splitting_a_column_adds` / `a_split_that_parts` / `joining_columns_writes` / `duplicating_` / `pasting_` / `a_missing_cell_is_written` / `copying_`：Linuxと実Windows exe各30件成功。分割/結合と、共有arranged_rowの直接呼出し境界を選んだ。旧仕様の見出し/短行と、#713の未知幅複製も含む。
 - application all-target clippy、`make lint-windows`、fmt、`make conformance`（553ファイル）、diff成功。最初の新試験の数値型lint2件はusizeを明示して解消、抑制なし。独立読取レビューは追加修正必須なし。GUI/OS転送・保存実装は不変なので実窓を再実行せず、Windows対象exeで今回の経路を確認した。
 - 外部計測probeの初回はSplitKindをprivate再exportからimportしてコンパイル失敗、既存公開moduleへ訂正。新試験を最初にprojected_で選ぶと既存Copy/Cut4件も入ったため、最終filterではjoin/splitを明示した。仕様/依存/schema/機能状態/`#[expect]`変更なし。
+
+## 173. 列複製は選択元のセルだけを借用する（2026-12-03・GitHub Issue #717）
+
+- EDIT-03・KEEP-01・UNDO-01・ARC-001/012・QLT-012/013/014。変更前5b052f6の実Documentで、対象外32MiB原本の隣の小さい列を複製する初回5回中央値25,794,300nsを観測。duplicate_columnsは選択元を取り出す前に全列overlaidを複製していた。同一入力の最終比較はbenchmarks第48節。
+- 複製先は選択元の右に追加するので元の列位置/IDは不変。追加後に既存source_cell/overlaid_cellで選択元だけを借用し、pasted_cellで必要な書込値を生成する。原本幅観測、入力検証、見出し、追加先ID、履歴の束は同じ経路。
+- 新`projected_duplicate_columns_keeps_ids_added_rows_and_missing_values`は[S1,A0,S0]の選択列を複製し、Added行/列、編集/Absent/空/短行/未知幅とUndo/Redoを明示出力で照合。新`projected_duplicate_columns_keeps_large_unselected_values`は対象外の巨大原本/編集値保持と小さい選択列の複製を照合。
+- `cargo test -p nene-ledger-application --locked --lib`の各filter `projected_duplicate_columns` / `duplicating_` / `projected_split` / `projected_join`：Linuxと実Windows exe各11件成功。application all-target clippy、`make lint-windows`、fmt、`make conformance`（553ファイル）、diff成功。既存列複製の見出し/編集値、#713の未知幅、#715の追加/欠落境界も確認。
+- productionの局所変更は自己レビューし、独立レビューを一律には追加しない。GUI/OS転送/保存実装は不変なので実窓は再実行しない。外部probeは出力/元の値/一手Undo/Redoを全試行でassert。コンパイル/試験失敗なし。仕様/依存/schema/機能状態/`#[expect]`変更なし。
