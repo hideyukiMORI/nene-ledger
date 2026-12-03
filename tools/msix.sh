@@ -58,11 +58,12 @@ make --no-print-directory build-windows
 
 win() { { cmd.exe /c "$1" 2>/dev/null || true; } | iconv -f CP932 -t UTF-8 -c | tr -d '\r'; }
 temp_win="$(win 'echo %TEMP%' | tail -1)"
-work="$(wslpath "${temp_win}")/nene-ledger-msix"
+# 実行ごとに分け、以前の検証物や別の構築の領域を消さない。
+work="$(mktemp -d "$(wslpath "${temp_win}")/nene-ledger-msix.XXXXXX")"
 layout="${work}/layout"
-rm -rf "${work}"
 mkdir -p "${layout}/Assets"
-cp target/x86_64-pc-windows-gnu/release/nene-ledger.exe "${layout}/"
+target_dir="$("$CARGO" metadata --format-version 1 --no-deps | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
+cp "${target_dir}/x86_64-pc-windows-gnu/release/nene-ledger.exe" "${layout}/"
 cp LICENSE THIRD-PARTY-NOTICES.txt "${layout}/"
 cp packaging/msix/Assets/*.png "${layout}/Assets/"
 sed -e "s|@VERSION@|${version}|" \
@@ -87,3 +88,4 @@ mkdir -p out/msix
 cp "${work}/${name}" "out/msix/${name}"
 sha256sum "out/msix/${name}"
 echo "out/msix/${name}（${semver} → ${version}・Identity: ${IDENTITY_NAME}）"
+echo "msix: 作業領域 ${work}"
