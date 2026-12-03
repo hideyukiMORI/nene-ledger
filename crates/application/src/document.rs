@@ -16313,4 +16313,142 @@ mod tests {
         }
         assert_eq!(cases, 3364);
     }
+    fn history_matrix_source() -> Vec<Vec<String>> {
+        (0_u8..3)
+            .map(|row| vec![format!("r{row}"), format!("日本{row}")])
+            .collect()
+    }
+
+    fn history_matrix_read(document: &mut Document, source: &[Vec<String>]) {
+        let rows = (0..document.rows.len(3))
+            .map(|line| match document.rows.row_at(line).unwrap() {
+                RowId::Source(row) => CellRow::new(&source[usize::try_from(row).unwrap()]),
+                RowId::Added(_) => CellRow::empty(),
+            })
+            .collect();
+        document.show(0, rows);
+    }
+
+    fn history_matrix_cell(
+        document: &Document,
+        source: &[Vec<String>],
+        row: RowId,
+        column: usize,
+    ) -> String {
+        let original = match row {
+            RowId::Source(index) => source[usize::try_from(index).unwrap()][column].as_str(),
+            RowId::Added(_) => "",
+        };
+        String::from(text_of(document, row, ColumnId::Source(column)).unwrap_or(original))
+    }
+
+    fn history_matrix_snapshot(document: &Document, source: &[Vec<String>]) -> Vec<Vec<String>> {
+        (0..document.rows.len(3))
+            .map(|line| {
+                let row = document.rows.row_at(line).unwrap();
+                (0_usize..2)
+                    .map(|column| history_matrix_cell(document, source, row, column))
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn history_matrix_step(
+        document: &mut Document,
+        model: &mut Vec<Vec<String>>,
+        rng: &mut Xorshift,
+        step: u32,
+    ) {
+        let row = rng.below(model.len());
+        let column = rng.below(2);
+        document.select(
+            CellPosition::new(u64::try_from(row).unwrap(), column),
+            SelectionMode::Collapse,
+        );
+        match rng.below(3) {
+            0 if model.len() < 9 => {
+                document.apply(Intent::InsertRows(RowPlace::Above), normal());
+                model.insert(row, vec![String::new(), String::new()]);
+            }
+            1 if model.len() > 1 => {
+                document.apply(Intent::RemoveRows, normal());
+                model.remove(row);
+            }
+            _ => {
+                let value = format!("edit-{step}");
+                typed(document, &value);
+                document.apply(Intent::Confirm, normal());
+                model[row][column] = value;
+            }
+        }
+    }
+
+    fn history_matrix_branch(
+        document: &mut Document,
+        source: &[Vec<String>],
+        expected: &[Vec<String>],
+    ) {
+        for _back in 0_u8..12 {
+            document.apply(Intent::Undo, normal());
+        }
+        history_matrix_read(document, source);
+        document.select(CellPosition::new(0, 0), SelectionMode::Collapse);
+        typed(document, "new-branch");
+        document.apply(Intent::Confirm, normal());
+        let mut branched = expected.to_vec();
+        branched[0][0] = String::from("new-branch");
+        assert_eq!(history_matrix_snapshot(document, source), branched);
+        document.apply(Intent::Redo, normal());
+        assert_eq!(document.notice, Some(Notice::NothingToRedo));
+        assert_eq!(history_matrix_snapshot(document, source), branched);
+    }
+
+    fn history_matrix_run(seed: u64, source: &[Vec<String>]) {
+        let mut rng = Xorshift(seed * 0x1_0001);
+        let mut document = closed(Document::open(
+            String::from("history.csv"),
+            summary(),
+            None,
+            cell_rows(source),
+        ));
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        let mut model = source.to_vec();
+        let mut states = vec![model.clone()];
+        for step in 0_u32..24 {
+            history_matrix_read(&mut document, source);
+            history_matrix_step(&mut document, &mut model, &mut rng, step);
+            assert_eq!(
+                history_matrix_snapshot(&document, source),
+                model,
+                "seed {seed}, step {step}"
+            );
+            states.push(model.clone());
+        }
+        for expected in states.iter().rev().skip(1) {
+            document.apply(Intent::Undo, normal());
+            assert_eq!(
+                &history_matrix_snapshot(&document, source),
+                expected,
+                "undo seed {seed}"
+            );
+        }
+        for expected in states.iter().skip(1) {
+            document.apply(Intent::Redo, normal());
+            assert_eq!(
+                &history_matrix_snapshot(&document, source),
+                expected,
+                "redo seed {seed}"
+            );
+        }
+        history_matrix_branch(&mut document, source, &states[12]);
+    }
+
+    /// 挿入/削除/セル編集を混ぜても、各手と全Undo/Redoが独立した表に一致する。
+    #[test]
+    fn mixed_row_edits_match_a_reference_through_undo_and_redo() {
+        let source = history_matrix_source();
+        for seed in 1_u64..=64 {
+            history_matrix_run(seed, &source);
+        }
+    }
 }
