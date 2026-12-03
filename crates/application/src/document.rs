@@ -2260,9 +2260,10 @@ impl Document {
         } else {
             0
         };
+        let empty = CellRow::empty();
         if added_rows > 0 {
             let (ids, change) = self.add_rows(self.line_of(known), added_rows);
-            targets_rows.extend(ids.into_iter().map(|id| (id, Vec::new())));
+            targets_rows.extend(ids.into_iter().map(|id| (id, &empty)));
             steps.push(EditStep::Rows(change));
         }
         let mut cells = self.paste_changes(&plan, &targets_rows, &targets);
@@ -2308,13 +2309,13 @@ impl Document {
         }
     }
 
-    /// 位置 `first_record` から読んだ行 `rows` のうち、束 `plan` を書く本体の行（同一性と、表の列の順に並べた原本のセル）。
-    fn pasted_rows(
+    /// 束 `plan` を書く本体の行の同一性と原本。列追加後のIDで必要セルを解決するため借用のまま持つ。
+    fn pasted_rows<'rows>(
         &self,
         plan: &PendingPaste,
         first_record: u64,
-        rows: &[CellRow],
-    ) -> Vec<(RowId, Vec<String>)> {
+        rows: &'rows [CellRow],
+    ) -> Vec<(RowId, &'rows CellRow)> {
         self.body_cells(first_record, rows)
             .into_iter()
             .zip(plan.top()..)
@@ -2322,7 +2323,7 @@ impl Document {
             .map(|(cells, body)| {
                 let line = self.line_of(body);
                 let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
-                (row, self.arranged(cells))
+                (row, cells)
             })
             .collect()
     }
@@ -2345,7 +2346,7 @@ impl Document {
     fn hits_missing_cell(
         &self,
         plan: &PendingPaste,
-        rows: &[(RowId, Vec<String>)],
+        rows: &[(RowId, &CellRow)],
         (targets, width): (&[usize], usize),
     ) -> bool {
         let cells = rows.iter().zip(0_u64..).flat_map(|((row, _), offset)| {
@@ -2405,12 +2406,12 @@ impl Document {
         }
     }
 
-    /// 束 `plan` を行 `rows`（同一性と、表の列の順に並べた原本のセル）と表の列 `targets` に書く書き換えと、書いたセルの
+    /// 束 `plan` を行 `rows`（同一性と借用原本）と表の列 `targets` に書く書き換えと、書いたセルの
     /// ファイルの今の値。見えている値と同じセルは書かない。束の短い行の先のセルも書かない。
     fn paste_changes(
         &self,
         plan: &PendingPaste,
-        rows: &[(RowId, Vec<String>)],
+        rows: &[(RowId, &CellRow)],
         targets: &[usize],
     ) -> Vec<(CellChange, String)> {
         rows.iter()
@@ -2421,7 +2422,7 @@ impl Document {
                     .enumerate()
                     .filter_map(move |(column, &table)| {
                         let value = plan.value(offset, column)?;
-                        self.pasted_cell((*row, table), cells, value)
+                        self.pasted_cell((*row, table), self.source_cell(table, cells), value)
                     })
             })
             .collect()
@@ -2431,7 +2432,7 @@ impl Document {
     fn uncovered_clears(
         &self,
         plan: &mut PendingPaste,
-        rows: &[(RowId, Vec<String>)],
+        rows: &[(RowId, &CellRow)],
         targets: &[usize],
     ) -> Vec<(CellChange, String)> {
         if !plan.is_move() {
@@ -2456,21 +2457,25 @@ impl Document {
             .collect()
     }
 
-    /// 行 `row` の表の `table` 列目（原本のセル `cells`）を `value` にする書き換えと、そのセルのファイルの今の値。
+    /// 行 `row` の表の `table` 列目（原本値 `source`）を `value` にする書き換えと、そのセルのファイルの今の値。
     /// 見えている値と同じなら `None`。
     fn pasted_cell(
         &self,
         (row, table): (RowId, usize),
-        cells: &[String],
+        source: &str,
         value: &str,
     ) -> Option<(CellChange, String)> {
         let id = self.column_id(table);
-        let source = cells.get(table).cloned().unwrap_or_default();
         let shown = match self.edits.get(row, id) {
-            Some(CellValue::Text(text)) => text.clone(),
-            Some(CellValue::Absent) | None => source.clone(),
+            Some(CellValue::Text(text)) => text.as_str(),
+            Some(CellValue::Absent) | None => source,
         };
-        (shown != value).then(|| (CellChange::new(row, id, shown, String::from(value)), source))
+        (shown != value).then(|| {
+            (
+                CellChange::new(row, id, String::from(shown), String::from(value)),
+                String::from(source),
+            )
+        })
     }
 
     /// 貼った範囲（本体の `plan.top()` 番目から `rows` 行・表示の `plan.left()` 列目から）を選び、カーソルを左上に置いて
@@ -3983,7 +3988,7 @@ impl Document {
                 let row = shown.rows.row_at(line).unwrap_or(RowId::Source(line));
                 (0..count).filter_map(move |offset| {
                     let value = cells.get(first.saturating_add(offset))?;
-                    shown.pasted_cell((row, at.saturating_add(offset)), &[], value)
+                    shown.pasted_cell((row, at.saturating_add(offset)), "", value)
                 })
             })
             .collect();
@@ -4194,7 +4199,7 @@ impl Document {
                     .iter()
                     .enumerate()
                     .filter_map(move |(offset, value)| {
-                        shown.pasted_cell((row, at.saturating_add(offset)), &[], value.as_deref()?)
+                        shown.pasted_cell((row, at.saturating_add(offset)), "", value.as_deref()?)
                     })
             })
             .collect();
@@ -4241,7 +4246,7 @@ impl Document {
                     .iter()
                     .take(width)
                     .enumerate()
-                    .filter_map(move |(table, value)| shown.pasted_cell((row, table), &[], value))
+                    .filter_map(move |(table, value)| shown.pasted_cell((row, table), "", value))
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -14110,6 +14115,67 @@ mod tests {
             ),
             (CellPosition::new(2, 1), CellPosition::new(3, 2))
         );
+    }
+
+    /// まだ見ていない幅広行の余分な原本セルを、新しいAdded列の元の値と取り違えない。
+    #[test]
+    fn pasting_into_added_column_keeps_equal_hidden_source_value_separate() {
+        let mut document = indexed_editable();
+        assert_eq!(document.widths.columns().len(), 2);
+        let rows = [CellRow::new(&["original", "tiny", "hidden"])];
+        document.selection = Selection::at(CellPosition::new(0, 1));
+        assert!(matches!(
+            document.paste("x\thidden"),
+            PasteRequest::Read { .. }
+        ));
+        document.paste_rows(0, (&rows, &[]), normal());
+        let added = document.column_id(2);
+        assert_hidden_paste(&document, added);
+        document.apply(Intent::Undo, normal());
+        assert!(document.edits.is_empty());
+        assert_eq!(document.column_id(2), ColumnId::Source(2));
+        document.apply(Intent::Redo, normal());
+        assert_hidden_paste(&document, added);
+        assert_eq!(rows[0].get(2), Some("hidden"));
+    }
+
+    fn assert_hidden_paste(document: &Document, added: ColumnId) {
+        assert!(matches!(added, ColumnId::Added(_)));
+        assert_eq!(document.column_id(2), added);
+        assert_eq!(document.column_id(3), ColumnId::Source(2));
+        assert_eq!(text_of(document, RowId::Source(0), added), Some("hidden"));
+        assert_eq!(
+            document.edits.get(RowId::Source(0), ColumnId::Source(2)),
+            None
+        );
+    }
+
+    #[test]
+    fn pasting_next_to_large_source_keeps_it_and_restores_only_the_target() {
+        let large = "x".repeat(MAX_COPY_BYTES * 2);
+        let rows = [CellRow::new(&[large.as_str(), "tiny"])];
+        let mut document = indexed_editable();
+        document.selection = Selection::at(CellPosition::new(0, 1));
+        for value in ["new", "new"] {
+            assert!(matches!(document.paste(value), PasteRequest::Read { .. }));
+            document.paste_rows(0, (&rows, &[]), normal());
+            assert_eq!(
+                text_of(&document, RowId::Source(0), ColumnId::Source(1)),
+                Some("new")
+            );
+            assert_eq!(
+                document.edits.get(RowId::Source(0), ColumnId::Source(0)),
+                None
+            );
+        }
+        document.apply(Intent::Undo, normal());
+        assert!(document.edits.is_empty());
+        document.apply(Intent::Redo, normal());
+        assert_eq!(
+            text_of(&document, RowId::Source(0), ColumnId::Source(1)),
+            Some("new")
+        );
+        assert_eq!(rows[0].get(0), Some(large.as_str()));
     }
 
     /// 端を越えた貼り付けは、Ctrl+Z 1 回で書き換えも足した行と列も戻り、Ctrl+Y でまた全部になる（ADR 0029 の決定 3）。

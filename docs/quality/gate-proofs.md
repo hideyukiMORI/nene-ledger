@@ -2164,3 +2164,12 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - `cargo test -p nene-ledger-application --locked --lib <filter>`：`tsv::`8、`html_copy`4、`projected_`4、`copying_`6、`ranges_on_the_same_rows`1、`a_huge_selection`1、`a_cut_row_says`1、`every_small_cut_overlap`1、`cutting_after_a_column_insert`1、`dragging_a_selected_column_header`1、`a_missing_cell_is_written`1。Linux/Windows各29件成功。Windows target test exeをWindows上で実行。
 - 新2件は選択外巨大原本値の非保持と、選択された小さい編集値の巨大原本保持・Absent/空値除外。既存の物理列移動＋表示順＋追加行列＋Absent＋短い行の試験にもCutの表示前値と原本値4組の照合を追加。3,364条件のCut/貼付/Undo/Redo、見出しと離れた選択、HTML/内部ドラッグ上限も成功。
 - application all-target clippy、Windows lint、fmt-check、conformance552ファイル、差分検査成功。独立読取レビューは必要修正なし。OS転送/GUIは不変で、対象単体試験を両OSで実行し実窓の同じ試験は繰り返さなかった。schema/依存/unsafe/`#[expect]`追加なし。M2範囲と機能状態値は不変。
+
+## 170. 貼付け先の原本を列追加後の同一性で解決する（2026-12-03・GitHub Issue #711）
+
+- CLIP-01・UNDO-01・KEEP-01・ARC-001/012・QLT-012/013/014。既知幅2、原本行 `[original,tiny,hidden]` の右端から `x,hidden` を貼ると、追加前arrangedの原本3列目と追加後Added IDを取り違え、同じ値として追加列への書込を省いていた。4601774の新再現試験でNone対Some(hidden)の失敗を確認。Viewer::finish_pasteは読み込んだ行の幅を先に更新せず渡すため、未表示の幅広行で到達可能。
+- pasted_rowsは原本を借用し、追加行は処理中の空CellRowを参照する。列追加後の共通source_cellで原本を解決し、実際の変更セルだけ表示前値/原本値を履歴へ所有化。pasted_cellは原本strを受け、複製/分割/結合側は従来どおり空原本を指定。Absent事前拒否と既存fallbackを維持。追加列へhiddenを書き、元のSource2も保持し、Undo/Redoで両者を分離して復元する。
+- Linux/Windowsのapplication対象13filterで延べ33件・固有32件成功。`document::tests::pasting_`8、`document::tests::pasted_values`1、`document::tests::pastes_`2、`one_undo_takes_back_a_paste`1、`ctrl_enter_`8、`duplicating_`6、`moving_and_duplicating_rows_across_headers`1（前filterと重複）、`splitting_a_column_adds`1、`a_split_that_parts`1、`joining_columns_writes`1、`every_small_cut_overlap`1、`cutting_after_a_column_insert`1、`undo_returns_to_the_pasted_corner`1。Windows target test exeをWindows上で実行。
+- 新試験は未知幅の追加列と、巨大な対象外原本＋同値貼付no-op＋Undo/Redo。既存試験で行列追加、表示順、Absent拒否、範囲入力、見出しを跨ぐ複製、3,364条件のCut重複貼付を確認。TSV/HTML整形自体は不変のため第168〜169節の成功結果を再利用した。
+- application all-target clippy、Windows lint、fmt-check、conformance552ファイル、差分検査成功。独立読取設計/実装レビューに修正必須なし。試験のcognitive_complexity 15/10は共通状態照合helperへ整理し、抑制追加なし。同じ入力の実Document計測はbenchmarks第45節。
+- OS転送/GUIは変更せず、対象単体試験を両OSで実行した。前段読取と必要なUndo用原本保持は最適化範囲外。schema/依存/unsafe/`#[expect]`追加なし。M2と機能状態値は据置。
