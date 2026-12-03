@@ -65,7 +65,7 @@ ADR 0032 はプレビュー版を GitHub Releases の zip で出し、決定 5 �
 ## 強制
 
 - **active**:
-  - 版の写し方（`tools/msix.sh version`・`make msix-check` が `0.1.0-preview.1 → 0.1.1.0` など 5 例と、写さずに止める 2 例を確かめる）
+  - 版の写し方（`tools/msix.sh version`・`make msix-check` が `0.1.0-preview.1 → 0.1.1.0` などの正例・上限・不正形を27例と引数不足/過多2例で確かめる。GitHub Issue #737・gate-proofs第182節）
   - 宣言の形（`makeappx pack` が AppxManifest のスキーマで検査する。埋めていない `@…@` が残れば `tools/msix.sh` が止まる）
   - 包みの中で起動できる（2026-11-09：開発者モードで包みの中身を登録し、`Invoke-CommandInDesktopPackage` で `mixed.csv` を渡して起動・窓を `PrintWindow` で撮った・`docs/store/README.md`）
 - **planned**:
