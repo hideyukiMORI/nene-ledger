@@ -77,3 +77,9 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 上の2回目のlayoutを、開発者モードで`Add-AppxPackage -Register <layout>\AppxManifest.xml`により登録し、`Invoke-CommandInDesktopPackage`で専用CSVを開いた。日本語・引用されたカンマ・先頭ゼロを含む表示、通常終了、登録解除、CSV原本不変を確認（gate-proofs第180節）。開発用のlayout登録では`-DisableDevelopmentMode`を付けない。
 
 これは署名済みパッケージの通常インストール/更新試験とは別。WACKは未実行、正式Identityも未設定であり、Store提出の準備完了とはしていない。
+
+## 掲載下書きの保証範囲（2026-12-03・GitHub Issue #733）
+
+日英の掲載下書きを現行機能へ照合した。「瞬時」の無条件な速度保証を外し、型の自動変換をしないことと文字コードの往復変化を区別する。通常保存のバイト保持は編集や行・列構造変更の影響がない原本行について説明し、保存後Undoは通常セル編集と構造変更で異なることを明記した。全部置換の件数/条件の確認を、未実装の行ごとのプレビュー表と混同しない。
+
+根拠は[機能一覧](../FEATURES.md)のSAVE-04/UNDO-01/FIND-02/SORT-01、[保存の規則](../adr/0025-save-by-replacement-and-windows-locks.md)、[行列操作と保存後の履歴](../adr/0027-row-and-column-insert-delete.md)、検証記録の第140〜180節。掲載文の「次の提出候補」は版番号や公開の決定ではない。Partner Centerへ転記する前に、実際に提出する候補と照合する。
