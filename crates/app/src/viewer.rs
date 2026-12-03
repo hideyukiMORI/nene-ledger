@@ -67,6 +67,7 @@ use nene_ledger_scan::split_job::SplitJob;
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 
+use crate::encoding_inspection::EncodingInspection;
 use crate::exporting::start_exporting;
 use crate::find_fold::FindFold;
 use crate::open_palette::OpenPalette;
@@ -91,6 +92,12 @@ use crate::totals_fold::TotalsFold;
 use crate::warn;
 use crate::workers::Workers;
 use crate::write_destination::WriteDestination;
+use nene_ledger_application::encoding_issue::EncodingIssue;
+use nene_ledger_application::encoding_listing::EncodingListing;
+use nene_ledger_application::encoding_page_request::EncodingPageRequest;
+use nene_ledger_application::encoding_target::EncodingTarget;
+use nene_ledger_application::write_kind::WriteKind;
+use nene_ledger_store::encoding_check_failure::EncodingCheckFailure;
 
 /// 列の分割の段で先に見せる、見本の行の数（ADR 0037 の決定 2）。
 const PREVIEW_ROWS: usize = 6;
@@ -129,6 +136,9 @@ pub(crate) struct Viewer {
     exporting: Option<(ExportFormat, WriteDestination)>,
     pending_export: Option<(ExportFormat, WriteDestination)>,
     pending_save: Option<SaveRequest>,
+    inspection: Option<EncodingInspection>,
+    inspection_number: u64,
+    inspection_target: Option<EncodingTarget>,
     /// 直前の意図をパレットが受けたか（パレットの項目を押して閉じた直後の 2 度目の押しを、表のダブルクリックにしない）。
     palette_took_last: bool,
     /// OS の文字の倍率（百分率・起動時に読む・設定の段に掛ける・A11Y-03・GitHub Issue #263）。
@@ -166,6 +176,9 @@ impl Viewer {
             exporting: None,
             pending_export: None,
             pending_save: None,
+            inspection: None,
+            inspection_number: 0,
+            inspection_target: None,
             palette_took_last: false,
             text_scale: 100,
         }
@@ -205,6 +218,11 @@ impl Viewer {
 
     /// 一回の保存要求を実行し、確認が必要なら保存先の印ごと保持する。
     fn start_save_request(&mut self, request: SaveRequest) {
+        self.inspection = None;
+        self.inspection_target = Some(EncodingTarget::new(
+            WriteKind::Save,
+            self.reader.format().encoding(),
+        ));
         let result = match &request {
             SaveRequest::Original { confirmed } => {
                 start_saving(self.document.changes(), &self.reader, *confirmed)
@@ -357,6 +375,8 @@ impl Viewer {
         format: ExportFormat,
         view: WindowView,
     ) {
+        self.inspection = None;
+        self.inspection_target = Some(EncodingTarget::new(WriteKind::Export, format.encoding()));
         let started = start_exporting(
             self.document.changes(),
             &self.reader,
@@ -393,6 +413,155 @@ impl Viewer {
         }
     }
 
+    /// 保存先を手放して、直前の書込み対象（なければ現在の保存対象）だけを検査する。
+    fn inspect_encoding(&mut self) {
+        if self.saving.is_some() || self.document.editor().is_some() {
+            return;
+        }
+        let target = match self.inspection_target {
+            Some(target) if target.kind() == WriteKind::Export => target,
+            Some(_) | None => EncodingTarget::new(WriteKind::Save, self.reader.format().encoding()),
+        };
+        self.close_palette();
+        let Some(number) = self.inspection_number.checked_add(1) else {
+            return;
+        };
+        self.inspection_number = number;
+        let mut state = CommandPalette::open();
+        state.enter_encoding(EncodingListing::new(target, (number, 0)));
+        self.palette = Some(OpenPalette::new(state, self.preferences.theme().palette()));
+        let inspection = EncodingInspection::new(
+            (number, self.document.content_revision()),
+            &self.reader,
+            (self.document.changes(), target),
+        );
+        match inspection {
+            Ok(inspection) => {
+                self.inspection = Some(inspection);
+                self.encoding_page(EncodingPageRequest::First);
+            }
+            Err(failure) => self.encoding_failed(failure),
+        }
+    }
+
+    /// 新しいページを要求する前に、同じ表を検査しているかを確かめる。
+    fn encoding_page(&mut self, request: EncodingPageRequest) {
+        if !self.encoding_current() {
+            return;
+        }
+        let wakeup = self.reader.wakeup();
+        let Some(inspection) = self.inspection.as_mut() else {
+            return;
+        };
+        let result = inspection.start(request, wakeup);
+        let key = inspection.key();
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut().begin_encoding_page(key);
+        }
+        if let Err(failure) = result {
+            self.encoding_failed(failure);
+        }
+    }
+
+    /// 変更された原本・編集履歴の結果を選ばせない。
+    fn encoding_current(&mut self) -> bool {
+        let Some(inspection) = self.inspection.as_ref() else {
+            return false;
+        };
+        let key = (self.inspection_number, self.document.content_revision());
+        let current = inspection.is_current(key, &self.reader);
+        let source = inspection.check_source();
+        if !current {
+            self.encoding_failed(EncodingCheckFailure::Read(String::from(
+                "表が変わりました。一覧を開き直してください",
+            )));
+            return false;
+        }
+        if let Err(failure) = source {
+            self.encoding_failed(failure);
+            return false;
+        }
+        true
+    }
+
+    fn encoding_failed(&mut self, failure: EncodingCheckFailure) {
+        self.inspection = None;
+        let message = crate::encoding_inspection::failure_message(failure);
+        if let Some(listing) = self
+            .palette
+            .as_mut()
+            .and_then(|open| open.state_mut().encoding_mut())
+        {
+            listing.invalidate(message);
+        }
+    }
+
+    /// 検査一覧を閉じたら仕事を捨てる。受取時に表と原本を照合する。
+    fn refresh_encoding(&mut self) {
+        let visible = self
+            .palette
+            .as_ref()
+            .is_some_and(|open| open.state().mode() == PaletteMode::EncodingIssues);
+        if !visible {
+            self.inspection = None;
+            return;
+        }
+        if !self.encoding_current() {
+            return;
+        }
+        let Some(inspection) = self.inspection.as_mut() else {
+            return;
+        };
+        let key = inspection.key();
+        let checked = inspection.checked();
+        let result = inspection.take_result();
+        if let Some(open) = self.palette.as_mut() {
+            if let Some(checked) = checked
+                && let Some(listing) = open.state_mut().encoding_mut()
+            {
+                listing.progress(key, checked);
+            }
+            if let Some((received, page)) = result {
+                open.state_mut().complete_encoding_page(
+                    received,
+                    page.map_err(crate::encoding_inspection::failure_message),
+                );
+            }
+        }
+    }
+
+    /// 未表示の列幅も読んでから移る。見出しは本体の選択や詳細ペインを変えない。
+    fn reveal_encoding(&mut self, issue: EncodingIssue, view: WindowView) {
+        if !self.encoding_current() || self.document.editor().is_some() {
+            return;
+        }
+        if !self.document.encoding_issue_is_header(issue) {
+            let first = issue.position().0;
+            match self.read_lines(first, WINDOW_RECORDS, None) {
+                Ok((rows, cuts)) => {
+                    self.document.show(first, rows);
+                    self.document.mark_cut(cuts);
+                }
+                Err(failure) => {
+                    self.encoding_failed(EncodingCheckFailure::Read(format!(
+                        "行を読めませんでした: {failure:?}"
+                    )));
+                    return;
+                }
+            }
+        }
+        let header = self.document.encoding_issue_is_header(issue);
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut().encoding_location(issue, header);
+        }
+        self.document.set_cover(self.find_cover(view));
+        let effect = self.document.reveal_encoding_issue(issue, view);
+        let _clipboard = self.effect(effect);
+        if !header {
+            self.dodge_cover(view);
+        }
+    }
+
     /// 確認待ちの書き出しをやめ、表の編集を再び受ける。
     fn cancel_writing_warning(&mut self) {
         if self.pending_export.take().is_some() {
@@ -406,6 +575,8 @@ impl Viewer {
 
     /// パレットを閉じる。名前を付けて保存の欄なら、保存をやめたことにする（保存して閉じるを選んでいれば閉じない）。
     fn close_palette(&mut self) {
+        self.inspection = None;
+        self.document.set_cover(None);
         self.cancel_writing_warning();
         // 書き出す先の欄を閉じても、保存をやめたことにはしない（書き出しは閉じる流れに関わらない）。
         let saving_as = self.palette.as_ref().is_some_and(|open| {
@@ -1006,7 +1177,7 @@ impl Viewer {
         let open = self.palette.as_ref()?;
         matches!(
             open.state().mode(),
-            PaletteMode::Find | PaletteMode::Replace { .. }
+            PaletteMode::Find | PaletteMode::Replace { .. } | PaletteMode::EncodingIssues
         )
         .then(|| PaletteLayout::new(view, open.state()).panel())
     }
@@ -1133,6 +1304,9 @@ impl Viewer {
             | PaletteOutcome::ContinueWriting
             | PaletteOutcome::OpenExport
             | PaletteOutcome::Export(_)
+            | PaletteOutcome::InspectEncoding
+            | PaletteOutcome::EncodingIssue(_)
+            | PaletteOutcome::EncodingPage(_)
             | PaletteOutcome::OpenProblems
             | PaletteOutcome::Problem(_)
             | PaletteOutcome::OpenColumns(_)
@@ -1159,6 +1333,9 @@ impl Viewer {
             | PaletteOutcome::ContinueWriting
             | PaletteOutcome::OpenExport
             | PaletteOutcome::Export(_) => self.target_outcome(outcome, view),
+            PaletteOutcome::InspectEncoding => self.inspect_encoding(),
+            PaletteOutcome::EncodingPage(request) => self.encoding_page(request),
+            PaletteOutcome::EncodingIssue(issue) => self.reveal_encoding(issue, view),
             PaletteOutcome::OpenProblems => {
                 let check = self.document.structure_check();
                 if let Some(open) = self.palette.as_mut() {
@@ -1462,6 +1639,8 @@ impl Viewer {
     /// F5：原本を、同じ読み方のまま読み直す（索引を作り直す・カーソルの行と列は保つ・ADR 0039 の決定 2）。書き換えが
     /// あれば、捨てることになるので一度尋ねる（続けてもう一度 F5 で読み直す）。
     fn reload(&mut self, view: WindowView) -> Option<ClipboardText> {
+        self.inspection = None;
+        self.inspection_target = None;
         self.palette = None;
         if self.reader.path().is_none() {
             self.document
@@ -1492,6 +1671,8 @@ impl Viewer {
         self.job = job;
         (self.totals, self.structure, self.trial) = (None, None, None);
         (self.finding, self.replacing) = (None, None);
+        self.inspection = None;
+        self.inspection_target = None;
         self.document = fresh;
         if self.reader.opened() != previous_stamp {
             self.reading_memory.forget_qualification();
@@ -1630,7 +1811,7 @@ impl Viewer {
             let state = open.state();
             matches!(
                 state.mode(),
-                PaletteMode::Find | PaletteMode::Replace { .. }
+                PaletteMode::Find | PaletteMode::Replace { .. } | PaletteMode::EncodingIssues
             )
             .then(|| (state.query(), state.find_options()))
         });
@@ -1732,6 +1913,7 @@ impl Session for Viewer {
         // 索引を作り終えたら、ファイルの終わりまでの選択を数え直す（変わっていなければ何もしない）。
         self.refresh_totals();
         self.refresh_structure();
+        self.refresh_encoding();
         if let Some(open) = self.palette.as_mut() {
             open.state_mut()
                 .refresh_problems(self.document.structure_check());
@@ -2471,6 +2653,205 @@ mod tests {
             "Undo to the saved backslash must remove the overlay: {:?}",
             viewer.document.edits()
         );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn finish_encoding_inspection(viewer: &mut Viewer) {
+        for _attempt in 0_u32..1000 {
+            viewer.refresh_encoding();
+            let state = viewer
+                .palette
+                .as_ref()
+                .unwrap()
+                .state()
+                .encoding()
+                .unwrap()
+                .state();
+            if !matches!(
+                state,
+                nene_ledger_application::encoding_list_state::EncodingListState::Counting(_)
+            ) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("encoding inspection did not finish");
+    }
+
+    #[test]
+    fn encoding_inspection_cancels_save_permission_and_after_save_close() {
+        let original = b"id,name\r\n1,keep\r\n";
+        let path = fixture("inspection-cancel-save", original);
+        let mut viewer = roundtrip_viewer(&path);
+        viewer.document.ask_close();
+        assert_eq!(
+            viewer.document.apply(Intent::Confirm, window()),
+            DocumentEffect::Save
+        );
+        viewer.start_saving();
+        assert!(viewer.pending_save.is_some());
+        viewer.settle(PaletteOutcome::InspectEncoding, window());
+        assert_eq!(
+            (
+                viewer.pending_save.is_none(),
+                viewer.pending_export.is_none(),
+                viewer.document.is_saving(),
+                viewer.document.close_state()
+            ),
+            (true, true, false, CloseState::Open)
+        );
+        finish_encoding_inspection(&mut viewer);
+        let listing = viewer.palette.as_ref().unwrap().state().encoding().unwrap();
+        let nene_ledger_application::encoding_list_state::EncodingListState::Ready(page) =
+            listing.state()
+        else {
+            panic!("{listing:?}");
+        };
+        assert_eq!(page.total(), 1);
+        assert_eq!(listing.target().kind(), WriteKind::Save);
+        viewer.close_palette();
+        assert!(viewer.inspection.is_none());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        viewer.start_saving();
+        assert!(viewer.pending_save.is_some());
+        viewer.close_palette();
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn encoding_inspection_releases_save_as_and_export_destinations() {
+        for export in [false, true] {
+            let original = b"id,name\n1,keep\n";
+            let path = fixture(&format!("inspection-destination-{export}"), original);
+            let target = path.with_extension("inspected");
+            let mut viewer = roundtrip_viewer(&path);
+            let kind = if export {
+                viewer.start_exporting(
+                    &target,
+                    ExportFormat::starting(viewer.reader.format(), None),
+                    window(),
+                );
+                finish_memory_save(&mut viewer);
+                WriteKind::Export
+            } else {
+                viewer.start_saving_as(&target);
+                WriteKind::Save
+            };
+            viewer.inspect_encoding();
+            finish_encoding_inspection(&mut viewer);
+            assert_eq!(
+                (
+                    viewer.pending_save.is_none(),
+                    viewer.pending_export.is_none(),
+                    viewer.saving.is_none()
+                ),
+                (true, true, true)
+            );
+            assert_eq!(
+                viewer
+                    .palette
+                    .as_ref()
+                    .unwrap()
+                    .state()
+                    .encoding()
+                    .unwrap()
+                    .target()
+                    .kind(),
+                kind
+            );
+            viewer.close_palette();
+            assert!(!target.exists());
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+            drop(viewer);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn encoding_inspection_uses_current_save_encoding_after_reading_changes() {
+        let path = fixture("inspection-current-format", b"id,name\n1,keep\n");
+        let mut viewer = roundtrip_viewer(&path);
+        viewer.start_saving();
+        viewer.close_palette();
+        viewer.document.apply(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        viewer.commit_reading(ReadingChoice::Encoding(TextEncoding::Utf8));
+        assert_eq!(viewer.reader.format().encoding(), TextEncoding::Utf8);
+        rename_first_header(&mut viewer, "prefix😀");
+        viewer.inspect_encoding();
+        finish_encoding_inspection(&mut viewer);
+        let listing = viewer.palette.as_ref().unwrap().state().encoding().unwrap();
+        assert_eq!(
+            listing.target(),
+            EncodingTarget::new(WriteKind::Save, TextEncoding::Utf8)
+        );
+        let nene_ledger_application::encoding_list_state::EncodingListState::Ready(page) =
+            listing.state()
+        else {
+            panic!("{listing:?}");
+        };
+        assert_eq!(page.total(), 0);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn encoding_inspection_reveals_an_unseen_wide_row_without_clamping_the_column() {
+        let mut bytes = b"id,name\n".to_vec();
+        bytes.extend_from_slice("1,narrow\n".repeat(300).as_bytes());
+        bytes.extend_from_slice(format!("{}😀\n", "x,".repeat(99)).as_bytes());
+        let path = fixture("inspection-unseen-wide", &bytes);
+        let mut viewer = normalization_viewer(
+            &path,
+            TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180()),
+        );
+        assert_eq!(viewer.document.changes().shape().columns(), 2);
+        viewer.inspection_target = Some(EncodingTarget::new(
+            WriteKind::Export,
+            TextEncoding::ShiftJis,
+        ));
+        viewer.inspect_encoding();
+        finish_encoding_inspection(&mut viewer);
+        let issue = EncodingIssue::new(
+            (301, 99),
+            nene_ledger_application::encoding_issue_kind::EncodingIssueKind::Unrepresentable('😀'),
+        );
+        viewer.reveal_encoding(issue, window());
+        assert_eq!(
+            viewer.document.selection().cursor(),
+            nene_ledger_application::cell_position::CellPosition::new(300, 99)
+        );
+        assert!(viewer.document.first_column() > 0);
+        assert!(!viewer.document.has_unsaved());
+        assert!(viewer.document.editor().is_none());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn encoding_inspection_invalidates_a_completed_page_after_source_change() {
+        let path = fixture("inspection-stale-page", b"id,name\n1,keep\n");
+        let mut viewer = roundtrip_viewer(&path);
+        viewer.inspect_encoding();
+        finish_encoding_inspection(&mut viewer);
+        std::fs::write(&path, b"outside,change,more,bytes\n").unwrap();
+        let selected = viewer.document.selection();
+        let issue = EncodingIssue::new(
+            (1, 1),
+            nene_ledger_application::encoding_issue_kind::EncodingIssueKind::Roundtrip('¥'),
+        );
+        viewer.reveal_encoding(issue, window());
+        assert_eq!(viewer.document.selection(), selected);
+        assert!(viewer.inspection.is_none());
+        let listing = viewer.palette.as_ref().unwrap().state().encoding().unwrap();
+        assert!(matches!(
+            listing.state(),
+            nene_ledger_application::encoding_list_state::EncodingListState::Failed(_)
+        ));
+        assert!(listing.pages().is_empty());
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }

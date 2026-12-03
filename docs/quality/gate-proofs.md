@@ -1891,3 +1891,21 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - Windows：テストexeでstore encoding2件・saving19件（Linux専用2なし）、appの案内1件・saving13件・exporting6件、合計41件成功。GUIは修正前の `p` U+0070・2セルと、修正後の😀 U+1F600の画像を照合。原本不変と編集欄 `prefix😀` の保持は両候補でassert。修正後候補SHA-256 `c70603bda2f7fae46ff4c23d145c64d40d0de597641d6a47bc8fd1717c9330e1`。
 - 試行中の修正：試験から非公開noticeへアクセスしようとしてコンパイル失敗したため公開の描画結果へ変更。1セル時に件数を省く既存表示を試験が誤認していたため実際の仕様どおりの全文比較へ変更し、その後に負の対照を実行した。GUI補助の破棄キーをNと誤指定して終了待ちとなり、自分の試験プロセスを終了した。既存のDへ直した再試行は通常終了。これらを製品退行とは扱わない。
 - `make fmt-check lint lint-windows conformance` 成功（521ファイル）、`make build-windows` 成功。依存・設定スキーマ・抑制の追加なし。一覧画面・置換候補はこの修正の対象外、機能状態は据え置く。IME・施主自身の操作・性能改善は主張しない。機械固有の証跡位置は内部日報へ記録。
+
+## 145. 文字コードの問題を現在表の位置でページ一覧する（GitHub Issue #661・SAVE-04・JP-03・FR-023・ARC-001・BIG-04）
+
+2026-12-03。既存の保存対象の編集セル／書出し対象の表全体を背景で検査し、コマンドパレットに対象範囲・文字コード・全件数・100件以内の位置・問題文字・コードポイントを表示する。先頭・前・次・末尾を選べ、全件へ到達する。表せない文字を優先して1セル1件とし、往復注意集合はcoreと共有する。自動置換・置換候補は追加していないため、SAVE-04・JP-03全体の状態は据え置く。
+
+- `encoding_pages_reach_every_issue_in_table_order_with_bounded_storage` は0/1/99/100/101/257/1001件と逆順到着、`encoding_pages_before_and_last_use_absolute_ranks_without_overlap` は前・末尾の絶対順位、`encoding_pages_compare_columns_and_extreme_positions_without_incrementing` は列境界と最大位置を確認。位置の保持は最大100件。全件数は保持数とは別に数える。
+- `encoding_inspection_distinguishes_current_edits_from_the_whole_table` と `encoding_inspection_maps_moved_and_added_rows_and_columns_to_current_positions` は削除済み差分を除外し、保存／書出し、物理移動、追加した行列の位置を照合する。1セルの判定と行組立ては既存経路を共有する。
+- `encoding_issue_navigation_*` の3試験は表示列の並替え、複数見出しと前書き、編集中の値の保持。`encoding_inspection_reveals_an_unseen_wide_row_without_clamping_the_column` は初期表示にない100列目へ移る。見出しは本体選択を変えず、列と所在を示す。本文は対象行を先に読んで幅を知らせ、既存の移動・パレット回避を使う。
+- `encoding_listing_*` は古いセッション・古いページ・完了後の遅れた進捗・失敗後の遅れた成功を破棄する。`encoding_palette_opens_from_warning_without_authorizing_a_write` は警告からの入口、検査中のEnter、所在表示、Escを確認。`encoding_page_controls_are_visible_before_issues_but_do_not_take_initial_selection` は操作項目を上に出しても最初の問題を選び、古い受取で選択を戻さない。
+- `encoding_inspection_cancels_save_permission_and_after_save_close` と `encoding_inspection_releases_save_as_and_export_destinations` は通常・別名保存・書出しの許可と保存先を手放し、保存後終了を解除し、元データと編集を保ち、保存先を作らないことを確認。再保存には改めて確認する。
+- `encoding_inspection_rejects_a_changed_source_before_using_a_page` と `encoding_inspection_invalidates_a_completed_page_after_source_change` は原本の開いたハンドルと現在の道筋の印を照合し、更新前の結果を使わない。`encoding_inspection_uses_current_save_encoding_after_reading_changes` はShift_JISの要求後にUTF-8へ読み直しても旧文字コードを検査に使わない。
+- `encoding_inspection_reports_an_unread_long_row_instead_of_a_complete_page` は上限超過を日本語の未完了理由で案内し、部分結果を完成扱いしない。scanの `stoppable_window_*` 2試験は境界探索中の取消と通常読取りとの同値、storeの `encoding_check_job` 3試験は結果受取・取消・Dropでの合流、`encoding_check_can_stop_inside_a_large_representable_value` とcoreの `roundtrip_check_can_stop_inside_a_large_value` はセル途中の停止を確認。
+- Linuxで上記の対象試験とapplication `export_planning` 9件・パレット46件・コマンド2件、store `encoding::tests` 3件が成功。Windowsでも対象のテストexeを実行し、保存13件・書出し6件を含む101件が成功。その後のセル内停止とページ操作・移動・未完了表示の変更は、変更に関係する21件＋3件で再確認した。重複する成功済み検証は再利用する。
+- Windows GUIは見出しの問題へ移っても本文選択と見出しの値が残ること、257件の先頭1–100・末尾158–257・前58–157、前ページ先頭から移ったセルの隣の値が58であること、原本不変を確認。往復警告→一覧→閉じる→再保存で再び既定取消の警告になる。初回候補SHA-256 `9c4f30c7479ddfc227c3f3c122ee065cbebeaf3dcada56bca8619960ad5c7fa0`、ページ操作を上へ出した候補 `a6655363ff90a9307552974122f5251a57f991809cdc24b1678ad98807cc5442`。施主の手操作・IME・全倍率を確認したとはしない。
+- 読み取り専用の独立レビューで長行の一括保持・取消待ち、読み方変更後の古い保存文字コードを指摘され、修正と試験・計測で確認した。64 MiBの漢字編集値で見つけたセル内取消待ちも修正。最終の限定レビューで追加の具体的欠陥なし。時間・RSS・修正前後・残る範囲はbenchmarks第32節。
+- 試行中のコンパイル網羅漏れ、行数・ネスト等のclippy指摘、検索語の重複、項目数と検索順のテスト期待値、主要宣言の別ファイル化は規約を変更せず修正した。依存・設定スキーマ・抑制の追加なし。機械固有の証跡・試験補助の失敗・後片付けは内部記録へ残す。
+- X11の専用Xvfbでも257件の先頭・末尾・前ページと、移動先の隣の値58、原本不変を確認。絵文字の字形はこのX11字体では欠落グリフになるが、一覧のU+1F600とコピー値は正しい。字形の補完は別の調査対象。試験補助はUnixソケットの接続失敗と窓検索の不一致を記録し、専用TCP接続・窓ツリーで取得して成功した。所有する窓とXvfbは終了した。
+- 最終の `make fmt-check lint lint-windows conformance` 成功（535ファイル）。Linux releaseとWindows releaseのビルド成功。未読行の案内と追加/移動試験の追記後に検出された参照引数・変数名のclippy指摘も、抑制せず修正して再検査した。

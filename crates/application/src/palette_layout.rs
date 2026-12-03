@@ -183,6 +183,7 @@ impl PaletteLayout {
             PaletteMode::Commands
             | PaletteMode::GoTo
             | PaletteMode::Keys
+            | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Themes { .. }
@@ -385,6 +386,7 @@ fn least_rows(mode: PaletteMode) -> u32 {
         PaletteMode::Commands
         | PaletteMode::GoTo
         | PaletteMode::Keys
+        | PaletteMode::EncodingIssues
         | PaletteMode::Problems { .. }
         | PaletteMode::About
         | PaletteMode::Themes { .. }

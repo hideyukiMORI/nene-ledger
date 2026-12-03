@@ -8,6 +8,8 @@ use crate::reading_choice::ReadingChoice;
 /// パレットの段。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteMode {
+    /// 現在表の文字コード問題のページ一覧。
+    EncodingIssues,
     /// `Shift_JIS` の往復で変わる文字を書く前の確認。
     RoundtripWarning {
         /// 確認している仕事。
@@ -86,6 +88,7 @@ impl PaletteMode {
             | Self::Replace { .. }
             | Self::Keys
             | Self::About
+            | Self::EncodingIssues
             | Self::Problems { .. }
             | Self::RoundtripWarning { .. }
             | Self::Export { .. }
@@ -103,6 +106,7 @@ impl PaletteMode {
                 Self::RoundtripWarning { .. }
                     | Self::Export { .. }
                     | Self::Columns { .. }
+                    | Self::EncodingIssues
                     | Self::Problems { .. }
             )
     }

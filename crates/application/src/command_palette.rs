@@ -61,6 +61,7 @@ pub struct CommandPalette {
     /// 見せている最初の候補の番目（前に描いたときのもの）。選びが見せている所の中にある間は動かさない。配置
     /// （`PaletteLayout`）が描くたびに直して覚え直す（GitHub Issue #434）。
     top: Cell<usize>,
+    encoding: Option<crate::encoding_listing::EncodingListing>,
 }
 
 /// 候補 `items` の `index` 番目から、`forward` の向きに見て最初の選べる候補（見出しでない）の番目。無ければ `None`。
@@ -95,6 +96,7 @@ impl CommandPalette {
             scope: None,
             preview: Vec::new(),
             top: Cell::new(0),
+            encoding: None,
         }
     }
 
@@ -115,6 +117,7 @@ impl CommandPalette {
             scope: None,
             preview: Vec::new(),
             top: Cell::new(0),
+            encoding: None,
         }
     }
 
@@ -136,6 +139,7 @@ impl CommandPalette {
             scope: None,
             preview: Vec::new(),
             top: Cell::new(0),
+            encoding: None,
         }
     }
 
@@ -231,6 +235,7 @@ impl CommandPalette {
     pub fn field_text(&self) -> &str {
         match self.mode {
             PaletteMode::Replace { with: true } => &self.replacement,
+            PaletteMode::EncodingIssues => self.scope.as_deref().unwrap_or(&self.query),
             PaletteMode::Commands
             | PaletteMode::GoTo
             | PaletteMode::Find
@@ -266,6 +271,7 @@ impl CommandPalette {
             PaletteMode::Commands
             | PaletteMode::GoTo
             | PaletteMode::Keys
+            | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Themes { .. }
@@ -308,6 +314,7 @@ impl CommandPalette {
             scope: None,
             preview: Vec::new(),
             top: Cell::new(0),
+            encoding: None,
         }
     }
 
@@ -338,6 +345,7 @@ impl CommandPalette {
             scope: None,
             preview: Vec::new(),
             top: Cell::new(0),
+            encoding: None,
         }
     }
 
@@ -378,11 +386,16 @@ impl CommandPalette {
             PaletteMode::RoundtripWarning { .. } => alloc::vec![
                 PaletteItem::RoundtripDecision(false),
                 PaletteItem::RoundtripDecision(true),
+                PaletteItem::InspectEncoding,
             ],
             PaletteMode::Export { .. } => ExportLine::ALL.map(PaletteItem::Export).to_vec(),
             PaletteMode::Keys => key_list(&self.query),
             PaletteMode::About => AboutLine::ALL.map(PaletteItem::About).to_vec(),
             PaletteMode::Problems { check } => crate::structure_wording::problem_items(check),
+            PaletteMode::EncodingIssues => self
+                .encoding
+                .as_ref()
+                .map_or_else(Vec::new, crate::encoding_wording::items),
             PaletteMode::Themes { .. } => themes(&self.query),
             PaletteMode::Reading { aspect, .. } => readings(aspect, &self.query),
             PaletteMode::Candidates { .. } => {
@@ -484,6 +497,7 @@ impl CommandPalette {
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
             | PaletteMode::Keys
+            | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Reading { .. }
@@ -539,6 +553,7 @@ impl CommandPalette {
             | PaletteMode::Commands
             | PaletteMode::Columns { .. }
             | PaletteMode::Keys
+            | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Themes { .. }
@@ -591,6 +606,69 @@ impl CommandPalette {
                 PaletteOutcome::Stay
             }
             ExportLine::Write => PaletteOutcome::Export(format),
+        }
+    }
+
+    /// 文字コードの問題一覧へ入る。前の段の検索文字や保存先は消す。
+    pub fn enter_encoding(&mut self, listing: crate::encoding_listing::EncodingListing) {
+        self.mode = PaletteMode::EncodingIssues;
+        self.query.clear();
+        self.scope = Some(crate::encoding_wording::target_name(&listing));
+        self.selected = 0;
+        self.top.set(0);
+        self.encoding = Some(listing);
+    }
+
+    /// 文字コードの問題一覧の状態。
+    #[must_use]
+    pub fn encoding(&self) -> Option<&crate::encoding_listing::EncodingListing> {
+        self.encoding.as_ref()
+    }
+
+    /// 次のページを待つ間、前の選択とスクロールを残さない。
+    pub fn begin_encoding_page(&mut self, key: (u64, u64)) {
+        if let Some(listing) = self.encoding_mut() {
+            listing.begin(key);
+        }
+        self.selected = 0;
+        self.top.set(0);
+    }
+
+    /// ページの操作を上に見せ、完了時は最初の問題セルを選ぶ。古い受取で選択を戻さない。
+    pub fn complete_encoding_page(
+        &mut self,
+        key: (u64, u64),
+        result: Result<crate::encoding_page::EncodingPage, String>,
+    ) {
+        let Some(listing) = self.encoding_mut() else {
+            return;
+        };
+        if !listing.complete(key, result) {
+            return;
+        }
+        self.selected = listing.pages().len();
+        self.top.set(0);
+    }
+
+    /// 見出しへの移動は本体の選択と区別して表示する。
+    pub fn encoding_location(&mut self, issue: crate::encoding_issue::EncodingIssue, header: bool) {
+        if let Some(listing) = self.encoding() {
+            let kind = if header { "見出し" } else { "表" };
+            self.scope = Some(alloc::format!(
+                "{} · {kind} {} 行・{} 列",
+                crate::encoding_wording::target_name(listing),
+                issue.position().0.saturating_add(1),
+                issue.position().1.saturating_add(1)
+            ));
+        }
+    }
+
+    /// 開いている検査一覧へだけ結果を渡す。
+    pub fn encoding_mut(&mut self) -> Option<&mut crate::encoding_listing::EncodingListing> {
+        if self.mode == PaletteMode::EncodingIssues {
+            self.encoding.as_mut()
+        } else {
+            None
         }
     }
 
@@ -884,6 +962,9 @@ impl CommandPalette {
             Some(
                 &PaletteItem::Command(_)
                 | &PaletteItem::Key(_)
+                | &PaletteItem::InspectEncoding
+                | &PaletteItem::EncodingIssue(_)
+                | &PaletteItem::EncodingPage(_)
                 | &PaletteItem::Problem(_, _)
                 | &PaletteItem::About(_)
                 | &PaletteItem::RoundtripDecision(_)
@@ -900,7 +981,10 @@ impl CommandPalette {
     /// 尋ねていればやめ、候補を頭から選び直す。長い文字列でも候補を探し直すのは 1 回だけ（1 字ごとに探し直すと、字の数の
     /// 2 乗の手間になり窓が止まった・GitHub Issue #207）。
     pub fn insert_text(&mut self, text: &str) -> PaletteOutcome {
-        if matches!(self.mode, PaletteMode::RoundtripWarning { .. }) {
+        if matches!(
+            self.mode,
+            PaletteMode::RoundtripWarning { .. } | PaletteMode::EncodingIssues
+        ) {
             return PaletteOutcome::Stay;
         }
         let typing = text.chars().any(|character| !character.is_control());
@@ -943,6 +1027,7 @@ impl CommandPalette {
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
             | PaletteMode::Keys
+            | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::RoundtripWarning { .. }
@@ -964,6 +1049,7 @@ impl CommandPalette {
         let same = match self.mode {
             PaletteMode::Commands
             | PaletteMode::Keys
+            | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
             | PaletteMode::About => intent == Intent::OpenPalette,
             PaletteMode::GoTo => intent == Intent::OpenGoTo,
@@ -1010,6 +1096,9 @@ impl CommandPalette {
                 | &PaletteItem::Preview(_)
                 | &PaletteItem::Heading(_),
             ) => PaletteOutcome::Stay,
+            Some(&PaletteItem::InspectEncoding) => PaletteOutcome::InspectEncoding,
+            Some(&PaletteItem::EncodingIssue(issue)) => PaletteOutcome::EncodingIssue(issue),
+            Some(&PaletteItem::EncodingPage(request)) => PaletteOutcome::EncodingPage(request),
             Some(&PaletteItem::Theme(position)) => PaletteOutcome::Commit(position),
             Some(&PaletteItem::Reading(choice)) => PaletteOutcome::CommitReading(choice),
             Some(&PaletteItem::Candidate(candidate)) => {
@@ -1037,6 +1126,9 @@ impl CommandPalette {
         }
         if command == CommandId::ChooseDialect {
             return PaletteOutcome::OpenCandidates;
+        }
+        if command == CommandId::EncodingIssues {
+            return PaletteOutcome::InspectEncoding;
         }
         if command == CommandId::Problems {
             return PaletteOutcome::OpenProblems;
@@ -2034,6 +2126,86 @@ mod tests {
         assert!(palette.items().is_empty());
         assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
     }
+    #[test]
+    fn encoding_page_controls_are_visible_before_issues_but_do_not_take_initial_selection() {
+        let target = crate::encoding_target::EncodingTarget::new(
+            crate::write_kind::WriteKind::Save,
+            nene_ledger_core::text_encoding::TextEncoding::ShiftJis,
+        );
+        let mut palette = CommandPalette::open();
+        palette.enter_encoding(crate::encoding_listing::EncodingListing::new(
+            target,
+            (1, 1),
+        ));
+        let mut collector = crate::encoding_page_collector::EncodingPageCollector::new(
+            crate::encoding_page_request::EncodingPageRequest::First,
+        );
+        for row in 0..257 {
+            collector.add(crate::encoding_issue::EncodingIssue::new(
+                (row, 0),
+                crate::encoding_issue_kind::EncodingIssueKind::Unrepresentable('😀'),
+            ));
+        }
+        palette.complete_encoding_page((1, 1), Ok(collector.finish()));
+        assert_eq!(
+            palette.items()[0],
+            PaletteItem::EncodingPage(crate::encoding_page_request::EncodingPageRequest::After((
+                99, 0
+            )))
+        );
+        assert_eq!(palette.selected(), 2);
+        assert!(matches!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::EncodingIssue(_)
+        ));
+        palette.selected = 5;
+        palette.complete_encoding_page((0, 1), Err(String::from("old")));
+        assert_eq!(palette.selected(), 5);
+    }
+
+    #[test]
+    fn encoding_palette_opens_from_warning_without_authorizing_a_write() {
+        let mut palette =
+            CommandPalette::open_roundtrip_warning(2, crate::write_kind::WriteKind::Save);
+        palette.selected = 2;
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::InspectEncoding
+        );
+        let target = crate::encoding_target::EncodingTarget::new(
+            crate::write_kind::WriteKind::Save,
+            nene_ledger_core::text_encoding::TextEncoding::ShiftJis,
+        );
+        palette.enter_encoding(crate::encoding_listing::EncodingListing::new(
+            target,
+            (1, 1),
+        ));
+        palette.insert_text("do not filter");
+        assert!(palette.query().is_empty());
+        assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Stay);
+        let mut collector = crate::encoding_page_collector::EncodingPageCollector::new(
+            crate::encoding_page_request::EncodingPageRequest::First,
+        );
+        let issue = crate::encoding_issue::EncodingIssue::new(
+            (0, 1),
+            crate::encoding_issue_kind::EncodingIssueKind::Unrepresentable('😀'),
+        );
+        collector.add(issue);
+        palette
+            .encoding_mut()
+            .unwrap()
+            .complete((1, 1), Ok(collector.finish()));
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::EncodingIssue(issue)
+        );
+        palette.encoding_location(issue, true);
+        assert!(palette.field_text().contains("見出し 1 行・2 列"));
+        palette.begin_encoding_page((1, 2));
+        assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Stay);
+        assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
+    }
+
     #[test]
     fn roundtrip_warning_defaults_to_cancel_and_requires_selecting_continue() {
         let mut palette =

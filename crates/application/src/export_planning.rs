@@ -56,6 +56,7 @@ where
     each_row(
         changes,
         (lookup, source, decode),
+        CHUNK_RECORDS,
         |_position, cells: &[String], (blank, ended): RowTraits| {
             if sink.stopped() {
                 return Err(SavePlanFailure::Stopped);
@@ -75,7 +76,7 @@ where
     Ok(())
 }
 
-/// [`write_export`] が書く表のセルのうち、`unwritable` が真を返す値のセルを数える（書き始める前の検査・SAVE-04）。
+/// [`write_export`] が書く表のセルのうち、`unwritable` が問題文字を返す値のセルを数える（書き始める前の検査・SAVE-04）。
 /// `stopped` が真を返したら、行の境目でやめる（[`SavePlanFailure::Stopped`]）。
 ///
 /// # Errors
@@ -83,29 +84,84 @@ where
 /// [`SavePlanFailure`] のとおり。
 pub fn count_cells<L, D, U, R, P>(
     changes: TableChanges<'_>,
-    (lookup, source, decode): (&mut L, Dialect, D),
-    (unwritable, roundtrip, stopped): (U, R, P),
+    source: (&mut L, Dialect, D),
+    inspection: (U, R, P),
 ) -> Result<ExportFindings, SavePlanFailure<L::Failure>>
 where
     L: RecordLookup,
     D: Fn(&[u8]) -> String,
-    U: Fn(&str) -> bool,
-    R: Fn(&str) -> bool,
+    U: Fn(&str) -> Option<char>,
+    R: Fn(&str) -> Option<char>,
     P: Fn() -> bool,
+{
+    inspect_chunked(changes, source, inspection, (CHUNK_RECORDS, |_| {}))
+}
+
+/// 全件の計数と一覧が共有する検査。問題セルを現在表の位置で1度ずつ渡す。
+///
+/// # Errors
+///
+/// [`SavePlanFailure`] のとおり。中止時は完成した件数を返さない。
+pub fn inspect_cells<L, D, U, R, P, V>(
+    changes: TableChanges<'_>,
+    source: (&mut L, Dialect, D),
+    inspection: (U, R, P),
+    visit: V,
+) -> Result<ExportFindings, SavePlanFailure<L::Failure>>
+where
+    L: RecordLookup,
+    D: Fn(&[u8]) -> String,
+    U: Fn(&str) -> Option<char>,
+    R: Fn(&str) -> Option<char>,
+    P: Fn() -> bool,
+    V: FnMut(crate::encoding_issue::EncodingIssue),
+{
+    inspect_chunked(changes, source, inspection, (1, visit))
+}
+
+fn inspect_chunked<L, D, U, R, P, V>(
+    changes: TableChanges<'_>,
+    (lookup, source, decode): (&mut L, Dialect, D),
+    (unwritable, roundtrip, stopped): (U, R, P),
+    (chunk_records, mut visit): (usize, V),
+) -> Result<ExportFindings, SavePlanFailure<L::Failure>>
+where
+    L: RecordLookup,
+    D: Fn(&[u8]) -> String,
+    U: Fn(&str) -> Option<char>,
+    R: Fn(&str) -> Option<char>,
+    P: Fn() -> bool,
+    V: FnMut(crate::encoding_issue::EncodingIssue),
 {
     let mut findings = ExportFindings::none();
     each_row(
         changes,
         (lookup, source, decode),
+        chunk_records,
         |position, cells: &[String], _traits: RowTraits| {
             if stopped() {
                 return Err(SavePlanFailure::Stopped);
             }
             for (column, cell) in cells.iter().enumerate() {
-                if unwritable(cell) {
+                if stopped() {
+                    return Err(SavePlanFailure::Stopped);
+                }
+                let kind = if let Some(character) = unwritable(cell) {
                     findings.add(position, column);
-                } else if roundtrip(cell) {
+                    Some(crate::encoding_issue_kind::EncodingIssueKind::Unrepresentable(character))
+                } else if let Some(character) = roundtrip(cell) {
                     findings.add_roundtrip(position, column);
+                    Some(crate::encoding_issue_kind::EncodingIssueKind::Roundtrip(
+                        character,
+                    ))
+                } else {
+                    None
+                };
+                if let Some(kind) = kind {
+                    visit(crate::encoding_issue::EncodingIssue::new(
+                        (position, column),
+                        kind,
+                    ));
                 }
             }
             Ok(())
@@ -137,6 +193,7 @@ fn written_row(cells: &[String], blank: bool, shape: ExportShape) -> Option<Stri
 fn each_row<L, D, T>(
     changes: TableChanges<'_>,
     (lookup, source, decode): (&mut L, Dialect, D),
+    chunk_records: usize,
     take: T,
 ) -> Result<(), SavePlanFailure<L::Failure>>
 where
@@ -154,6 +211,7 @@ where
         edits: changes.edits(),
         restructured,
         position: 0,
+        chunk_records,
     };
     for run in changes.order().runs() {
         match run {
@@ -173,6 +231,7 @@ struct Exporter<'export, L, D, T> {
     edits: &'export CellEdits,
     restructured: Option<Vec<ColumnId>>,
     position: u64,
+    chunk_records: usize,
 }
 
 impl<L, D, T> Exporter<'_, L, D, T>
@@ -190,10 +249,10 @@ where
         let end = count.map(|count| first.saturating_add(count));
         let mut number = first;
         loop {
-            let left = end.map_or(CHUNK_RECORDS, |end| {
+            let left = end.map_or(self.chunk_records, |end| {
                 usize::try_from(end.saturating_sub(number))
                     .unwrap_or(usize::MAX)
-                    .min(CHUNK_RECORDS)
+                    .min(self.chunk_records)
             });
             if left == 0 {
                 return Ok(());
@@ -559,18 +618,18 @@ mod tests {
             &edits,
             AddedRowShape::new(2, LineEnding::Lf),
         );
-        let emoji = |text: &str| text.contains('😀');
+        let emoji = |text: &str| text.contains('😀').then_some('😀');
         let found = count_cells(
             changes,
             (&mut lookup, source, decode),
-            (emoji, |_| false, || false),
+            (emoji, |_| None, || false),
         );
         let found = found.unwrap();
         assert_eq!((found.count(), found.first()), (2, Some((1, 0))));
         let stopped = count_cells(
             changes,
             (&mut lookup, source, decode),
-            (emoji, |_| false, || true),
+            (emoji, |_| None, || true),
         );
         assert_eq!(stopped, Err(SavePlanFailure::Stopped));
     }
@@ -603,16 +662,27 @@ mod tests {
             input: input.as_bytes(),
             dialect: source,
         };
-        let found = count_cells(
+        let mut collector = crate::encoding_page_collector::EncodingPageCollector::new(
+            crate::encoding_page_request::EncodingPageRequest::First,
+        );
+        let found = inspect_cells(
             changes,
             (&mut lookup, source, decode),
             (
-                |text: &str| text.contains('😀'),
-                nene_ledger_core::shift_jis_roundtrip::has_risk,
+                |text: &str| text.contains('😀').then_some('😀'),
+                nene_ledger_core::shift_jis_roundtrip::first_risk,
                 || false,
             ),
+            |issue| collector.add(issue),
         )
         .unwrap();
+        let page = collector.finish();
+        assert_eq!(page.findings(), found);
+        assert_eq!(page.issues().len(), 3);
+        assert_eq!(
+            page.issues()[2].kind(),
+            crate::encoding_issue_kind::EncodingIssueKind::Unrepresentable('😀')
+        );
         assert_eq!((found.count(), found.first()), (1, Some((2, 0))));
         assert_eq!(
             (found.roundtrip_count(), found.roundtrip_first()),

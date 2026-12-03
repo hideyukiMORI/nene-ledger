@@ -9,6 +9,12 @@ use crate::reading_choice::ReadingChoice;
 /// パレットに意図を渡した結果、合成ルートがすること。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteOutcome {
+    /// 保存を取り消して文字コードの検査一覧を開く。
+    InspectEncoding,
+    /// 問題セルへ移る。見出しは列だけ見せる。
+    EncodingIssue(crate::encoding_issue::EncodingIssue),
+    /// 問題一覧の次のページを検査する。
+    EncodingPage(crate::encoding_page_request::EncodingPageRequest),
     /// 往復で変わる文字の警告を確認し、この1回の保存または書き出しを続ける。
     ContinueWriting,
     /// 開いたまま（描き直すだけ）。

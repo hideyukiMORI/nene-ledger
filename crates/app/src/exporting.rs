@@ -13,7 +13,7 @@ use nene_ledger_scan::decoding::decode_into;
 use nene_ledger_scan::scan_failure::ScanFailure;
 use nene_ledger_scan::source::Source;
 use nene_ledger_scan::sparse_index::SparseIndex;
-use nene_ledger_store::encoding::encoded;
+use nene_ledger_store::encoding::first_unrepresentable;
 use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 
@@ -106,10 +106,11 @@ impl Table {
                 changes,
                 (&mut lookup, format.dialect(), decode),
                 (
-                    |text: &str| encoded(text, encoding).is_none(),
+                    |text: &str| first_unrepresentable(text, encoding),
                     |text: &str| {
-                        encoding == TextEncoding::ShiftJis
-                            && nene_ledger_core::shift_jis_roundtrip::has_risk(text)
+                        (encoding == TextEncoding::ShiftJis)
+                            .then(|| nene_ledger_core::shift_jis_roundtrip::first_risk(text))
+                            .flatten()
                     },
                     || sink.stopped(),
                 ),
