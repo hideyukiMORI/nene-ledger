@@ -8,23 +8,35 @@ NeNe Ledger
 
 ## Short description
 
-A table editor that opens huge CSV / TSV files instantly and saves your edits without touching a single byte of the rows you did not change. Leading zeros, dates and long numbers stay exactly as written.
+A CSV / TSV editor that keeps values as text, with find and replace, copy and paste, and encoding checks before saving.
 
 ## Description
 
 [Preview / early access] This is a preview released before the first stable version. Some features are still missing — keep a copy of important files while you try it.
 
-NeNe Ledger is a table editor for CSV and TSV files. Spreadsheet apps silently drop leading zeros and turn dates and long numbers into something else. NeNe Ledger keeps every value as text and never changes it — on screen or on save. Rows you did not edit are written back byte for byte.
+NeNe Ledger is a table editor for CSV and TSV files. Edit leading zeros, date-like values and long numbers as text. NeNe Ledger treats values as text without automatically converting them to numbers or dates. During a normal save, source rows unaffected by edits or row/column structure changes are preserved byte for byte. Changing row order, column structure or output format may adjust record boundaries or rebuild affected rows.
 
-• Opens huge files instantly — the first screen of a 1 GB, 10-million-row file appears right away; counting and indexing continue in the background.
+• Displays rows while counting and indexing continue in the background. Processing time depends on the file and your PC.
 • Detects how the file is written — delimiter, encoding (UTF-8, Shift_JIS, UTF-16, EUC-JP and more), quoting and header rows — and lets you try another reading on the spot.
-• Edit and save — edit cells (including Japanese input), add and remove rows and columns, undo and redo (even after saving), save as. Paste multi-cell ranges from Excel.
-• Find and replace — case, full-/half-width and kana options, regular expressions. Before replacing everything it shows what will change into what, and warns when only part of a value changes. One Ctrl+Z undoes it all.
+• Edit and save — edit cells (including Japanese input), add and remove rows and columns, undo and redo, save as. Paste multi-cell ranges from Excel. Copy as TSV and HTML with text formatting; the receiving app decides which format to use.
+• Check encodings before saving — locate characters that cannot be represented or may change when read back in Shift_JIS or EUC-JP. Normal saves check edited values remaining in the table; exports check the output table. Roundtrip changes require explicit confirmation. Replacement suggestions are limited to characters with a verified basis; copying a suggestion does not edit the cell.
+• Find and replace — case, full-/half-width and kana options, regular expressions. Before replacing everything it shows the change count and search/replacement terms, and warns when only part of a value changes. One Ctrl+Z undoes it all.
 • Spot broken rows — rows whose column count differs from the header are marked, and you can jump to the next or previous one.
 • Keyboard first — Ctrl+Shift+P finds every command by name. 125 color themes, light/dark and high contrast, text size.
 • No network — no account, no ads, nothing about your files leaves your PC.
 
-License: NeNe Ledger License 1.0 (free to use, credit required for modified versions, free distribution only, no sale, no warranty). The user interface is currently Japanese only.
+License: NeNe Ledger License 1.0 (free to use, credit required for modified versions, free distribution only, no sale, no warranty).
+
+## Current limitations
+
+- Sorting, row filtering and a row-by-row before/after replacement preview table are not implemented yet.
+- Normal cell edits can be undone after saving. Saves that change row or column identities reset undo/redo history.
+- Replacement suggestions are not available for every encoding problem.
+- The user interface is currently Japanese only.
+
+## What's new (next submission candidate; version not yet decided)
+
+Added an encoding problem list with limited replacement suggestions, remembered confirmed file readings, and HTML copy for spreadsheet apps. Improved value and missing-cell preservation after row/column operations, undo/redo, and cut protection when copying fails. More stages of search, replacement and save preparation now respond to cancellation. Long values can also be edited in the detail pane.
 
 ## Keywords (up to 7)
 
