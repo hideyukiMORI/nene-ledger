@@ -1,5 +1,6 @@
 //! 左のボタンを押している間の状態。
 
+use nene_ledger_core::column_id::ColumnId;
 use nene_ledger_core::pointer_point::PointerPoint;
 use nene_ledger_core::scroll_axis::ScrollAxis;
 
@@ -35,8 +36,8 @@ pub enum PointerHold {
     },
     /// 見出しの列の境目を押して、列の幅を変えている（Issue #64）。
     ColumnWidth {
-        /// 幅を変える元の列。
-        column: usize,
+        /// 幅を変える列の同一性。
+        column: ColumnId,
         /// 押した所。
         press: PointerPoint,
         /// 押したときの幅（半角の字数）。
