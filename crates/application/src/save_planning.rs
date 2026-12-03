@@ -758,6 +758,36 @@ mod tests {
         saved
     }
 
+    /// 編集した先頭行は `keep_apart` を通らないが、引用によってCRとの結合を防ぐ。
+    #[test]
+    fn an_edited_blank_row_moved_after_cr_stays_a_separate_record() {
+        let input = b"a\rb\n\n";
+        let mut rows = RowOrder::whole();
+        let moved = rows.remove(2, 1);
+        rows.restore(1, moved);
+        for (value, expected) in [
+            (None, "a\r\"\"\nb\n"),
+            (Some(""), "a\r\"\"\nb\n"),
+            (Some("x"), "a\rx\nb\n"),
+            (Some("a,b"), "a\r\"a,b\"\nb\n"),
+            (Some("a\"b"), "a\r\"a\"\"b\"\nb\n"),
+            (Some("a\nb"), "a\r\"a\nb\"\nb\n"),
+        ] {
+            let mut edits = CellEdits::empty();
+            if let Some(value) = value {
+                edits.set(RowId::Source(2), ColumnId::Source(0), text(value));
+            }
+            assert_eq!(
+                saved_with(input, (&rows, &edits, shape())),
+                expected.as_bytes()
+            );
+            assert_eq!(
+                Records::new(expected.as_bytes(), Dialect::rfc4180()).count(),
+                3
+            );
+        }
+    }
+
     fn narrow_document() -> (crate::document::Document, crate::window_view::WindowView) {
         use crate::{
             cell_row::CellRow, document::Document, format_summary::FormatSummary,
