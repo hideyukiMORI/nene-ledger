@@ -1042,19 +1042,24 @@ impl Document {
         if self.columns.is_whole() {
             return cells.clone();
         }
-        let ids = self.table_ids();
-        let last = ids.iter().rposition(|id| match id {
-            ColumnId::Source(source) => *source < cells.len(),
-            ColumnId::Added(_) => true,
-        });
-        CellRow::collect(
-            ids.iter()
-                .take(last.map_or(0, |last| last.saturating_add(1)))
-                .map(|id| match id {
-                    ColumnId::Source(source) => cells.get(*source).unwrap_or(""),
-                    ColumnId::Added(_) => "",
-                }),
-        )
+        CellRow::collect(self.arranged_columns(cells).iter().map(|id| match id {
+            ColumnId::Source(source) => cells.get(*source).unwrap_or(""),
+            ColumnId::Added(_) => "",
+        }))
+    }
+
+    /// 原本または追加セルのある最後の表位置までの列。途中の欠落は空欄になる。
+    fn arranged_columns(&self, cells: &CellRow) -> Vec<ColumnId> {
+        let mut ids = self.table_ids();
+        let width = ids
+            .iter()
+            .rposition(|id| match id {
+                ColumnId::Source(source) => *source < cells.len(),
+                ColumnId::Added(_) => true,
+            })
+            .map_or(0, |last| last.saturating_add(1));
+        ids.truncate(width);
+        ids
     }
 
     /// [`Self::arranged_row`] と同じ並びを、読んだ行 `cells` を持ち主ごと受け取って作る（列を足し消ししていなければ写さずに
@@ -4055,15 +4060,16 @@ impl Document {
         (rows, cuts): (&[CellRow], &[CutRecord]),
         splitter: &Splitter,
     ) -> DocumentEffect {
-        let Some((window, column, values)) = self.column_values(first_line, (rows, cuts)) else {
+        let Some((window, column)) = self.column_input((rows, cuts)) else {
             return DocumentEffect::Stay;
         };
         let header = self.header_line();
-        let parts: Vec<Vec<String>> = values
+        let parts: Vec<Vec<String>> = rows
             .iter()
             .zip(first_line..)
             .map(|(cells, line)| {
-                let value = cells.get(column).map_or("", String::as_str);
+                let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
+                let value = self.overlaid_cell(row, column, self.source_cell(column, cells));
                 match header {
                     Some(header) if header.contains(line) => Vec::from([String::from(value)]),
                     // 見出しより前の行（前書き）は表の値でないので、分けない。
@@ -4114,10 +4120,9 @@ impl Document {
         (rows, cuts): (&[CellRow], &[CutRecord]),
         separator: &str,
     ) -> DocumentEffect {
-        let (Some((first, last, count)), Some((window, _, _))) = (
-            self.chosen_columns(),
-            self.column_values(first_line, (rows, cuts)),
-        ) else {
+        let (Some((first, last, count)), Some((window, _))) =
+            (self.chosen_columns(), self.column_input((rows, cuts)))
+        else {
             return DocumentEffect::Stay;
         };
         let header = self.header_line();
@@ -4126,7 +4131,7 @@ impl Document {
             .zip(first_line..)
             .map(|(cells, line)| {
                 let present = self.present_cells(line, cells, first..=last);
-                let texts = present.iter().map(Option::as_deref);
+                let texts = present.into_iter();
                 let value = match header {
                     Some(header) if header.contains(line) => joined(
                         texts.filter(|name| name.is_some_and(|name| !name.is_empty())),
@@ -4145,12 +4150,11 @@ impl Document {
     }
 
     /// 読ませた全部の行が使えるか（窓・足し消しできる列・索引・切り詰めた行が無い・行の数が合う）を確かめ、窓と、
-    /// 選んだ最初の列と、書き換えを重ねた行の値を返す。使えなければ `None`（切り詰めた行があれば知らせる）。
-    fn column_values(
+    /// 選んだ最初の列を返す。原本幅を観測し、値は複製しない。使えなければ `None`。
+    fn column_input(
         &mut self,
-        first_line: u64,
         (rows, cuts): (&[CellRow], &[CutRecord]),
-    ) -> Option<(WindowView, usize, Vec<Vec<String>>)> {
+    ) -> Option<(WindowView, usize)> {
         let (window, (first, _, _), records) =
             (self.window?, self.chosen_columns()?, self.records()?);
         if !cuts.is_empty() {
@@ -4161,24 +4165,28 @@ impl Document {
             return None;
         }
         self.see_source(rows);
-        Some((window, first, self.overlaid(first_line, rows)))
+        Some((window, first))
     }
 
     /// 行の並びの位置 `line` の行（原本の順のセル `cells`）の、表の列 `columns` のセルの値。書き換えを重ね、「セルが無い」
     /// 所は `None`。
-    fn present_cells(
-        &self,
+    fn present_cells<'cell>(
+        &'cell self,
         line: u64,
-        cells: &CellRow,
+        cells: &'cell CellRow,
         columns: core::ops::RangeInclusive<usize>,
-    ) -> Vec<Option<String>> {
+    ) -> Vec<Option<&'cell str>> {
         let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
-        let arranged = self.arranged_row(cells);
+        let width = if self.columns.is_whole() {
+            cells.len()
+        } else {
+            self.arranged_columns(cells).len()
+        };
         columns
             .map(|column| match self.edits.get(row, self.column_id(column)) {
-                Some(CellValue::Text(text)) => Some(text.clone()),
+                Some(CellValue::Text(text)) => Some(text.as_str()),
                 Some(CellValue::Absent) => None,
-                None => arranged.get(column).map(String::from),
+                None => (column < width).then(|| self.source_cell(column, cells)),
             })
             .collect()
     }
@@ -12528,6 +12536,101 @@ mod tests {
         document.apply(Intent::Undo, normal());
         assert_eq!(document.widths.columns().len(), 3);
         assert!(document.edits().is_empty());
+    }
+
+    /// 列移動で途中になった欠落は空、明示的Absentは欠落、追加列は空セルとして結合する。
+    #[test]
+    fn projected_join_keeps_moved_missing_empty_added_and_edited_cells() {
+        let rows = table(&[&["a"], &["b", ""], &["c", "d"], &[]]);
+        let mut document = closed(Document::open(
+            String::from("join"),
+            summary(),
+            None,
+            rows.clone(),
+        ));
+        document.report(JobReport::Finished(IndexSummary::new(4, None)));
+        document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
+        let moved = document.columns.remove(2, 1);
+        document.columns.restore(0, moved);
+        // 表は [S1, A0, S0]。最終行のS0は末尾欠落、先頭行のS1は中間空欄。
+        for (line, id, value) in [
+            (1, ColumnId::Source(0), CellValue::Absent),
+            (
+                2,
+                ColumnId::Source(1),
+                CellValue::Text(String::from("edited")),
+            ),
+            (2, ColumnId::Added(0), CellValue::Text(String::from("add"))),
+            (
+                3,
+                ColumnId::Source(1),
+                CellValue::Text(String::from("tail")),
+            ),
+        ] {
+            document.edits.set(RowId::Source(line), id, value);
+        }
+        let before = document.edits.clone();
+        document.selection = Selection::at(CellPosition::new(0, 0));
+        document.apply(Intent::SelectColumns, normal());
+        for _ in 0_usize..2 {
+            document.apply(
+                Intent::Move {
+                    step: CursorStep::Right,
+                    mode: SelectionMode::Extend,
+                },
+                normal(),
+            );
+        }
+        assert_eq!(document.join_columns_request(), Some((0, 4)));
+        document.join_columns(0, (&rows, &[]), "-");
+        assert_eq!(
+            written_in(&document, 3, 4),
+            [Some("--a"), Some("-"), Some("edited-add-c"), Some("tail-")]
+        );
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.edits, before);
+        document.apply(Intent::Redo, normal());
+        assert_eq!(
+            written_in(&document, 3, 4),
+            [Some("--a"), Some("-"), Some("edited-add-c"), Some("tail-")]
+        );
+    }
+
+    /// 選択外の大きな原本/差分を変えず、対象の編集値を分割し、一手で戻す。
+    #[test]
+    fn projected_split_keeps_unselected_values_and_uses_the_selected_edit() {
+        let large = "x".repeat(65536);
+        let rows = [CellRow::new(&[large.as_str(), "raw value", "tail"])];
+        let mut document = closed(Document::open(
+            String::from("split"),
+            summary(),
+            None,
+            rows.to_vec(),
+        ));
+        document.report(JobReport::Finished(IndexSummary::new(1, None)));
+        document.apply(moving(CursorStep::Right), normal());
+        for (column, value) in [(0, large.as_str()), (1, "edited value")] {
+            document.edits.set(
+                RowId::Source(0),
+                ColumnId::Source(column),
+                CellValue::Text(String::from(value)),
+            );
+        }
+        let before = document.edits.clone();
+        let splitter = Splitter::parse(SplitKind::Literal, " ").unwrap();
+        assert_eq!(
+            document.split_preview(&splitter, 1),
+            ["edited value → edited ｜ value"]
+        );
+        assert_eq!(document.split_column_request(), Some((0, 1)));
+        document.split_column(0, (&rows, &[]), &splitter);
+        assert_eq!(written_in(&document, 2, 1), [Some("edited")]);
+        assert_eq!(written_in(&document, 3, 1), [Some("value")]);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.edits, before);
+        document.apply(Intent::Redo, normal());
+        assert_eq!(written_in(&document, 2, 1), [Some("edited")]);
+        assert_eq!(rows[0].get(0), Some(large.as_str()));
     }
 
     /// 読み取り専用なら行を複製しない（読ませもしない・GitHub Issue #486）。

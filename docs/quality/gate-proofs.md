@@ -2184,3 +2184,12 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 新9試験は列挿入/削除/移動後の未観測末尾、Document操作→保存byte→Undo/Redo（通常/列挿入後複製、Added貼付と元Source）、短行/追加行の幅、問題文字の位置と件数、原本より右の編集、Absent/空文字を確認。既存の保存/Export乱数参照試験・3,364条件Cutも成功。core/application all-target clippy、Windows lint、fmt、conformance553、差分検査、Windows release成功。設計/実装読取レビューの最終結果は追加修正必須なし。
 - Windows実窓で先頭2列・末尾4列の10,002行を開き、左に列を追加して保存。初期2列/保存後3列の画像を確認し、未表示末尾の引用付きhiddenと最後の空セルも含む127,813byteが期待値と完全一致。保存前の原本不変も成功。窓は検証後終了。
 - 同一入力の保存処理比較はbenchmarks第46節。試行中の存在しないQuotePolicy名、map_unwrap_or、match_same_armsは実在variant/標準記法へ訂正、抑制追加なし。schema/依存/unsafe/`#[expect]`と機能状態値は不変。全入力・全規模・Windows性能やM2完了は主張しない。
+
+## 172. 列の分割・結合は対象セルを借用する（2026-12-03・GitHub Issue #715）
+
+- EDIT-08・KEEP-01・UNDO-01・ARC-001/012・QLT-012/013/014。変更前15f221cの実Documentで、選択外32MiB原本の隣の小さい列を分割/結合しても全列を複製していた。結合は入力検証の返却値を捨て、さらに全列を再構成していた。同一入力の前後比較はbenchmarks第47節。
+- `document::column_input`は入力検証/原本幅観測だけを行い、splitは既存source_cell/overlaid_cellから対象値を借用してSplitterへ渡す。joinはpresent_cellsの借用値を既存joinedへ渡す。列操作後の有効な末尾をarranged_columnsとして既存arranged_rowと共有し、中間欠落=空、末尾欠落=None、Text/Absent優先、Added列の空を保つ。
+- 新`projected_join_keeps_moved_missing_empty_added_and_edited_cells`は[S1,A0,S0]の4行で欠落/明示空/Absent/追加/編集の結合値とUndo/Redoを照合。新`projected_split_keeps_unselected_values_and_uses_the_selected_edit`は対象外の巨大原本/差分保持、対象編集値とpreview/実分割/Undo/Redoを照合。
+- `cargo test -p nene-ledger-application --locked --lib`の各filter `projected_join` / `projected_split` / `splitting_a_column_adds` / `a_split_that_parts` / `joining_columns_writes` / `duplicating_` / `pasting_` / `a_missing_cell_is_written` / `copying_`：Linuxと実Windows exe各30件成功。分割/結合と、共有arranged_rowの直接呼出し境界を選んだ。旧仕様の見出し/短行と、#713の未知幅複製も含む。
+- application all-target clippy、`make lint-windows`、fmt、`make conformance`（553ファイル）、diff成功。最初の新試験の数値型lint2件はusizeを明示して解消、抑制なし。独立読取レビューは追加修正必須なし。GUI/OS転送・保存実装は不変なので実窓を再実行せず、Windows対象exeで今回の経路を確認した。
+- 外部計測probeの初回はSplitKindをprivate再exportからimportしてコンパイル失敗、既存公開moduleへ訂正。新試験を最初にprojected_で選ぶと既存Copy/Cut4件も入ったため、最終filterではjoin/splitを明示した。仕様/依存/schema/機能状態/`#[expect]`変更なし。
