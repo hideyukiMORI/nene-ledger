@@ -80,20 +80,45 @@ fn normalize_encoding(
         | TextEncoding::Utf16BeWithBom => return Ok(()),
         TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252 => {}
     }
-    let mut normalized = String::with_capacity(value.len());
+    let mut normalized: Option<String> = None;
+    let mut copied = 0;
     for part in nene_ledger_core::text_chunks::chunks(value) {
         if stopped() {
             return Err(SaveFailure::Cancelled);
         }
         let mut text = String::from(part);
-        crate::saving::normalize_saved_value(&mut text, encoding);
-        normalized.push_str(&text);
+        let was_changed = crate::saving::normalize_saved_value(&mut text, encoding);
+        if normalized.is_none() && was_changed {
+            normalized = Some(copy_prefix(value, copied, stopped)?);
+        }
+        if let Some(changed) = &mut normalized {
+            changed.push_str(&text);
+        }
+        copied += part.len();
     }
     if stopped() {
         return Err(SaveFailure::Cancelled);
     }
-    *value = normalized;
+    if let Some(changed) = normalized {
+        *value = changed;
+    }
     Ok(())
+}
+
+// 最初の変化が後半でも、前半のコピーで取消を待たせない。
+fn copy_prefix(
+    value: &str,
+    bytes: usize,
+    stopped: &dyn Fn() -> bool,
+) -> Result<String, SaveFailure> {
+    let mut prefix = String::with_capacity(value.len());
+    for part in nene_ledger_core::text_chunks::chunks(value.split_at(bytes).0) {
+        if stopped() {
+            return Err(SaveFailure::Cancelled);
+        }
+        prefix.push_str(part);
+    }
+    Ok(prefix)
 }
 
 fn ending_of(
@@ -166,6 +191,52 @@ mod tests {
             normalize_encoding(&mut actual, encoding, &|| false).unwrap();
             assert_eq!(actual, expected);
         }
+    }
+
+    #[test]
+    fn unchanged_legacy_values_keep_the_original_buffer() {
+        for (encoding, text) in [
+            (TextEncoding::ShiftJis, "ASCII,123"),
+            (TextEncoding::EucJp, "漢字かな"),
+            (TextEncoding::Windows1252, "é€"),
+        ] {
+            let mut value = text.repeat(16 * 1024);
+            let original = value.clone();
+            let buffer = value.as_ptr();
+            normalize_encoding(&mut value, encoding, &|| false).unwrap();
+            assert_eq!(value, original);
+            assert_eq!(value.as_ptr(), buffer);
+        }
+    }
+
+    #[test]
+    fn changes_after_unchanged_chunks_match_the_full_value() {
+        for encoding in [TextEncoding::ShiftJis, TextEncoding::EucJp] {
+            for prefix in [0, 16 * 1024 - 1, 3 * 16 * 1024] {
+                let mut value = format!("{}¥{}", "x".repeat(prefix), "漢".repeat(20 * 1024));
+                let mut expected = value.clone();
+                crate::saving::normalize_saved_value(&mut expected, encoding);
+                normalize_encoding(&mut value, encoding, &|| false).unwrap();
+                assert_eq!(value, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn cancelling_the_unchanged_prefix_copy_keeps_the_original() {
+        let original = format!("{}¥", "x".repeat(3 * 16 * 1024));
+        let mut value = original.clone();
+        let calls = core::cell::Cell::new(0_u32);
+        let stopped = || {
+            calls.set(calls.get() + 1);
+            calls.get() >= 7
+        };
+        assert_eq!(
+            normalize_encoding(&mut value, TextEncoding::ShiftJis, &stopped),
+            Err(SaveFailure::Cancelled)
+        );
+        assert_eq!(value, original);
+        assert_eq!(calls.get(), 7);
     }
 
     #[test]

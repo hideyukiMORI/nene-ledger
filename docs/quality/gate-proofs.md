@@ -2275,3 +2275,14 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 修正後に`bash -n tools/msix.sh tools/msix-check.sh`と`make msix-check`成功。既存7例に上下限/巨大数/不正形を加えた27例、引数不足/過多2例、現在版`0.1.0-preview.3`→`0.1.3.0`を確認した。patch655のpreview35はbuild65535として受理し、preview36と正式版は拒否。別のCargo呼出し記録stubで、引数不足/過多/patch08/preview08/巨大patch/末尾hyphenの6条件すべて終了1・標準出力空・Cargo未呼出を確認した。
 
 範囲の根拠は[MicrosoftのPackage Identity仕様](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/package-identity-overview)。これはStore提出条件全体の検証ではない。[Store向け版番号要件](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering?pivots=store-installer-msix)ではmajor非0も必要であり、現在の0.xはローカル試験用。提出版を勝手に変更せず、提出前の判断としてStore手順へ明記した。製品コード/機能状態/設定形式/依存/抑制は不変。
+
+
+## 183. 保存正規化で未変更値のバッファを保持する（2026-12-03・GitHub Issue #741）
+
+正典の符号化/復号の比較結果を`normalize_saved_value`から返し、`normalize_encoding`は最初に変化が見つかったときだけ結果Stringを作る。先行prefixは既存のUTF-8境界を保つ16KiB区間で取消を確認しながら写す。最終停止確認まで元の値を変更しない。Unicodeの早期return、legacyの変換規則、符号化不能値を触らない扱いは不変（QLT-001/QLT-012/QLT-013/QLT-014、ADR0025）。
+
+新試験は`unchanged_legacy_values_keep_the_original_buffer`（Shift_JIS/EUC-JP/Windows1252）、`changes_after_unchanged_chunks_match_the_full_value`（先頭・UTF-8境界付近・後半の変化）、`cancelling_the_unchanged_prefix_copy_keeps_the_original`。既存の全値正典一致・途中取消・削除済み/Absentの取消試験も成功。
+
+Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、各22固有試験が成功。初回/関数分割/判定再利用後で延べ各66件。最後の変数名変更は同値のためLinux成功結果を再利用、Windowsは最終コードで実行した。対象all-targets clippyは両OS成功、fmt/conformance（553ファイル）/diff成功。独立レビューは初回・最終とも必須修正なし。
+
+初回clippyの過剰な入れ子はprefixコピー関数への分離で直した。分離直後のfmt差分を修正。判定bool追加後のshadow_unrelatedは変数名を分けて修正した。抑制/ゲート緩和はない。最初の計測と再比較除去後の最終計測、変更なし条件のメモリ削減と末尾変化条件の時間増はbenchmarks第51節へ記録した。製品仕様・設定形式・依存・機能状態・`#[expect]`に変更はない。開始時snapshot cloneはこの変更では減らない。
