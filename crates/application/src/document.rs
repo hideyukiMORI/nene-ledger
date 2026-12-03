@@ -691,8 +691,11 @@ impl Document {
     }
 
     /// 保存して、置き換えた後のファイルを同じ読み方で開き直した。書き換えを空にし、索引は作り直しを待つ。
-    /// カーソルと表示の位置は保ち、今の位置から読み直させる。
-    pub fn saved(&mut self) -> DocumentEffect {
+    /// カーソルと表示の位置は保ち、今の位置から読み直させる。`written_edits` は保存の計画に使った、符号化と改行統一後の値。
+    pub fn saved(&mut self, written_edits: CellEdits) -> DocumentEffect {
+        // 保存が成功してから、符号化・復号した実際の値を見出しと履歴の原本基準へ渡す。
+        // 過去の入力値（Undo/Redoの手）そのものは変えない。
+        self.edits = written_edits;
         self.source_width = self.logical_source_width();
         self.writing = None;
         let written = self
@@ -796,11 +799,16 @@ impl Document {
     /// 名前を付けて保存して、保存先のファイルを同じ読み方で開き直した。題名を `title` に替え、窓は保存先を指す
     /// （ADR 0028 の決定 5）。後は [`Self::saved`] と同じ。
     /// 改行の内訳は保存先の先頭から数え直した `line_endings`（新しい表は、書くまで改行が無い）。
-    pub fn saved_as(&mut self, title: String, line_endings: LineEndingCounts) -> DocumentEffect {
+    pub fn saved_as(
+        &mut self,
+        title: String,
+        line_endings: LineEndingCounts,
+        written_edits: CellEdits,
+    ) -> DocumentEffect {
         self.title = title;
         self.format = FormatSummary::new(self.format.format(), line_endings);
         self.untitled = false;
-        self.saved()
+        self.saved(written_edits)
     }
 
     /// 名前を付けて保存して書けたが、保存先を開けなかった。窓は前の原本と差分のまま（題名・書き換え・新しい表かは
@@ -9356,7 +9364,7 @@ mod tests {
             document.mark_cut(Vec::new());
             assert!(!document.begin_rename(index, 0));
             assert_eq!(document.expected_columns().is_none(), index == 0);
-            let _read = document.saved();
+            let _read = document.saved(document.edits().clone());
             document.mark_cut(Vec::new());
             assert!(!document.begin_rename(index, 0));
             assert_eq!(document.notice, Some(Notice::EditCut));
@@ -11717,7 +11725,7 @@ mod tests {
         // 行を足し消しした手があると、保存の後は履歴を残さない（原本のレコードの番号が変わる）。
         document.apply(Intent::Redo, normal());
         document.begin_saving();
-        document.saved();
+        document.saved(document.edits().clone());
         assert!(document.rows.is_whole());
         document.apply(Intent::Undo, normal());
         text_at(
@@ -11890,7 +11898,7 @@ mod tests {
             ]
         );
         document.begin_saving();
-        document.saved();
+        document.saved(document.edits().clone());
         assert!(document.columns.is_whole());
         // 保存したファイルの見出しは、今の列の順。
         assert_eq!(
@@ -12163,7 +12171,10 @@ mod tests {
         typed(&mut document, "x");
         document.apply(Intent::Save, normal());
         document.begin_saving();
-        assert_eq!(document.saved(), DocumentEffect::Read { first_body: 0 });
+        assert_eq!(
+            document.saved(document.edits().clone()),
+            DocumentEffect::Read { first_body: 0 }
+        );
         assert!(!document.is_saving());
         assert!(document.edits().is_empty());
         assert_eq!(document.index(), JobState::Waiting);
@@ -12204,7 +12215,10 @@ mod tests {
                 document.apply(step, normal());
             }
             document.begin_saving();
-            assert_eq!(document.saved(), DocumentEffect::Read { first_body: 0 });
+            assert_eq!(
+                document.saved(document.edits().clone()),
+                DocumentEffect::Read { first_body: 0 }
+            );
             assert_eq!(
                 document.notice,
                 Some(Notice::Saved {
@@ -12443,7 +12457,7 @@ mod tests {
         assert_eq!(document.close_state(), CloseState::AfterSave);
         assert_eq!(document.edits(), &edits);
         document.begin_saving();
-        document.saved();
+        document.saved(document.edits().clone());
         assert_eq!(document.close_state(), CloseState::Finished);
     }
 
@@ -12650,7 +12664,7 @@ mod tests {
         assert_eq!(saving.close_state(), CloseState::AfterSave);
         saving.begin_saving();
         text_at(&saving.frame(normal(), palette()), "保存してから閉じます…");
-        saving.saved();
+        saving.saved(saving.edits().clone());
         assert_eq!(saving.close_state(), CloseState::Finished);
     }
 
@@ -12702,7 +12716,7 @@ mod tests {
             DocumentEffect::Stay
         );
         assert_eq!(document.close_state(), CloseState::AfterSave);
-        document.saved();
+        document.saved(document.edits().clone());
         assert_eq!(document.close_state(), CloseState::Finished);
     }
 
@@ -12757,7 +12771,7 @@ mod tests {
         typed(&mut document, "x");
         document.apply(Intent::Save, normal());
         document.begin_saving();
-        document.saved();
+        document.saved(document.edits().clone());
         assert!(document.edits().is_empty());
         // 開き直した後の表示（保存した値）。
         document.show(0, table(&[&["x", "東京"], &["b1", "b2"]]));
@@ -12873,7 +12887,11 @@ mod tests {
         );
         document.begin_saving();
         let crlf = LineEndingCounts::tally([LineEnding::CrLf].into_iter());
-        let _reread = document.saved_as(String::from("a.csv — NeNe Ledger"), crlf);
+        let _reread = document.saved_as(
+            String::from("a.csv — NeNe Ledger"),
+            crlf,
+            document.edits().clone(),
+        );
         assert_eq!(
             document.format_summary().line_endings().dominant(),
             Some(LineEnding::CrLf)
@@ -13375,7 +13393,7 @@ mod tests {
         double_click_header(&mut document, 0, 1);
         typed(&mut document, "氏名");
         document.apply(Intent::Confirm, normal());
-        let _reread = document.saved();
+        let _reread = document.saved(document.edits().clone());
         assert!(document.edits().is_empty());
         assert_eq!(document.column_name(1).as_deref(), Some("氏名"));
         let header = document.header().first().unwrap();
@@ -15235,7 +15253,7 @@ mod tests {
             document.notice,
             Some(Notice::Find(FindNotice::EditedStructure))
         );
-        document.saved();
+        document.saved(document.edits().clone());
         assert_eq!(document.structure_check(), StructureCheck::Unasked);
         assert_eq!(document.structure_scope(), None);
         document.report(JobReport::Finished(IndexSummary::new(3, None)));

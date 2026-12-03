@@ -374,7 +374,10 @@ mod saving {
             shared,
         )
         .unwrap();
-        assert_eq!(job.wait(), stamp_of(&target).map_err(SaveFailure::Target));
+        assert_eq!(
+            job.wait().map(|output| output.stamp()),
+            stamp_of(&target).map_err(SaveFailure::Target)
+        );
         assert_eq!(std::fs::read(&target).unwrap(), b"a,x\n");
         assert_eq!(wakeup.0.load(Ordering::SeqCst), 1);
         assert!(leftovers(&dir).is_empty());
@@ -751,7 +754,7 @@ mod saving {
                     while !sink.stopped() && std::time::Instant::now() < deadline {
                         sink.text("row,row,row\n");
                     }
-                    Ok(())
+                    Ok(nene_ledger_core::cell_edits::CellEdits::empty())
                 },
             ),
             Arc::new(Quiet),

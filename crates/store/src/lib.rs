@@ -20,6 +20,7 @@ pub mod rename_replacing;
 mod save_control;
 pub mod save_failure;
 pub mod save_job;
+pub mod save_output;
 pub mod saving;
 pub mod stamping;
 mod temporary_file;
