@@ -2201,3 +2201,11 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 新`projected_duplicate_columns_keeps_ids_added_rows_and_missing_values`は[S1,A0,S0]の選択列を複製し、Added行/列、編集/Absent/空/短行/未知幅とUndo/Redoを明示出力で照合。新`projected_duplicate_columns_keeps_large_unselected_values`は対象外の巨大原本/編集値保持と小さい選択列の複製を照合。
 - `cargo test -p nene-ledger-application --locked --lib`の各filter `projected_duplicate_columns` / `duplicating_` / `projected_split` / `projected_join`：Linuxと実Windows exe各11件成功。application all-target clippy、`make lint-windows`、fmt、`make conformance`（553ファイル）、diff成功。既存列複製の見出し/編集値、#713の未知幅、#715の追加/欠落境界も確認。
 - productionの局所変更は自己レビューし、独立レビューを一律には追加しない。GUI/OS転送/保存実装は不変なので実窓は再実行しない。外部probeは出力/元の値/一手Undo/Redoを全試行でassert。コンパイル/試験失敗なし。仕様/依存/schema/機能状態/`#[expect]`変更なし。
+
+## 174. 列構造変更後も追加短行の末尾欠落を保つ（2026-12-03・GitHub Issue #719）
+
+- SAVE-01/03・KEEP-05・UNDO-01・ARC-001/012・QLT-012/013。変更前1fe65b7、原本a,b,cと追加行Source0=new/Source1,2Absentに先頭列を挿入すると、Saveが期待`,new\n`に対し`,new,,\n`を出し、欠落末尾を空セルとして復活させる失敗を再現。実Documentの生の行編集による分割はこのAbsentを記録するため、通常操作から到達する。
+- `record_columns::added_cells`をSave/Exportで共有。Text（空を含む）優先、Absentは欠落、未編集Sourceが原本IDでsource_end以後なら欠落、その他は空。末尾欠落だけ除き、中間欠落は位置を保つ空にする。Added列をSourceの境界で切らない。Saveは残存幅で単独空/全欠落を既存written_cell_checkedへ渡し、引用不能・取消を従来のエラーとして返す。
+- 新`a_split_added_row_stays_short_after_column_changes`は先頭/末尾列挿入、Added末尾Absent、列削除による全欠落、列移動、末尾明示空の6条件で期待byteとSave/Export双方を照合。既存`raw_record_split_saves_short_and_empty_rows_without_padding`へDocumentの行分割→列挿入→保存byte→Undo/Redo→全Undoを追加し、通常操作での到達を確認。
+- `cargo test -p nene-ledger-application --locked --lib`のfilter `save_planning::` / `export_planning::` / `raw_record_` / `duplicating_` / `a_source_edit_beyond`：Linuxと実Windows exe各56固有試験/延べ58実行成功。重複はSavePlanning内の複製とSource編集幅の2件。既存の幅広原本後の追加行、取消、引用不能も含む。application all-target clippy、`make lint-windows`、fmt、`make conformance`（553ファイル）、diff成功。
+- 独立読取レビューは設計時のsource_endの意味/全欠落の扱いを反映後、修正必須なし。意図的な旧失敗再現以外、新たなコンパイル/試験失敗なし。UI/OSファイル置換の実装は不変なのでGUIを再実行せず、WindowsでDocument/計画生成の対象exeを実行。仕様/依存/schema/機能状態/`#[expect]`変更なし。
