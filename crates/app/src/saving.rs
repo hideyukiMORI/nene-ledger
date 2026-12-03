@@ -302,7 +302,7 @@ pub(crate) fn export_notice_of(
     if matches!(failure, SavingFailure::Save(SaveFailure::SameAsSource)) {
         return (ExportNotice::SameFile, None);
     }
-    (ExportNotice::Failed(problem_of(failure)), None)
+    (ExportNotice::Failed(problem_of(failure, encoding)), None)
 }
 
 /// 名前を付けて保存の画面の初め（Windows）：今のファイルのフォルダと名前。新しい表はフォルダ無しと `無題.csv`。
@@ -337,7 +337,7 @@ const UNTITLED_FILE: &str = "無題.csv";
 const UNTITLED_STEM: &str = "無題";
 
 /// 保存できなかった理由のうち、状態の行で示すもの。
-pub(crate) fn problem_of(failure: &SavingFailure) -> SaveProblem {
+pub(crate) fn problem_of(failure: &SavingFailure, encoding: TextEncoding) -> SaveProblem {
     match failure {
         SavingFailure::Open(_)
         | SavingFailure::Plan(_)
@@ -356,10 +356,10 @@ pub(crate) fn problem_of(failure: &SavingFailure) -> SaveProblem {
         SavingFailure::Save(SaveFailure::Blocked(_) | SaveFailure::Replace { .. }) => {
             SaveProblem::Locked
         }
-        SavingFailure::Save(SaveFailure::Unrepresentable(text)) => text
-            .chars()
-            .next()
-            .map_or(SaveProblem::Other, SaveProblem::Unrepresentable),
+        SavingFailure::Save(SaveFailure::Unrepresentable(text)) => {
+            nene_ledger_store::encoding::first_unrepresentable(text, encoding)
+                .map_or(SaveProblem::Other, SaveProblem::Unrepresentable)
+        }
         SavingFailure::Save(SaveFailure::HardLinked(_)) => SaveProblem::HardLinked,
         SavingFailure::Save(SaveFailure::NoSpace { needed, free }) => SaveProblem::NoSpace {
             needed: *needed,
