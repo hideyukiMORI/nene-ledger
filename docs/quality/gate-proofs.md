@@ -2209,3 +2209,11 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 新`a_split_added_row_stays_short_after_column_changes`は先頭/末尾列挿入、Added末尾Absent、列削除による全欠落、列移動、末尾明示空の6条件で期待byteとSave/Export双方を照合。既存`raw_record_split_saves_short_and_empty_rows_without_padding`へDocumentの行分割→列挿入→保存byte→Undo/Redo→全Undoを追加し、通常操作での到達を確認。
 - `cargo test -p nene-ledger-application --locked --lib`のfilter `save_planning::` / `export_planning::` / `raw_record_` / `duplicating_` / `a_source_edit_beyond`：Linuxと実Windows exe各56固有試験/延べ58実行成功。重複はSavePlanning内の複製とSource編集幅の2件。既存の幅広原本後の追加行、取消、引用不能も含む。application all-target clippy、`make lint-windows`、fmt、`make conformance`（553ファイル）、diff成功。
 - 独立読取レビューは設計時のsource_endの意味/全欠落の扱いを反映後、修正必須なし。意図的な旧失敗再現以外、新たなコンパイル/試験失敗なし。UI/OSファイル置換の実装は不変なのでGUIを再実行せず、WindowsでDocument/計画生成の対象exeを実行。仕様/依存/schema/機能状態/`#[expect]`変更なし。
+
+## 175. 追加短行の表示幅も列操作後の位置で求める（2026-12-03・GitHub Issue #721）
+
+- KEEP-05・EDIT-01/03・UNDO-01・ARC-001/012・QLT-012/013。変更前aa8a604で、実Documentの生の行a,b,cをa,bとxへ分割→短行の末尾右へ列挿入→showで再読すると、追加した空列をdetail_contentがMissingと返す失敗を再現（期待Value空文字）。showのAdded行で原本幅を表位置の幅として使っていた。
+- showのAdded分岐は既存added_cells/table_idsの投影から表示幅を求める。表示用原本はその幅の空CellRowとし、編集値を焼き込まず差分層で保持。Save/Exportと違う幅計算を作らない。Source行の処理は不変。
+- 新`raw_record_split_added_empty_column_is_present_after_rereading`は分割/追加→show→詳細の空値→編集→Undo→列追加Undo/Redoを確認。新`raw_record_split_added_width_follows_moved_column_ids`は追加列を先頭へ移動し、幅2、空/x/Absentの詳細、表示用原本が空のままであることを照合。
+- `cargo test -p nene-ledger-application --locked --lib`のfilter `raw_record_` / `duplicating_` / `pasting_` / `projected_` / `a_missing_cell_is_written` / `removing_rows_keeps`：Linuxと実Windows exe各42件成功。application all-target clippy、`make lint-windows`、fmt、`make conformance`（553ファイル）、diff成功。生の行/追加行を読み直す直接境界を選んだ。
+- 初回拡張試験はConfirmが次行へ移る既存仕様を考慮せず別行の空値とnewを比較して失敗した。対象位置へ戻して照合する試験の訂正で解消、製品のカーソル動作は変更しない。局所変更は自己レビュー。描画/OSイベントの実装は不変で、新しい実窓操作は行わずWindowsのDocument対象exeで確認した。仕様/依存/schema/機能状態/`#[expect]`変更なし。
