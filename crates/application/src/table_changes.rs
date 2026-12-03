@@ -82,18 +82,36 @@ impl<'changes> TableChanges<'changes> {
         &self,
         encoding: nene_ledger_core::text_encoding::TextEncoding,
     ) -> crate::export_findings::ExportFindings {
+        self.roundtrip_findings_checked(encoding, &|| false)
+            .continue_value()
+            .unwrap_or_else(crate::export_findings::ExportFindings::none)
+    }
+
+    /// 往復注意の同じ集合とセル位置を使い、巨大値の検査中にも中止する。
+    pub fn roundtrip_findings_checked(
+        &self,
+        encoding: nene_ledger_core::text_encoding::TextEncoding,
+        stopped: &dyn Fn() -> bool,
+    ) -> core::ops::ControlFlow<(), crate::export_findings::ExportFindings> {
+        if stopped() {
+            return core::ops::ControlFlow::Break(());
+        }
         let mut found = crate::export_findings::ExportFindings::none();
         if encoding != nene_ledger_core::text_encoding::TextEncoding::ShiftJis {
-            return found;
+            return core::ops::ControlFlow::Continue(found);
         }
         for (row, column, value) in self.edits_in_table() {
-            if let nene_ledger_core::cell_value::CellValue::Text(text) = value
-                && nene_ledger_core::shift_jis_roundtrip::has_risk(text)
-            {
+            if stopped() {
+                return core::ops::ControlFlow::Break(());
+            }
+            let nene_ledger_core::cell_value::CellValue::Text(text) = value else {
+                continue;
+            };
+            if nene_ledger_core::shift_jis_roundtrip::first_risk_checked(text, stopped)?.is_some() {
                 found.add_roundtrip(row, column);
             }
         }
-        found
+        core::ops::ControlFlow::Continue(found)
     }
 
     /// 足した行の書き方。

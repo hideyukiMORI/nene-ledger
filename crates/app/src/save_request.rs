@@ -12,6 +12,13 @@ pub(crate) enum SaveRequest {
 }
 
 impl SaveRequest {
+    pub(crate) fn into_path(self) -> Option<std::path::PathBuf> {
+        match self {
+            Self::Original { .. } => None,
+            Self::As(destination) => Some(destination.path().to_path_buf()),
+        }
+    }
+
     pub(crate) fn confirmed(self) -> Self {
         match self {
             Self::Original { .. } => Self::Original { confirmed: true },

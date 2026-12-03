@@ -1968,3 +1968,16 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - ADR0025へ補足。新依存・設定スキーマ・unsafe・`#[expect]`の追加なし。同期の旧来文字コード検査、差分clone、列構造変更/原本行幅外セルの全量コピーは残る。Windowsの性能や全入力の最大取消時間は主張しない。機能状態は据置。
 - Linux対象試験：core `cell_writing` 6件・`row_export` 2件、application `save_planning` 19件、store `watched_sink` 1件・`--test saving` 21件、app `prepared_edits` 2件・`saving::tests` 13件・`exporting::tests` 6件、合計70件成功。引用出力の最終調整後は直接影響する保存/書出し/引用試験を再実行し、不変の準備/書込み停止試験は再利用。
 - Windowsは同じ対象のexeをWindowsで実行し68件成功（Unix専用保存2件なし）。専用領域と一時ドライブ割当てを用い、割当ては解除。対象4crate全targetのLinux clippy、`make lint-windows fmt-check conformance` 成功（540ファイル）。画面の操作/保存許可は変更していないため、無関係なGUI操作は繰り返していない。
+
+## 150. 通常保存の文字コード検査を背景へ移す（GitHub Issue #671・SAVE-02/04・JP-02/03・ARC-001・QLT-012/013/014）
+
+- 2026-12-03。第149節で残ったShift_JIS巨大編集値の開始前同期検査を、SaveJobの同じworkerへ移した。`spawn_prepared` は検査成功後に既存のproducerを受け、一時ファイル作成/保存先検証より前に検査する。従来の `spawn_streamed` もこの経路の検査なしwrapperで、別の保存経路を作らない。
+- 符号化不能は既存 `first_unrepresentable_checked`、往復注意はTableChangesのchecked入口を通じ同じ文字集合/現在表の位置を使う。全セルの符号化不能検査を先に行い、削除済み履歴を除く。取消と問題なしを区別し、途中件数を返さない。不能文字結果は実際の1文字だけを持ち、通知時の再符号化と巨大値cloneを避ける。画面で位置/件数を探す既存contains走査は残る。
+- Viewerの `active_save` は一回のSaveRequestを保持し、背景の往復警告だけpendingへ渡す。別名先の印は更新しない。取消/失敗/成功で要求を消費し、再保存は再検査。既存の保存値正規化・Undo基準・読み方継承は変えない。
+- `background_inspection_rejects_before_target_validation_or_temporary_creation` は存在しない親フォルダでも検査の不能/往復注意が先で、フォルダ/一時ファイルが作られないこと。`cancellation_during_background_inspection_suppresses_a_late_warning` は検査に入ったことをchannelで確認して取消し、遅い警告を破棄する。`background_checks_stop_inside_values_and_report_only_the_problem_character` は巨大値内の符号化/往復注意取消と、正常接頭辞後の😀だけを返すことを確認。
+- `a_save_warning_keeps_only_an_accepted_close_request` はSave中のAsking解除、AfterSave維持、Finished拒否と非保存中のAsking不変。`background_save_warning_preserves_after_save_and_explicit_continue_finishes` と `background_save_warning_does_not_reopen_a_finished_window` は実際の背景結果と保存/終了を照合。既存のAfterSave処理がEscを先にStayへしていた経路も修正し、`escape_cancels_saving_while_waiting_to_close_and_preserves_edits` で終了待ち解除/編集保持を確認。
+- 最終レビューで「workerが警告を確定した後・未回収でEsc」の境界を発見。修正前 `cancellation_after_completion_discards_only_an_undelivered_warning` がRoundtripCells対Cancelledで失敗。take_result/wait共通の回収で取消済み警告だけを破棄し、同試験でpoll/wait両方と保存成功/I/O失敗の保持を確認。再レビューで追加欠陥なし。
+- Linux対象フィルタ計80件の実行成功（roundtrip内のsavingとの重複を含む）：app saving14/roundtrip16/encoding_inspection9/notice1/background2/reading_memory6/start failure各1、store保存23/未回収警告1、application状態1/Esc1/Export中close4。Windowsは同じ対象78件成功（Unix専用保存2件なし）。変更していない成功条件は再利用し、未回収警告修正後は当該試験とroundtripを再実行した。
+- Windowsの実画面：Shift_JISへ読み替え、見出し¥でCtrl+S→背景警告→既定Enter取消、原本全バイト不変と編集¥保持。再度Alt+F4→保存→背景警告→明示続行で保存/終了し、見出しだけ0x5Cになった期待バイトを照合。両警告画像を目視。候補SHA-256 `713568e57d47ba4274d1ed9c653d513e49e6d6516081b4f350e70f136aea0c71`。所有プロセスは終了、一時ドライブ割当てを解除。IME/倍率の施主操作の代わりではない。
+- 対象3crateの全target Linux clippy、`make lint-windows fmt-check conformance` 成功（540ファイル）、Windows releaseビルド成功。新依存・設定スキーマ・unsafe・`#[expect]`なし。ADR0025補足、機能状態は据置。
+- 試行：最初のproducer先頭案は保存先確認/一時作成の後になりエラー順が変わるため、レビュー後worker内のstore前へ移動。既存試験の同期結果前提は背景完了待ちへ変更。通知1件/一覧2件の初回失敗は待ち不足で、修正後成功。文字列置換補助がrustfmt改行に一致せずAssertionErrorとなり、その試行は新試験0件だったため成功証拠にせず、範囲指定で再適用し実行した。ネスト・shadow・試験の複雑度lintは抑制せず整理。性能と残る同期clone/通知位置走査はbenchmarks37。

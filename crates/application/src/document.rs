@@ -465,8 +465,15 @@ impl Document {
     fn close_intent(&mut self, intent: Intent, window: WindowView) -> Option<DocumentEffect> {
         match self.closing {
             CloseState::Open => return None,
-            // 保存が終わるまで待つ（ほかの操作は受けない）。
-            CloseState::AfterSave | CloseState::Finished => return Some(DocumentEffect::Stay),
+            // 保存後終了の待機でもEscは今の保存を取り消せる。
+            CloseState::AfterSave => {
+                return Some(if self.writing.is_some() && intent == Intent::Cancel {
+                    DocumentEffect::StopSaving
+                } else {
+                    DocumentEffect::Stay
+                });
+            }
+            CloseState::Finished => return Some(DocumentEffect::Stay),
             CloseState::Asking => {}
         }
         let choice = ClosePrompt::new(window).choice_for(intent);
@@ -508,6 +515,25 @@ impl Document {
     pub fn begin_exporting(&mut self) {
         self.writing = Some(WriteKind::Export);
         self.save_progress = None;
+    }
+
+    /// 通常保存の背景検査から確認へ移る。保存後終了と編集禁止は保つ。
+    /// 終了した窓や保存していない文書には遅れた確認を出さない。
+    pub fn await_save_confirmation(&mut self) -> bool {
+        if self.writing != Some(WriteKind::Save) {
+            return false;
+        }
+        match self.closing {
+            CloseState::Finished => {
+                self.writing = None;
+                false
+            }
+            CloseState::Asking => {
+                self.closing = CloseState::Open;
+                true
+            }
+            CloseState::Open | CloseState::AfterSave => true,
+        }
     }
 
     /// 往復文字の確認へ移る。走査中の閉じる要求は保留せず解除し、編集は引き続き止める。
@@ -12232,6 +12258,58 @@ mod tests {
             edited(&document, 0, 0),
             Some(&CellValue::Text(String::from("x")))
         );
+    }
+
+    #[test]
+    fn a_save_warning_keeps_only_an_accepted_close_request() {
+        for state in [
+            CloseState::Open,
+            CloseState::Asking,
+            CloseState::AfterSave,
+            CloseState::Finished,
+        ] {
+            let mut document = editable();
+            document.closing = state;
+            assert!(!document.await_save_confirmation());
+            assert_eq!(document.close_state(), state);
+            document.begin_saving();
+            assert_eq!(
+                document.await_save_confirmation(),
+                state != CloseState::Finished
+            );
+            let wanted = if state == CloseState::Asking {
+                CloseState::Open
+            } else {
+                state
+            };
+            assert_eq!(document.close_state(), wanted);
+            assert_eq!(document.is_saving(), state != CloseState::Finished);
+        }
+    }
+
+    #[test]
+    fn escape_cancels_saving_while_waiting_to_close_and_preserves_edits() {
+        let mut document = editable();
+        typed(&mut document, "keep my edit");
+        document.apply(Intent::Confirm, normal());
+        let edits = document.edits().clone();
+        document.ask_close();
+        assert_eq!(
+            document.apply(Intent::Confirm, normal()),
+            DocumentEffect::Save
+        );
+        document.begin_saving();
+        assert_eq!(
+            document.apply(Intent::Cancel, normal()),
+            DocumentEffect::StopSaving
+        );
+        document.save_failed(SaveProblem::Cancelled);
+        assert_eq!(
+            (document.close_state(), document.is_saving()),
+            (CloseState::Open, false)
+        );
+        assert_eq!(document.edits(), &edits);
+        assert!(document.has_unsaved());
     }
 
     #[test]
