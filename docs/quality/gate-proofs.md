@@ -2112,3 +2112,10 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 新規 `rows_across_headers`5件で実際のPoint/Drag/Release意図列、見出し1〜3行・7原本行の全有効移動元/先130条件を独立した配列と照合、Undo/Redo、編集原行と追加行、切り詰めた本文の拒否と見出し/範囲外cutの許容を確認。既存 `deleting_across_header_rows`3、`duplicating_rows_adds`1、`dragging_a_selected_row_number`1、`copying_across_a_header`2、`mixed_row_edits_match`1を含むLinux/Windows各13件成功。Windows target test exeはWindows上で実行。
 - `cargo clippy -p nene-ledger-application --all-targets --locked -- -D warnings`、`make lint-windows fmt-check conformance`（551ファイル）、差分空白成功。独立読取レビューで履歴順・共有削除/コピーの同値性・複数選択cut判定に修正必須なし。FEATURES状態は据置、schema/依存/unsafe/`#[expect]`追加なし。
 - 試験準備時、ドラッグの中央丸めで無変更位置へ落としていた試行は再現証拠から除外し、1px下の移動先で再現した。CellRowの型違い、過剰ネスト/複雑度/引数数は試験側を訂正。複製Undo後の単調採番カウンタは戻らないため、RowOrder全体の内部比較を行ID順と編集値の比較に訂正した。GUI・保存I/Oの新しい実機試験、全入力/全行操作の網羅やM2完了は主張しない。
+
+## 164. 列構造変更と履歴の参照表照合（2026-12-03・GitHub Issue #699）
+
+- EDIT-03・UNDO-01・KEEP-01・QLT-012/013。`mixed_column_edits_match_a_reference_through_undo_and_redo` を追加。3行×2列の固有値（日本語を含む）から始め、固定64seedごとに32操作の列挿入・削除・移動・セル編集を行う。列数は1〜9、単列移動は先頭または末尾へ。原本列と追加列の値を独立した `Vec<Vec<String>>` の挿入・削除・移動・代入と比較する。
+- 各操作後2,048状態、全Undo2,048状態、全Redo2,048状態、16手戻して新編集した直後とRedo拒否後128状態の計6,272状態を照合。新編集後のRedo拒否は64回。Document側は列IDと編集差分＋原本から値を取り、モデルは列ID/ColumnOrder/EditHistoryを使わない。各手の前には原本を現在列順へ読み直す実経路も通す。
+- Linux/Windowsで上記1試験ずつ成功。Windows target test exeをWindows上で実行。application all-target clippy、`make lint-windows fmt-check conformance`（551ファイル）、差分空白成功。今回の条件では製品不具合は見つからず、製品動作を変更せず回帰試験だけを追加した。FEATURES状態値、schema/依存/unsafe/`#[expect]`は変更なし。
+- 全列削除、短い行の欠落セル、見出し編集、GUI、保存I/O、全操作列/全入力の網羅はこの試験では確認していない。行履歴の第161節とは対象軸が異なる。試験のみの追加なので追加の独立レビューと無関係な回帰試験は行わない。

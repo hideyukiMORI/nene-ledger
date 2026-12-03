@@ -142,7 +142,7 @@
 
 | 番号 | 機能 | フェーズ | 状態 | FR | 競合 | 根拠 |
 | --- | --- | --- | --- | --- | --- | --- |
-| UNDO-01 | 無制限の元に戻す / やり直す（一括の操作も 1 手で） | 1 | 確認済み | FR-006 | 多 | セルの書き換えの元に戻す・やり直す（Ctrl+Z・Ctrl+Y・Ctrl+Shift+Z・パレット）は GitHub Issue #75（application の `edit_history`・無作為の 500 列で全部戻すと差分が空・全部やり直すと元の差分）。保存の後も戻せる（触ったセルのファイルの値を保存した値に進める）。貼り付けの束（書き換え・足した行・足した列）を 1 手で戻すのは GitHub Issue #146（`EditStep::Batch`・ADR 0029 の決定 3）。置換の束は GitHub Issue #163（application のテスト `replacing_all_shows_the_count_first_and_undoes_in_one_step`）。施主の Windows の実機で、保存の後に戻すことも確かめた（gate-proofs 第 60 節） GitHub Issue #693：行挿入/削除/セル編集を混ぜた履歴を独立表と両OSで照合。1試験内4,736状態と64回のRedo拒否確認（gate-proofs第161節）。 |
+| UNDO-01 | 無制限の元に戻す / やり直す（一括の操作も 1 手で） | 1 | 確認済み | FR-006 | 多 | セルの書き換えの元に戻す・やり直す（Ctrl+Z・Ctrl+Y・Ctrl+Shift+Z・パレット）は GitHub Issue #75（application の `edit_history`・無作為の 500 列で全部戻すと差分が空・全部やり直すと元の差分）。保存の後も戻せる（触ったセルのファイルの値を保存した値に進める）。貼り付けの束（書き換え・足した行・足した列）を 1 手で戻すのは GitHub Issue #146（`EditStep::Batch`・ADR 0029 の決定 3）。置換の束は GitHub Issue #163（application のテスト `replacing_all_shows_the_count_first_and_undoes_in_one_step`）。施主の Windows の実機で、保存の後に戻すことも確かめた（gate-proofs 第 60 節） GitHub Issue #693：行挿入/削除/セル編集を混ぜた履歴を独立表と両OSで照合。1試験内4,736状態と64回のRedo拒否確認（gate-proofs第161節）。 GitHub Issue #699：列挿入/削除/移動/編集の6,272状態と新編集後のRedo拒否を両OSの参照表試験で照合（gate-proofs第164節）。 |
 | UNDO-02 | 操作の履歴の一覧（何をしたか・どこまで戻すか選べる） | 2 | 未着手 | FR-006 | 少 | 文献・Wrangler |
 | UNDO-03 | 未保存の変更の自動の退避と、落ちた後の復元（hot exit） | 2 | 未着手 | FR-006 | 少 | 競合・SmoothCSV |
 | UNDO-04 | 保存の前の差分の確認（何行変わるか） | 2 | 未着手 | FR-006 | 無 | 討議 B |
