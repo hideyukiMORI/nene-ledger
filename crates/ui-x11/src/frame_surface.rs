@@ -104,7 +104,7 @@ fn draw(context: &Context, command: &DrawCommand, zoom: ZoomLevel) -> Result<(),
             context.clip();
             set_color(context, *color);
             context.move_to(f64::from(baseline.x()), f64::from(baseline.y()));
-            context.show_text(text)?;
+            crate::cairo_text::show(context, text)?;
             context.restore()?;
         }
         DrawCommand::TextSpan {
@@ -164,8 +164,8 @@ fn span(
     context.set_font_size(size);
     // 端は画素に丸める（にじまない）。
     let origin = f64::from(baseline.x());
-    let left = (origin + context.text_extents(head)?.x_advance()).round();
-    let right = (origin + context.text_extents(through)?.x_advance()).round();
+    let left = (origin + crate::cairo_text::advance(context, head)?).round();
+    let right = (origin + crate::cairo_text::advance(context, through)?).round();
     add_rect(context, band);
     context.clip();
     context.rectangle(
@@ -179,7 +179,7 @@ fn span(
     context.paint()?;
     set_color(context, ink);
     context.move_to(origin, f64::from(baseline.y()));
-    context.show_text(text)?;
+    crate::cairo_text::show(context, text)?;
     context.restore()?;
     Ok(())
 }
@@ -300,5 +300,56 @@ mod tests {
         assert!(metrics.half_width() > 0);
         assert!(metrics.line_height() >= metrics.ascent());
         assert!(metrics.ascent() > 0);
+    }
+    #[test]
+    fn noncharacter_advances_match_cursor_metrics_at_every_zoom() {
+        for percent in [50, 67, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300] {
+            let zoom = ZoomLevel::from_percent(percent).unwrap();
+            let expected = measure_advances(zoom).unwrap();
+            let surface = ImageSurface::create(Format::Rgb24, 1, 1).unwrap();
+            let context = Context::new(&surface).unwrap();
+            set_font(&context, content_size(zoom));
+            for character in ['\0', '\u{fdd0}', '\u{fffe}', '\u{1fffe}', '\u{10ffff}'] {
+                let text = character.to_string();
+                let actual = subpixels(crate::cairo_text::advance(&context, &text).unwrap());
+                assert_eq!(actual, expected.of(character), "{percent}% {character:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_noncharacter_span_uses_original_byte_ranges_and_stays_inside_the_band() {
+        let text = "A\u{10ffff}日本語\0B";
+        let surface = ImageSurface::create(Format::Rgb24, 1, 1).unwrap();
+        let context = Context::new(&surface).unwrap();
+        set_font(&context, FONT_SIZE);
+        let start = 1;
+        let end = text.len() - 1;
+        let left = to_pixels(crate::cairo_text::advance(&context, &text[..start]).unwrap());
+        let right = to_pixels(crate::cairo_text::advance(&context, &text[..end]).unwrap());
+        let frame = Frame::new(
+            PixelSize::new(200, 8),
+            vec![DrawCommand::TextSpan {
+                baseline: PixelPoint::new(0, 3),
+                text: String::from(text),
+                start,
+                end,
+                band: PixelRect::new(PixelPoint::new(0, 1), PixelSize::new(200, 2)),
+                color: Color::new(255, 255, 255),
+                ink: Color::new(255, 255, 255),
+                role: TextRole::Content,
+            }],
+        );
+        let painted = paint(&frame, ZoomLevel::hundred()).unwrap();
+        painted
+            .with_data(|bytes| {
+                let pixel = |x: u32, y: usize| bytes[y * 800 + usize::try_from(x).unwrap() * 4];
+                assert_eq!(pixel(left - 1, 1), 0);
+                assert_eq!(pixel(left, 1), 255);
+                assert_eq!(pixel(right - 1, 2), 255);
+                assert_eq!(pixel(right, 1), 0);
+                assert_eq!((pixel(left, 0), pixel(left, 3)), (0, 0));
+            })
+            .unwrap();
     }
 }
