@@ -6511,10 +6511,7 @@ impl Document {
         let cell = |&(cells, body_row): &(&'cells CellRow, u64), table| {
             let line = self.line_of(body_row);
             let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
-            let source = match self.column_id(table) {
-                ColumnId::Source(column) => cells.get(column).unwrap_or(""),
-                ColumnId::Added(_) => "",
-            };
+            let source = self.source_cell(table, cells);
             self.overlaid_cell(row, table, source)
         };
         let text = tsv_cells(body, columns, MAX_COPY_BYTES, cell)?;
@@ -6544,10 +6541,9 @@ impl Document {
             .flat_map(|(cells, body)| {
                 let line = self.line_of(body);
                 let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
-                let arranged = self.arranged(cells);
                 tables
                     .iter()
-                    .filter_map(|&table| self.cleared_cell((row, table), &arranged))
+                    .filter_map(|&table| self.cleared_cell((row, table), cells))
                     .collect::<Vec<_>>()
             })
             .collect()
@@ -6558,16 +6554,25 @@ impl Document {
     fn cleared_cell(
         &self,
         (row, table): (RowId, usize),
-        cells: &[String],
+        cells: &CellRow,
     ) -> Option<(CellChange, String)> {
         let id = self.column_id(table);
-        let source = cells.get(table).cloned().unwrap_or_default();
-        let shown = match self.edits.get(row, id) {
-            Some(CellValue::Text(text)) => text.clone(),
-            Some(CellValue::Absent) => return None,
-            None => source.clone(),
-        };
-        (!shown.is_empty()).then(|| (CellChange::new(row, id, shown, String::new()), source))
+        let source = self.source_cell(table, cells);
+        let shown = self.overlaid_cell(row, table, source);
+        (!shown.is_empty()).then(|| {
+            (
+                CellChange::new(row, id, String::from(shown), String::new()),
+                String::from(source),
+            )
+        })
+    }
+
+    /// 現在の表位置から原本セルを借用する。追加列と原本に無いセルは空。
+    fn source_cell<'cells>(&self, table: usize, cells: &'cells CellRow) -> &'cells str {
+        match self.column_id(table) {
+            ColumnId::Source(column) => cells.get(column).unwrap_or(""),
+            ColumnId::Added(_) => "",
+        }
     }
 
     /// 選んだ範囲が変わっていれば集計を作り直す（VIEW-14）。1 つのセルなら出さない。
@@ -13019,6 +13024,74 @@ mod tests {
             document.edits.get(RowId::Source(0), ColumnId::Source(0)),
             Some(&CellValue::Absent)
         );
+        document.apply(Intent::Cut, normal());
+        assert_eq!(document.copy_text(0, &rows, &[]).unwrap(), copied);
+        let clears = document.cut.take().unwrap().into_clears();
+        let originals: Vec<(&str, &str)> = clears
+            .iter()
+            .map(|(change, original)| (change.before(), original.as_str()))
+            .collect();
+        assert_eq!(
+            originals,
+            [
+                ("new", ""),
+                ("<added>", ""),
+                ("edited", "second"),
+                ("short", "short")
+            ]
+        );
+    }
+
+    #[test]
+    fn projected_cut_retains_only_selected_nonempty_cells() {
+        let large = "x".repeat(MAX_COPY_BYTES * 2);
+        let rows = [CellRow::new(&[large.as_str(), "tiny"])];
+        let mut document = indexed_editable();
+        document.selection = Selection::at(CellPosition::new(0, 1));
+        document.apply(Intent::Cut, normal());
+        assert_eq!(
+            document.copy_text(0, &rows, &[]).unwrap().as_str(),
+            "tiny\r\n"
+        );
+        let clears = document.cut.take().unwrap().into_clears();
+        assert_eq!(clears.len(), 1);
+        assert_eq!(clears[0].0.column(), ColumnId::Source(1));
+        assert_eq!(clears[0].0.before(), "tiny");
+        assert_eq!(clears[0].1, "tiny");
+        assert!(document.edits.is_empty());
+        assert_eq!(rows[0].get(0), Some(large.as_str()));
+    }
+
+    /// 選んだセルの元が大きいときはUndo用の原本を省略しない。Absentと空値は消す対象にしない。
+    #[test]
+    fn projected_cut_keeps_large_original_for_small_edit_but_not_absent_or_empty() {
+        let large = "x".repeat(MAX_COPY_BYTES * 2);
+        let rows = [CellRow::new(&[large.as_str()])];
+        let mut document = indexed_editable();
+        for value in [
+            CellValue::Text(String::from("small")),
+            CellValue::Absent,
+            CellValue::Text(String::new()),
+        ] {
+            document
+                .edits
+                .set(RowId::Source(0), ColumnId::Source(0), value.clone());
+            document.apply(Intent::Cut, normal());
+            let copied = document.copy_text(0, &rows, &[]).unwrap();
+            let clears = document.cut.take().unwrap().into_clears();
+            if copied.as_str() == "small\r\n" {
+                assert_eq!(clears.len(), 1);
+                assert_eq!(clears[0].0.before(), "small");
+                assert_eq!(clears[0].1, large);
+            } else {
+                assert_eq!(copied.as_str(), "\r\n");
+                assert!(clears.is_empty());
+            }
+            assert_eq!(
+                document.edits.get(RowId::Source(0), ColumnId::Source(0)),
+                Some(&value)
+            );
+        }
     }
 
     #[test]
