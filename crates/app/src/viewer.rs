@@ -1257,6 +1257,17 @@ impl Viewer {
 
     /// パレットが開いている間の意図。どのキーもパレットへ渡し、表には届けない（Issue #41）。
     fn palette_intent(&mut self, intent: Intent, view: WindowView) -> Option<ClipboardText> {
+        if intent == Intent::Copy
+            && self
+                .palette
+                .as_ref()
+                .is_some_and(|open| open.state().mode() == PaletteMode::EncodingIssues)
+        {
+            if !self.encoding_current() {
+                return None;
+            }
+            return self.palette.as_ref()?.state().copy_encoding_candidate();
+        }
         // 確かめの間に条件を替えたら、確かめをやめるだけでなく、その場で数え直す（GitHub Issue #299）。
         let recount =
             matches!(intent, Intent::FindToggle(_)) && !self.document.replace_detail().is_empty();
@@ -2688,6 +2699,39 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         panic!("encoding inspection did not finish");
+    }
+
+    #[test]
+    fn encoding_candidate_copy_preserves_edits_and_rejects_a_changed_source() {
+        let original = b"id,name\r\n1,keep\r\n";
+        let path = fixture("encoding-candidate-copy", original);
+        let mut viewer = roundtrip_viewer(&path);
+        viewer.inspect_encoding();
+        finish_encoding_inspection(&mut viewer);
+        let before = viewer.document.edits().clone();
+        assert_eq!(
+            viewer
+                .palette_intent(Intent::Copy, window())
+                .unwrap()
+                .as_str(),
+            "\\"
+        );
+        assert_eq!(*viewer.document.edits(), before);
+        assert!(viewer.pending_save.is_none());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        std::fs::write(&path, b"outside,changed\r\n").unwrap();
+        assert!(viewer.palette_intent(Intent::Copy, window()).is_none());
+        assert!(
+            viewer
+                .palette
+                .as_ref()
+                .unwrap()
+                .state()
+                .copy_encoding_candidate()
+                .is_none()
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

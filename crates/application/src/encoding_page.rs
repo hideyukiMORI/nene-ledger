@@ -25,6 +25,18 @@ impl EncodingPage {
         }
     }
 
+    /// 保持したページだけに候補を付ける。全件の計数・並び・位置は変えない。
+    #[must_use]
+    pub fn with_candidates<F>(mut self, mut candidate: F) -> Self
+    where
+        F: FnMut(EncodingIssue) -> Option<crate::encoding_candidate::EncodingCandidate>,
+    {
+        for issue in &mut self.issues {
+            *issue = issue.with_candidate(candidate(*issue));
+        }
+        self
+    }
+
     /// 全件の種類別件数。
     #[must_use]
     pub const fn findings(&self) -> ExportFindings {

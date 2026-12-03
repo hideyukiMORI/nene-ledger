@@ -1981,3 +1981,17 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - Windowsの実画面：Shift_JISへ読み替え、見出し¥でCtrl+S→背景警告→既定Enter取消、原本全バイト不変と編集¥保持。再度Alt+F4→保存→背景警告→明示続行で保存/終了し、見出しだけ0x5Cになった期待バイトを照合。両警告画像を目視。候補SHA-256 `713568e57d47ba4274d1ed9c653d513e49e6d6516081b4f350e70f136aea0c71`。所有プロセスは終了、一時ドライブ割当てを解除。IME/倍率の施主操作の代わりではない。
 - 対象3crateの全target Linux clippy、`make lint-windows fmt-check conformance` 成功（540ファイル）、Windows releaseビルド成功。新依存・設定スキーマ・unsafe・`#[expect]`なし。ADR0025補足、機能状態は据置。
 - 試行：最初のproducer先頭案は保存先確認/一時作成の後になりエラー順が変わるため、レビュー後worker内のstore前へ移動。既存試験の同期結果前提は背景完了待ちへ変更。通知1件/一覧2件の初回失敗は待ち不足で、修正後成功。文字列置換補助がrustfmt改行に一致せずAssertionErrorとなり、その試行は新試験0件だったため成功証拠にせず、範囲指定で再適用し実行した。ネスト・shadow・試験の複雑度lintは抑制せず整理。性能と残る同期clone/通知位置走査はbenchmarks37。
+
+## 151. 文字コード問題の置換候補を参考情報として示す（GitHub Issue #673）
+
+2026-12-03。SAVE-04・JP-03・FR-023・ARC-001/007/011・QLT-012/013。候補の生成、一覧表示、コピーだけを追加し、編集・保存は既存の明示操作に任せる。
+
+- `cargo test --locked -p nene-ledger-core shift_jis_roundtrip` 2件、`-p nene-ledger encoding_` 15件、`-p nene-ledger-application encoding_` 15件、同 `palette_layout` 7件、Linux計39件成功。Windows向け同対象をビルドし、Windows上で同39件成功。小窓の期待値修正後は影響するapplication22件だけを再実行し、core/app17件の成功を再利用した。
+- `encoding_candidates_use_the_actual_mapping_and_stable_readback` はShift_JIS/EUC-JPの写像差候補と実読戻し、Windows-1252の対象依存、逆提案なしを確認。`encoding_candidates_do_not_guess_names_emoji_or_already_stable_text` は絵文字・固有名・既に安定した文字やUnicode出力で不要な候補を出さないことを確認。符号化失敗の数値文字参照は候補にしない。
+- 既存の全件計数・100件ページ・追加/移動行列・見出し・世代照合・原本変更試験を再利用。候補はページ確定後に保持する問題の1文字だけから作り、候補用に全文を再走査しない。
+- `encoding_candidate_copy_is_reference_only_and_stale_pages_cannot_copy` はコピー/Enter移動と検査中・失敗後の拒否、`encoding_candidate_copy_preserves_edits_and_rejects_a_changed_source` は実ファイルの原本不変・差分保持・保存許可なし・外部変更後のコピー拒否を確認。
+- `encoding_candidate_hint_preserves_navigation_and_fits_before_the_issue_rows` は通常窓と640×240の小窓で候補と問題行が収まることを確認。独立レビューで固定5行が小窓の問題行を押し出すP2を発見し、修正前の失敗試験を残した。高さに応じ補足を1〜5行に縮め、候補と意味への注意を優先した。再レビュー追加欠陥なし。
+- Windows実行候補のSHA-256 `5e23cdbd7241472ee9f692ded0878abbc1708e383587c28da42a17ae0286f5ee`。Shift_JISを選び、見出しU+301Cの候補U+FF5Eをコピー、640×240へ縮小してEnter移動後も見出しU+301Cを保持、絵文字の候補なしでクリップボードを保持、U+00A5の読戻し候補U+005Cをコピー、原本全バイト不変を実操作で確認。通常/小窓/候補なしの画像も確認した。IMEや施主自身の手応えの代わりにはしない。
+- 対象core/application/app全target clippy、`make lint-windows fmt-check conformance` 成功（542ファイル）。依存・設定スキーマ・unsafe・`#[expect]`追加なし。ADR0036とFEATURESへ説明を追記。機能状態は限定候補の適用範囲を残して記録する。
+- 試行記録：最初のpackage名誤りを訂正。小窓修正後は省略文言の古い期待値でLinux/Windowsとも失敗し、表示方針に合わせて修正。後続成功コマンドの終了値で先行失敗を見落とした報告も訂正し、以後は失敗で後続を止めた。引数5/4のlintは寸法の組へまとめ、抑制せず解消。
+- 費用はbenchmarks38。候補は同じ意味の保証でもセル全体の問題解消でもない。一般的なUnicode正規化や似た漢字の辞書は導入せず、候補なしが正常な結果になる。候補後も往復注意が残る場合があり、保存前検査を省略しない。

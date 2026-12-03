@@ -35,17 +35,32 @@ pub fn first_risk_checked<P: Fn() -> bool>(
     core::ops::ControlFlow::Continue(None)
 }
 
-const fn risk(character: char) -> bool {
-    matches!(
-        character,
-        '\u{301C}' | '\u{FF5E}' // 波ダッシュ・全角チルダ（8160）
-        | '\u{2016}' | '\u{2225}' // 二重縦線（8161）
-        | '\u{2212}' | '\u{FF0D}' // マイナス（817C）
-        | '\u{00A2}' | '\u{FFE0}' // セント（8191）
-        | '\u{00A3}' | '\u{FFE1}' // ポンド（8192）
-        | '\u{00AC}' | '\u{FFE2}' // 否定（81CA）
-        | '\u{00A5}' | '\u{203E}' // 円記号・上線は5C・7Eへ符号化される
-    )
+/// JISとCP932で同じ符号位置に対応する6対。警告と候補の由来を一つに保つ。
+const MAPPING_PAIRS: [(char, char); 6] = [
+    ('\u{301C}', '\u{FF5E}'),
+    ('\u{2016}', '\u{2225}'),
+    ('\u{2212}', '\u{FF0D}'),
+    ('\u{00A2}', '\u{FFE0}'),
+    ('\u{00A3}', '\u{FFE1}'),
+    ('\u{00AC}', '\u{FFE2}'),
+];
+
+/// 写像差の相方。符号化可能性や意味の同一性は保証しない（ADR 0036）。
+#[must_use]
+pub fn mapping_partner(character: char) -> Option<char> {
+    MAPPING_PAIRS.iter().find_map(|&(jis, cp932)| {
+        if character == jis {
+            Some(cp932)
+        } else if character == cp932 {
+            Some(jis)
+        } else {
+            None
+        }
+    })
+}
+
+fn risk(character: char) -> bool {
+    mapping_partner(character).is_some() || matches!(character, '\u{00A5}' | '\u{203E}')
 }
 
 #[cfg(test)]

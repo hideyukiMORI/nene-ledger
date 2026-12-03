@@ -80,6 +80,43 @@ pub(crate) fn issue_name(issue: EncodingIssue) -> String {
     )
 }
 
+/// 選択した最初の問題文字の参考情報。候補の閲覧を編集と混同しない。
+pub(crate) fn candidate_lines(issue: EncodingIssue) -> [String; 4] {
+    use crate::encoding_candidate::EncodingCandidate;
+    let (candidate, reason) = match issue.candidate() {
+        Some(EncodingCandidate::Readback(character)) => (Some(character), "読み戻し"),
+        Some(EncodingCandidate::Mapping(character)) => (Some(character), "写像差"),
+        None => (None, ""),
+    };
+    let first = candidate.map_or_else(
+        || String::from("置換候補なし"),
+        |character| {
+            format!(
+                "置換候補「{character}」U+{:04X} · {reason}",
+                u32::from(character)
+            )
+        },
+    );
+    let second = if candidate.is_some() {
+        "別の文字です。同じ意味かは確認してください"
+    } else {
+        match issue.kind() {
+            EncodingIssueKind::Unrepresentable(_) => "元の字を保つには UTF-8 で別形式書き出し",
+            EncodingIssueKind::Roundtrip(_) => "受け取り側による文字の違いに注意してください",
+        }
+    };
+    [
+        first,
+        String::from(second),
+        String::from("最初の問題文字のみ。直した後も保存前に再検査"),
+        String::from(if candidate.is_some() {
+            "Ctrl+C は候補コピー · 編集・検索置換は Esc 後"
+        } else {
+            "Enter は移動のみ。編集・検索置換は Esc 後に"
+        }),
+    ]
+}
+
 pub(crate) const fn page_name(request: EncodingPageRequest) -> &'static str {
     match request {
         EncodingPageRequest::First => "最初の100件へ",

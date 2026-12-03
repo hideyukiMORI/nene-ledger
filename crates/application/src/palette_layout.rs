@@ -134,7 +134,8 @@ impl PaletteLayout {
             inner_width,
             field_height,
         );
-        let (second, hint) = below_field(palette.mode(), field, row_height, padding);
+        let (second, hint) =
+            below_field(palette.mode(), field, (row_height, padding), size.height());
         let list_top = second
             .or(hint)
             .map_or(bottom(field), bottom)
@@ -355,8 +356,8 @@ fn first_shown(palette: &CommandPalette, visible: usize) -> usize {
 fn below_field(
     mode: PaletteMode,
     field: PixelRect,
-    row_height: u32,
-    padding: u32,
+    (row_height, padding): (u32, u32),
+    window_height: u32,
 ) -> (Option<PixelRect>, Option<PixelRect>) {
     let (left, width) = (field.origin().x(), field.size().width());
     let second = matches!(mode, PaletteMode::Replace { .. }).then(|| {
@@ -367,9 +368,19 @@ fn below_field(
             field.size().height(),
         )
     });
-    let hint = mode
-        .has_hint()
-        .then(|| rect(left, bottom(field), width, row_height));
+    let hint = mode.has_hint().then(|| {
+        let rows = if mode == PaletteMode::EncodingIssues {
+            (window_height
+                .saturating_sub(bottom(field))
+                .saturating_sub(row_height)
+                .saturating_sub(padding.saturating_mul(2))
+                / row_height.max(1))
+            .clamp(1, 5)
+        } else {
+            1
+        };
+        rect(left, bottom(field), width, row_height.saturating_mul(rows))
+    });
     (second, hint)
 }
 

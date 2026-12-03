@@ -90,7 +90,9 @@ impl EncodingSnapshot {
         if control.stopped() {
             return Err(EncodingCheckFailure::Cancelled);
         }
-        Ok(collector.finish())
+        Ok(collector.finish().with_candidates(|issue| {
+            crate::encoding_candidates::candidate(issue, self.target.encoding())
+        }))
     }
 
     pub(crate) fn check_source(&self) -> Result<(), EncodingCheckFailure> {
