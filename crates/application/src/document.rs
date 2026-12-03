@@ -3652,11 +3652,7 @@ impl Document {
         for change in &columns {
             self.column_step_taken(change, redo);
         }
-        self.notice = Some(if redo {
-            Notice::Redone(cells)
-        } else {
-            Notice::Undone(cells)
-        });
+        self.notice = Some(batch_history_notice(&flat, cells, redo));
         let mut effect = DocumentEffect::Stay;
         if let Some(change) = columns.first() {
             effect = self.after_columns_changed(change.at(), window);
@@ -7935,6 +7931,59 @@ const fn keeps_cut(intent: Intent) -> bool {
     }
 }
 
+/// 行/列だけの移動は、セル数0ではなく移した軸の数で知らせる。
+fn batch_history_notice(steps: &[&EditStep], cells: usize, redo: bool) -> Notice {
+    if let Some(count) = moved_row_count(steps) {
+        return Notice::Rows(if redo {
+            RowsNotice::Redone(count)
+        } else {
+            RowsNotice::Undone(count)
+        });
+    }
+    if let Some(count) = moved_column_count(steps) {
+        return Notice::Columns(if redo {
+            ColumnsNotice::Redone(count)
+        } else {
+            ColumnsNotice::Undone(count)
+        });
+    }
+    if redo {
+        Notice::Redone(cells)
+    } else {
+        Notice::Undone(cells)
+    }
+}
+
+/// 移動を表す行だけの束なら、削除と挿入が同じ正の行数になる。
+fn moved_row_count(steps: &[&EditStep]) -> Option<u64> {
+    let (added, removed) = steps
+        .iter()
+        .try_fold((0_u64, 0_u64), |(added, removed), step| {
+            let change = step.row_change()?;
+            Some(match change {
+                RowChange::Inserted { .. } => (added.saturating_add(change.count()), removed),
+                RowChange::Removed { .. } => (added, removed.saturating_add(change.count())),
+            })
+        })?;
+    (added > 0 && added == removed).then_some(added)
+}
+
+/// 移動を表す列だけの束なら、削除と挿入が同じ正の列数になる。
+fn moved_column_count(steps: &[&EditStep]) -> Option<usize> {
+    let (added, removed) =
+        steps
+            .iter()
+            .try_fold((0_usize, 0_usize), |(added, removed), step| {
+                let change = step.column_change()?;
+                Some(if change.adds() {
+                    (added.saturating_add(change.count()), removed)
+                } else {
+                    (added, removed.saturating_add(change.count()))
+                })
+            })?;
+    (added > 0 && added == removed).then_some(added)
+}
+
 /// 束を開いた手の並び（束の中の束も開く）。
 fn flattened(steps: &[EditStep]) -> Vec<&EditStep> {
     steps
@@ -11595,6 +11644,62 @@ mod tests {
     }
 
     #[test]
+    fn undo_column_move_restores_distinct_automatic_widths() {
+        let mut document = three();
+        document.widths.widen_to(1, 8);
+        document.widths.widen_to(2, 15);
+        let before = document.widths.columns().to_vec();
+        document.move_columns_in_file(2..=2, 0, normal());
+        assert_eq!(document.widths.columns(), [before[2], before[0], before[1]]);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.widths.columns(), before);
+        document.apply(Intent::Redo, normal());
+        assert_eq!(document.widths.columns(), [before[2], before[0], before[1]]);
+    }
+
+    #[test]
+    fn undo_column_move_reports_columns_instead_of_zero_cells() {
+        let mut document = three();
+        document.move_columns_in_file(2..=2, 0, normal());
+        document.apply(Intent::Undo, normal());
+        assert_eq!(
+            document.notice,
+            Some(Notice::Columns(ColumnsNotice::Undone(1)))
+        );
+        document.apply(Intent::Redo, normal());
+        assert_eq!(
+            document.notice,
+            Some(Notice::Columns(ColumnsNotice::Redone(1)))
+        );
+    }
+
+    #[test]
+    fn undo_row_move_across_headers_reports_body_rows_once() {
+        let (mut document, _) = two_header_rows();
+        document.move_rows_in_file(0..=1, 3, normal());
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.notice, Some(Notice::Rows(RowsNotice::Undone(2))));
+        document.apply(Intent::Redo, normal());
+        assert_eq!(document.notice, Some(Notice::Rows(RowsNotice::Redone(2))));
+    }
+
+    #[test]
+    fn undo_column_block_move_reports_its_columns_once() {
+        let mut document = three();
+        document.move_columns_in_file(0..=1, 3, normal());
+        document.apply(Intent::Undo, normal());
+        assert_eq!(
+            document.notice,
+            Some(Notice::Columns(ColumnsNotice::Undone(2)))
+        );
+        document.apply(Intent::Redo, normal());
+        assert_eq!(
+            document.notice,
+            Some(Notice::Columns(ColumnsNotice::Redone(2)))
+        );
+    }
+
+    #[test]
     fn manual_column_width_keeps_latest_resize_through_move_history() {
         let mut document = three();
         widen_column(&mut document, 0);
@@ -13860,12 +13965,14 @@ mod tests {
         let mut document = pasted_past_the_edges();
         assert!(document.has_unsaved());
         document.apply(Intent::Undo, normal());
+        assert_eq!(document.notice, Some(Notice::Undone(4)));
         assert!(document.edits().is_empty());
         assert_eq!(document.widths().columns().len(), 2);
         assert!(!document.has_unsaved());
         // カーソルは貼った左上（消えた行と列ではない）。
         assert_eq!(document.selection().cursor(), CellPosition::new(2, 1));
         document.apply(Intent::Redo, normal());
+        assert_eq!(document.notice, Some(Notice::Redone(4)));
         assert_eq!(document.widths().columns().len(), 3);
         let changes = document.changes();
         let corner = (

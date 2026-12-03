@@ -2129,3 +2129,12 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - core/application all-target clippy、Windows lint、fmt-check、conformance551ファイル、差分空白、Windows release build成功。設計レビューで保存中ドラッグの再採番を確認し、実装読取レビューは修正必須なし。impl Trait引数禁止lintは明示genericへ直し、抑制追加なし。
 - Windowsの実窓でも列aを調整して末尾へ移し、Undo/Redo/保存を実施。画像の見出し罫線の間隔は、初期 `[46,46,46]`、調整 `[127,46,46]`、移動 `[46,46,127]`、Undo `[127,46,46]`、Redo/保存 `[46,46,127]` px。移動前後の見出しと画像を目視確認し、罫線位置も機械照合した。保存前原本不変、保存後は `b,c,a` と対応する本文2行の値・CRLFが完全一致。
 - 機能状態値、schema/依存/unsafe/`#[expect]`は変更なし。全倍率・全入力・手で触る感触や全条件の性能は主張しない。削除済み列の手動幅はUndo用に保存成功またはResetWidthsまで保持する。
+
+## 166. 行列移動の履歴通知（2026-12-03・GitHub Issue #703）
+
+- EDIT-03・UNDO-01・ADR0027・QLT-012/013。変更前44ef2dbのWindows実窓で列移動Undoの通知が「元に戻しました（0セル）」になることを観測し、Document試験で `Some(Undone(0))` 対 `Columns(Undone(1))` の失敗を再現した。
+- 行だけ/列だけのBatchで、挿入と削除が同じ正の件数である移動に既存Rows/ColumnsのUndone/Redone通知を使う。見出しを跨ぐ複数の行削除区間も合計し、削除と挿入を二重に数えない。混合Batch・セル変更・片側だけの構造Batchは従来のセル通知を維持。履歴・値・幅・再読込の適用処理は変更しない。
+- 自動幅を戻す順序も調査したが不具合ではなかった。幅3/8/15の列移動Undo/Redo試験は変更前から成功し、EditHistory::undo_stepが実行順へ並べ替えたBatchを返すため幅も正しい順序で戻ると確認。順序は修正せず退行試験を残した。
+- Linux/Windows各12件成功：`undo_column`3（通知2/自動幅1）、`undo_row_move`1、`deleting_across_header_rows`3、`one_undo_takes_back_a_paste`1、`duplicating_a_column`1、`splitting_a_column_adds`1、`joining_columns_writes`1、`raw_record_splitting_and_trimming`1。貼付けのUndo/Redoは既存の4セル通知を明示照合。Windows target test exeをWindows上で実行。
+- application all-target clippy、Windows lint、fmt-check、conformance551ファイル、差分空白、Windows release成功。Windows実窓で列移動→Undo/Redoの画像を目視し「元に戻しました（1列）」「やり直しました（1列）」を確認、原本は不変だった。
+- 小さい通知判定の修正なので追加独立レビューと無関係な全件回帰は行っていない。FEATURES状態値、schema/依存/unsafe/`#[expect]`追加なし。全操作列・全入力やM2完了は主張しない。
