@@ -3,6 +3,7 @@
 //! `x11rb` の窓に、`cairo` の画面外の面（`ImageSurface`）で描き終えたフレームを転送する（ADR 0002 の決定 3・ADR 0016）。
 //! 🔴 配置も表示の文字列も判断しない。application が作ったフレームを順に描くだけ（ARC-011）。
 
+mod cairo_text;
 mod chrome_action;
 mod cursor_shape;
 mod drop_step;

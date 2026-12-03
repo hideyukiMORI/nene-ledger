@@ -1924,3 +1924,17 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - `make fmt-check lint lint-windows conformance` 成功（535ファイル）。独立読取レビューはprefixの非EOF契約・取消最終確認・目印・書込み側借用を確認。最終レビューで重大欠陥なし、件数0の説明を明示する軽微指摘を反映した。
 - 試行：producer引数追加後の旧テストclosureをcompilerが検出し修正。往復検査closure/試験loopの過剰ネストをlintが検出し、検査と試験補助関数を分離。Markのprivate constructorをappから使う案はcompileで拒否され、完全行の次の目印をscanのRecordWindowへ集約した。抑制やゲート緩和なし。初回有界化の再走査による時間増加、ビルド並行の測定やり直しもbenchmarks33へ記録。
 - ADR0036に実装補足を追加。依存・設定スキーマ・機能状態・unsafe・`#[expect]`の追加なし。巨大編集値や全位置の最大取消時間、Windowsの性能は未測定。
+
+
+## 147. 非文字を含む値でX11の描画を終了させない（GitHub Issue #666・ARC-001/011・QLT-012・KEEP-01）
+
+- 2026-12-03。#665の字体調査中、UTF-8 CSV `id,memo\n1,<U+10FFFF>\n` またはU+FFFEでX11版がexit1・`Cairo(InvalidString)`になることを実測した。通常文字と絵文字の対照は生存、すべて原本不変。独立したcairo呼出しも非文字66個すべてを拒否。埋込みNULはcairo-rsのC文字列変換が受け取れないため同じ境界で保護する。
+- `ui-x11::cairo_text` が通常区間と非文字/NULを借用したまま分ける。通常区間は従来の描画、非文字は枠を直接描く。元の文字列やUTF-8位置は変えない。Text、TextSpan全体、範囲のhead/through幅はこの同じ境界を使い、固定の安全な字体計測は従来のまま。
+- 枠の送り幅はCharAdvancesの未計測字と同じ「0」/「国」、1/64画素への丸めと上限を用いる。clipと色を引き継ぎ、線幅を復元し、次の字の位置を明示して進める。値を別の字に置換したり、原本へ書いたりしない。
+- `every_noncharacter_and_nul_are_isolated_without_poisoning_cairo`：66個とNULを先頭・末尾・連続・通常文字に混ぜ、幅と描画位置一致、続く通常文字描画、元文字列不変。`ordinary_text_is_borrowed_as_one_run_and_keeps_its_measurement`：ASCII/和文/絵文字/結合文字/非文字隣接コードポイントを保つ。
+- `noncharacter_advances_match_cursor_metrics_at_every_zoom`：50/67/80/90/100/110/125/150/175/200/250/300%でカーソル幅と一致。`a_noncharacter_span_uses_original_byte_ranges_and_stays_inside_the_band`：`A + U+10FFFF + 日本語 + NUL + B` の元バイト範囲を選択し、背景の左右端とclip外の画素を確認。
+- `cargo test -p nene-ledger-ui-x11 cairo_text` 2件、`... frame_surface` 6件（既存描画4件を含む）、すべて成功。`cargo clippy -p nene-ledger-ui-x11 --all-targets --locked`、`make fmt-check conformance` 成功（536ファイル）、Linux releaseビルド成功。対象はX11描画だけなのでWindowsの試験と無関係な操作は再実行していない。
+- 実機X11：非文字66個＋NULのセルと、U+FFFE入りファイル名で生存。表/編集欄からの実クリップボードは元値と完全一致、検索欄への貼付後も生存、原本全バイト不変。表・編集・検索の画像を確認。候補SHA-256 `acf245f4134c8e56722973d55f4d7b9745838d6e66461d31234cac6dee11ec61`。専用プロセス/Xvfbは終了した。
+- 独立読取レビューで描画/測定の集約、clip/パス/状態、位置・量子化、割当てを確認し、具体的欠陥なし。大量の非文字は1字ずつ枠を描くコストがありbenchmarks34に記録。未対応の字体を補う#665とは切り分けた。
+- 試行：字体probeでcairo-rsのtext_to_glyphsを3要素と仮定してcompile失敗、実APIの2要素へ訂正。そのprobeの非文字でInvalidStringを発見し、製品で再現した。最初の描画案はglyph0を幅に縮尺する形、レビュー助言を受け字体に依存しない枠へ整理。lintが試験の結合文字リテラルの非NFCを検出し、同じ値のUnicodeエスケープへ変更。ゲート緩和・抑制なし。
+- ADR0016へ実装補足。依存・設定スキーマ・unsafe・`#[expect]`追加なし。セル値や機能状態は変更しない。一般文字の字体fallback、複雑な組版、Windowsの描画変更は含めない。
