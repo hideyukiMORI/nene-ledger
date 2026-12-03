@@ -121,7 +121,7 @@ use crate::table_view::TableView;
 use crate::thumb_state::ThumbState;
 use crate::totals_request::TotalsRequest;
 use crate::track_side::TrackSide;
-use crate::tsv::{parse_tsv, tsv};
+use crate::tsv::{parse_tsv, tsv_cells};
 use crate::unrepresentable_notice::UnrepresentableNotice;
 use crate::view_row::ViewRow;
 use crate::window_view::WindowView;
@@ -6442,17 +6442,11 @@ impl Document {
         // 書き換えたセルは、書き換えた値でコピーする（画面と同じ）。
         // 切り取りの元のファイルの値は、並べ直す前の原本の行から読む（並べ直した行を並べ直さない・GitHub Issue #153）。
         let source_rows = rows;
-        // タブ区切りはセルごとの文字列で作る（写すのは読んだ範囲の分だけ）。
-        let rows: Vec<Vec<String>> = if self.edits.is_empty() && self.columns.is_whole() {
-            rows.iter().map(CellRow::to_strings).collect()
-        } else {
-            self.overlaid(first_record, rows)
-        };
-        let kept: Vec<(&[String], u64)> = self
-            .body_cells(first_record, &rows)
+        // 選択した行だけを借用する。列の値は各形式の生成時に差分と重ね、選択外を複製しない。
+        let kept: Vec<(&CellRow, u64)> = self
+            .body_cells(first_record, rows)
             .into_iter()
             .zip(top..)
-            .map(|(cells, body)| (cells.as_slice(), body))
             .filter(|&(_, body)| shape.has_row(body))
             .collect();
         let cut = kept
@@ -6462,17 +6456,16 @@ impl Document {
                 cuts.iter().any(|cut| cut.record() == line)
             })
             .count();
-        let body: Vec<&[String]> = kept.into_iter().map(|(cells, _)| cells).collect();
-        if body.is_empty() {
+        if kept.is_empty() {
             self.notice = Some(Notice::NothingToCopy);
             return None;
         }
         let columns = self.source_columns(shape.columns());
-        let Some(clipboard) = self.copy_formats(&body, &columns) else {
+        let Some(clipboard) = self.copy_formats(&kept, &columns) else {
             self.notice = Some(Notice::TooLargeToCopy);
             return None;
         };
-        let rows_copied = u64::try_from(body.len()).unwrap_or(u64::MAX);
+        let rows_copied = u64::try_from(kept.len()).unwrap_or(u64::MAX);
         if let Some(range) = cutting {
             let clears = self.cut_cells(range, first_record, source_rows);
             self.cut = Some(CutMark::new(
@@ -6510,16 +6503,25 @@ impl Document {
     }
 
     /// OSへ渡す表の二形式。内部ドラッグは従来どおりTSVだけ。
-    fn copy_formats(
-        &self,
-        body: &[&[String]],
+    fn copy_formats<'cells>(
+        &'cells self,
+        body: &[(&'cells CellRow, u64)],
         columns: &[core::ops::RangeInclusive<usize>],
     ) -> Option<ClipboardText> {
-        let text = tsv(body, columns, MAX_COPY_BYTES)?;
+        let cell = |&(cells, body_row): &(&'cells CellRow, u64), table| {
+            let line = self.line_of(body_row);
+            let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
+            let source = match self.column_id(table) {
+                ColumnId::Source(column) => cells.get(column).unwrap_or(""),
+                ColumnId::Added(_) => "",
+            };
+            self.overlaid_cell(row, table, source)
+        };
+        let text = tsv_cells(body, columns, MAX_COPY_BYTES, cell)?;
         if matches!(self.frame, FrameDrag::Dropping(_)) {
             return Some(ClipboardText::new(text));
         }
-        let html = crate::clipboard_html::table_html(body, columns, MAX_COPY_BYTES)?;
+        let html = crate::clipboard_html::table_html(body, columns, MAX_COPY_BYTES, cell)?;
         Some(ClipboardText::table(text, html))
     }
 
@@ -6754,7 +6756,7 @@ impl Document {
                 (0..cells.len().max(width))
                     .map(|column| {
                         let cell = cells.get(column).map_or("", String::as_str);
-                        self.overlaid_cell(row, column, cell)
+                        String::from(self.overlaid_cell(row, column, cell))
                     })
                     .collect()
             })
@@ -6762,11 +6764,16 @@ impl Document {
     }
 
     /// 行 `row` の列 `column` の、書き換えを重ねた値。
-    fn overlaid_cell(&self, row: RowId, column: usize, cell: &str) -> String {
+    fn overlaid_cell<'cell>(
+        &'cell self,
+        row: RowId,
+        column: usize,
+        cell: &'cell str,
+    ) -> &'cell str {
         match self.edits.get(row, self.column_id(column)) {
-            Some(CellValue::Text(value)) => value.clone(),
-            Some(CellValue::Absent) => String::new(),
-            None => String::from(cell),
+            Some(CellValue::Text(value)) => value,
+            Some(CellValue::Absent) => "",
+            None => cell,
         }
     }
 
@@ -12936,6 +12943,82 @@ mod tests {
             assert_eq!(document.history.revision(), revision);
         }
         assert!(document.cut.is_some());
+    }
+
+    /// 選択外の原本値と編集値が上限より大きくても、小さい選択だけを両形式へ出す。
+    #[test]
+    fn projected_copy_skips_large_unselected_source_and_edit_values() {
+        let large = "x".repeat(MAX_COPY_BYTES * 2);
+        let rows = [CellRow::new(&[large.as_str(), "tiny"])];
+        let mut document = indexed_editable();
+        document.selection = Selection::at(CellPosition::new(0, 1));
+        for edited in [false, true] {
+            if edited {
+                document.edits.set(
+                    RowId::Source(0),
+                    ColumnId::Source(0),
+                    CellValue::Text(large.clone()),
+                );
+            }
+            let revision = document.content_revision();
+            let copied = document.copy_text(0, &rows, &[]).unwrap();
+            assert_eq!(copied.as_str(), "tiny\r\n");
+            let html = copied.html().unwrap();
+            assert_eq!(html.matches("<td ").count(), 1);
+            assert!(html.contains("x:str=\"tiny\""));
+            assert_eq!(document.content_revision(), revision);
+            assert_eq!(rows[0].get(0), Some(large.as_str()));
+        }
+        assert_eq!(
+            document.edits.get(RowId::Source(0), ColumnId::Source(0)),
+            Some(&CellValue::Text(large))
+        );
+    }
+
+    /// 表位置と原本IDは別。物理移動に表示順を重ね、追加・Absent・短い行を含めて確かめる。
+    #[test]
+    fn projected_copy_resolves_column_ids_and_added_rows_before_both_formats() {
+        let mut document = indexed_editable();
+        document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
+        let added_column = document.column_id(0);
+        let moved = document.columns.remove(2, 1);
+        document.columns.restore(0, moved);
+        // 表 [S1, A, S0]、表示 [A, S0, S1]。
+        document.order = vec![1, 2, 0];
+        let added_row = document.rows.insert(0, 1)[0];
+        for (row, column, value) in [
+            (added_row, added_column, "new"),
+            (RowId::Source(0), added_column, "<added>"),
+            (RowId::Source(0), ColumnId::Source(1), "edited"),
+        ] {
+            document
+                .edits
+                .set(row, column, CellValue::Text(String::from(value)));
+        }
+        document
+            .edits
+            .set(RowId::Source(0), ColumnId::Source(0), CellValue::Absent);
+        let rows = [
+            CellRow::new::<&str>(&[]),
+            CellRow::new(&["original", "second"]),
+            CellRow::new(&["short"]),
+        ];
+        document.selection = Selection::at(CellPosition::new(0, 0))
+            .moved(CellPosition::new(2, 2), SelectionMode::Extend);
+        let copied = document.copy_text(0, &rows, &[]).unwrap();
+        assert_eq!(
+            copied.as_str(),
+            "new\t\t\r\n<added>\t\tedited\r\n\tshort\t\r\n"
+        );
+        let html = copied.html().unwrap();
+        assert_eq!(html.matches("<td ").count(), 9);
+        assert!(html.find("&lt;added&gt;").unwrap() < html.find("edited").unwrap());
+        assert!(!html.contains("original"));
+        assert!(!html.contains("second"));
+        assert_eq!(
+            document.edits.get(RowId::Source(0), ColumnId::Source(0)),
+            Some(&CellValue::Absent)
+        );
     }
 
     #[test]
