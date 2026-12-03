@@ -2224,3 +2224,10 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 新`an_edited_blank_row_moved_after_cr_stays_a_separate_record`は無編集/空文字/x/comma/quote/セル内LFの6条件で、期待保存byte列と再読3レコードを照合。通常Doubled CSVが対象。Plain/Backslashの空行表現の制約はADR0024で既に明記されたもので、今回仕様を変更しない。
 - `cargo test -p nene-ledger-application --locked --lib`のfilter `an_edited_blank_row_moved` / `an_empty_row_after_a_carriage` / `rows_added_after_an_unterminated` / `cells_beyond_a_short_row`：Linux/実Windows exe各4件成功。application all-target clippy、fmt、`make conformance`（553ファイル）、diff成功。最初の新テストコメントのdoc_markdown1件を規約どおりに直し、抑制なしで解消。
 - 変更は試験と文書だけ。Windows UI lintや実窓操作は行わず、今回の新しいapplication試験をWindowsで実行した。仕様/依存/schema/機能状態/`#[expect]`変更なし。混在終端のすべての操作や引用不能方言まで保証する結果ではない。
+
+## 177. 追加行の投影の幅探索と割当てを減らす（2026-12-03・GitHub Issue #725）
+
+- SAVE-01・KEEP-05・ARC-001/012・QLT-012/013/014。`record_columns::added_cells`の正典経路を維持し、未編集Sourceだけで必要になる末尾境界を遅延計算する。結果のベクトルを一つにし、最後の存在セルの次位置を記録して末尾欠落を除く。Text空文字/未編集Addedは存在、中間欠落は位置を保持し、Save/Export/Document表示の意味は不変。
+- 新`unedited_source_cells_keep_the_short_row_boundary_after_moving_columns`は未編集Source/文字列/末尾Absentの短行と、列移動/Added/範囲外未編集Sourceの組合せを照合。既存の列挿入/削除/全欠落/明示空、生の行分割・保存・Undo/Redoも再検証。
+- `cargo test -p nene-ledger-application --locked --lib`のfilter `record_columns::` / `save_planning::` / `export_planning::` / `raw_record_` / `duplicating_`：Linux/実Windows exe各60固有試験、延べ61実行成功（SavePlanning内の複製1件が重複）。application all-target clippy、`make lint-windows`、fmt、`make conformance`（553ファイル）、diff成功。独立読取レビュー必須修正なし、指摘された遅延計算境界を新試験で明示。
+- 性能の対象・値・限界はbenchmarks第49節。初回計測器は合法な0byte原本コピーも拒否して失敗し、計測器を訂正した。製品試験の失敗ではない。UI/OS置換不変のためGUIは繰り返さず、Windows対象exeで確認。仕様/依存/schema/機能状態/`#[expect]`変更なし。
