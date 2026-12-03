@@ -486,26 +486,28 @@ fn save_with_os(
     .map(|_stamp| ())
 }
 
-/// 編集値を、正典の符号化と表示用復号で読み戻した文字へ写す（引用の前に使う）。
+/// 編集値を、正典の符号化と表示用復号で読み戻した文字へ写し、変化したかを返す（引用の前に使う）。
 /// Unicodeは値を保つ。削除済み行などの書かれていない符号化不能値は触らない。
-pub(crate) fn normalize_saved_value(value: &mut String, encoding: TextEncoding) {
+pub(crate) fn normalize_saved_value(value: &mut String, encoding: TextEncoding) -> bool {
     match encoding {
         TextEncoding::Utf8
         | TextEncoding::Utf8WithBom
         | TextEncoding::Utf16Le
         | TextEncoding::Utf16LeWithBom
         | TextEncoding::Utf16Be
-        | TextEncoding::Utf16BeWithBom => return,
+        | TextEncoding::Utf16BeWithBom => return false,
         TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252 => {}
     }
     let Some(bytes) = encoded(value, encoding) else {
-        return;
+        return false;
     };
     let decoded = nene_ledger_scan::decoding::decode(encoding, &bytes);
-    if decoded.text() != value {
+    let changed = decoded.text() != value;
+    if changed {
         value.clear();
         value.push_str(decoded.text());
     }
+    changed
 }
 
 #[cfg(test)]
