@@ -21,7 +21,7 @@ use nene_ledger_core::save_plan::SavePlan;
 
 use crate::added_row_shape::AddedRowShape;
 use crate::located_record::LocatedRecord;
-use crate::record_columns::RecordColumns;
+use crate::record_columns::{RecordColumns, added_cells};
 use crate::record_lookup::RecordLookup;
 use crate::save_plan_failure::SavePlanFailure;
 use crate::table_changes::TableChanges;
@@ -392,15 +392,14 @@ fn added_line<F>(
 ) -> Result<String, SavePlanFailure<F>> {
     let delimiter = char::from(dialect.delimiter().byte());
     let mut line = String::new();
-    for (column, &id) in columns.iter().enumerate() {
+    let values = added_cells(edits, RowId::Added(added), columns);
+    let width = values.len().max(1);
+    for column in 0..width {
         if column > 0 {
             line.push(delimiter);
         }
-        let value = match edits.get(RowId::Added(added), id) {
-            Some(CellValue::Text(text)) => text.as_str(),
-            Some(CellValue::Absent) | None => "",
-        };
-        let lone_empty = value.is_empty() && columns.len() == 1;
+        let value = values.get(column).copied().unwrap_or("");
+        let lone_empty = value.is_empty() && width == 1;
         let cell =
             written_cell_checked(value, lone_empty, (&dialect, shape.line_ending()), stopped)
                 .map_err(|failure| match failure {
@@ -682,6 +681,81 @@ mod tests {
         )
         .unwrap();
         assert_eq!(apply(input, &plan), b"a,,b\n");
+    }
+
+    #[test]
+    fn a_split_added_row_stays_short_after_column_changes() {
+        let mut left = ColumnOrder::whole();
+        left.insert(0, 1);
+        let mut right = ColumnOrder::whole();
+        right.insert(3, 1);
+        let mut removed = ColumnOrder::whole();
+        removed.remove(0, 1);
+        let mut moved = ColumnOrder::whole();
+        let block = moved.remove(0, 1);
+        moved.restore(2, block);
+        for (columns, extra, expected) in [
+            (left.clone(), None, ",a,b,c\n,new\n"),
+            (right.clone(), None, "a,b,c,\nnew,,,\n"),
+            (
+                right,
+                Some((ColumnId::Added(0), CellValue::Absent)),
+                "a,b,c,\nnew\n",
+            ),
+            (removed, None, "b,c\n\"\"\n"),
+            (moved, None, "b,c,a\n,,new\n"),
+            (
+                left,
+                Some((ColumnId::Source(2), text(""))),
+                ",a,b,c\n,new,,\n",
+            ),
+        ] {
+            assert_eq!(short_added_output(&columns, extra), expected.as_bytes());
+        }
+    }
+
+    fn short_added_output(columns: &ColumnOrder, extra: Option<(ColumnId, CellValue)>) -> Vec<u8> {
+        let input = b"a,b,c\n";
+        let mut rows = RowOrder::whole();
+        let added = rows.insert(1, 1)[0];
+        let mut edits = CellEdits::empty();
+        edits.set(added, ColumnId::Source(0), text("new"));
+        edits.set(added, ColumnId::Source(1), CellValue::Absent);
+        edits.set(added, ColumnId::Source(2), CellValue::Absent);
+        if let Some((column, value)) = extra {
+            edits.set(added, column, value);
+        }
+        let changes = TableChanges::new(
+            (&rows, columns),
+            &edits,
+            AddedRowShape::new(columns.len(3), LineEnding::Lf),
+        );
+        let plan = save_plan(
+            changes,
+            &mut InMemory { input, lookups: 0 },
+            u64::try_from(input.len()).unwrap(),
+            Dialect::rfc4180(),
+        )
+        .unwrap();
+        let mut exported = SavePlan::empty();
+        crate::export_planning::write_export(
+            changes,
+            (
+                &mut InMemory { input, lookups: 0 },
+                Dialect::rfc4180(),
+                |bytes: &[u8]| String::from_utf8(bytes.to_vec()).unwrap(),
+            ),
+            crate::export_shape::ExportShape::new(
+                Dialect::rfc4180(),
+                nene_ledger_core::quote_policy::QuotePolicy::AsNeeded,
+                LineEnding::Lf,
+            ),
+            &mut exported,
+        )
+        .unwrap();
+        let saved = apply(input, &plan);
+        assert_eq!(saved, apply(input, &exported));
+        saved
     }
 
     fn narrow_document() -> (crate::document::Document, crate::window_view::WindowView) {

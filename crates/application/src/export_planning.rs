@@ -20,7 +20,7 @@ use nene_ledger_core::value::value;
 use crate::export_findings::ExportFindings;
 use crate::export_shape::ExportShape;
 use crate::located_record::LocatedRecord;
-use crate::record_columns::RecordColumns;
+use crate::record_columns::{RecordColumns, added_cells};
 use crate::record_lookup::RecordLookup;
 use crate::save_plan_failure::SavePlanFailure;
 use crate::table_changes::TableChanges;
@@ -328,20 +328,13 @@ where
         for &added in rows {
             let row = RowId::Added(added);
             let row_width = self.edits.added_width(row, width);
-            // 表示列数と原本の列番号は別。末尾Absentが無い通常行には、原本列の上限を設けない。
-            let source_end = self.edits.added_width(row, usize::MAX);
             let columns = self.restructured.as_mut().map_or_else(
                 || (0..row_width).map(ColumnId::Source).collect(),
                 |columns| columns.for_source(0).to_vec(),
             );
-            let cells = columns
-                .iter()
-                .map(|&column| match (self.edits.get(row, column), column) {
-                    (Some(CellValue::Text(text)), _) => Some(text.clone()),
-                    (Some(CellValue::Absent), _) => None,
-                    (None, ColumnId::Source(index)) if index >= source_end => None,
-                    (None, ColumnId::Source(_) | ColumnId::Added(_)) => Some(String::new()),
-                })
+            let cells = added_cells(self.edits, row, &columns)
+                .into_iter()
+                .map(|value| Some(String::from(value)))
                 .collect();
             self.row(cells, (false, true))?;
         }

@@ -17064,6 +17064,18 @@ mod tests {
         );
         assert_eq!(document.view_row(1).unwrap().cells().len(), 1);
         assert_eq!(document.view_row(2).unwrap().cells().len(), 1);
+        document.selection = Selection::at(CellPosition::new(0, 0));
+        document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
+        let inserted = b",one,two,three\r\n,a,b\r\n,x\n,\n,\"keep\",001,\r";
+        assert_eq!(raw_saved(&document, original), inserted);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(
+            raw_saved(&document, original),
+            b"one,two,three\r\na,b\r\nx\n\"\"\n\"keep\",001,\r"
+        );
+        document.apply(Intent::Redo, normal());
+        assert_eq!(raw_saved(&document, original), inserted);
+        document.apply(Intent::Undo, normal());
         document.apply(Intent::Undo, normal());
         assert_eq!(raw_saved(&document, original), original);
     }
