@@ -41,6 +41,9 @@ pub trait Session {
     /// 利用者の意図。`view` は今の窓（1 画面の大きさを決める）。コピーなら、クリップボードに置く文字列を返す。
     fn intent(&mut self, intent: Intent, view: WindowView) -> Option<ClipboardText>;
 
+    /// `intent`が返した文字列をOSへ置けたか。次のイベントより前に同期して一度だけ呼ぶ。
+    fn clipboard_written(&mut self, succeeded: bool);
+
     /// IME の確定前の文字列が変わった（`None` で消えた・ADR 0026 の決定 4）。編集中のセルの中に描く。
     fn compose(&mut self, preedit: Option<Preedit>, view: WindowView);
 

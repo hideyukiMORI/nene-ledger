@@ -324,17 +324,14 @@ pub fn notice_status(notice: Notice) -> String {
         Notice::CopyAwaitsIndex => String::from(
             "ファイルの終わりまでの行を数え終えてからコピーしてください（索引を作っています）",
         ),
+        Notice::CopyFailed => String::from("クリップボードへコピーできませんでした"),
         Notice::NothingToCopy => String::from("コピーする行がありません"),
         Notice::Zoom(level) => format!("文字の大きさ {}%", level.percent()),
         Notice::ReadingMemory(memory) => reading_memory_status(memory),
         Notice::SettingsUnsaved => {
             String::from("設定を保存できませんでした（この起動の間だけ有効）")
         }
-        Notice::Theme { name, position } => format!(
-            "配色 {name}（{} / {}）",
-            position.saturating_add(1),
-            nene_ledger_core::theme_catalog::COUNT
-        ),
+        Notice::Theme { name, position } => theme_status(name, position),
         Notice::Frozen { columns: 0 } => String::from("列の固定を外しました"),
         Notice::Frozen { columns } => {
             format!("左の {columns} 列を固定しました（横に動いても残ります）")
@@ -376,6 +373,15 @@ pub fn notice_status(notice: Notice) -> String {
         Notice::Outside(outside) => outside_status(outside),
         Notice::Trim(trimmed) => trim_status(trimmed),
     }
+}
+
+/// 配色の名前とカタログ内の位置。
+fn theme_status(name: &str, position: usize) -> String {
+    format!(
+        "配色 {name}（{} / {}）",
+        position.saturating_add(1),
+        nene_ledger_core::theme_catalog::COUNT
+    )
 }
 
 /// 読み方の記憶の失敗。原本の操作の成否とは区別する。

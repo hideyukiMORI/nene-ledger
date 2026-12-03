@@ -71,6 +71,7 @@ pub mod export_line;
 pub mod export_notice;
 pub mod export_planning;
 pub mod export_shape;
+mod field_clipboard;
 pub mod file_stamp;
 mod find_area;
 pub mod find_bound;

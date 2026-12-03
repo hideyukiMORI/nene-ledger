@@ -149,16 +149,13 @@ impl CellEditor {
         self.field = self.field.deleted();
     }
 
-    /// 選んだ字を取り出す。`cut` なら欄から消す。選択が無ければ `None` で、欄は変えない（GitHub Issue #474）。
-    pub fn take_selection(&mut self, cut: bool) -> Option<String> {
+    /// 選んだ字を取り出す。選択が無ければ `None`。欄は変えない。
+    #[must_use]
+    pub fn selected_text(&self) -> Option<String> {
         if !self.field.caret().has_selection() {
             return None;
         }
-        let text = self.field.selected_text().to_owned();
-        if cut {
-            self.field = self.field.deleted();
-        }
-        Some(text)
+        Some(self.field.selected_text().to_owned())
     }
 
     /// 字を打っている所。
