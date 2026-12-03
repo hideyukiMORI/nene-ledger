@@ -83,3 +83,9 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 日英の掲載下書きを現行機能へ照合した。「瞬時」の無条件な速度保証を外し、型の自動変換をしないことと文字コードの往復変化を区別する。通常保存のバイト保持は編集や行・列構造変更の影響がない原本行について説明し、保存後Undoは通常セル編集と構造変更で異なることを明記した。全部置換の件数/条件の確認を、未実装の行ごとのプレビュー表と混同しない。
 
 根拠は[機能一覧](../FEATURES.md)のSAVE-04/UNDO-01/FIND-02/SORT-01、[保存の規則](../adr/0025-save-by-replacement-and-windows-locks.md)、[行列操作と保存後の履歴](../adr/0027-row-and-column-insert-delete.md)、検証記録の第140〜180節。掲載文の「次の提出候補」は版番号や公開の決定ではない。Partner Centerへ転記する前に、実際に提出する候補と照合する。
+
+## WACK補助の結果ファイル（GitHub Issue #735）
+
+`tools/wack.ps1`はreset/testの終了コードが非0なら停止する。報告はMSIXと同じフォルダの`<パッケージ名>.<実行ごとのGUID>.wack.xml`へ残し、最後に場所を表示する。過去のXMLを今回の合格根拠として読まず、以前の報告も削除しない。Windows PowerShellで直接実行できるようBOM付きUTF-8を維持する。
+
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools\wack-test.ps1`は実WACKを起動しない補助スクリプトの試験。これが成功しても、MSIXのWACK検査やStore認定が済んだことにはならない（gate-proofs第181節）。

@@ -2255,3 +2255,13 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 対象窓をCloseMainWindowで通常終了し、今回作った登録だけRemove-AppxPackageで解除。再照会で登録/実行processなし、専用CSVのSHA256 `7fa950b24efc0f312dc84145ab5749784c08d65cf604cf10e60b52c095e28894`不変を確認。既存の利用者ファイル/設定を試験入力にしていない。
 - 初回の補助スクリプトはheredoc終端の誤りで実行に至らず、修正後の初回登録は`-DisableDevelopmentMode`を誤指定して0x80073CF9で拒否された。開発登録として同フラグを外して成功。製品の不具合とは扱わない。
 - WACKの道具は存在するが現プロセスは管理者権限ではなく、WACKは実行していない。署名済みMSIXの通常インストール/更新、正式Identity、Store提出/認定/公開の証拠ではない。今回production/仕様/schema/依存/機能状態/`#[expect]`変更なし。
+
+## 181. WACK補助の失敗伝播と報告の分離（2026-12-03・GitHub Issue #735）
+
+対象は`tools/wack.ps1`。実WACKやStore認定の合格を示す検証ではない（QLT-001/QLT-012/QLT-013）。Windows PowerShellでappcertの呼出し先だけを終了コード9のstubへ差し替え、以前の固定名XMLにPASSを置くと、修正前は古いPASSを表示して終了0となった。
+
+修正はreset/test直後の終了コード検査と、GUID付き報告名への分離。既存XMLは削除しない。PowerShell 5系の直接実行で日本語を正しく読むため、スクリプトと試験をBOM付きUTF-8にした。BOMなしで新試験を直接実行した初回は日本語の誤読による構文エラーとなり、BOM追加後に成功した。
+
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools\wack-test.ps1`をWindowsで実行し5条件成功。reset失敗/test失敗/報告欠落/不正XMLは終了1でPASSを表示せず、正常XMLは終了0でPASSを表示する。各条件で以前の固定名XMLのSHA-256不変を確認し、reset失敗後にtestを実行しないこと、正常時に今回のXMLが独立して残ることも検査した。試験は専用TEMP配下にstubと結果を残し、appcert自体は起動しない。
+
+試験ドライバの最初の再現はUNC作業ディレクトリによるcmdの警告で停止したため、専用のWindows TEMPを作業ディレクトリにして切り分けた。製品のRustコード・機能状態・設定形式・依存・`#[expect]`に変更はない。実WACKの結果XMLの網羅的な解釈や認定の合否は、このstub試験では確認していない。
