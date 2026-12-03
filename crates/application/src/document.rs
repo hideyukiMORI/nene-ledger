@@ -2087,6 +2087,11 @@ impl Document {
             self.commit_edit();
             return DocumentEffect::Stay;
         }
+        // 範囲入力も貼り付けと同じ入力byte上限。複製・原本読み取りより前に断り、欄を残す（ADR 0029 決定 6）。
+        if editor.field().text().len() > MAX_PASTE_BYTES {
+            self.notice = Some(Notice::Paste(PasteNotice::TooLarge));
+            return DocumentEffect::Stay;
+        }
         let value = String::from(editor.field().text());
         self.pasting = None;
         let Some(plan) = self.paste_plan_in(range, alloc::vec![alloc::vec![value]]) else {
@@ -13289,6 +13294,94 @@ mod tests {
         assert!(document.editing_cell().is_none(), "欄は閉じる");
         document.apply(Intent::Undo, normal());
         assert!(document.edits().is_empty(), "1 手で戻る");
+    }
+
+    #[test]
+    fn ctrl_enter_rejects_more_than_64_mib_and_keeps_the_field() {
+        let mut document = indexed_editable();
+        document.apply(
+            Intent::Move {
+                step: CursorStep::Down,
+                mode: SelectionMode::Extend,
+            },
+            normal(),
+        );
+        document.apply(Intent::Type('x'), normal());
+        let value = "a".repeat(MAX_PASTE_BYTES);
+        document.editor.as_mut().unwrap().insert(&value);
+        let revision = document.history.revision();
+        assert_eq!(
+            document.editor().unwrap().field().text().len(),
+            MAX_PASTE_BYTES + 1
+        );
+        assert_eq!(
+            document.apply(Intent::FillSelection, normal()),
+            DocumentEffect::Stay
+        );
+        assert_eq!(
+            document.editor().unwrap().field().text().len(),
+            MAX_PASTE_BYTES + 1
+        );
+        assert_eq!(document.history.revision(), revision);
+        assert!(document.edits().is_empty());
+        assert!(document.pasting.is_none());
+        assert!(document.filling.is_none());
+        assert_eq!(document.notice, Some(Notice::Paste(PasteNotice::TooLarge)));
+    }
+
+    #[test]
+    fn ctrl_enter_accepts_exactly_64_mib_and_returns_the_field_if_reading_fails() {
+        let mut document = indexed_editable();
+        document.apply(
+            Intent::Move {
+                step: CursorStep::Down,
+                mode: SelectionMode::Extend,
+            },
+            normal(),
+        );
+        document.apply(Intent::Type('x'), normal());
+        let value = "a".repeat(MAX_PASTE_BYTES - 1);
+        document.editor.as_mut().unwrap().insert(&value);
+        assert_eq!(
+            document.apply(Intent::FillSelection, normal()),
+            DocumentEffect::ReadPasted {
+                first_line: 0,
+                count: 2
+            }
+        );
+        assert!(document.editor().is_none());
+        assert!(document.edits().is_empty());
+        document.paste_unread();
+        assert_eq!(
+            document.editor().unwrap().field().text().len(),
+            MAX_PASTE_BYTES
+        );
+        assert!(document.edits().is_empty());
+    }
+
+    #[test]
+    fn ctrl_enter_limits_utf8_bytes_instead_of_character_count() {
+        let mut document = indexed_editable();
+        document.apply(
+            Intent::Move {
+                step: CursorStep::Down,
+                mode: SelectionMode::Extend,
+            },
+            normal(),
+        );
+        document.apply(Intent::Type('漢'), normal());
+        let value = "漢".repeat(MAX_PASTE_BYTES / 3);
+        document.editor.as_mut().unwrap().insert(&value);
+        assert_eq!(
+            document.apply(Intent::FillSelection, normal()),
+            DocumentEffect::Stay
+        );
+        let field = document.editor().unwrap().field().text();
+        assert!(field.len() > MAX_PASTE_BYTES);
+        assert!(field.chars().count() < MAX_PASTE_BYTES);
+        assert!(document.edits().is_empty());
+        assert!(document.pasting.is_none());
+        assert_eq!(document.notice, Some(Notice::Paste(PasteNotice::TooLarge)));
     }
 
     /// 1 つのセルなら動かずに確定するだけ。編集していなければ何もしない。
