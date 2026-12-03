@@ -2265,3 +2265,13 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 `powershell -NoProfile -ExecutionPolicy Bypass -File tools\wack-test.ps1`をWindowsで実行し5条件成功。reset失敗/test失敗/報告欠落/不正XMLは終了1でPASSを表示せず、正常XMLは終了0でPASSを表示する。各条件で以前の固定名XMLのSHA-256不変を確認し、reset失敗後にtestを実行しないこと、正常時に今回のXMLが独立して残ることも検査した。試験は専用TEMP配下にstubと結果を残し、appcert自体は起動しない。
 
 試験ドライバの最初の再現はUNC作業ディレクトリによるcmdの警告で停止したため、専用のWindows TEMPを作業ディレクトリにして切り分けた。製品のRustコード・機能状態・設定形式・依存・`#[expect]`に変更はない。実WACKの結果XMLの網羅的な解釈や認定の合否は、このstub試験では確認していない。
+
+## 182. MSIX版変換の範囲と不正入力（2026-12-03・GitHub Issue #737）
+
+`tools/msix.sh version`の算術前に正規形と桁数/成分上限を検査し、変換後buildも65535以下に限る。versionモードの引数不足/過多と変換失敗は構築へ進まず終了する。写像そのものはADR0035決定3のまま（QLT-001/QLT-012）。
+
+修正前は`65536.1.0`→`65536.1.99.0`、`0.1.655`→`0.1.65599.0`と範囲外を受理し、`0.1.18446744073709551616`は整数あふれで`0.1.99.0`へ写った。`0.1.0-`も正式版として受理した。先頭ゼロの08を算術へ渡すとエラー後に構築側へ流れ、隔離したコピーではCargo.tomlがないため終了101となった。実パッケージの構築は実行していない。
+
+修正後に`bash -n tools/msix.sh tools/msix-check.sh`と`make msix-check`成功。既存7例に上下限/巨大数/不正形を加えた27例、引数不足/過多2例、現在版`0.1.0-preview.3`→`0.1.3.0`を確認した。patch655のpreview35はbuild65535として受理し、preview36と正式版は拒否。別のCargo呼出し記録stubで、引数不足/過多/patch08/preview08/巨大patch/末尾hyphenの6条件すべて終了1・標準出力空・Cargo未呼出を確認した。
+
+範囲の根拠は[MicrosoftのPackage Identity仕様](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/package-identity-overview)。これはStore提出条件全体の検証ではない。[Store向け版番号要件](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering?pivots=store-installer-msix)ではmajor非0も必要であり、現在の0.xはローカル試験用。提出版を勝手に変更せず、提出前の判断としてStore手順へ明記した。製品コード/機能状態/設定形式/依存/抑制は不変。

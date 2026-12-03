@@ -13,27 +13,40 @@ CARGO="${CARGO:-cargo}"
 # 正式の版は 99 にする（0.1.0-preview.1 → 0.1.1.0・0.1.0-preview.2 → 0.1.2.0・0.1.0 → 0.1.99.0・0.1.1 → 0.1.199.0）。
 # SemVer の順と同じ順になる（先行版の番号は 1〜98）。
 msix_version() {
-  local semver="$1" core pre major minor patch number
-  core="${semver%%-*}"
-  pre=""
-  [ "${core}" != "${semver}" ] && pre="${semver#*-}"
-  IFS=. read -r major minor patch <<< "${core}"
-  for part in "${major}" "${minor}" "${patch}"; do
-    [[ "${part}" =~ ^[0-9]+$ ]] || { echo "msix: 版 ${semver} を読めない" >&2; return 1; }
-  done
-  if [ -z "${pre}" ]; then
-    number=99
-  elif [[ "${pre}" =~ ^preview\.([0-9]+)$ ]] && [ "${BASH_REMATCH[1]}" -ge 1 ] && [ "${BASH_REMATCH[1]}" -le 98 ]; then
-    number="${BASH_REMATCH[1]}"
-  else
+  local semver="$1" major minor patch number build part
+  # 算術評価の前に正規形と桁数を限定する。先頭ゼロ/巨大数をBashへ渡さない。
+  if [[ ! "${semver}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-preview\.([1-9][0-9]?))?$ ]]; then
+    echo "msix: 版 ${semver} を写せない（X.Y.Z または X.Y.Z-preview.1〜98）" >&2
+    return 1
+  fi
+  major="${BASH_REMATCH[1]}"
+  minor="${BASH_REMATCH[2]}"
+  patch="${BASH_REMATCH[3]}"
+  number="${BASH_REMATCH[5]:-99}"
+  if [ -n "${BASH_REMATCH[4]}" ] && [ "${number}" -gt 98 ]; then
     echo "msix: 先行版は preview.1〜preview.98 だけ写せる（${semver}）" >&2
     return 1
   fi
-  echo "${major}.${minor}.$((patch * 100 + number)).0"
+  for part in "${major}" "${minor}" "${patch}"; do
+    if [ "${#part}" -gt 5 ] || [ "${part}" -gt 65535 ]; then
+      echo "msix: 版 ${semver} はMSIXの範囲を超える" >&2
+      return 1
+    fi
+  done
+  build=$((patch * 100 + number))
+  if [ "${build}" -gt 65535 ]; then
+    echo "msix: 版 ${semver} のbuild ${build} は65535を超える" >&2
+    return 1
+  fi
+  echo "${major}.${minor}.${build}.0"
 }
 
 if [ "${1:-}" = "version" ]; then
-  msix_version "$2"
+  if [ "$#" -ne 2 ]; then
+    echo "msix: versionには版を1つ指定する" >&2
+    exit 1
+  fi
+  msix_version "$2" || exit 1
   exit 0
 fi
 

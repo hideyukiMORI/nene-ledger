@@ -89,3 +89,9 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 `tools/wack.ps1`はreset/testの終了コードが非0なら停止する。報告はMSIXと同じフォルダの`<パッケージ名>.<実行ごとのGUID>.wack.xml`へ残し、最後に場所を表示する。過去のXMLを今回の合格根拠として読まず、以前の報告も削除しない。Windows PowerShellで直接実行できるようBOM付きUTF-8を維持する。
 
 `powershell -NoProfile -ExecutionPolicy Bypass -File tools\wack-test.ps1`は実WACKを起動しない補助スクリプトの試験。これが成功しても、MSIXのWACK検査やStore認定が済んだことにはならない（gate-proofs第181節）。
+
+## 提出版の番号とローカル試験版（GitHub Issue #737）
+
+**現在の`0.1.3.0`はローカル試験用であり、そのままStore提出に使えることを確認した版ではない。** [MicrosoftのStore向け版番号要件](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering?pivots=store-installer-msix)は、先頭の成分を非0、最後を0、各成分を65535以下としている。正式Identityへの変更に加え、提出前にCargo.tomlの版と既存写像（ADR0035決定3）から得られる提出版を決める必要がある。ここでは版を上げたり写像へオフセットを加えたりしていない。
+
+`make msix-check`は変換規則と成分上限の試験。巨大数の桁あふれ・先頭ゼロ・不正な末尾・範囲外は、構築前に拒否する（gate-proofs第182節）。ローカル用0.xの変換成功やmakeappxの成功は、Storeの提出条件をすべて満たした証拠ではない。
