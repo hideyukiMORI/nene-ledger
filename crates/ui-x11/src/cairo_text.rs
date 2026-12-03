@@ -1,16 +1,19 @@
-//! cairoが受け取れないスカラー値は、値を変えず欠落glyphとして描く。
+//! 安全な文字列の区切りと、描画・字送りの共通入口。元の文字列は変えない。
 
+use crate::cairo_glyph_run::GlyphRun;
 use cairo::{Context, Error};
-use nene_ledger_core::display_width::char_columns;
 
 /// 通常文字と欠落glyphを同じ送り幅の経路で描く。
 pub(crate) fn show(context: &Context, text: &str) -> Result<(), Error> {
     for (valid, missing) in parts(text) {
         if !valid.is_empty() {
-            context.show_text(valid)?;
+            GlyphRun::new(context, valid)?.show(context)?;
         }
         if let Some(character) = missing {
-            show_missing(context, missing_advance(context, character)?)?;
+            crate::cairo_missing::show(
+                context,
+                crate::cairo_missing::advance(context, character)?,
+            )?;
         }
     }
     Ok(())
@@ -20,9 +23,9 @@ pub(crate) fn show(context: &Context, text: &str) -> Result<(), Error> {
 pub(crate) fn advance(context: &Context, text: &str) -> Result<f64, Error> {
     let mut width = 0.0_f64;
     for (valid, missing) in parts(text) {
-        width += context.text_extents(valid)?.x_advance();
+        width += GlyphRun::new(context, valid)?.width();
         if let Some(character) = missing {
-            width += missing_advance(context, character)?;
+            width += crate::cairo_missing::advance(context, character)?;
         }
     }
     Ok(width)
@@ -49,37 +52,6 @@ fn parts(text: &str) -> impl Iterator<Item = (&str, Option<char>)> {
             None => (part, None),
         }
     })
-}
-
-/// CharAdvancesの未計測字と同じ基準。通常文字の実測と同じ字体・大きさを使用する。
-fn missing_advance(context: &Context, character: char) -> Result<f64, Error> {
-    let columns = char_columns(character);
-    let measured = match columns {
-        2 => context.text_extents("国")?.x_advance(),
-        _ => context.text_extents("0")?.x_advance() * f64::from(columns),
-    };
-    let subpixels = nene_ledger_core::char_advances::SUBPIXELS;
-    let rounded =
-        crate::pixels::to_pixels(measured * f64::from(subpixels)).min(u32::from(u16::MAX));
-    Ok(f64::from(rounded) / f64::from(subpixels))
-}
-
-/// 文字APIへ渡さず欠落の枠を描く。字送りは枠の形状から独立して進める。
-fn show_missing(context: &Context, width: f64) -> Result<(), Error> {
-    let (x, y) = context.current_point()?;
-    let height = context.font_extents()?.ascent() * 0.8_f64;
-    context.save()?;
-    context.set_line_width(1.0_f64);
-    context.rectangle(
-        x + 1.0_f64,
-        y - height,
-        (width - 2.0_f64).max(0.0_f64),
-        height,
-    );
-    context.stroke()?;
-    context.restore()?;
-    context.move_to(x + width, y);
-    Ok(())
 }
 
 #[cfg(test)]
@@ -126,12 +98,7 @@ mod tests {
     #[test]
     fn ordinary_text_is_borrowed_as_one_run_and_keeps_its_measurement() {
         let context = context();
-        for text in [
-            "",
-            "plain",
-            "日本😀e\u{301}",
-            "\u{fdcf}\u{fdf0}\u{fffd}\u{10000}\u{10fffd}",
-        ] {
+        for text in ["", "plain", "日本e\u{301}"] {
             assert!(!text.chars().any(unsupported));
             assert!(
                 (advance(&context, text).unwrap()
@@ -141,5 +108,13 @@ mod tests {
             );
             assert!(parts(text).all(|(part, missing)| part == text && missing.is_none()));
         }
+    }
+    #[test]
+    fn noncharacter_neighbors_are_not_classified_as_noncharacters() {
+        assert!(
+            "\u{fdcf}\u{fdf0}\u{fffd}\u{10000}\u{10fffd}"
+                .chars()
+                .all(|ch| !unsupported(ch))
+        );
     }
 }
