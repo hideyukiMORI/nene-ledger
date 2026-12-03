@@ -2078,3 +2078,12 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - ui-win32 Windows all-target clippy、Windows release組立、fmt-check、conformance551ファイル、差分空白成功。Linuxの製品経路は変更していないため無関係な回帰を実行しない。小さい形式検査の修正なので追加独立レビューは付けず、OS操作前の位置と既存失敗経路の接続を自己確認した。
 - 試行: 最初のGUI probeはNUL読込警告を通過せず、旧clipboard値を読んだだけだった。画像で判明したため無効とし、明示開く操作を足した再試行のみを再現証拠とした。修正後の単体・GUI検証は成功。
 - 依存/schema/unsafe/#[expect]追加なし、FEATURES状態値据置。Windows標準形式で表せない値を拒否する保護で、NULを外部アプリへ転送できる新形式は提供しない。参照：[Microsoft Standard Clipboard Formats](https://learn.microsoft.com/en-gb/windows/win32/dataxchg/standard-clipboard-formats)。
+
+## 160. 編集欄のCRLFコピーで改行を増やさない（2026-12-03・GitHub Issue #691）
+
+- EDIT-01/10・CLIP-01・KEEP-01・ARC-001/011/012・QLT-012/013・ADR0026/0029。変更前1bfc487でFieldClipboardへa\r\nbを渡すとa\r\r\nbになる失敗を再現。F2は原セル値を保持しているため、単純なLF→CRLF置換で原CRLFのCRが重複していた。
+- core::cell_writingの既存broken正規化をnormalized_line_breaksの入口から共有し、欄コピーにも使う。CRLFを一つとしてCR/LF/CRLFをCRLFへ揃え、改行以外は保持。制御文字除去を伴うpasted_textはコピーに使わない。保存側の走査実装、表TSVのセル値は変更しない。
+- Linux/Windowsともapplication `field_clipboard`3件、core `cell_writing`6件の計9件成功。原CRLF、混在/連続改行、タブ/NUL/制御文字/漢字/絵文字保持、Documentで3回コピー貼付けしても改行を増やさないことを確認。既存保存側の引用前正規化・区間境界CRLF・巨大値取消も成功。
+- Windows release GUIでCRLF入りCSVセルをF2で開き、全選択コピー/貼付けを3回繰り返した。毎回OS clipboardはa・CRLF・bと完全一致し、原本全byteは不変。所有する試験GUIを終了。人の操作感や全文字列の網羅ではなく今回条件の実測。
+- core/application all-target clippy、Windows lint、fmt-check、conformance551ファイル、Windows release組立、差分空白成功。追加往復試験の整数型fallback指摘は0_u8へ修正。挙動不変の型注釈/文書変更ではLinux成功結果を再利用した。最初の再現は意図した失敗、修正後は成功。
+- 依存/schema/unsafe/#[expect]追加なし。小さい共通処理への接続なので追加独立レビューなし、自己確認と両OS対象検証を実施。FEATURES状態値据置。欄貼付け時にLFへ揃える既存仕様と未編集原本の保持を変えず、性能改善を主張しない。

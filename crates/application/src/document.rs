@@ -10349,6 +10349,29 @@ mod tests {
         ));
     }
 
+    /// 原セルのCRLFを欄でコピー/貼付けしても改行を増やさない。
+    #[test]
+    fn field_clipboard_roundtrip_keeps_original_crlf_as_one_break() {
+        let rows = table(&[&["note"], &["a\r\nb"]]);
+        let mut document = opened_with(&rows);
+        document.apply(Intent::Edit(EditTarget::Cell), normal());
+        for _round in 0_u8..3 {
+            document.apply(Intent::SelectAll, normal());
+            assert_eq!(
+                document.apply(Intent::Copy, normal()),
+                DocumentEffect::CopyField
+            );
+            let copied = taken_field_text(&mut document).unwrap();
+            assert_eq!(copied, "a\r\nb");
+            document.clipboard_written(true);
+            document.paste(&copied);
+            assert_eq!(document.editor().unwrap().field().text(), "a\nb");
+            assert!(document.edits().is_empty());
+        }
+        document.apply(Intent::Cancel, normal());
+        assert!(document.edits().is_empty());
+    }
+
     /// OSへの書込みがまだ成功していない切り取りは、入力中の値を失わない。
     #[test]
     fn field_cut_preserves_text_until_clipboard_accepts_it() {
