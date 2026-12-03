@@ -2247,3 +2247,11 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - `bash -n tools/msix.sh`成功、`make msix-check`は版写像7例と現0.1.0-preview.3→0.1.3.0成功。CARGO_TARGET_DIRを指定した`make msix`を実Windows SDKで2回実行、makepri/makeappxの検査を通過。各実行の領域が異なり、旧固定領域にあったexeのSHA256不変を確認した。
 - 両パッケージをZIPとして検査し、17entriesのCRC、同梱exeと実ビルドexe、LICENSE/THIRD-PARTY-NOTICESと原本、全PNGと資源の原本が一致。manifestのLocalTest Identity、x64、版0.1.3.0を確認。exe SHA256は`737fa67cbc97cb5a638062098847c3e2447c250f101cd7bd8b4b17a69f1aa5f1`。パッケージ全体のハッシュは異なり、再現可能ビルドを主張しない。
 - 今回は梱包ツールとその出力だけの検証。アプリの全件試験やGUIを繰り返さず、WACK・Store提出・公開・最新候補のインストールは未実行。正式Identityへの切替/ADR0035の受理は別途。仕様/schema/依存/機能状態/`#[expect]`変更なし。
+
+## 180. 現行MSIX layoutの開発用登録とCSV起動（2026-12-03・GitHub Issue #731）
+
+- QLT-013・KEEP-02・ADR0035。第179節の2回目のlayout（exe SHA256 `737fa67cbc97cb5a638062098847c3e2447c250f101cd7bd8b4b17a69f1aa5f1`、LocalTest/x64/0.1.3.0）を使用。既存のLocalTest登録とLedger processがないこと、開発者モードが有効であることを事前確認。
+- `Add-AppxPackage -Register <layout>/AppxManifest.xml`で開発用登録し、`Invoke-CommandInDesktopPackage`で専用UTF-8 CSVを引数に起動。PackageFullName、実行exeの位置、window titleを記録し、1024×640の窓をPrintWindowで撮影した。日本語2行、引用された`a,b`、先頭ゼロのID `001`が詳細欄で保持されることを画像で確認。これは編集/保存の全体試験ではない。
+- 対象窓をCloseMainWindowで通常終了し、今回作った登録だけRemove-AppxPackageで解除。再照会で登録/実行processなし、専用CSVのSHA256 `7fa950b24efc0f312dc84145ab5749784c08d65cf604cf10e60b52c095e28894`不変を確認。既存の利用者ファイル/設定を試験入力にしていない。
+- 初回の補助スクリプトはheredoc終端の誤りで実行に至らず、修正後の初回登録は`-DisableDevelopmentMode`を誤指定して0x80073CF9で拒否された。開発登録として同フラグを外して成功。製品の不具合とは扱わない。
+- WACKの道具は存在するが現プロセスは管理者権限ではなく、WACKは実行していない。署名済みMSIXの通常インストール/更新、正式Identity、Store提出/認定/公開の証拠ではない。今回production/仕様/schema/依存/機能状態/`#[expect]`変更なし。
