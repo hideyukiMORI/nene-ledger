@@ -2095,3 +2095,12 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - `cargo test -p nene-ledger-application mixed_row_edits_match` はLinuxで1件成功。同じWindows target test exeをWindows上で実行して1件成功。application all-target clippyは両ターゲット成功、fmt-check/conformance551ファイルと差分空白も成功。
 - 試行: 初期4,608状態とRedo分岐追加はいずれもLinux成功。永続化のlintで深い入れ子・unreachableマクロ・複雑度を検出し、セル読取/一つの操作/1ケース/Redo分岐を分離した。抑制を追加せず、整理後LinuxとWindowsで再確認した。
 - 限界: 選択位置は試験内で設定し、GUI操作や保存I/Oは対象外。列操作・全行削除・巨大表・全操作列を網羅したとはしない。製品コード/依存/schema/unsafe/#[expect]変更なし、FEATURES状態値据置。試験追加なので独立レビューは追加せず参照値の独立性を自己確認した。
+
+## 162. 見出しを跨ぐ行削除を一手で戻す（2026-12-03・GitHub Issue #695）
+
+- EDIT-03・UNDO-01・KEEP-01・ADR0027決定2・ADR0034・QLT-012/013。変更前14de958で前書き1行/見出し2行/本文2行の表示本体を全選択して行削除→Undo1回を行うと、前書きだけ戻り本文が消えたままになる失敗を再現した。古い実装は見出し前後を別々の履歴へ積んでおり、「1回の操作はUndoの1手」の正本仕様に反していた。
+- 複数区間だけ既存EditStep::Batchへ束ね、単一区間のrecord_rowsは維持。削除は後ろから、Undoは既存Batchの逆順、Redoは元順を使う。全要素が行削除であるBatchだけ合計行数を通知し、最小位置から表示を読み直す。行移動のRemoved+Inserted、貼付け・列操作・Patchは既存の受取処理を維持する。見出しそのものと行IDの編集差分を削除しない。
+- 新規 `deleting_across_header_rows`3件で一回Undo/Redo、見出し1〜3行、編集済み前書き/本文/追加行の保持、削除Undoの次が直前セル編集へ戻ること、新編集でRedo破棄を確認。既存 `mixed_row_edits_match`（4,736状態）、`one_undo_takes_back_a_paste`、`dragging_a_selected_row_number`、`removing_rows_keeps`各1件も成功。Linux/Windowsとも計7件。Windows target test exeをWindows上で実行した。
+- application all-target clippy、Windows lint、fmt-check、conformance551ファイル、差分空白成功。独立読取レビューで履歴の順序・差分保持・既存Batchの分岐・保存後の構造履歴判定を確認し、修正必須事項なし。最後の追加試験以外の成功結果は実装不変のため再利用した。
+- 試行: 初回の再現試験は意図した失敗、修正後は成功。行移動フィルタdragging_rowは0件だったため証拠とせず正しい試験名で再実行し成功。GUIや保存I/Oの新しい実機試験は今回実施していない。
+- 依存/schema/unsafe/#[expect]追加なし。既存仕様への復帰であり、見出しを削除する機能は追加しない。FEATURES状態値とM2判断は据置。

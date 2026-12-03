@@ -3626,7 +3626,10 @@ impl Document {
         window: WindowView,
     ) -> DocumentEffect {
         let flat = flattened(steps);
-        if let Some(effect) = self.record_undone(&flat, redo, window) {
+        if let Some(effect) = self
+            .record_undone(&flat, redo, window)
+            .or_else(|| self.row_removals_undone(&flat, redo, window))
+        {
             return effect;
         }
         let cells = flat.iter().map(|step| step.cell_changes().len()).sum();
@@ -3671,6 +3674,35 @@ impl Document {
             return self.after_rows_changed(body_of(change.at(), self.header_line()), window);
         }
         effect
+    }
+
+    /// 複数区間の行削除を戻した・やり直した後は、行数を知らせて最初の区間を読み直す。
+    fn row_removals_undone(
+        &mut self,
+        flat: &[&EditStep],
+        redo: bool,
+        window: WindowView,
+    ) -> Option<DocumentEffect> {
+        let changes: Vec<&RowChange> = flat
+            .iter()
+            .map(|step| step.row_change())
+            .collect::<Option<_>>()?;
+        if changes
+            .iter()
+            .any(|change| matches!(change, RowChange::Inserted { .. }))
+        {
+            return None;
+        }
+        let first = changes.iter().map(|change| change.at()).min()?;
+        let count = changes
+            .iter()
+            .fold(0_u64, |sum, change| sum.saturating_add(change.count()));
+        self.notice = Some(Notice::Rows(if redo {
+            RowsNotice::Redone(count)
+        } else {
+            RowsNotice::Undone(count)
+        }));
+        Some(self.after_rows_changed(body_of(first, self.header_line()), window))
     }
 
     /// 元の行の一括編集を戻したときは、その行へ移動して表示も読み直す。
@@ -4252,8 +4284,6 @@ impl Document {
         DocumentEffect::Read { first_body: first }
     }
 
-    /// 選んだ範囲にかかる行を消す（尋ねない・ADR 0027 の決定 4）。見出しの行は消さない（前書きと本体にまたがる
-    /// 範囲は、見出しの前と後ろを別の手として消す）。
     /// カーソルの行の、見出しより後ろの余計なセルを「セルが無い」にする（1 手・Ctrl+Z で戻す・保存で行が短くなる・GitHub
     /// Issue #413）。見出しが無いか列を足し消ししていれば、比べる列の数が無いので消さない。見出しより多くなければ何もしない。
     fn trim_extra_cells(&mut self, _window: WindowView) -> DocumentEffect {
@@ -4284,6 +4314,7 @@ impl Document {
         DocumentEffect::Stay
     }
 
+    /// 選択の行を消す。見出しを挟む前後の区間も、1回の削除をUndoの1手にする。
     fn remove_rows(&mut self, window: WindowView) -> DocumentEffect {
         let to_end = self
             .ranges()
@@ -4305,12 +4336,24 @@ impl Document {
             Some(_) | None => vec![(first, last)],
         };
         let mut removed = 0_u64;
+        let mut changes = Vec::new();
         for (from, to) in spans {
             let count = to.saturating_sub(from).saturating_add(1);
             let runs = self.rows.remove(from, count);
             let change = RowChange::Removed { at: from, runs };
             removed = removed.saturating_add(change.count());
-            self.history.record_rows(change);
+            changes.push(change);
+        }
+        if changes.len() == 1 {
+            if let Some(change) = changes.pop() {
+                self.history.record_rows(change);
+            }
+        } else {
+            self.history.record_batch(
+                changes.into_iter().map(EditStep::Rows).collect(),
+                Vec::new(),
+                &mut self.edits,
+            );
         }
         self.notice = Some(Notice::Rows(RowsNotice::Removed(removed)));
         self.after_rows_changed(top, window)
@@ -8324,6 +8367,90 @@ mod tests {
         ));
         document.report(JobReport::Finished(IndexSummary::new(5, None)));
         (document, rows)
+    }
+
+    /// 見出しをまたぐ一回の行削除は、見出しを残し一回のUndoで全行を戻す。
+    #[test]
+    fn deleting_across_header_rows_is_one_undo_step() {
+        let (mut document, source) = two_header_rows();
+        let before = document.rows.clone();
+        document.select(CellPosition::new(0, 0), SelectionMode::Collapse);
+        document.select(CellPosition::new(2, 0), SelectionMode::Extend);
+        document.apply(Intent::RemoveRows, normal());
+        assert_eq!(document.rows.len(5), 2);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.rows, before);
+        assert_eq!(document.notice, Some(Notice::Rows(RowsNotice::Undone(3))));
+        reread(&mut document, &source);
+        assert_eq!(document.header_line(), HeaderRows::new(1, 2));
+        document.apply(Intent::Redo, normal());
+        assert_eq!(document.rows.len(5), 2);
+    }
+
+    /// 見出しの数によらず、前後の全行削除を1回で戻せる。
+    #[test]
+    fn deleting_across_header_rows_keeps_one_to_three_headers() {
+        let (_, source) = two_header_rows();
+        for count in 1_u64..=3 {
+            let header = HeaderRows::new(1, count);
+            let mut document = closed(Document::open(
+                String::from("headers.csv"),
+                summary(),
+                header,
+                source.clone(),
+            ));
+            document.report(JobReport::Finished(IndexSummary::new(5, None)));
+            document.apply(Intent::SelectAll, normal());
+            document.apply(Intent::RemoveRows, normal());
+            assert_eq!(document.rows.len(5), count);
+            assert_eq!(document.header_line(), HeaderRows::new(0, count));
+            document.apply(Intent::Undo, normal());
+            assert!(document.rows.is_whole());
+            assert_eq!(document.header_line(), header);
+            document.apply(Intent::Redo, normal());
+            assert_eq!(document.rows.len(5), count);
+            assert_eq!(
+                document.notice,
+                Some(Notice::Rows(RowsNotice::Redone(5 - count)))
+            );
+        }
+    }
+
+    /// 元行/追加行の編集を保持し、削除を戻した次のUndoは直前のセル編集へ戻る。
+    #[test]
+    fn deleting_across_header_rows_preserves_edited_and_added_rows() {
+        let (mut document, source) = two_header_rows();
+        document.select(CellPosition::new(0, 0), SelectionMode::Collapse);
+        typed(&mut document, "P");
+        document.apply(Intent::Confirm, normal());
+        typed(&mut document, "D");
+        document.apply(Intent::Confirm, normal());
+        document.apply(Intent::InsertRows(RowPlace::Above), normal());
+        reread(&mut document, &source);
+        typed(&mut document, "A");
+        document.apply(Intent::Confirm, normal());
+        let before = document.rows.clone();
+        let edits = document.edits.clone();
+        document.apply(Intent::SelectAll, normal());
+        document.apply(Intent::RemoveRows, normal());
+        assert_eq!(document.rows.len(5), 2);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.rows, before);
+        assert_eq!(document.edits, edits);
+        reread(&mut document, &source);
+        assert_eq!(shown_cells(&document, 0), ["P", "D", "A", "2"]);
+        document.apply(Intent::Redo, normal());
+        assert_eq!(document.rows.len(5), 2);
+        document.apply(Intent::Undo, normal());
+        document.apply(Intent::Undo, normal());
+        reread(&mut document, &source);
+        assert_eq!(shown_cells(&document, 0), ["P", "D", "", "2"]);
+        typed(&mut document, "B");
+        document.apply(Intent::Confirm, normal());
+        document.apply(Intent::Redo, normal());
+        assert_eq!(document.notice, Some(Notice::NothingToRedo));
+        reread(&mut document, &source);
+        assert_eq!(shown_cells(&document, 0), ["P", "D", "B", "2"]);
     }
 
     #[test]
