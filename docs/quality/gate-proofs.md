@@ -2068,3 +2068,13 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - application/app/ui-x11のall-target clippy、Windows lint、fmt-check、conformance551ファイル、差分空白成功。読み取り専用独立レビューは追加欠陥なし。状態/選択の単体試験はWindows上でも実行し、GUI失敗はWindowsで確認した。X11の所有権取得失敗の実機再現は未実施。
 - 試行: 初回再現は意図した失敗。追加試験の存在しないHome variantと、overlayのみを読むhelperで未変更原本値を期待した誤りを修正。lintでbool数と関数行数を検出し、コピー待ちをFieldClipboardへ集約、既存配色通知をhelper化。新型のClone/Eq派生漏れを修正し再検証。抑制やゲート緩和なし。
 - 依存/schema/unsafe/#[expect]追加なし。コピーの形式/上限は不変。OSへの複数形式転送中の部分成功は巻き戻せないが、失敗時に入力を消さない。埋込NULなど形式自体の表現境界は別調査。FEATURES状態値とM2判断は据置。
+
+## 159. WindowsのNUL終端コピーで値を短縮しない（2026-12-03・GitHub Issue #689）
+
+- CLIP-01・EDIT-01/16・KEEP-01・ARC-011・QLT-012/013。変更前b0765ceのWindows実機でNUL入りCSVを明示的に開き、値a\0bをF2→全選択→Ctrl+Xすると、欄が空なのにclipboard取得値はaの1文字になることを再現。元CSVは未保存で不変。OSのAPI成功だけでは形式内の短縮を検出できなかった。
+- Win32 clipboard::putのUTF-16準備で埋込NULを拒否する。OpenClipboard/EmptyClipboardやHTML形式登録より前なので既存clipboardを変更しない。既存Session失敗応答により欄の値と選択を保持し、表Cutも解除する。値のNUL除去・置換・独自形式追加は行わず、X11のUTF8_STRING経路は変更しない。
+- Windows上の `nene-ledger-ui-win32` test exeで `clipboard::tests::`2件成功。NULのみ/先頭/中間/末尾/日本語/絵文字混在の拒否と、通常の漢字・絵文字・CRLFおよび空文字の正確なUTF-16単位/終端を確認した。
+- Windows release GUIでNUL入り表コピーと編集中Cutの両方を拒否し、先に設定したsentinelのclipboardが不変であることを確認。欄は3文字のままで失敗を表示し、通常の先頭aだけはコピー成功。再度全選択Cutを拒否→選択末尾へ移動→Z追加→確定保存するとa\0bZの全文が書かれ、NULと後続文字が欄に残っていたことを確認。コピー失敗だけでは原本全byteは不変。保存は専用試験CSVに対してのみ実行。
+- ui-win32 Windows all-target clippy、Windows release組立、fmt-check、conformance551ファイル、差分空白成功。Linuxの製品経路は変更していないため無関係な回帰を実行しない。小さい形式検査の修正なので追加独立レビューは付けず、OS操作前の位置と既存失敗経路の接続を自己確認した。
+- 試行: 最初のGUI probeはNUL読込警告を通過せず、旧clipboard値を読んだだけだった。画像で判明したため無効とし、明示開く操作を足した再試行のみを再現証拠とした。修正後の単体・GUI検証は成功。
+- 依存/schema/unsafe/#[expect]追加なし、FEATURES状態値据置。Windows標準形式で表せない値を拒否する保護で、NULを外部アプリへ転送できる新形式は提供しない。参照：[Microsoft Standard Clipboard Formats](https://learn.microsoft.com/en-gb/windows/win32/dataxchg/standard-clipboard-formats)。
