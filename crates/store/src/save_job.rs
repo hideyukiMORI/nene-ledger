@@ -17,13 +17,15 @@ use nene_ledger_core::text_encoding::TextEncoding;
 
 use crate::save_control::SaveControl;
 use crate::save_failure::SaveFailure;
+use crate::save_output::SaveOutput;
 use crate::saving::{save, save_streamed};
 use crate::watched_sink::WatchedSink;
+use nene_ledger_core::cell_edits::CellEdits;
 
 /// 裏のスレッドの名前。
 const THREAD_NAME: &str = "nene-ledger-save";
 
-type Outcome = Result<nene_ledger_application::file_stamp::FileStamp, SaveFailure>;
+type Outcome = Result<SaveOutput, SaveFailure>;
 
 /// 裏で回っている保存。
 ///
@@ -62,7 +64,7 @@ impl SaveJob {
                     &replacing,
                 );
                 wakeup.wake();
-                outcome
+                outcome.map(|stamp| SaveOutput::new(stamp, CellEdits::empty()))
             })
             .map_err(|error| SaveFailure::Spawn(error.kind()))?;
         Ok(Self {
@@ -86,7 +88,7 @@ impl SaveJob {
     where
         S: SourceBytes<Failure = ErrorKind> + Send + 'static,
         R: Replacing<Location = Path> + Send + 'static,
-        P: FnOnce(&mut dyn PlanSink) -> Result<(), SaveFailure> + Send + 'static,
+        P: FnOnce(&mut dyn PlanSink) -> Result<CellEdits, SaveFailure> + Send + 'static,
     {
         let control = Arc::new(SaveControl::new());
         let watched = Arc::clone(&control);
@@ -94,14 +96,18 @@ impl SaveJob {
             .name(String::from(THREAD_NAME))
             .spawn(move || {
                 let waker = Arc::clone(&wakeup);
+                let mut prepared = CellEdits::empty();
                 let outcome = save_streamed(
                     &target,
                     (encoding, expected),
                     (&mut source, &replacing),
-                    |sink: &mut dyn PlanSink| watched_produce(sink, (&watched, waker), produce),
+                    |sink: &mut dyn PlanSink| {
+                        prepared = watched_produce(sink, (&watched, waker), produce)?;
+                        Ok(())
+                    },
                 );
                 wakeup.wake();
-                outcome
+                outcome.map(|stamp| SaveOutput::new(stamp, prepared))
             })
             .map_err(|error| SaveFailure::Spawn(error.kind()))?;
         Ok(Self {
@@ -151,13 +157,13 @@ impl Drop for SaveJob {
 
 /// 書き先 `sink` を、進み具合を数えて中止を見る書き先で包み、`produce` に計画を流させる。中止を求められていたら、
 /// 計画の結果に依らず中止とする（一時ファイルは消える）。
-fn watched_produce<P>(
+fn watched_produce<P, T>(
     sink: &mut dyn PlanSink,
     (control, wakeup): (&Arc<SaveControl>, Arc<dyn Wakeup>),
     produce: P,
-) -> Result<(), SaveFailure>
+) -> Result<T, SaveFailure>
 where
-    P: FnOnce(&mut dyn PlanSink) -> Result<(), SaveFailure>,
+    P: FnOnce(&mut dyn PlanSink) -> Result<T, SaveFailure>,
 {
     let mut watched = WatchedSink::new(sink, Arc::clone(control), wakeup);
     let planned = produce(&mut watched);

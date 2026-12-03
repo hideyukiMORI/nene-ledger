@@ -488,7 +488,7 @@ impl Viewer {
 
     fn apply_save_result(
         &mut self,
-        outcome: Result<nene_ledger_application::file_stamp::FileStamp, SaveFailure>,
+        outcome: Result<nene_ledger_store::save_output::SaveOutput, SaveFailure>,
         view: WindowView,
     ) {
         // 書き出しなら、窓は元のファイルのまま（開き直さない・題名も書き換えも変えない・ADR 0036 の決定 3）。
@@ -524,24 +524,27 @@ impl Viewer {
     fn reopen_after_save(
         &mut self,
         saved_as: Option<PathBuf>,
-        written: nene_ledger_application::file_stamp::FileStamp,
+        written: nene_ledger_store::save_output::SaveOutput,
     ) {
         // 前の索引の仕事と集計は、置き換える前のファイルのもの。捨ててから開き直す。名前を付けて保存したなら、
         // 開けたときだけ窓は保存先を指す（題名も替える・ADR 0028 の決定 5）。
         self.totals = None;
         self.structure = None;
+        let (written, prepared) = written.into_parts();
         let title = saved_as.as_deref().map(crate::opening::title_of);
         match self.reader.reopen_saved(saved_as) {
             Ok(job) => {
                 self.job = job;
                 self.document.set_outside(None);
                 let reread = match (title, self.reader.line_endings()) {
-                    (Some(title), Some(endings)) => self.document.saved_as(title, endings),
+                    (Some(title), Some(endings)) => {
+                        self.document.saved_as(title, endings, prepared)
+                    }
                     (Some(title), None) => {
                         let endings = self.document.format_summary().line_endings();
-                        self.document.saved_as(title, endings)
+                        self.document.saved_as(title, endings, prepared)
                     }
-                    (None, _) => self.document.saved(),
+                    (None, _) => self.document.saved(prepared),
                 };
                 self.effect(reread);
                 if self.reader.opened() == Some(written) {
@@ -561,7 +564,7 @@ impl Viewer {
             }
             Err(failure) => {
                 warn(&format!("保存した後に開き直せなかった: {failure:?}"));
-                let _reread = self.document.saved();
+                let _reread = self.document.saved(prepared);
                 self.document.notify(Notice::ReopenFailed);
             }
         }
@@ -2227,6 +2230,211 @@ mod tests {
             reader,
             Preferences::load(None).0,
         )
+    }
+
+    fn normalization_viewer(path: &Path, format: TextFormat) -> Viewer {
+        let mut reader = Reader::new(
+            (
+                Source::open(path).unwrap(),
+                Some(path.to_path_buf()),
+                nene_ledger_store::stamping::stamp_of(path).ok(),
+            ),
+            format,
+            Arc::new(Quiet),
+        );
+        let job = reader.reopen_saved(None).unwrap();
+        let document = document_from(&reader, Some(HeaderRows::single(0)));
+        Viewer::new(
+            document,
+            Workers::new(job, Box::new(Quiet)),
+            reader,
+            Preferences::load(None).0,
+        )
+    }
+
+    fn rename_first_header(viewer: &mut Viewer, text: &str) {
+        viewer.document.apply(
+            Intent::Edit(nene_ledger_application::edit_target::EditTarget::Header),
+            window(),
+        );
+        for character in text.chars() {
+            viewer.document.apply(Intent::Type(character), window());
+        }
+        viewer.document.apply(Intent::Confirm, window());
+    }
+
+    #[test]
+    fn saved_roundtrip_aliases_are_escaped_before_their_bytes_become_syntax() {
+        use nene_ledger_core::delimiter::Delimiter;
+        use nene_ledger_core::quoting::Quoting;
+        for (index, quoting, delimiter) in [
+            (0_u32, Quoting::Doubled, b','),
+            (1, Quoting::QuotedBackslash, b','),
+            (2, Quoting::Backslash, b','),
+            (3, Quoting::Plain, b','),
+            (4, Quoting::Doubled, b'\\'),
+        ] {
+            let delimiter_char = char::from(delimiter);
+            let quoted = if quoting == Quoting::QuotedBackslash {
+                "\"old\""
+            } else {
+                "old"
+            };
+            let contents = format!("{quoted}{delimiter_char}name\r\nbody{delimiter_char}keep\r\n");
+            let path = fixture(&format!("saved-alias-{index}"), contents.as_bytes());
+            let dialect = Dialect::new(Delimiter::new(delimiter).unwrap(), quoting, b'"').unwrap();
+            let format = TextFormat::new(TextEncoding::ShiftJis, dialect);
+            let mut viewer = normalization_viewer(&path, format);
+            rename_first_header(&mut viewer, "¥n");
+            continue_roundtrip_save(&mut viewer);
+            let rows = viewer
+                .reader
+                .read_trial(format, Some(HeaderRows::single(0)))
+                .unwrap();
+            assert_eq!(rows.cells()[0].to_strings(), ["\\n", "name"], "{quoting:?}");
+            assert_eq!(viewer.document.header()[0].cells().get(0), Some("\\n"));
+            drop(viewer);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn saved_roundtrip_header_and_history_share_canonical_line_breaks() {
+        use nene_ledger_core::quoting::Quoting;
+        for (index, quoting, ending, expected) in [
+            (0_u32, Quoting::Doubled, "\r\n", "a\r\nb"),
+            (1, Quoting::QuotedBackslash, "\r", "a\rb"),
+            (2, Quoting::Backslash, "\r\n", "a\nb"),
+        ] {
+            let contents = format!("old,name{ending}body,keep{ending}");
+            let path = fixture(&format!("saved-breaks-{index}"), contents.as_bytes());
+            let format = TextFormat::new(
+                TextEncoding::Utf8,
+                Dialect::new(nene_ledger_core::delimiter::Delimiter::COMMA, quoting, b'"').unwrap(),
+            );
+            let mut viewer = normalization_viewer(&path, format);
+            rename_first_header(&mut viewer, "a\nb");
+            viewer.start_saving();
+            finish_memory_save(&mut viewer);
+            let rows = viewer
+                .reader
+                .read_trial(format, Some(HeaderRows::single(0)))
+                .unwrap();
+            assert_eq!(rows.cells()[0].to_strings(), [expected, "name"]);
+            viewer.document.apply(
+                Intent::Edit(nene_ledger_application::edit_target::EditTarget::Header),
+                window(),
+            );
+            assert_eq!(
+                viewer.document.editor().map(|editor| editor.field().text()),
+                Some(expected)
+            );
+            viewer.document.apply(Intent::Cancel, window());
+            rename_first_header(&mut viewer, "next");
+            viewer.intent(Intent::Undo, window());
+            assert!(viewer.document.edits().is_empty());
+            drop(viewer);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn saved_roundtrip_plain_alias_to_delimiter_is_refused_without_changing_edits() {
+        let original = b"old\\name\r\nbody\\keep\r\n";
+        let path = fixture("saved-plain-delimiter", original);
+        let dialect = Dialect::new(
+            nene_ledger_core::delimiter::Delimiter::new(b'\\').unwrap(),
+            nene_ledger_core::quoting::Quoting::Plain,
+            b'"',
+        )
+        .unwrap();
+        let mut viewer =
+            normalization_viewer(&path, TextFormat::new(TextEncoding::ShiftJis, dialect));
+        rename_first_header(&mut viewer, "¥n");
+        continue_roundtrip_save(&mut viewer);
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(viewer.document.column_name(0).as_deref(), Some("¥n"));
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn continue_roundtrip_save(viewer: &mut Viewer) {
+        viewer.start_saving();
+        assert!(viewer.pending_save.is_some());
+        let state = viewer.palette.as_mut().unwrap().state_mut();
+        state.click(1, 0);
+        let outcome = state.handle(Intent::Confirm, 0);
+        viewer.settle(outcome, window());
+        finish_memory_save(viewer);
+    }
+
+    #[test]
+    fn saved_roundtrip_header_uses_the_value_decoded_from_saved_bytes() {
+        let path = fixture("saved-roundtrip-header", b"id,name\r\n1,keep\r\n");
+        let mut viewer = roundtrip_viewer(&path);
+        viewer.document.apply(
+            Intent::Edit(nene_ledger_application::edit_target::EditTarget::Header),
+            window(),
+        );
+        viewer.document.apply(Intent::Type('¥'), window());
+        viewer.document.apply(Intent::Confirm, window());
+        continue_roundtrip_save(&mut viewer);
+        assert_eq!(std::fs::read(&path).unwrap(), b"\\,name\r\n\\,keep\r\n");
+        assert_eq!(viewer.document.column_name(0).as_deref(), Some("\\"));
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn saved_roundtrip_save_as_updates_header_and_keeps_original_bytes() {
+        let original = b"id,name\r\n1,keep\r\n";
+        let path = fixture("normalized-save-as", original);
+        let target = path.with_extension("saved");
+        let mut viewer = roundtrip_viewer(&path);
+        rename_first_header(&mut viewer, "¥n");
+        viewer.start_saving_as(&target);
+        assert!(viewer.pending_save.is_some());
+        viewer.target_outcome(PaletteOutcome::ContinueWriting, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(std::fs::read(&target).unwrap(), b"\\n,name\r\n\\,keep\r\n");
+        assert_eq!(viewer.document.column_name(0).as_deref(), Some("\\n"));
+        assert!(!viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(target).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn saved_roundtrip_baseline_clears_undo_of_a_later_edit() {
+        let path = fixture("saved-roundtrip-undo", b"id,name\r\n1,keep\r\n");
+        let mut viewer = roundtrip_viewer(&path);
+        continue_roundtrip_save(&mut viewer);
+        assert!(viewer.document.edits().is_empty());
+        viewer.intent(
+            Intent::Move {
+                step: nene_ledger_application::cursor_step::CursorStep::Top,
+                mode: SelectionMode::Collapse,
+            },
+            window(),
+        );
+        viewer.intent(Intent::Type('x'), window());
+        assert_eq!(
+            viewer.document.editor().map(|editor| editor.field().text()),
+            Some("x")
+        );
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.document.editor().is_none());
+        assert!(!viewer.document.edits().is_empty());
+        viewer.intent(Intent::Undo, window());
+        assert!(
+            viewer.document.edits().is_empty(),
+            "Undo to the saved backslash must remove the overlay: {:?}",
+            viewer.document.edits()
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

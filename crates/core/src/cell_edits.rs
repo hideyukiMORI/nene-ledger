@@ -27,6 +27,23 @@ impl CellEdits {
         self.cells.insert((row, column), value)
     }
 
+    /// 文字列値を行・列の同一性とともに写し替える。セルの無いことは保つ。
+    ///
+    /// # Errors
+    /// `map` が拒否した場合。呼ぶ側は未適用のスナップショットを渡す。
+    pub fn try_map_text<F, E>(&mut self, mut map: F) -> Result<(), E>
+    where
+        F: FnMut(RowId, ColumnId, &mut alloc::string::String) -> Result<(), E>,
+    {
+        for (&(row, column), value) in &mut self.cells {
+            match value {
+                CellValue::Text(text) => map(row, column, text)?,
+                CellValue::Absent => {}
+            }
+        }
+        Ok(())
+    }
+
     /// セルの書き換えを外す（原本の値に戻す）。外した書き換えを返す。
     pub fn clear(&mut self, row: RowId, column: ColumnId) -> Option<CellValue> {
         self.cells.remove(&(row, column))

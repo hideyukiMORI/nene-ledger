@@ -184,7 +184,7 @@ fn spawn_saving(
     bytes: ScanBytes,
 ) -> Result<SaveJob, SavingFailure> {
     let format = reader.format();
-    let (rows, columns, edits, shape) = (
+    let (rows, columns, mut edits, shape) = (
         changes.order().clone(),
         changes.columns().clone(),
         changes.edits().clone(),
@@ -197,9 +197,16 @@ fn spawn_saving(
     );
     let produce = move |sink: &mut dyn PlanSink| {
         let mut lookup = ScanLookup::new(&source, &index, format);
+        crate::prepared_edits::prepare(
+            &mut edits,
+            &mut lookup,
+            (&rows, &columns),
+            (format, shape),
+        )?;
         let owned = TableChanges::new((&rows, &columns), &edits, shape);
         write_plan(owned, &mut lookup, (length, format.dialect()), sink)
-            .map_err(|failure| SaveFailure::Unplannable(format!("{failure:?}")))
+            .map_err(|failure| SaveFailure::Unplannable(format!("{failure:?}")))?;
+        Ok(edits)
     };
     #[cfg(windows)]
     let replacing = nene_ledger_adapters_windows::file_replacing::FileReplacing;
@@ -453,6 +460,28 @@ fn save_with_os(
         &replacing,
     )
     .map(|_stamp| ())
+}
+
+/// 編集値を、正典の符号化と表示用復号で読み戻した文字へ写す（引用の前に使う）。
+/// Unicodeは値を保つ。削除済み行などの書かれていない符号化不能値は触らない。
+pub(crate) fn normalize_saved_value(value: &mut String, encoding: TextEncoding) {
+    match encoding {
+        TextEncoding::Utf8
+        | TextEncoding::Utf8WithBom
+        | TextEncoding::Utf16Le
+        | TextEncoding::Utf16LeWithBom
+        | TextEncoding::Utf16Be
+        | TextEncoding::Utf16BeWithBom => return,
+        TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252 => {}
+    }
+    let Some(bytes) = encoded(value, encoding) else {
+        return;
+    };
+    let decoded = nene_ledger_scan::decoding::decode(encoding, &bytes);
+    if decoded.text() != value {
+        value.clear();
+        value.push_str(decoded.text());
+    }
 }
 
 #[cfg(test)]

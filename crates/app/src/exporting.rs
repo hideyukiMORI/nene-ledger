@@ -62,7 +62,9 @@ pub(crate) fn start_exporting(
     };
     let produce = move |sink: &mut dyn PlanSink| {
         let owned = TableChanges::new((&rows, &columns), &edits, added);
-        table.export(owned, (encoding, shape, confirmed), sink)
+        table
+            .export(owned, (encoding, shape, confirmed), sink)
+            .map(|()| nene_ledger_core::cell_edits::CellEdits::empty())
     };
     #[cfg(windows)]
     let replacing = nene_ledger_adapters_windows::file_replacing::FileReplacing;

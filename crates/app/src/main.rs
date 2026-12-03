@@ -16,6 +16,7 @@ mod open_failure;
 mod open_palette;
 mod opening;
 mod preferences;
+mod prepared_edits;
 mod reader;
 mod reading_memory;
 mod replace_fold;

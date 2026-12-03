@@ -25,11 +25,13 @@ pub enum CellWriteFailure {
 ///
 /// `Plain` の方言で、値が区切りか改行を含むとき [`CellWriteFailure::NeedsQuoting`]。
 pub fn written_cell(
-    value: &str,
+    input: &str,
     was_quoted: bool,
     dialect: &Dialect,
     line_break: LineEnding,
 ) -> Result<String, CellWriteFailure> {
+    let normalized = normalized_value(input, dialect, line_break);
+    let value = normalized.as_ref();
     let delimiter = char::from(dialect.delimiter().byte());
     let quote = char::from(dialect.quote());
     let has_break = value.contains(['\r', '\n']);
@@ -39,30 +41,39 @@ pub fn written_cell(
         {
             Ok(String::from(value))
         }
-        Quoting::Doubled => Ok(quoted(
-            &broken(value, line_break),
-            quote,
-            |out, character| {
-                if character == quote {
-                    out.push(quote);
-                }
-            },
-        )),
-        Quoting::QuotedBackslash => Ok(quoted(
-            &broken(value, line_break),
-            quote,
-            |out, character| {
-                if character == quote || character == '\\' {
-                    out.push('\\');
-                }
-            },
-        )),
-        Quoting::Backslash => Ok(backslashed(&broken(value, LineEnding::Lf), delimiter)),
+        Quoting::Doubled => Ok(quoted(value, quote, |out, character| {
+            if character == quote {
+                out.push(quote);
+            }
+        })),
+        Quoting::QuotedBackslash => Ok(quoted(value, quote, |out, character| {
+            if character == quote || character == '\\' {
+                out.push('\\');
+            }
+        })),
+        Quoting::Backslash => Ok(backslashed(value, delimiter)),
         Quoting::Plain if has_break || value.contains(delimiter) => {
             Err(CellWriteFailure::NeedsQuoting)
         }
         Quoting::Plain => Ok(String::from(value)),
     }
+}
+
+/// 保存のセル値。引用の前に改行を方言と行終端へ揃える（書込みと成功後の基準が共有する）。
+#[must_use]
+pub fn normalized_value<'a>(
+    value: &'a str,
+    dialect: &Dialect,
+    line_break: LineEnding,
+) -> alloc::borrow::Cow<'a, str> {
+    if !value.contains(['\r', '\n']) || dialect.quoting() == Quoting::Plain {
+        return alloc::borrow::Cow::Borrowed(value);
+    }
+    let ending = match dialect.quoting() {
+        Quoting::Backslash => LineEnding::Lf,
+        Quoting::Doubled | Quoting::QuotedBackslash | Quoting::Plain => line_break,
+    };
+    alloc::borrow::Cow::Owned(broken(value, ending))
 }
 
 /// 改行（`\r\n`・`\r`・`\n`）を `line_break` に揃える。終わり方の無い行では `\n`。

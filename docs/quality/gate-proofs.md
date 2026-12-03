@@ -1865,3 +1865,17 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - CNF-015は設定ハンドルの既存所有者storeへ責務を登録した。`reading_store.rs` の必要5 APIだけを登録し、同ファイルの直接fs::write/File::create/append/truncate/copy等と、解析担当reading_file.rsの全書込み語は拒否を維持する。`cargo test -p xtask cnf015 --locked` 6件が成功し、許可/拒否の全検出語行列を追加した。規則状態はactiveのまま、クレート丸ごとの除外や抑制は加えていない。
 - 試行中の失敗：Python補助スクリプトのtypes.pyという名前が標準ライブラリを隠したため改名して再実行。初回clippyの入れ子/format追加/数値変換/未使用・冗長closure/変数名/関数長は処理分離と明示記述で修正。保存結果型の変更でテスト変数とExport補助の返り値が合わずコンパイル失敗し修正。CNF-001のDefaultとCNF-015の新担当未登録を検出し上記factory/厳密な担当登録へ変更。追加機械試験のstr参照誤りも修正。Windows試験開始前のsubst引数引用失敗はEncoded PowerShellで修正し、一時ドライブを解除した。これらは成功として数えていない。
 - 依存追加・`#[expect]`追加はnone。FileStampは内容ハッシュではなく、同じ大きさ/更新時刻等の変更は検出保証が無い。Windowsの大小文字別表記は正規化結果の完全一致で、誤適用より未適用を選ぶ。ネットワークFSのロック/原子性や停電耐性は今回の試験範囲外。読み方設定の消去・上限・外部エディターとの契約はADR0042に記載。
+
+
+## 143. 保存後の見出しとUndo基準を実際に書いた値へ揃える（GitHub Issue #657・FR-003・FR-006・FR-023・SAVE-04・JP-02）
+
+- 2026-12-03。修正前のWindows画面でShift_JISの見出しをU+00A5へ変更し、往復警告を明示続行して保存。ファイルは0x5C、同じ窓の見出し編集欄はU+00A5のままだった。
+- 通常保存・別名保存の既存の編集コピーを、保存の裏処理で符号化後の文字と正典の改行へ揃える。CSV引用より前に準備し、成功した出力の印とともに移動して返す。見出し・Undo基準だけを更新し、過去の入力値は保つ。失敗・取消では反映しない。削除済み行・列、未編集バイトのコピー、読み方記憶の印照合は維持する。詳細はADR0025第6節。
+- 初案は保存後だけ文字を変えるものだったが、独立レビューで `¥n` がBackslash方言の改行構文へ化けることと、既存のセル内改行正規化が基準へ反映されないことを指摘されたため、引用前の準備へ改めた。再レビューは削除・並べ替え・追加行、取消・置換失敗・別名保存再オープン失敗、印の照合、履歴の過去値を読み取り確認し、新たな重大欠陥なし。
+- `saved_roundtrip_` 6件：保存バイトと見出し、後の編集をUndoすると差分が空、別名保存と元バイト保持、5方言条件（RFC・QuotedBackslash・Backslash・Plain・カスタム区切り）、3改行条件（CRLF・CR・BackslashのLF）、Plainで区切りへ変わる値の拒否と編集保持。拒否でも原本は変わらない。
+- 初案の見出し・Undo試験では、補正を外した負の対照で両方失敗し、補正ありで成功。試験実装の誤りも修正した：存在しない編集API/SelectionMode、索引完了前のカーソル位置、表示上の改行記号と生の編集値の比較、`column_name` のOption型。製品の条件を弱めて試験を通してはいない。
+- Linux：`cargo test -p nene-ledger roundtrip` 16件、`reading_memory` 6件、`saving::tests` 13件、`cargo test -p nene-ledger-application sav` 54件、`cargo test -p nene-ledger-core cell_writing` 4件、`cargo test -p nene-ledger-store --test saving` 21件が成功。roundtripの3件はsavingにも含まれる。保存完了APIを共有する範囲と改行の正典だけを対象とした。
+- Windows画面：同じ操作で出力 `5C 2C 6E 61 6D 65 0D 0A 31 2C 6B 65 65 70 0D 0A` と見出し編集欄U+005Cの一致を確認。警告・保存後・編集欄の画像、バイトとコードポイントのJSONを保存。自分の窓は終了した。
+- 設定スキーマ・依存・抑制の追加なし。書き出しの別文字コード変換はこの修正の対象外。性能改善の主張、IMEと施主自身の操作確認はしていない。機械固有のログ・画像の所在は内部日報に残す。
+- Windows：対象のテストexeを実行し、appの `roundtrip` 16件、`reading_memory` 6件、`saving::tests` 13件、`exporting::tests` 6件、storeの `saving` 19件が成功（Linux専用2件なし）。試験起動スクリプトで最初はapp名のハイフンと下線を取り違えてstoreだけ実行されたため、実行ログの件数で気づき修正してappを実行した。Linuxの `exporting::tests` 6件も成功。Windows GUI候補のSHA-256は `e2436be7743395b22d14b3b4d0fd189413c77abbd8abfde75160cfcfe8eb60c0`。
+- `make fmt-check lint lint-windows conformance` 成功（521ファイル）、`make build-windows` 成功。保存用の差分コピーを移動して戻し、追加の全差分コピーは作らない。変換の一時領域はセル単位で、改行を含む編集値だけ元の行終端を参照する。追加の時間計測はしていない。
