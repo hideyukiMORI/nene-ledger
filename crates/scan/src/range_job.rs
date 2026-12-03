@@ -18,7 +18,7 @@ use crate::scan_failure::ScanFailure;
 /// 作業のスレッドの名前。
 const THREAD_NAME: &str = "nene-ledger-range";
 /// 一度に読むレコードの数。中止はこの塊の終わりで効く。
-const CHUNK_RECORDS: usize = 4_096;
+const CHUNK_RECORDS: u16 = 4_096;
 
 /// 作業のスレッドの結果。
 type Outcome<F> = Result<RangeOutcome<F>, ScanFailure>;
@@ -49,11 +49,15 @@ impl<F: RecordFold + 'static> RangeJob<F> {
         let worker = Builder::new()
             .name(String::from(THREAD_NAME))
             .spawn(move || {
-                let flow = fold_range(&from, range.chunks(CHUNK_RECORDS), &mut fold, |done| {
-                    let flow = shared.report(Progress::new(done, total, None));
-                    wakeup.wake();
-                    flow
-                });
+                let mut last_reported = None;
+                let flow = fold_range(
+                    &from,
+                    range.chunks(usize::from(CHUNK_RECORDS)),
+                    &mut fold,
+                    |done| {
+                        report_progress(&shared, wakeup.as_ref(), (done, total), &mut last_reported)
+                    },
+                );
                 wakeup.wake();
                 match flow? {
                     ControlFlow::Continue(()) => Ok(RangeOutcome::Finished(fold)),
@@ -112,4 +116,56 @@ impl<F: RecordFold + 'static> Drop for RangeJob<F> {
 /// 作業のスレッドと合流する。panic で落ちていたら失敗として受け止める。
 fn join<F>(worker: JoinHandle<Outcome<F>>) -> Outcome<F> {
     worker.join().unwrap_or(Err(ScanFailure::WorkerPanicked))
+}
+
+/// セル内では中止のatomicだけを読み、進捗が変わったときだけ更新する。
+fn report_progress(
+    control: &JobControl,
+    wakeup: &dyn Wakeup,
+    (done, total): (u64, u64),
+    last: &mut Option<u64>,
+) -> ControlFlow<()> {
+    if *last == Some(done) {
+        return control.check();
+    }
+    *last = Some(done);
+    let flow = control.report(Progress::new(done, total, None));
+    if done.is_multiple_of(u64::from(CHUNK_RECORDS)) {
+        wakeup.wake();
+    }
+    flow
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Counter(AtomicUsize);
+    impl Wakeup for Counter {
+        fn wake(&self) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    #[test]
+    fn repeated_cell_checks_do_not_repeat_progress_notifications() {
+        let control = JobControl::new(8192);
+        let wakeup = Counter(AtomicUsize::new(0));
+        let mut last = None;
+        for done in [0, 0, 1, 1, 4096, 4096] {
+            assert_eq!(
+                report_progress(&control, &wakeup, (done, 8192), &mut last),
+                ControlFlow::Continue(())
+            );
+        }
+        assert_eq!(wakeup.0.load(Ordering::Relaxed), 2);
+        assert_eq!(control.progress().done(), 4096);
+        control.cancel();
+        assert_eq!(
+            report_progress(&control, &wakeup, (4096, 8192), &mut last),
+            ControlFlow::Break(())
+        );
+        assert_eq!(wakeup.0.load(Ordering::Relaxed), 2);
+    }
 }

@@ -2,7 +2,7 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::ops::Range;
+use core::ops::{ControlFlow, Range};
 
 use nene_ledger_core::cell_change::CellChange;
 use nene_ledger_core::cell_edits::CellEdits;
@@ -149,9 +149,9 @@ impl FindScope {
         columns: Range<usize>,
         source: S,
     ) -> Option<usize> {
-        columns
-            .into_iter()
-            .find(|&display| self.hits(row, display, &source))
+        self.in_row_checked((row, columns), source, &mut || false)
+            .continue_value()
+            .flatten()
     }
 
     /// 行 `row` の表示の列 `columns` のうち、右から見て最初に当たる列（前へ探すとき）。
@@ -161,10 +161,32 @@ impl FindScope {
         columns: Range<usize>,
         source: S,
     ) -> Option<usize> {
-        columns
-            .into_iter()
-            .rev()
-            .find(|&display| self.hits(row, display, &source))
+        self.in_row_checked((row, columns.rev()), source, &mut || false)
+            .continue_value()
+            .flatten()
+    }
+
+    /// 指定順の列を照らし、セル内での取消も区別して返す。
+    pub fn in_row_checked<S, I, F>(
+        &self,
+        (row, columns): (RowId, I),
+        source: S,
+        stopped: &mut F,
+    ) -> ControlFlow<(), Option<usize>>
+    where
+        S: Fn(usize) -> Option<String>,
+        I: Iterator<Item = usize>,
+        F: FnMut() -> bool,
+    {
+        if stopped() {
+            return ControlFlow::Break(());
+        }
+        for display in columns {
+            if self.hits_checked((row, display), &source, stopped)? {
+                return ControlFlow::Continue(Some(display));
+            }
+        }
+        ControlFlow::Continue(None)
     }
 
     /// 行 `row` の表示の `display` 列目のセルの当たった所を `replacement` に置き換える書き換えと、そのセルのファイルの今の値
@@ -176,48 +198,90 @@ impl FindScope {
         source: &S,
         replacement: &str,
     ) -> Option<(CellChange, String)> {
-        if !self.covers(display) || !self.covers_row(row) {
-            return None;
+        self.replaced_cell_checked((row, display), (source, replacement), &mut || false)
+            .continue_value()
+            .flatten()
+    }
+
+    /// 置換途中の取消では書き換えを返さない。元の値の複製も短い区間ごとに確認する。
+    pub fn replaced_cell_checked<S, F>(
+        &self,
+        (row, display): (RowId, usize),
+        (source, replacement): (&S, &str),
+        stopped: &mut F,
+    ) -> ControlFlow<(), Option<(CellChange, String)>>
+    where
+        S: Fn(usize) -> Option<String>,
+        F: FnMut() -> bool,
+    {
+        if stopped() {
+            return ControlFlow::Break(());
         }
-        let &column = self.columns.get(display)?;
+        if !self.covers(display) || !self.covers_row(row) {
+            return ControlFlow::Continue(None);
+        }
+        let Some(&column) = self.columns.get(display) else {
+            return ControlFlow::Continue(None);
+        };
         let file = match column {
             ColumnId::Source(index) => source(index),
             ColumnId::Added(_) => None,
         };
         let shown = match self.edits.get(row, column) {
-            Some(CellValue::Text(value)) => value.clone(),
-            Some(CellValue::Absent) => return None,
+            Some(CellValue::Text(value)) => Some(value.as_str()),
+            Some(CellValue::Absent) => None,
             None => match column {
-                ColumnId::Source(_) => file.clone()?,
-                ColumnId::Added(_) => return None,
+                ColumnId::Source(_) => file.as_deref(),
+                ColumnId::Added(_) => None,
             },
         };
-        let after = self.query.replaced(&shown, replacement)?;
-        (after != shown).then(|| {
-            (
-                CellChange::new(row, column, shown, after),
-                file.unwrap_or_default(),
-            )
-        })
+        let Some(shown) = shown else {
+            return ControlFlow::Continue(None);
+        };
+        let Some(after) = self.query.replaced_checked(shown, replacement, stopped)? else {
+            return ControlFlow::Continue(None);
+        };
+        if after == shown {
+            return ControlFlow::Continue(None);
+        }
+        let mut before = String::with_capacity(shown.len());
+        for part in nene_ledger_core::text_chunks::chunks(shown) {
+            if stopped() {
+                return ControlFlow::Break(());
+            }
+            before.push_str(part);
+        }
+        ControlFlow::Continue(Some((
+            CellChange::new(row, column, before, after),
+            file.unwrap_or_default(),
+        )))
     }
 
     /// 行 `row` の表示の `display` 列目のセルが当たるか。
-    fn hits<S: Fn(usize) -> Option<String>>(&self, row: RowId, display: usize, source: &S) -> bool {
-        // 列の数の問いは、行のレコード全体で照らす（`FindFold`）。セルごとには当たらない。
+    fn hits_checked<S: Fn(usize) -> Option<String>, F: FnMut() -> bool>(
+        &self,
+        (row, display): (RowId, usize),
+        source: &S,
+        stopped: &mut F,
+    ) -> ControlFlow<(), bool> {
+        if stopped() {
+            return ControlFlow::Break(());
+        }
         if self.problem.is_some() || !self.covers(display) || !self.covers_row(row) {
-            return false;
+            return ControlFlow::Continue(false);
         }
         let Some(&column) = self.columns.get(display) else {
-            return false;
+            return ControlFlow::Continue(false);
         };
         match self.edits.get(row, column) {
-            Some(CellValue::Text(value)) => self.query.matches(value),
-            Some(CellValue::Absent) => false,
+            Some(CellValue::Text(value)) => self.query.matches_checked(value, stopped),
+            Some(CellValue::Absent) => ControlFlow::Continue(false),
             None => match column {
-                ColumnId::Source(index) => {
-                    source(index).is_some_and(|value| self.query.matches(&value))
-                }
-                ColumnId::Added(_) => false,
+                ColumnId::Source(index) => match source(index) {
+                    Some(value) => self.query.matches_checked(&value, stopped),
+                    None => ControlFlow::Continue(false),
+                },
+                ColumnId::Added(_) => ControlFlow::Continue(false),
             },
         }
     }

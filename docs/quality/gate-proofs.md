@@ -2009,3 +2009,14 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 対象core/application/app全target clippy、`make lint-windows fmt-check conformance` 成功（542ファイル）。新依存・設定スキーマ・unsafe・`#[expect]`なし。ADR0036/FEATURES補足、機能状態の値は維持。
 - 試行：複合試験のネスト/複雑度を補助関数と出力先の事前選択へ整理し、条件を減らさず再確認。初回Windows画面でShift_JIS固定の見出しを発見し、実対象encodingを表示専用scopeへ渡した。最初のqueryへの格納は既存のquery空契約の試験で失敗したため採用しない。引数更新漏れとno_stdテストのToOwnedも修正。いずれの失敗ログも保持。
 - 限界：EUC-JPの一般的な受け取り側差まで保証しない。Unicode/Windows-1252を含む全文字の網羅検査でも、Windows性能/IME/施主の手応えの確認でもない。局所の判定費用はbenchmarks39。
+
+## 153. 検索・全部置換のセル内取消（2026-12-03・GitHub Issue #677）
+
+- 対象: FR-008/010、FIND-01/02/03/05/06、KEEP-01、QLT-008/013/014、ADR0014/0030/0031。巨大な原本行の編集値を照合中、workerの取消がセル処理終了まで届かないことを実RangeJobで再現した（[benchmarks第40節](benchmarks.md#40-巨大な編集セルを検索置換しているときの取消2026-12-03github-issue-677)）。
+- 経路: RecordFoldのchecked入口→FindFold/ReplaceFold→FindScope→FindQuery/折畳みへ同じ取消照会を通す。Breakは不一致/完了と区別してFoldChunkからRangeOutcome::Cancelledへ返す。旧APIは同じ実装へ委譲する。文字の結合・元byte範囲・前後方向・表示列順・削除行除外・検索意味を維持する。保存や編集適用の経路、設定/依存/unsafe/expectは増やしていない。
+- LinuxとWindows実行は各118件の対象フィルタ実行が成功（重複フィルタ込み）。core `find_query`24、`find_folding`5、application `find`27/`replac`29、app `fold::`16/`cancellation`2、scan integration `--test folding`14、scan `repeated_cell_checks`1。コマンドは各crateへの `cargo test -p <crate> <filter>`、scan integrationは `cargo test -p nene-ledger-scan --test folding`。Windowsは同じ対象をcross-buildしたexeから実行。不変部分の成功を再利用し、worker進入合図の試験をBarrierから期限付きchannelへ変えた後はその1件を両OSで再実行した。
+- 新しい試験: `checked_folding_discards_partial_values_on_cancellation`、`checked_folding_stops_inside_a_value_and_keeps_joined_character_boundaries`、`checked_matching_cancels_inside_ascii_unicode_and_regex_preparation`、`checked_search_keeps_matches_crossing_the_internal_boundary`、`a_long_needle_can_start_between_the_search_windows`、`checked_replacement_discards_output_when_cancelled_late`。カナ＋濁点、小文字展開、区間をまたぐ一致、長い検索語、途中の出力破棄、既存regex/capture結果を確認。
+- appの `find_cancellation_inside_an_edited_value_is_not_a_completed_search` / `replace_cancellation_inside_an_edited_value_discards_the_partial_change`、scanの `a_job_cancelled_inside_a_record_discards_even_a_finished_fold` でセル内の取消を外側へ返し、途中結果を完成扱いしないことを確認。`repeated_cell_checks_do_not_repeat_progress_notifications` で同じ進捗の通知を繰り返さず取消は届くことを確認した。
+- 独立レビューで全体一致の短い置換結果が元セル長のcapacityを保持する新規退行を検出。全体一致だけ置換値長で確保し、`a_whole_cell_replacement_keeps_only_the_replacement_capacity` で64KiB→xの結果capacityが1024未満であることを確認した。正常完了時の置換費用増加と、長い検索語も別途計測。性能改善の主張は取消の上記条件だけ。
+- 試行: 初期計測の `let _` はdrop lintで失敗し名前付き束縛へ修正。scanの最初の `range_folding` フィルタは0件で、成功件数に含めず実integration targetを実行。型の複雑さ・引数数・ネスト・試験/FindFoldの複雑度・変数shadowは抑制せず型alias/役割整理/tuple/試験分割で解消した。core/application/scan/app all-target clippy、Windows lint、fmt-check、conformance（543ファイル）成功。全件回帰は実行していない。
+- 残る境界: 正規表現エンジンと補間内部、大きな確保/解放、長い検索語単位の比較。追加行の検索/全部置換はDocument側同期処理で、#678で別途調査する。GUIの応答時間、Windows性能、hideの手応えを今回確認済みとはしない。機能の状態値は据置。

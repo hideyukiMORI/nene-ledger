@@ -3,7 +3,7 @@
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::ops::Range;
+use core::ops::{ControlFlow, Range};
 
 use regex_automata::meta::Regex;
 use regex_automata::util::interpolate;
@@ -12,7 +12,9 @@ use regex_automata::util::syntax;
 use regex_syntax::hir::literal::{ExtractKind, Extractor};
 
 use crate::dialect::Dialect;
-use crate::find_folding::{fold_for_find, fold_with_origins};
+use crate::find_folding::{
+    fold_for_find, fold_for_find_checked, fold_with_origins, fold_with_origins_checked,
+};
 use crate::find_options::FindOptions;
 use crate::quoting::Quoting;
 use crate::text_units::TextUnits;
@@ -87,25 +89,35 @@ impl FindQuery {
     /// セルの値 `cell` が当たるか。空の問いはどのセルにも当たらない。
     #[must_use]
     pub fn matches(&self, cell: &str) -> bool {
+        self.matches_checked(cell, &mut || false)
+            .continue_value()
+            .unwrap_or(false)
+    }
+
+    /// セル内の走査でも中止を確認する。正規表現エンジンの一回の探索は分割しない。
+    pub fn matches_checked<F: FnMut() -> bool>(
+        &self,
+        cell: &str,
+        stopped: &mut F,
+    ) -> ControlFlow<(), bool> {
+        check(stopped)?;
         if self.folded.is_empty() {
-            return false;
+            return ControlFlow::Continue(false);
         }
         if self.options.regex() {
-            return self.regex_matches(cell);
+            return self.regex_matches_checked(cell, stopped);
         }
-        // 速い道：ASCII だけのセルは、畳んでも ASCII のまま（全角も半角カタカナも無い）。問いが ASCII でなければ
-        // 当たらず、ASCII なら写しを作らずに比べる。
-        if cell.is_ascii() {
+        if ascii_checked(cell, stopped)? {
             if !self.folded.is_ascii() {
-                return false;
+                return ControlFlow::Continue(false);
             }
-            return self.ascii_matches(cell.as_bytes());
+            return self.ascii_matches_checked(cell.as_bytes(), stopped);
         }
-        let folded = fold_for_find(cell, self.options);
+        let folded = fold_for_find_checked(cell, self.options, stopped)?;
         if self.options.whole_cell() {
-            folded == self.folded
+            equal_checked(folded.as_bytes(), self.folded.as_bytes(), true, stopped)
         } else {
-            folded.contains(self.folded.as_str())
+            contains_text_checked(&folded, &self.folded, stopped)
         }
     }
 
@@ -114,24 +126,48 @@ impl FindQuery {
     /// 当たった所を元の文字列の範囲に戻して置き換え、当たらない所の字は元のまま残す（揃えない・KEEP-01）。
     #[must_use]
     pub fn replaced(&self, cell: &str, replacement: &str) -> Option<String> {
-        if !self.matches(cell) {
-            return None;
+        self.replaced_checked(cell, replacement, &mut || false)
+            .continue_value()
+            .flatten()
+    }
+
+    /// 途中取消は部分的な置換結果を返さず、呼び出し元まで伝える。
+    pub fn replaced_checked<F: FnMut() -> bool>(
+        &self,
+        cell: &str,
+        replacement: &str,
+        stopped: &mut F,
+    ) -> ControlFlow<(), Option<String>> {
+        if !self.matches_checked(cell, stopped)? {
+            return ControlFlow::Continue(None);
         }
         if let Some(regex) = &self.regex {
-            return regex_replaced(regex, cell, replacement, self.options);
+            return regex_replaced_checked(regex, (cell, replacement), self.options, stopped);
         }
+        let capacity = if self.options.whole_cell() {
+            replacement.len()
+        } else {
+            cell.len()
+        };
+        let mut result = String::with_capacity(capacity);
         if self.options.whole_cell() {
-            return Some(String::from(replacement));
+            append_checked(&mut result, replacement, stopped)?;
+            return ControlFlow::Continue(Some(result));
         }
-        let mut result = String::with_capacity(cell.len());
         let mut kept = 0_usize;
-        for original in self.plain_spans(cell) {
-            result.push_str(cell.get(kept..original.start)?);
-            result.push_str(replacement);
+        for original in self.plain_spans_checked(cell, stopped)? {
+            let Some(prefix) = cell.get(kept..original.start) else {
+                return ControlFlow::Continue(None);
+            };
+            append_checked(&mut result, prefix, stopped)?;
+            append_checked(&mut result, replacement, stopped)?;
             kept = original.end;
         }
-        result.push_str(cell.get(kept..)?);
-        Some(result)
+        let Some(tail) = cell.get(kept..) else {
+            return ControlFlow::Continue(None);
+        };
+        append_checked(&mut result, tail, stopped)?;
+        ControlFlow::Continue(Some(result))
     }
 
     /// セルの値 `cell` の中で当たった所の、元の文字列のバイトの範囲（左から順・重ならない・長さ 0 は無い）。画面が当たった
@@ -168,29 +204,65 @@ impl FindQuery {
     /// 正規表現でない部分一致の、当たった所の元の範囲。畳んだ写しで左から重ならずに当たった所を元の文字列の範囲に戻す。
     /// 小文字にして 1 字が数字に増えた字の途中で切れても元の字を丸ごと含め、前と重なれば飛ばす。
     fn plain_spans(&self, cell: &str) -> Vec<Range<usize>> {
-        let (folded, origins) = fold_with_origins(cell, self.options);
-        let found = folded
-            .match_indices(self.folded.as_str())
-            .filter_map(|(at, part)| original_range(&origins, at..at.saturating_add(part.len())));
-        without_overlaps(found)
+        self.plain_spans_checked(cell, &mut || false)
+            .continue_value()
+            .unwrap_or_default()
+    }
+
+    fn plain_spans_checked<F: FnMut() -> bool>(
+        &self,
+        cell: &str,
+        stopped: &mut F,
+    ) -> ControlFlow<(), Vec<Range<usize>>> {
+        let (folded, origins) = fold_with_origins_checked(cell, self.options, stopped)?;
+        let mut kept: Vec<Range<usize>> = Vec::new();
+        let mut start = 0_usize;
+        while let Some(rest) = folded.get(start..) {
+            let Some(found) = find_text_checked(rest, &self.folded, stopped)? else {
+                break;
+            };
+            let end = start.saturating_add(found.end);
+            if let Some(original) = original_range(&origins, start.saturating_add(found.start)..end)
+                && kept.last().is_none_or(|last| last.end <= original.start)
+            {
+                kept.push(original);
+            }
+            if end <= start {
+                break;
+            }
+            start = end;
+        }
+        ControlFlow::Continue(kept)
     }
 
     /// 正規表現の条件で、セルの値 `cell` に長さのある当たりがあるか。ASCII だけのセルは写しを作らずに照らす（畳んでも
     /// 小文字になるだけで、式は大文字小文字の設定で同じ答えになる）。先探しの字の並びのどれも無い ASCII のセルには式を
     /// 当てない（GitHub Issue #223）。
-    fn regex_matches(&self, cell: &str) -> bool {
+    fn regex_matches_checked<F: FnMut() -> bool>(
+        &self,
+        cell: &str,
+        stopped: &mut F,
+    ) -> ControlFlow<(), bool> {
         let Some(regex) = &self.regex else {
-            return false;
+            return ControlFlow::Continue(false);
         };
-        if cell.is_ascii() {
+        let found = if ascii_checked(cell, stopped)? {
             if let Some(needles) = &self.needles
-                && !contains_any(cell.as_bytes(), needles, self.options.match_case())
+                && !contains_any_checked(
+                    cell.as_bytes(),
+                    needles,
+                    self.options.match_case(),
+                    stopped,
+                )?
             {
-                return false;
+                return ControlFlow::Continue(false);
             }
-            return has_long_match(regex, cell);
-        }
-        has_long_match(regex, &fold_for_find(cell, self.options))
+            has_long_match(regex, cell)
+        } else {
+            has_long_match(regex, &fold_for_find_checked(cell, self.options, stopped)?)
+        };
+        check(stopped)?;
+        ControlFlow::Continue(found)
     }
 
     /// 方言 `dialect` で書いた、ASCII だけの原本のレコードのバイト列 `raw`（区切りと引用を含む）のどのセルにも当たらないと
@@ -214,19 +286,16 @@ impl FindQuery {
     }
 
     /// ASCII だけのセル `cell` が当たるか（問いも ASCII）。
-    fn ascii_matches(&self, cell: &[u8]) -> bool {
+    fn ascii_matches_checked<F: FnMut() -> bool>(
+        &self,
+        cell: &[u8],
+        stopped: &mut F,
+    ) -> ControlFlow<(), bool> {
         let wanted = self.folded.as_bytes();
-        let same = |part: &[u8]| {
-            if self.options.match_case() {
-                part == wanted
-            } else {
-                part.eq_ignore_ascii_case(wanted)
-            }
-        };
         if self.options.whole_cell() {
-            return same(cell);
+            return equal_checked(cell, wanted, self.options.match_case(), stopped);
         }
-        cell.windows(wanted.len()).any(same)
+        contains_ascii_checked(cell, wanted, self.options.match_case(), stopped)
     }
 }
 
@@ -324,24 +393,142 @@ fn record_lacks(raw: &[u8], dialect: Dialect, wanted: &[Vec<u8>], match_case: bo
 
 /// バイト列 `haystack` に字の並び `wanted` のどれかがあるか。
 fn contains_any(haystack: &[u8], wanted: &[Vec<u8>], match_case: bool) -> bool {
-    wanted
-        .iter()
-        .any(|part| contains_ascii(haystack, part, match_case))
+    contains_any_checked(haystack, wanted, match_case, &mut || false)
+        .continue_value()
+        .unwrap_or(false)
 }
 
-/// バイト列 `haystack` に字の並び `wanted` があるか（`match_case` が偽なら ASCII の大文字小文字を区別しない）。空の並びは
-/// どこにでもある。
-fn contains_ascii(haystack: &[u8], wanted: &[u8], match_case: bool) -> bool {
-    if wanted.is_empty() {
-        return true;
+fn contains_any_checked<F: FnMut() -> bool>(
+    haystack: &[u8],
+    wanted: &[Vec<u8>],
+    match_case: bool,
+    stopped: &mut F,
+) -> ControlFlow<(), bool> {
+    for part in wanted {
+        if contains_ascii_checked(haystack, part, match_case, stopped)? {
+            return ControlFlow::Continue(true);
+        }
     }
-    haystack.windows(wanted.len()).any(|part| {
-        if match_case {
+    ControlFlow::Continue(false)
+}
+
+fn contains_ascii_checked<F: FnMut() -> bool>(
+    haystack: &[u8],
+    wanted: &[u8],
+    match_case: bool,
+    stopped: &mut F,
+) -> ControlFlow<(), bool> {
+    check(stopped)?;
+    if wanted.is_empty() {
+        return ControlFlow::Continue(true);
+    }
+    for (index, part) in haystack.windows(wanted.len()).enumerate() {
+        if index.is_multiple_of(1024) {
+            check(stopped)?;
+        }
+        if if match_case {
             part == wanted
         } else {
             part.eq_ignore_ascii_case(wanted)
+        } {
+            return ControlFlow::Continue(true);
         }
-    })
+    }
+    ControlFlow::Continue(false)
+}
+
+fn check<F: FnMut() -> bool>(stopped: &mut F) -> ControlFlow<()> {
+    if stopped() {
+        ControlFlow::Break(())
+    } else {
+        ControlFlow::Continue(())
+    }
+}
+
+fn ascii_checked<F: FnMut() -> bool>(text: &str, stopped: &mut F) -> ControlFlow<(), bool> {
+    for part in crate::text_chunks::chunks(text) {
+        check(stopped)?;
+        if !part.is_ascii() {
+            return ControlFlow::Continue(false);
+        }
+    }
+    ControlFlow::Continue(true)
+}
+
+fn equal_checked<F: FnMut() -> bool>(
+    left: &[u8],
+    right: &[u8],
+    match_case: bool,
+    stopped: &mut F,
+) -> ControlFlow<(), bool> {
+    check(stopped)?;
+    if left.len() != right.len() {
+        return ControlFlow::Continue(false);
+    }
+    for (a, b) in left.chunks(16 * 1024).zip(right.chunks(16 * 1024)) {
+        check(stopped)?;
+        if if match_case {
+            a != b
+        } else {
+            !a.eq_ignore_ascii_case(b)
+        } {
+            return ControlFlow::Continue(false);
+        }
+    }
+    ControlFlow::Continue(true)
+}
+
+/// 探す文字列の長さだけ重ね、区間をまたぐ一致も元と同じ意味で探す。
+fn contains_text_checked<F: FnMut() -> bool>(
+    text: &str,
+    wanted: &str,
+    stopped: &mut F,
+) -> ControlFlow<(), bool> {
+    find_text_checked(text, wanted, stopped).map_continue(|found| found.is_some())
+}
+
+fn find_text_checked<F: FnMut() -> bool>(
+    text: &str,
+    wanted: &str,
+    stopped: &mut F,
+) -> ControlFlow<(), Option<Range<usize>>> {
+    check(stopped)?;
+    if wanted.is_empty() {
+        return ControlFlow::Continue(Some(0..0));
+    }
+    let step = (16 * 1024).max(wanted.len());
+    for offset in (0..text.len()).step_by(step) {
+        check(stopped)?;
+        let start = text.floor_char_boundary(offset);
+        let end = text.ceil_char_boundary(
+            offset
+                .saturating_add(step)
+                .saturating_add(wanted.len())
+                .min(text.len()),
+        );
+        if let Some(at) = text.get(start..end).and_then(|part| part.find(wanted)) {
+            let begin = start.saturating_add(at);
+            return ControlFlow::Continue(Some(begin..begin.saturating_add(wanted.len())));
+        }
+    }
+    ControlFlow::Continue(None)
+}
+
+fn append_checked<F: FnMut() -> bool>(
+    target: &mut String,
+    text: &str,
+    stopped: &mut F,
+) -> ControlFlow<()> {
+    check(stopped)?;
+    if text.len() <= 16 * 1024 {
+        target.push_str(text);
+        return ControlFlow::Continue(());
+    }
+    for part in crate::text_chunks::chunks(text) {
+        check(stopped)?;
+        target.push_str(part);
+    }
+    ControlFlow::Continue(())
 }
 
 /// `haystack` に長さのある当たりがあるか（長さ 0 の当たりは当たりにしない・空の式がどのセルにも当たらないように）。
@@ -375,16 +562,17 @@ fn original_range(origins: &[(usize, Range<usize>)], span: Range<usize>) -> Opti
 
 /// 正規表現の当たった所を `replacement` に置き換えた値。`$1`・`${name}` は当たった組の**元の字**で埋める（揃えない・
 /// KEEP-01）。長さ 0 の当たりと、前の当たりと元の字で重なる当たりは飛ばす。
-fn regex_replaced(
+fn regex_replaced_checked<F: FnMut() -> bool>(
     regex: &Regex,
-    cell: &str,
-    replacement: &str,
+    (cell, replacement): (&str, &str),
     options: FindOptions,
-) -> Option<String> {
-    let (folded, origins) = fold_with_origins(cell, options);
+    stopped: &mut F,
+) -> ControlFlow<(), Option<String>> {
+    let (folded, origins) = fold_with_origins_checked(cell, options, stopped)?;
     let mut result = String::with_capacity(cell.len());
     let mut kept = 0_usize;
     for captures in regex.captures_iter(folded.as_str()) {
+        check(stopped)?;
         let Some(found) = captures.get_match() else {
             continue;
         };
@@ -397,7 +585,10 @@ fn regex_replaced(
         if original.start < kept {
             continue;
         }
-        result.push_str(cell.get(kept..original.start)?);
+        let Some(prefix) = cell.get(kept..original.start) else {
+            return ControlFlow::Continue(None);
+        };
+        append_checked(&mut result, prefix, stopped)?;
         let groups: Vec<Option<Range<usize>>> = (0..captures.group_len())
             .map(|index| {
                 captures
@@ -423,8 +614,11 @@ fn regex_replaced(
         );
         kept = original.end;
     }
-    result.push_str(cell.get(kept..)?);
-    Some(result)
+    let Some(tail) = cell.get(kept..) else {
+        return ControlFlow::Continue(None);
+    };
+    append_checked(&mut result, tail, stopped)?;
+    ControlFlow::Continue(Some(result))
 }
 
 #[cfg(test)]
@@ -434,6 +628,84 @@ mod tests {
 
     fn query(text: &str) -> FindQuery {
         FindQuery::new(text, FindOptions::standard())
+    }
+
+    #[test]
+    fn a_whole_cell_replacement_keeps_only_the_replacement_capacity() {
+        let cell = "a".repeat(64 * 1024);
+        let query = FindQuery::new(&cell, FindOptions::standard().toggled_whole_cell());
+        let output = query.replaced(&cell, "x").unwrap();
+        assert_eq!(output, "x");
+        assert!(output.capacity() < 1024);
+    }
+
+    #[test]
+    fn checked_matching_cancels_inside_ascii_unicode_and_regex_preparation() {
+        for (cell, options) in [
+            ("a".repeat(128 * 1024), FindOptions::standard()),
+            ("漢".repeat(128 * 1024), FindOptions::standard()),
+            (
+                "漢".repeat(128 * 1024),
+                FindOptions::standard().toggled_regex(),
+            ),
+        ] {
+            let query = FindQuery::new("missing", options);
+            let mut calls = 0_usize;
+            let result = query.matches_checked(&cell, &mut || {
+                calls += 1;
+                calls == 8
+            });
+            assert_eq!(result, ControlFlow::Break(()));
+            assert_eq!(calls, 8);
+        }
+    }
+
+    #[test]
+    fn checked_search_keeps_matches_crossing_the_internal_boundary() {
+        let cell = alloc::format!("{}漢字{}", "a".repeat(16 * 1024 - 1), "b".repeat(16 * 1024));
+        assert!(query("a漢字b").matches(&cell));
+        assert!(!query("a漢b").matches(&cell));
+        assert_eq!(
+            query("漢字").replaced(&cell, "X"),
+            Some(alloc::format!(
+                "{}X{}",
+                "a".repeat(16 * 1024 - 1),
+                "b".repeat(16 * 1024)
+            ))
+        );
+    }
+
+    #[test]
+    fn a_long_needle_can_start_between_the_search_windows() {
+        let needle = alloc::format!("{}字", "漢".repeat(32 * 1024));
+        let cell = alloc::format!("{}{}終", "a".repeat(32 * 1024), needle);
+        assert!(query(&needle).matches(&cell));
+        assert_eq!(
+            query(&needle).replaced(&cell, "X"),
+            Some(alloc::format!("{}X終", "a".repeat(32 * 1024)))
+        );
+    }
+
+    #[test]
+    fn checked_replacement_discards_output_when_cancelled_late() {
+        let query = query("a");
+        let cell = "a".repeat(4096);
+        let mut total = 0_usize;
+        let expected = query.replaced_checked(&cell, "漢", &mut || {
+            total += 1;
+            false
+        });
+        assert_eq!(expected, ControlFlow::Continue(Some("漢".repeat(4096))));
+        let mut calls = 0_usize;
+        let cancelled = query.replaced_checked(&cell, "漢", &mut || {
+            calls += 1;
+            calls == total.saturating_sub(1)
+        });
+        assert_eq!(cancelled, ControlFlow::Break(()));
+        assert_eq!(
+            query.replaced_checked("", "", &mut || true),
+            ControlFlow::Break(())
+        );
     }
 
     #[test]

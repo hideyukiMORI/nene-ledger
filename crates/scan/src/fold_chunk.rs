@@ -42,19 +42,22 @@ impl FoldChunk {
         &mut self,
         mut record: WindowRecord,
         (from, fold): (&IndexedSource, &mut F),
-        report: R,
+        mut report: R,
     ) -> ControlFlow<()>
     where
         F: RecordFold,
         R: FnMut() -> ControlFlow<()>,
     {
         if fold.inspects_structure() {
-            self.outcome = structure_inspection::complete(from, &mut record, report);
+            self.outcome = structure_inspection::complete(from, &mut record, &mut report);
         }
         if self.outcome != Ok(ControlFlow::Continue(())) {
             return ControlFlow::Break(());
         }
-        fold.record(self.number(), &record);
+        self.outcome = Ok(fold.record_checked(self.number(), &record, report));
+        if self.outcome != Ok(ControlFlow::Continue(())) {
+            return ControlFlow::Break(());
+        }
         self.advance(record.offset(), record.length());
         self.finished = fold.is_done();
         if self.finished {
