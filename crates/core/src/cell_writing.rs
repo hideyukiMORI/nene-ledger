@@ -133,6 +133,14 @@ fn check(stopped: &dyn Fn() -> bool) -> Result<(), CellWriteFailure> {
     }
 }
 
+/// 改行を`line_break`へ揃える。CRLFは1個と数え、改行以外の文字を保持する。
+/// 保存と入力欄コピーで同じ正規化を使う。
+#[must_use]
+pub fn normalized_line_breaks(value: &str, line_break: LineEnding) -> String {
+    // 中止を要求しない呼出しで失敗する経路は無い。
+    broken(value, line_break, &|| false).unwrap_or_else(|_stopped| String::from(value))
+}
+
 /// CRLFを区間境界で分断しても1個の改行として数える。
 fn broken(
     value: &str,
