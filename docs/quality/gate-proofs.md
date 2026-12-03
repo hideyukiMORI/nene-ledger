@@ -2138,3 +2138,12 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - Linux/Windows各12件成功：`undo_column`3（通知2/自動幅1）、`undo_row_move`1、`deleting_across_header_rows`3、`one_undo_takes_back_a_paste`1、`duplicating_a_column`1、`splitting_a_column_adds`1、`joining_columns_writes`1、`raw_record_splitting_and_trimming`1。貼付けのUndo/Redoは既存の4セル通知を明示照合。Windows target test exeをWindows上で実行。
 - application all-target clippy、Windows lint、fmt-check、conformance551ファイル、差分空白、Windows release成功。Windows実窓で列移動→Undo/Redoの画像を目視し「元に戻しました（1列）」「やり直しました（1列）」を確認、原本は不変だった。
 - 小さい通知判定の修正なので追加独立レビューと無関係な全件回帰は行っていない。FEATURES状態値、schema/依存/unsafe/`#[expect]`追加なし。全操作列・全入力やM2完了は主張しない。
+
+## 167. TSV生成中の容量上限（2026-12-03・GitHub Issue #705）
+
+- CLIP-01・KEEP-01・ADR0029・QLT-012/013/014。変更前d777204はTSVを全文生成してから4MiB超過を拒否していた。ASCII64MiB/引用符16MiBの実ソースprobeで不要な巨大出力と費用を測り、同一入力の変更後比較をbenchmarks第42節へ記録した。
+- TSV生成の唯一の関数へbyte上限を渡し、超過なら部分結果を返さない。HTMLで使っていたchecked加算の追記をbounded_textへ移して共用。原文だけで超過なら引用判定前に拒否し、引用する場合は最大倍化でも収まるなら計数を省き、境界だけ実際の引用符数を確認。確認済みのセルを従来の引用規則で書く。タブ/CRLF/UTF-8/欠落セルも上限へ含める。
+- `tsv::`8件（新規exact byte境界と既存乱数2,000表への上限ぴったり/1byte不足追加）、`clipboard_html::`2、`html_copy`4（前のHTML2件と重複）、`a_huge_selection`1、`every_small_cut_overlap`1（3,364条件）、`copying_across_a_header`2をLinux/Windowsで成功。各OSでフィルタ別の延べ18件・固有16試験。Windows target test exeをWindows上で実行。
+- application all-target clippy、Windows lint、fmt-check、conformance552ファイル、差分空白、Windows release成功。独立読取レビューでUTF-8/倍化/上限/部分結果/共有HTMLに修正必須なし。naive bytecount・単独range配列・if_not_elseのlintは標準文字列処理と試験側記述を訂正し、依存や抑制を追加せず通した。
+- Windows実窓で5MiB編集値を表からコピーし、既存の容量超過通知、事前clipboard保持、欄から読み戻した5,242,880文字の完全一致、原本不変を確認。コピーを許可する上限や欄コピーの仕様は変えていない。
+- 最初の引用符入力の時間退行と再確保のメモリ増も測って修正した。詳細はbenchmarks第42節。前段読取/値複製/OS転送の総メモリや全条件の高速化は主張しない。FEATURES状態値、schema/依存/unsafe/`#[expect]`追加なし。Rust内のtsv関数は上限引数とOption返却へ更新し、全呼出しを同じ経路へ揃えた。

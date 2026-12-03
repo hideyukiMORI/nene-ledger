@@ -3,6 +3,8 @@
 use alloc::string::String;
 use core::ops::RangeInclusive;
 
+use crate::bounded_text::append;
+
 /// 値を変えずにHTMLへ逃がす。生成中に上限で止め、部分表を返さない。
 pub(crate) fn table_html(
     rows: &[&[String]],
@@ -52,14 +54,6 @@ fn escape(html: &mut String, cell: &str, limit: usize) -> Option<()> {
         };
         append(html, escaped, limit)?;
     }
-    Some(())
-}
-
-fn append(html: &mut String, piece: &str, limit: usize) -> Option<()> {
-    if html.len().checked_add(piece.len())? > limit {
-        return None;
-    }
-    html.push_str(piece);
     Some(())
 }
 

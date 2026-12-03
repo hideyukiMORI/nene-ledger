@@ -4,39 +4,68 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::RangeInclusive;
 
+use crate::bounded_text::{append, fits};
+
 /// 行 `rows` の、列 `columns` だけをタブ区切りにする。行の区切りは CRLF（Excel の形）で、最後の行にも付ける。
-/// 欠けたセルは空。値は変えない（型を推し量らない・KEEP-01）。
+/// 欠けたセルは空。値は変えない（型を推し量らない・KEEP-01）。上限 `limit` byteを超えたら部分結果を返さない。
 #[must_use]
-pub fn tsv(rows: &[&[String]], columns: &[RangeInclusive<usize>]) -> String {
+pub fn tsv(rows: &[&[String]], columns: &[RangeInclusive<usize>], limit: usize) -> Option<String> {
     let mut text = String::new();
     for row in rows {
         for (index, column) in columns.iter().cloned().flatten().enumerate() {
             if index > 0 {
-                text.push('\t');
+                append(&mut text, "\t", limit)?;
             }
             if let Some(cell) = row.get(column) {
-                push_field(&mut text, cell);
+                push_field(&mut text, cell, limit)?;
             }
         }
-        text.push_str("\r\n");
+        append(&mut text, "\r\n", limit)?;
     }
-    text
+    Some(text)
 }
 
-/// 1 つのセル。タブ・改行・`"` を含めば `"` で囲み、中の `"` は二重にする。
-fn push_field(text: &mut String, cell: &str) {
+/// 1つのセル。原文だけで上限を超えるなら引用判定の前に止め、引用した分も上限へ数える。
+fn push_field(text: &mut String, cell: &str, limit: usize) -> Option<()> {
+    if cell.len() > limit.saturating_sub(text.len()) {
+        return None;
+    }
     if !cell.contains(['\t', '\n', '\r', '"']) {
-        text.push_str(cell);
-        return;
+        return append(text, cell, limit);
+    }
+    let minimum = cell.len().checked_add(2)?;
+    fits(text, minimum, limit)?;
+    // 全byteが引用符でも収まる場合は数え直さない。境界のときだけ実際の倍化分を数える。
+    if minimum.checked_add(cell.len())? > limit.saturating_sub(text.len()) {
+        fits(
+            text,
+            minimum.checked_add(cell.chars().filter(|&character| character == '"').count())?,
+            limit,
+        )?;
+    }
+    // 引用後の全byte数が収まることを確認済み。各文字で同じ上限を再検査しない。
+    let has_quotes = cell.contains('"');
+    if !has_quotes {
+        // 一括追記の直後に閉じ引用符/CRLFだけで再確保しない。余裕も残り上限まで。
+        text.reserve(
+            minimum
+                .saturating_add(2)
+                .min(limit.saturating_sub(text.len())),
+        );
     }
     text.push('"');
-    for character in cell.chars() {
-        if character == '"' {
-            text.push('"');
+    if has_quotes {
+        for character in cell.chars() {
+            if character == '"' {
+                text.push('"');
+            }
+            text.push(character);
         }
-        text.push(character);
+    } else {
+        text.push_str(cell);
     }
     text.push('"');
+    Some(())
 }
 
 /// クリップボードのタブ区切りの文字列 `text` を、行とセルに分ける（[`tsv`] の逆・Excel の形）。
@@ -137,15 +166,15 @@ mod tests {
     fn rows_become_tab_separated_lines_with_crlf() {
         let rows = table(&[&["a", "b", "c"], &["1", "2", "3"]]);
         assert_eq!(
-            tsv(&slices(&rows), &[RangeInclusive::new(0, 2)]),
+            tsv(&slices(&rows), &[RangeInclusive::new(0, 2)], usize::MAX).unwrap(),
             "a\tb\tc\r\n1\t2\t3\r\n"
         );
         assert_eq!(
-            tsv(&slices(&rows), &[RangeInclusive::new(1, 2)]),
+            tsv(&slices(&rows), &[RangeInclusive::new(1, 2)], usize::MAX).unwrap(),
             "b\tc\r\n2\t3\r\n"
         );
         assert_eq!(
-            tsv(&slices(&rows), &[RangeInclusive::new(1, 1)]),
+            tsv(&slices(&rows), &[RangeInclusive::new(1, 1)], usize::MAX).unwrap(),
             "b\r\n2\r\n"
         );
     }
@@ -154,7 +183,7 @@ mod tests {
     fn values_are_kept_and_special_cells_are_quoted() {
         let rows = table(&[&["007", "1.20E+03", "東京\n都", "a\tb", "say \"hi\"", "x\ry"]]);
         assert_eq!(
-            tsv(&slices(&rows), &[RangeInclusive::new(0, 5)]),
+            tsv(&slices(&rows), &[RangeInclusive::new(0, 5)], usize::MAX).unwrap(),
             "007\t1.20E+03\t\"東京\n都\"\t\"a\tb\"\t\"say \"\"hi\"\"\"\t\"x\ry\"\r\n"
         );
     }
@@ -163,10 +192,37 @@ mod tests {
     fn missing_cells_are_empty() {
         let rows = table(&[&["a"], &["1", "2"]]);
         assert_eq!(
-            tsv(&slices(&rows), &[RangeInclusive::new(0, 1)]),
+            tsv(&slices(&rows), &[RangeInclusive::new(0, 1)], usize::MAX).unwrap(),
             "a\t\r\n1\t2\r\n"
         );
-        assert_eq!(tsv(&[], &[RangeInclusive::new(0, 1)]), "");
+        assert_eq!(
+            tsv(&[], &[RangeInclusive::new(0, 1)], usize::MAX).unwrap(),
+            ""
+        );
+    }
+
+    /// 末尾CRLF・引用符の倍化・欠落セル・UTF-8もbyte数に含め、部分表を返さない。
+    #[test]
+    fn output_limit_is_exact_for_escaped_and_missing_cells() {
+        let rows = table(&[&["零\t\"\r\n", "two"], &["終"]]);
+        let columns = [1..=2, 0..=0];
+        let expected = "two\t\t\"零\t\"\"\r\n\"\r\n\t\t終\r\n";
+        for limit in 0..=expected.len() + 1 {
+            let result = tsv(&slices(&rows), &columns, limit);
+            assert_eq!(
+                result.as_deref(),
+                (limit >= expected.len()).then_some(expected)
+            );
+        }
+        assert_eq!(
+            tsv(&[], core::slice::from_ref(&(0..=0)), 0),
+            Some(String::new())
+        );
+        assert_eq!(tsv(&[&[]], core::slice::from_ref(&(0..=0)), 1), None);
+        assert_eq!(
+            tsv(&[&[]], core::slice::from_ref(&(0..=0)), 2).as_deref(),
+            Some("\r\n")
+        );
     }
 
     fn owned(cells: &[&[&str]]) -> Vec<Vec<String>> {
@@ -213,7 +269,7 @@ mod tests {
             &["0012", "Smith, John", "月末\t締め"],
             &["", "\"二重\"", "東京\r\n丸の内"],
         ]);
-        let text = tsv(&slices(&rows), core::slice::from_ref(&(0..=2)));
+        let text = tsv(&slices(&rows), core::slice::from_ref(&(0..=2)), usize::MAX).unwrap();
         assert_eq!(parse_tsv(&text), rows);
     }
 
@@ -238,8 +294,26 @@ mod tests {
                         .collect()
                 })
                 .collect();
-            let text = tsv(&slices(&rows), core::slice::from_ref(&(0..=columns - 1)));
+            let text = tsv(
+                &slices(&rows),
+                core::slice::from_ref(&(0..=columns - 1)),
+                usize::MAX,
+            )
+            .unwrap();
             assert_eq!(parse_tsv(&text), rows, "{text:?}");
+            let range = 0..=columns - 1;
+            assert_eq!(
+                tsv(&slices(&rows), core::slice::from_ref(&range), text.len()),
+                Some(text.clone())
+            );
+            assert_eq!(
+                tsv(
+                    &slices(&rows),
+                    core::slice::from_ref(&range),
+                    text.len() - 1
+                ),
+                None
+            );
         }
     }
 }

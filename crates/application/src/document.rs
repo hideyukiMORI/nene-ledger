@@ -6515,10 +6515,7 @@ impl Document {
         body: &[&[String]],
         columns: &[core::ops::RangeInclusive<usize>],
     ) -> Option<ClipboardText> {
-        let text = tsv(body, columns);
-        if text.len() > MAX_COPY_BYTES {
-            return None;
-        }
+        let text = tsv(body, columns, MAX_COPY_BYTES)?;
         if matches!(self.frame, FrameDrag::Dropping(_)) {
             return Some(ClipboardText::new(text));
         }

@@ -11,6 +11,7 @@ pub mod added_row_shape;
 pub mod bar_hit;
 pub mod bar_marks;
 pub mod body_mapping;
+mod bounded_text;
 pub mod cell_display;
 pub mod cell_editor;
 mod cell_mark;
