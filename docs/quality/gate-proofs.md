@@ -2156,3 +2156,11 @@ CNF-009 は active の規則ごとに `| ID |` で始まる行がここにある
 - 新2件は巨大な選択外原本/編集値と、物理列移動＋表示順＋追加行列＋Absent＋短い行を確認。既存試験で見出し跨ぎ、離れた選択、切詰め通知、HTML超過時全拒否、内部ドラッグ、3,364条件のCut/貼付/Undo/Redoを照合した。
 - application all-target clippy、Windows lint、fmt-check、conformance552ファイル、差分検査成功。独立読取レビューは修正必須なし。最初のclosure lifetime不足、shadow_unrelated、needless_borrows_for_generic_argsは明示借用期間・変数名・引数を訂正し、抑制を増やさず解決。
 - OS転送/GUIを変更していないためGUI/Excel試験は繰り返していない。CutのUndo用原本収集、前段ファイル読取、入力保持はこの最適化に含めない。schema/依存/unsafe/`#[expect]`追加なし。機能状態値とM2範囲は不変。
+
+## 169. Cutの原本収集を選択セルに絞る（2026-12-03・GitHub Issue #709）
+
+- CLIP-01・UNDO-01・KEEP-01・ARC-001/012・QLT-012/013/014。#707後もcut_cellsのarrangedが選択外原本値を複製していた。7064287の実Documentで32MiB原本の隣tinyをCutする経路を計測し、前後比較をbenchmarks第44節に記録。
+- Copy/Cutは共通source_cellで現在の表位置→ColumnId→原本を借用し、cleared_cellも共有overlaid_cellを使う。非空の選択セルだけCellChange.beforeとUndo用原本値を所有する。Absent/空値は消去対象外。選択セルの原本が大きく編集値が小さくても、必要な原本値は省略しない。
+- `cargo test -p nene-ledger-application --locked --lib <filter>`：`tsv::`8、`html_copy`4、`projected_`4、`copying_`6、`ranges_on_the_same_rows`1、`a_huge_selection`1、`a_cut_row_says`1、`every_small_cut_overlap`1、`cutting_after_a_column_insert`1、`dragging_a_selected_column_header`1、`a_missing_cell_is_written`1。Linux/Windows各29件成功。Windows target test exeをWindows上で実行。
+- 新2件は選択外巨大原本値の非保持と、選択された小さい編集値の巨大原本保持・Absent/空値除外。既存の物理列移動＋表示順＋追加行列＋Absent＋短い行の試験にもCutの表示前値と原本値4組の照合を追加。3,364条件のCut/貼付/Undo/Redo、見出しと離れた選択、HTML/内部ドラッグ上限も成功。
+- application all-target clippy、Windows lint、fmt-check、conformance552ファイル、差分検査成功。独立読取レビューは必要修正なし。OS転送/GUIは不変で、対象単体試験を両OSで実行し実窓の同じ試験は繰り返さなかった。schema/依存/unsafe/`#[expect]`追加なし。M2範囲と機能状態値は不変。
