@@ -12,9 +12,12 @@ use nene_ledger_application::window_view::WindowView;
 use nene_ledger_application::zoom_level::ZoomLevel;
 use nene_ledger_core::chrome_hit::ChromeHit;
 use nene_ledger_core::pixel_point::PixelPoint;
+use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
 use nene_ledger_core::pointer_point::PointerPoint;
 use x11rb::protocol::Event;
+use x11rb::protocol::xproto::{KEY_PRESS_EVENT, KeyPressEvent};
+use x11rb::x11_utils::TryParse;
 
 use crate::chrome_action::ChromeAction;
 use crate::cursor_shape::CursorShape;
@@ -28,14 +31,19 @@ use crate::step::Step;
 use crate::ui_failure::UiFailure;
 use crate::viewport::Viewport;
 use crate::x11_window::{LEFT_BUTTON, X11Window};
+use crate::xim_client::{KEY_PRESS, KEY_RELEASE};
+use crate::xim_effect::XimEffect;
 
 /// 最初の窓の大きさ。画面ごとの倍率と、前回の大きさの記憶を入れるまでの仮。
 const INITIAL_SIZE: PixelSize = PixelSize::new_const(1024, 640);
+/// 入力メソッドに名乗るロケールの既定（合成ルートが利用者のロケールを渡さなかったとき）。
+const NEUTRAL_LOCALE: &str = "en_US.UTF-8";
 
 /// X11 の画面。窓を開き、作業のスレッドに起こす口を渡し、閉じられるまで `Session` を描く。
 #[derive(Debug)]
 pub struct Ui {
     window: X11Window,
+    locale: String,
 }
 
 impl Ui {
@@ -47,7 +55,16 @@ impl Ui {
     pub fn open(title: &str) -> Result<Self, UiFailure> {
         Ok(Self {
             window: X11Window::open(INITIAL_SIZE, title)?,
+            locale: String::from(NEUTRAL_LOCALE),
         })
+    }
+
+    /// 入力メソッド（XIM サーバ）に名乗るロケールを `locale` にする（`ja_JP.UTF-8` など・FR-020・ADR 0026）。
+    /// 環境を読むのはアダプタの役目なので、値で受け取る（RS-015）。
+    #[must_use]
+    pub fn with_input_locale(mut self, locale: &str) -> Self {
+        locale.clone_into(&mut self.locale);
+        self
     }
 
     /// 作業のスレッドからこの窓を起こす口。
@@ -69,11 +86,14 @@ impl Ui {
     ///
     /// 接続が切れた・描けないとき。
     pub fn run<S: Session>(self, session: &mut S) -> Result<(), UiFailure> {
-        let mut screen = Screen::new(Viewport::new(
-            INITIAL_SIZE,
-            measure(ZoomLevel::hundred())?,
-            self.window.placement()?,
-        ));
+        let mut screen = Screen::new(
+            Viewport::new(
+                INITIAL_SIZE,
+                measure(ZoomLevel::hundred())?,
+                self.window.placement()?,
+            ),
+            self.window.input_method(&self.locale)?,
+        );
         session.measured(&measure_advances(ZoomLevel::hundred())?);
         loop {
             let event = self.window.next_event()?;
@@ -103,7 +123,12 @@ impl Ui {
             self.window.rename(&name)?;
         }
         let frame = session.frame(screen.view());
-        self.window.present(&paint(&frame, zoom)?)
+        self.window.present(&paint(&frame, zoom)?)?;
+        // 入力メソッドの窓（候補・サーバが描く確定前の文字列）を、打ち始めるセルの左下に出させる。
+        if let Some(spot) = session.typing_area(screen.view()).and_then(spot_below) {
+            screen.input().place(spot)?;
+        }
+        Ok(())
     }
 
     /// 1 つのイベントに応える。
@@ -117,6 +142,9 @@ impl Ui {
     ) -> Result<Step, UiFailure> {
         if self.window.is_close_request(event) {
             return Ok(Step::Quit);
+        }
+        if let Some(effects) = screen.input().handle(event)? {
+            return self.input_effects(session, effects, screen);
         }
         if let Event::ConfigureNotify(configure) = event {
             let size = PixelSize::new(u32::from(configure.width), u32::from(configure.height));
@@ -132,6 +160,9 @@ impl Ui {
             screen.set_viewport(screen.viewport().placed(self.window.placement()?));
             return Ok(Step::Redraw);
         }
+        if let Some(step) = input_event(session, event, screen)? {
+            return Ok(step);
+        }
         let client = client_pointer_event(session, event, screen);
         if let Some(step) = self.pointer_event(event, screen, session.pointer_shape())? {
             return Ok(merged(client, step));
@@ -145,25 +176,8 @@ impl Ui {
         if let Some(step) = self.clipboard_event(event, screen)? {
             return Ok(step);
         }
-        match self.window.drop_event(event, screen.drop_source())? {
-            Some(DropStep::Dropped(paths)) => {
-                session.open_files(&paths);
-                return Ok(Step::Redraw);
-            }
-            Some(DropStep::Handled) => return Ok(Step::Wait),
-            None => {}
-        }
-        let property = self.window.paste_property(screen.paste_slot());
-        match self
-            .window
-            .pasted_text(event, (screen.incoming_paste(), property))?
-        {
-            Some(PasteReceipt::Done(text)) => {
-                session.paste(&text, screen.view());
-                return Ok(Step::Redraw);
-            }
-            Some(PasteReceipt::Pending) => return Ok(Step::Wait),
-            None => {}
+        if let Some(step) = self.transfer_event(session, event, screen)? {
+            return Ok(step);
         }
         if self.roused(session, event, screen.view()) {
             return Ok(Step::Redraw);
@@ -175,6 +189,36 @@ impl Ui {
                 Step::Wait
             },
         )
+    }
+
+    /// 落とされたファイルと、求めた貼り付けの答え。どちらのイベントでもなければ `None`。
+    fn transfer_event<S: Session>(
+        &self,
+        session: &mut S,
+        event: &Event,
+        screen: &mut Screen,
+    ) -> Result<Option<Step>, UiFailure> {
+        match self.window.drop_event(event, screen.drop_source())? {
+            Some(DropStep::Dropped(paths)) => {
+                session.open_files(&paths);
+                return Ok(Some(Step::Redraw));
+            }
+            Some(DropStep::Handled) => return Ok(Some(Step::Wait)),
+            None => {}
+        }
+        let property = self.window.paste_property(screen.paste_slot());
+        match self
+            .window
+            .pasted_text(event, (screen.incoming_paste(), property))?
+        {
+            Some(PasteReceipt::Done(text)) => {
+                session.paste(&text, screen.view());
+                return Ok(Some(Step::Redraw));
+            }
+            Some(PasteReceipt::Pending) => return Ok(Some(Step::Wait)),
+            None => {}
+        }
+        Ok(None)
     }
 
     /// 裏の仕事に起こされたか、窓が前面に来たか。起こされたなら知らせを取り込ませ、前面に来たなら原本が外から変わって
@@ -189,6 +233,41 @@ impl Ui {
             session.activated(view);
         }
         focused
+    }
+
+    /// 入力メソッドの伝言が求めたことを中身へ渡す（FR-020・ADR 0026 の決定 4）。確定は欄に挿し、確定前の文字列は欄に
+    /// 出し、サーバが使わなかったキーは keysym から打つ従来の経路で扱う。
+    fn input_effects<S: Session>(
+        &self,
+        session: &mut S,
+        effects: Vec<XimEffect>,
+        screen: &mut Screen,
+    ) -> Result<Step, UiFailure> {
+        let mut step = Step::Wait;
+        for effect in effects {
+            step = Step::Redraw;
+            match effect {
+                XimEffect::Commit(text) => session.commit_text(&text, screen.view()),
+                XimEffect::Compose(preedit) => session.compose(preedit, screen.view()),
+                XimEffect::Key(bytes) => self.returned_key(session, &bytes, screen)?,
+            }
+        }
+        Ok(step)
+    }
+
+    /// 入力メソッドが使わずに返したキー。押したイベントだけを意図にする（離したイベントは使わない）。
+    fn returned_key<S: Session>(
+        &self,
+        session: &mut S,
+        bytes: &[u8; 32],
+        screen: &mut Screen,
+    ) -> Result<(), UiFailure> {
+        if let Ok((key, _rest)) = KeyPressEvent::try_parse(bytes)
+            && key.response_type & 0x7f == KEY_PRESS_EVENT
+        {
+            self.intent_event(session, &Event::KeyPress(key), screen)?;
+        }
+        Ok(())
     }
 
     /// キーとボタンを意図にして渡す。コピーで文字列が返れば、そのキーの時刻でクリップボードの持ち主になる。
@@ -347,6 +426,41 @@ impl Ui {
         }
         Ok(Step::Wait)
     }
+}
+
+/// 焦点の出入りを入力メソッドに知らせ、キーを入力メソッドへ転送する。転送したキーと、離したキーはここで終わり
+/// （`Some`）。入力メソッドが居ない・転送を求めていないキーは `None`（従来の経路へ）。
+fn input_event<S: Session>(
+    session: &mut S,
+    event: &Event,
+    screen: &mut Screen,
+) -> Result<Option<Step>, UiFailure> {
+    if let Event::FocusIn(_) = event {
+        screen.input().set_focus(true)?;
+    } else if let Event::FocusOut(_) = event {
+        screen.input().set_focus(false)?;
+        // 焦点が去ったら、サーバの知らせを待たずに確定前の文字列を消す（欄に残さない）。
+        session.compose(None, screen.view());
+        return Ok(Some(Step::Redraw));
+    } else if let Event::KeyPress(key) = event {
+        return Ok(screen
+            .input()
+            .forward_key(KEY_PRESS, key)?
+            .then_some(Step::Wait));
+    } else if let Event::KeyRelease(key) = event {
+        screen.input().forward_key(KEY_RELEASE, key)?;
+        return Ok(Some(Step::Wait));
+    }
+    Ok(None)
+}
+
+/// 入力メソッドに知らせる「打っている所」。打ち始めるセル `cell` の左下の点（X の 16 ビットの座標に収まるとき）。
+fn spot_below(cell: PixelRect) -> Option<(i16, i16)> {
+    let bottom = cell.origin().y().checked_add(cell.size().height())?;
+    Some((
+        i16::try_from(cell.origin().x()).ok()?,
+        i16::try_from(bottom).ok()?,
+    ))
 }
 
 /// 中身へ渡す指の動き。中身の上で押したまま動かせばドラッグ、離せば終わり。押していなければ指が乗った所を知らせる。

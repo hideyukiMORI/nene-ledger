@@ -24,6 +24,7 @@ use crate::chrome_action::{MOVERESIZE_MOVE, cursor_glyph, moveresize_direction};
 use crate::cursor_shape::CursorShape;
 use crate::drop_step::DropStep;
 use crate::incoming_paste::IncomingPaste;
+use crate::input_method::InputMethod;
 use crate::key_intent::key_intent;
 use crate::key_map::KeyMap;
 use crate::paste_receipt::PasteReceipt;
@@ -70,12 +71,13 @@ pub(crate) struct X11Window {
 }
 
 /// 窓が受けるイベント。前面に来たこと（`FOCUS_CHANGE`）は、原本が外から変わっていないかを確かめるのに使う
-/// （ADR 0039 の決定 1）。
+/// （ADR 0039 の決定 1）。キーを離したこと（`KEY_RELEASE`）は、入力メソッドへ転送するためだけに受ける（GitHub Issue #749）。
 fn wanted_events() -> EventMask {
     EventMask::EXPOSURE
         | EventMask::STRUCTURE_NOTIFY
         | EventMask::PROPERTY_CHANGE
         | EventMask::KEY_PRESS
+        | EventMask::KEY_RELEASE
         | EventMask::BUTTON_PRESS
         | EventMask::BUTTON_RELEASE
         | EventMask::POINTER_MOTION
@@ -156,6 +158,15 @@ impl X11Window {
             .and_then(|cookie| cookie.reply().ok())
             .and_then(|reply| text_scale(&String::from_utf8_lossy(&reply.value)))
             .unwrap_or(100)
+    }
+
+    /// この窓で入力を受ける入力メソッド（XIM）とのやり取りを始める。`locale` は名乗るロケール（FR-020・ADR 0026）。
+    pub(crate) fn input_method(&self, locale: &str) -> Result<InputMethod, UiFailure> {
+        InputMethod::open(
+            Arc::clone(&self.connection),
+            (self.root, self.window),
+            locale,
+        )
     }
 
     /// サーバからキーの対応表を受け取る。

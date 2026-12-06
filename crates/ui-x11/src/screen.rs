@@ -7,6 +7,7 @@ use nene_ledger_core::glyph_metrics::GlyphMetrics;
 
 use crate::cursor_shape::CursorShape;
 use crate::incoming_paste::IncomingPaste;
+use crate::input_method::InputMethod;
 use crate::pointer::Pointer;
 use crate::viewport::Viewport;
 
@@ -28,11 +29,13 @@ pub(crate) struct Screen {
     name: String,
     /// 落とされて中身を求めている間の、XDND の送り手の窓（CLIP-04・GitHub Issue #243）。
     drop_source: Option<u32>,
+    /// 入力メソッド（XIM）とのやり取り（FR-020・GitHub Issue #749）。
+    input: InputMethod,
 }
 
 impl Screen {
-    /// 窓を開いたときの状態。マウスは何も押しておらず、カーソルは矢印。
-    pub(crate) fn new(viewport: Viewport) -> Self {
+    /// 窓を開いたときの状態。マウスは何も押しておらず、カーソルは矢印。`input` は入力メソッドとのやり取り。
+    pub(crate) fn new(viewport: Viewport, input: InputMethod) -> Self {
         Self {
             viewport,
             pointer: Pointer::new(),
@@ -45,6 +48,7 @@ impl Screen {
             paste_slot: 0,
             name: String::new(),
             drop_source: None,
+            input,
         }
     }
 
@@ -87,6 +91,11 @@ impl Screen {
     /// 落とされて中身を求めている間の、XDND の送り手の窓（CLIP-04）。
     pub(crate) fn drop_source(&mut self) -> &mut Option<u32> {
         &mut self.drop_source
+    }
+
+    /// 入力メソッドとのやり取り。
+    pub(crate) fn input(&mut self) -> &mut InputMethod {
+        &mut self.input
     }
 
     /// クリップボードに置いている中身（持ち主のときだけ）。

@@ -5,6 +5,7 @@
 pub mod adapter_failure;
 pub mod appearance;
 mod config_directory;
+pub mod input_locale;
 pub mod new_window;
 pub mod saved_settings;
 pub mod thread_ticker;
