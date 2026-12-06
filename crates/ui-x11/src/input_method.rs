@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use x11rb::connection::{Connection, RequestConnection};
+use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
     AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt, CreateWindowAux,
@@ -18,7 +18,7 @@ use crate::ui_failure::UiFailure;
 use crate::xim_atoms::XimAtoms;
 use crate::xim_client::XimClient;
 use crate::xim_effect::XimEffect;
-use crate::xim_link::XimLink;
+use crate::xim_link::{MESSAGE_LIMIT, XimLink};
 
 /// 1 つの `ClientMessage` で運べる伝言の長さ。これを超える伝言は相手の窓の属性に置く。
 const INLINE_BYTES: usize = 20;
@@ -212,7 +212,7 @@ impl InputMethod {
 
     /// 長い伝言が置かれた属性を読んで消す。読めなければ空。
     fn take_property(&self, window: Window, property: u32) -> Vec<u8> {
-        let length = u32::try_from(self.connection.maximum_request_bytes() / 4).unwrap_or(u32::MAX);
+        let length = u32::try_from(MESSAGE_LIMIT / 4).unwrap_or(u32::MAX);
         self.connection
             .get_property(true, window, property, AtomEnum::ANY, 0, length)
             .ok()
@@ -275,6 +275,11 @@ impl InputMethod {
         };
         // 窓を消す求めが拒まれても（接続が切れているなど）、次のイベントの待ちで分かる。
         let _destroyed = self.connection.destroy_window(link.own());
+        // サーバの窓の知らせを、もう受けない（消えた窓への求めは失敗の知らせになるだけ）。
+        let _unwatched = self.connection.change_window_attributes(
+            link.owner(),
+            &ChangeWindowAttributesAux::new().event_mask(EventMask::NO_EVENT),
+        );
         vec![XimEffect::Compose(None)]
     }
 

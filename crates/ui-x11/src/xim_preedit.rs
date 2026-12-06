@@ -2,6 +2,8 @@
 
 use nene_ledger_core::preedit::Preedit;
 
+use crate::xim_caret::XimCaret;
+
 /// 今の確定前の文字列（字の並び）とカーソル。サーバは差分（何字目から何字を何に）で寄こすので、こちらで重ねる。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct XimPreedit {
@@ -31,6 +33,18 @@ impl XimPreedit {
             .min(self.chars.len());
         let _removed: Vec<char> = self.chars.splice(start..end, text.chars()).collect();
         self.caret = clamped(caret, self.chars.len());
+    }
+
+    /// カーソルを動かす。今の長さに丸める。
+    pub(crate) fn move_caret(&mut self, motion: XimCaret) {
+        self.caret = match motion {
+            XimCaret::Forward => self.caret.saturating_add(1).min(self.chars.len()),
+            XimCaret::Backward => self.caret.saturating_sub(1),
+            XimCaret::Start => 0,
+            XimCaret::End => self.chars.len(),
+            XimCaret::Absolute(position) => clamped(position, self.chars.len()),
+            XimCaret::Keep => self.caret,
+        };
     }
 
     /// 消す（確定前の文字列が終わった）。
@@ -86,5 +100,48 @@ mod tests {
         preedit.clear();
         assert_eq!(preedit.shown(), None);
         assert_eq!(preedit.caret(), 0);
+    }
+
+    #[test]
+    fn the_caret_moves_within_the_text() {
+        let mut preedit = XimPreedit::new();
+        preedit.draw((0_i32, 0_i32), "あいう", 1);
+        let steps = [
+            (XimCaret::Forward, 2_usize),
+            (XimCaret::End, 3),
+            (XimCaret::Forward, 3),
+            (XimCaret::Backward, 2),
+            (XimCaret::Start, 0),
+            (XimCaret::Backward, 0),
+            (XimCaret::Absolute(2), 2),
+            (XimCaret::Absolute(99), 3),
+            (XimCaret::Absolute(-1), 0),
+            (XimCaret::of(10, 1), 1),
+            (XimCaret::of(4, 3), 1),
+            (XimCaret::Keep, 1),
+        ];
+        let reached: Vec<usize> = steps
+            .iter()
+            .map(|(motion, _)| {
+                preedit.move_caret(*motion);
+                preedit.caret()
+            })
+            .collect();
+        let expected: Vec<usize> = steps.iter().map(|(_, caret)| *caret).collect();
+        assert_eq!(reached, expected);
+        assert_eq!(
+            [
+                XimCaret::of(0, 0),
+                XimCaret::of(1, 0),
+                XimCaret::of(8, 5),
+                XimCaret::of(9, 5)
+            ],
+            [
+                XimCaret::Forward,
+                XimCaret::Backward,
+                XimCaret::Start,
+                XimCaret::End
+            ]
+        );
     }
 }

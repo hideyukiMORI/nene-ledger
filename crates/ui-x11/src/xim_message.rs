@@ -1,6 +1,7 @@
 //! XIM サーバから届く伝言を読む（ADR 0026・GitHub Issue #749）。X を呼ばない。
 
 use crate::xim_attributes::XimAttributes;
+use crate::xim_caret::XimCaret;
 use crate::xim_draw::XimDraw;
 use crate::xim_reader::XimReader;
 
@@ -108,7 +109,7 @@ pub(crate) enum XimMessage {
     /// 確定前の文字列の書き換え。
     PreeditDraw(XimDraw),
     /// 確定前の文字列のカーソルの動き（答えを返す）。
-    PreeditCaret,
+    PreeditCaret(XimCaret),
     /// 確定前の文字列が終わった。
     PreeditDone,
     /// 失敗の知らせ。
@@ -219,6 +220,15 @@ fn preedit_draw(body: &[u8]) -> Option<XimMessage> {
     )))
 }
 
+/// 確定前の文字列のカーソルの動き（位置・向き・見え）。
+fn preedit_caret(body: &[u8]) -> Option<XimMessage> {
+    let mut reader = XimReader::new(body);
+    let _ids = reader.card32()?;
+    let position = reader.int32()?;
+    let direction = reader.card32()?;
+    Some(XimMessage::PreeditCaret(XimCaret::of(direction, position)))
+}
+
 /// 伝言 1 つ（頭つき）を読む。頭が欠けていれば `None`。中身が欠けた既知の種類も `None`。
 pub(crate) fn parse(message: &[u8]) -> Option<XimMessage> {
     let major = message.first().copied()?;
@@ -235,7 +245,7 @@ pub(crate) fn parse(message: &[u8]) -> Option<XimMessage> {
         opcode::COMMIT => commit(body),
         opcode::PREEDIT_START => Some(XimMessage::PreeditStart),
         opcode::PREEDIT_DRAW => preedit_draw(body),
-        opcode::PREEDIT_CARET => Some(XimMessage::PreeditCaret),
+        opcode::PREEDIT_CARET => preedit_caret(body),
         opcode::PREEDIT_DONE => Some(XimMessage::PreeditDone),
         opcode::ERROR => Some(XimMessage::Failed),
         _ => Some(XimMessage::Other),

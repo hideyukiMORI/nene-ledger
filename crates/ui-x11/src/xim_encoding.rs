@@ -1,36 +1,18 @@
-//! XIM サーバと交渉した文字列の符号化（ADR 0026・GitHub Issue #749）。
+//! XIM サーバと交渉する文字列の符号化（ADR 0026・GitHub Issue #749）。
 
-use crate::compound_text;
+/// 交渉で望む名前。UTF-8 だけ。🔴 `COMPOUND_TEXT` は望まない。日本語の字（JIS X 0208）を読むには表が要り、
+/// 読めない確定は、サーバがキーを使った後なのでこちらで打ち直せず、打鍵が黙って消える。UTF-8 を話さないサーバとは
+/// つながず、keysym から打つ従来の経路に残る（表を持つかは別の Issue で決める）。
+pub(crate) const NAMES: [&[u8]; 1] = [b"UTF8_STRING"];
 
-/// 確定した文字列と確定前の文字列の符号化。閉じた集合。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum XimEncoding {
-    /// UTF-8（`UTF8_STRING`）。
-    Utf8,
-    /// `COMPOUND_TEXT`（交渉しなかったときの既定）。
-    CompoundText,
+/// 交渉の答え（`NAMES` の何番目か）が UTF-8 か。決まらなかった（-1）ときは、サーバは `COMPOUND_TEXT` で寄こす。
+pub(crate) const fn is_utf8(index: i16) -> bool {
+    index == 0
 }
 
-impl XimEncoding {
-    /// 交渉で望む順の名前。UTF-8 を先に望み、だめなら `COMPOUND_TEXT`。
-    pub(crate) const NAMES: [&'static [u8]; 2] = [b"UTF8_STRING", b"COMPOUND_TEXT"];
-
-    /// 交渉の答え（`NAMES` の何番目か）から。0 番目（UTF-8）のほかは、決まらなかったときも `COMPOUND_TEXT`。
-    pub(crate) const fn chosen(index: i16) -> Self {
-        if index == 0 {
-            Self::Utf8
-        } else {
-            Self::CompoundText
-        }
-    }
-
-    /// サーバの文字列を読む。読めない並び（壊れた UTF-8・表の無い文字集合）は `None`（欄に入れない）。
-    pub(crate) fn decode(self, bytes: &[u8]) -> Option<String> {
-        match self {
-            Self::Utf8 => String::from_utf8(bytes.to_vec()).ok(),
-            Self::CompoundText => compound_text::decode(bytes),
-        }
-    }
+/// サーバの文字列を読む。壊れた UTF-8 は `None`（欄に入れない）。
+pub(crate) fn decode(bytes: &[u8]) -> Option<String> {
+    String::from_utf8(bytes.to_vec()).ok()
 }
 
 #[cfg(test)]
@@ -38,18 +20,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn utf8_is_chosen_only_by_index_zero() {
-        assert_eq!(XimEncoding::chosen(0), XimEncoding::Utf8);
-        assert_eq!(XimEncoding::chosen(1), XimEncoding::CompoundText);
-        assert_eq!(XimEncoding::chosen(-1), XimEncoding::CompoundText);
-        assert_eq!(
-            XimEncoding::Utf8.decode("日本".as_bytes()).as_deref(),
-            Some("日本")
-        );
-        assert_eq!(XimEncoding::Utf8.decode(&[0xff]), None);
-        assert_eq!(
-            XimEncoding::CompoundText.decode(b"abc").as_deref(),
-            Some("abc")
-        );
+    fn only_index_zero_is_utf8_and_broken_bytes_are_refused() {
+        assert!(is_utf8(0));
+        assert!(!is_utf8(1));
+        assert!(!is_utf8(-1));
+        assert_eq!(decode("日本".as_bytes()).as_deref(), Some("日本"));
+        assert_eq!(decode(&[0xff]), None);
     }
 }

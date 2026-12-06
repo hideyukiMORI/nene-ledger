@@ -385,6 +385,11 @@ impl X11Window {
         })
     }
 
+    /// `window` はこの窓か（ほかの窓の知らせを取り違えない）。
+    pub(crate) const fn owns(&self, window: Window) -> bool {
+        window == self.window
+    }
+
     /// 置かれ方が変わったかもしれない知らせ（`_NET_WM_STATE` の書き換え）か。
     pub(crate) fn is_state_change(&self, event: &Event) -> bool {
         matches!(event, Event::PropertyNotify(notify)

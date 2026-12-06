@@ -3,9 +3,10 @@
 //! サーバから届いた伝言を 1 つずつ受け、送る伝言を溜め、画面に求めることを返す。運ぶのは `InputMethod`。
 
 use crate::xim_attributes::XimAttributes;
+use crate::xim_caret::XimCaret;
 use crate::xim_draw::XimDraw;
 use crate::xim_effect::XimEffect;
-use crate::xim_encoding::XimEncoding;
+use crate::xim_encoding;
 use crate::xim_message::{self, XimMessage};
 use crate::xim_preedit::XimPreedit;
 use crate::xim_request;
@@ -30,7 +31,6 @@ pub(crate) struct XimClient {
     im: u16,
     ic: u16,
     attributes: XimAttributes,
-    encoding: XimEncoding,
     forward: u32,
     synchronous: u32,
     focused: bool,
@@ -49,6 +49,15 @@ fn chosen_style(offered: &[u32]) -> u32 {
         .unwrap_or(PLAIN_STYLE)
 }
 
+/// 確定。読めた文字列だけを欄に挿す。
+fn committed(text: Option<&[u8]>) -> Vec<XimEffect> {
+    text.and_then(xim_encoding::decode)
+        .filter(|text| !text.is_empty())
+        .map(XimEffect::Commit)
+        .into_iter()
+        .collect()
+}
+
 impl XimClient {
     /// 入力を受ける窓 `window` と、開くときに名乗るロケール `locale` で始める。接続の求めを溜めてある。
     pub(crate) fn new(window: u32, locale: &[u8]) -> Self {
@@ -59,7 +68,6 @@ impl XimClient {
             im: 0,
             ic: 0,
             attributes: XimAttributes::parse(&[], &[]),
-            encoding: XimEncoding::CompoundText,
             forward: KEY_PRESS,
             synchronous: 0,
             focused: false,
@@ -100,6 +108,10 @@ impl XimClient {
         if self.focused != focused && self.is_ready() {
             self.outgoing
                 .push(xim_request::focus(self.im, self.ic, focused));
+        }
+        if !focused {
+            // 画面は確定前の文字列を消す。こちらの写しも消して、次の差分を古い字に重ねない。
+            self.preedit.clear();
         }
         self.focused = focused;
     }
@@ -152,8 +164,12 @@ impl XimClient {
                 self.negotiate(chosen_style(offered));
             }
             (XimStage::Negotiating, XimMessage::Encoding(index)) => {
-                self.encoding = XimEncoding::chosen(*index);
-                self.stage = XimStage::Creating;
+                // UTF-8 を話さないサーバとは続けない（読めない確定で打鍵を失わないため）。
+                self.stage = if xim_encoding::is_utf8(*index) {
+                    XimStage::Creating
+                } else {
+                    XimStage::Lost
+                };
             }
             (XimStage::Creating, XimMessage::Created(ic)) => self.created(*ic),
             (_, XimMessage::Failed) => self.fail_setup(),
@@ -178,7 +194,7 @@ impl XimClient {
     fn negotiate(&mut self, style: u32) {
         self.outgoing.push(xim_request::negotiate_encoding(
             self.im,
-            &XimEncoding::NAMES,
+            &xim_encoding::NAMES,
         ));
         self.outgoing.push(xim_request::create_context(
             self.im,
@@ -228,7 +244,7 @@ impl XimClient {
             }
             XimMessage::Commit { synchronous, text } => {
                 self.answer_sync(synchronous);
-                self.committed(text.as_deref())
+                committed(text.as_deref())
             }
             XimMessage::PreeditStart => {
                 self.outgoing
@@ -236,12 +252,7 @@ impl XimClient {
                 Vec::new()
             }
             XimMessage::PreeditDraw(draw) => self.drawn(&draw),
-            XimMessage::PreeditCaret => {
-                let position = u32::try_from(self.preedit.caret()).unwrap_or(0);
-                self.outgoing
-                    .push(xim_request::preedit_caret_reply(self.im, self.ic, position));
-                Vec::new()
-            }
+            XimMessage::PreeditCaret(motion) => self.caret_moved(motion),
             XimMessage::PreeditDone => {
                 self.preedit.clear();
                 vec![XimEffect::Compose(None)]
@@ -256,18 +267,23 @@ impl XimClient {
         }
     }
 
-    /// 確定。読めた文字列だけを欄に挿す。
-    fn committed(&self, text: Option<&[u8]>) -> Vec<XimEffect> {
-        text.and_then(|bytes| self.encoding.decode(bytes))
-            .filter(|text| !text.is_empty())
-            .map(XimEffect::Commit)
-            .into_iter()
-            .collect()
+    /// カーソルの動き。動かした後の位置を答え、変わったら画面にも知らせる。
+    fn caret_moved(&mut self, motion: XimCaret) -> Vec<XimEffect> {
+        let before = self.preedit.caret();
+        self.preedit.move_caret(motion);
+        let position = u32::try_from(self.preedit.caret()).unwrap_or(0);
+        self.outgoing
+            .push(xim_request::preedit_caret_reply(self.im, self.ic, position));
+        if self.preedit.caret() == before {
+            Vec::new()
+        } else {
+            vec![XimEffect::Compose(self.preedit.shown())]
+        }
     }
 
     /// 確定前の文字列の書き換え。読めない文字列の書き換えは捨てる（前のまま）。
     fn drawn(&mut self, draw: &XimDraw) -> Vec<XimEffect> {
-        let Some(text) = self.encoding.decode(draw.text().unwrap_or(&[])) else {
+        let Some(text) = xim_encoding::decode(draw.text().unwrap_or(&[])) else {
             return Vec::new();
         };
         self.preedit
@@ -335,6 +351,16 @@ mod tests {
     }
 
     /// 入力文脈ができるまで進めたクライアント（UTF-8 を交渉した）。
+    fn draw(first: i32, length: i32, text: &str, caret: i32) -> Vec<u8> {
+        ids()
+            .int32(caret)
+            .int32(first)
+            .int32(length)
+            .card32(0)
+            .counted(text.as_bytes())
+            .finish(opcode::PREEDIT_DRAW)
+    }
+
     fn ready() -> XimClient {
         let mut client = XimClient::new(0x60_0001, b"ja_JP.UTF-8");
         client.set_focus(true);
@@ -392,6 +418,32 @@ mod tests {
     }
 
     #[test]
+    fn a_caret_request_moves_the_caret_and_is_answered() {
+        let mut client = ready();
+        client.receive(&draw(0_i32, 0_i32, "日本語", 3_i32));
+        // 1 字目へ動かす求め（`XIMAbsolutePosition`）。動いた後の位置を答え、画面にも出す。
+        let caret = |position: i32, direction: u32| {
+            ids()
+                .int32(position)
+                .card32(direction)
+                .card32(1)
+                .finish(opcode::PREEDIT_CARET)
+        };
+        assert_eq!(
+            client.receive(&caret(1_i32, 10_u32)),
+            [XimEffect::Compose(Some(Preedit::new("日本語", 1)))]
+        );
+        let reply = client.take_outgoing();
+        assert_eq!(
+            reply.first().and_then(|reply| reply.get(8..12)),
+            Some(&[1, 0, 0, 0][..])
+        );
+        // 動かさない求め（`XIMDontChange`）は、位置を答えるだけ。
+        assert!(client.receive(&caret(0_i32, 11_u32)).is_empty());
+        assert_eq!(client.take_outgoing().len(), 1);
+    }
+
+    #[test]
     fn a_composition_is_drawn_committed_and_done() {
         let mut client = ready();
         assert!(
@@ -403,15 +455,6 @@ mod tests {
             kinds(&client.take_outgoing()),
             [opcode::PREEDIT_START_REPLY]
         );
-        let draw = |first: i32, length: i32, text: &str, caret: i32| {
-            ids()
-                .int32(caret)
-                .int32(first)
-                .int32(length)
-                .card32(0)
-                .counted(text.as_bytes())
-                .finish(opcode::PREEDIT_DRAW)
-        };
         assert_eq!(
             client.receive(&draw(0_i32, 0_i32, "にほんご", 4_i32)),
             [XimEffect::Compose(Some(Preedit::new("にほんご", 4)))]
@@ -419,18 +462,6 @@ mod tests {
         assert_eq!(
             client.receive(&draw(0_i32, 4_i32, "日本語", 3_i32)),
             [XimEffect::Compose(Some(Preedit::new("日本語", 3)))]
-        );
-        client.receive(
-            &ids()
-                .int32(1)
-                .card32(10)
-                .card32(1)
-                .finish(opcode::PREEDIT_CARET),
-        );
-        let reply = client.take_outgoing();
-        assert_eq!(
-            reply.first().and_then(|reply| reply.get(8..12)),
-            Some(&[3, 0, 0, 0][..])
         );
         let commit = ids()
             .card16(3)
@@ -484,7 +515,7 @@ mod tests {
     }
 
     #[test]
-    fn a_server_without_a_style_query_gets_the_plain_style_and_compound_text() {
+    fn a_server_without_a_style_query_gets_the_plain_style_and_one_without_utf8_is_left() {
         let mut client = XimClient::new(1, b"C");
         client.take_outgoing();
         client.receive(
@@ -507,18 +538,12 @@ mod tests {
             sent.get(2).and_then(|create| create.get(12..16)),
             Some(&[8, 4, 0, 0][..])
         );
+        // UTF-8 を話さない（交渉が決まらない）サーバとは続けない。入力文脈の答えが届いても進まない。
         client.receive(&encoding(-1));
+        assert!(client.is_lost());
         client.receive(&ids().finish(opcode::CREATE_IC_REPLY));
-        assert!(client.is_ready());
-        // `COMPOUND_TEXT` で、表の要る字の確定は捨て、UTF-8 の区間は読む。
-        let commit = |bytes: &[u8]| ids().card16(2).counted(bytes).finish(opcode::COMMIT);
-        assert!(client.receive(&commit(b"\x1b$(B\x24\x22")).is_empty());
-        let mut utf8 = b"\x1b%G".to_vec();
-        utf8.extend_from_slice("あ".as_bytes());
-        assert_eq!(
-            client.receive(&commit(&utf8)),
-            [XimEffect::Commit(String::from("あ"))]
-        );
+        assert!(!client.is_ready());
+        assert!(!client.forward_key(KEY_PRESS, &[0; 32]));
     }
 
     #[test]

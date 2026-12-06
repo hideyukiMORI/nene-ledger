@@ -16,7 +16,7 @@ use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
 use nene_ledger_core::pointer_point::PointerPoint;
 use x11rb::protocol::Event;
-use x11rb::protocol::xproto::{KEY_PRESS_EVENT, KeyPressEvent};
+use x11rb::protocol::xproto::{KEY_PRESS_EVENT, KeyPressEvent, NotifyMode};
 use x11rb::x11_utils::TryParse;
 
 use crate::chrome_action::ChromeAction;
@@ -146,7 +146,9 @@ impl Ui {
         if let Some(effects) = screen.input().handle(event)? {
             return self.input_effects(session, effects, screen);
         }
-        if let Event::ConfigureNotify(configure) = event {
+        if let Event::ConfigureNotify(configure) = event
+            && self.window.owns(configure.window)
+        {
             let size = PixelSize::new(u32::from(configure.width), u32::from(configure.height));
             if size == screen.viewport().size() {
                 return Ok(Step::Wait);
@@ -435,9 +437,14 @@ fn input_event<S: Session>(
     event: &Event,
     screen: &mut Screen,
 ) -> Result<Option<Step>, UiFailure> {
-    if let Event::FocusIn(_) = event {
-        screen.input().set_focus(true)?;
-    } else if let Event::FocusOut(_) = event {
+    if let Event::FocusIn(focus) = event {
+        if is_real_focus_change(focus.mode) {
+            screen.input().set_focus(true)?;
+        }
+    } else if let Event::FocusOut(focus) = event {
+        if !is_real_focus_change(focus.mode) {
+            return Ok(None);
+        }
         screen.input().set_focus(false)?;
         // 焦点が去ったら、サーバの知らせを待たずに確定前の文字列を消す（欄に残さない）。
         session.compose(None, screen.view());
@@ -452,6 +459,12 @@ fn input_event<S: Session>(
         return Ok(Some(Step::Wait));
     }
     Ok(None)
+}
+
+/// 焦点が本当に移ったか。キーボードの掴み（ほかのアプリの一括のキー・窓の切り替えの一覧）の始まりと終わりは数えない
+/// （打っている途中の確定前の文字列を消さない）。
+fn is_real_focus_change(mode: NotifyMode) -> bool {
+    mode != NotifyMode::GRAB && mode != NotifyMode::UNGRAB
 }
 
 /// 入力メソッドに知らせる「打っている所」。打ち始めるセル `cell` の左下の点（X の 16 ビットの座標に収まるとき）。

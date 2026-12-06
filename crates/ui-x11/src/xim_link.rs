@@ -6,6 +6,9 @@ use crate::xim_client::XimClient;
 use crate::xim_effect::XimEffect;
 use crate::xim_message;
 
+/// 溜める伝言の上限（バイト）。XIM の伝言の長さは 16 ビットの 4 バイト単位なので、1 つは 256 KiB に収まる。
+pub(crate) const MESSAGE_LIMIT: usize = 1_048_576;
+
 /// XIM サーバ 1 つとのつながり。こちらの通信用の窓・相手の窓・クライアントの状態・切れて届く伝言の溜め。
 #[derive(Debug)]
 pub(crate) struct XimLink {
@@ -45,6 +48,11 @@ impl XimLink {
         self.peer = Some(peer);
     }
 
+    /// サーバの名前の持ち主の窓。
+    pub(crate) const fn owner(&self) -> Window {
+        self.owner
+    }
+
     /// `window` はサーバの窓か（持ち主か、伝言を送る相手）。
     pub(crate) fn is_server(&self, window: Window) -> bool {
         window == self.owner || self.peer == Some(window)
@@ -55,8 +63,11 @@ impl XimLink {
         &mut self.client
     }
 
-    /// 伝言の続きがある切れを溜める。
+    /// 伝言の続きがある切れを溜める。終わりの来ない続きを溜め続けないように、上限を超えたら捨てて溜め直す。
     pub(crate) fn push(&mut self, part: &[u8]) {
+        if self.partial.len().saturating_add(part.len()) > MESSAGE_LIMIT {
+            self.partial.clear();
+        }
         self.partial.extend_from_slice(part);
     }
 
@@ -107,5 +118,43 @@ mod tests {
         assert!(!link.client().is_lost());
         link.finish(&[0, 0]);
         assert!(link.client().is_lost());
+    }
+
+    #[test]
+    fn two_messages_in_one_buffer_are_both_received() {
+        let mut link = XimLink::new(1, 2, XimClient::new(3, b"C"));
+        link.client().take_outgoing();
+        // 接続の答え（本体 4 バイト）と、すぐ後ろに続く失敗の知らせ、その後ろの詰め物。
+        let bytes = [
+            opcode::CONNECT_REPLY,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            opcode::ERROR,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ];
+        link.finish(&bytes);
+        assert_eq!(link.client().take_outgoing().len(), 1);
+        assert!(link.client().is_lost());
+    }
+
+    #[test]
+    fn an_endless_continuation_is_not_kept() {
+        let mut link = XimLink::new(1, 2, XimClient::new(3, b"C"));
+        let part = [1_u8; 20];
+        for _ in 0..(MESSAGE_LIMIT / part.len()).saturating_add(8) {
+            link.push(&part);
+        }
+        assert!(link.partial.len() <= MESSAGE_LIMIT);
     }
 }
