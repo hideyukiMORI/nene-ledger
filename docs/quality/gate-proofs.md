@@ -2337,3 +2337,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - `make deny` は 4 項目とも ok。`cargo build --locked`、ui-x11 の 72 件と adapters-x11 の 6 件成功。Xvfb ＋ fcitx5 ＋ mozc の 5 場面（第 187 節の A〜E）をやり直し、保存したバイト列は同じ。
 - 気づいた経緯：必須 check（`make ci`）は Git の規約と空白の検査で、`make deny` を含まない。別の作業（GitHub Issue #752）で手元の `make deny` を打って見つけた。勧告は時間で増えるので、PR の差分だけでは見つからない。
 - 確かめていないこと：Windows の組み立てと試験（`cargo tree --target x86_64-pc-windows-gnu -p nene-ledger -i rustix` が空で、Windows の製品の依存の木に `rustix` は入らないので走らせていない）。
+
+## 189. 比較の方法の規則を core に置く（2026-12-07・GitHub Issue #757）
+
+- SORT-02・03・FR-003/009・ARC-001/003/011・QLT-008/012・RS-002/004・ADR0040（決定 3〜6 と実装補足）。M3 の準備で、画面にはつないでいない。core に `comparison`・`sort_key`・`sort_direction`・`date_order`・`date_time`・`date_reading`・`natural_order` の 7 ファイルと `Decimal::total_cmp` を足した。`no_std` のまま・依存の追加なし。
+- `cargo test --locked -p nene-ledger-core` は 285 件成功（269 → 285）。足した試験：比較の方法ごとの並び・読めない値は昇順でも降順でも末尾で元の順・日付として読む形と読まない形（暦に無い日付・2 桁の年・和暦・全角・時差）・年が後ろの形は選んだ並びだけ・自然順（`第2章` < `第10章`・60 桁の数字の続き）・10 進の全順序。
+- 全順序の確かめ：種を固定した乱数で、でたらめな字・数に見える値・日付に見える値・「セルが無い」を混ぜた 60 個を作り、7 つの方法（日付は 3 つの並び）× 2 つの向きで、すべての 3 つ組（216,000 組）が反射・向きの入れ替え・推移を満たす（`every_method_is_a_total_preorder_on_random_cells`）。同じ 60 個のうち、数として読めるのは 10 個以上・日付は 5 個以上あることを別の試験で固定した（空回りしていない）。
+- ゲートが効くことの確かめ：鍵の数の比較を、桁あふれで答えを出せない今までの `checked_cmp`（答えが無ければ等しい扱い）に差し替えると、上の試験が推移の破れで失敗した。元に戻して成功。`total_cmp` は、`checked_cmp` が答えを出す 15,000 組以上で同じ答え（`the_total_order_agrees_with_the_checked_one`）。
+- `make lint`・`make conformance`（579 ファイル）・`make doc-check`・`cargo fmt --check` 成功。`make test-windows` で Windows のターゲットの core も 285 件成功。試験の入れ子と複雑度の指摘は、表の形と補助の関数に分けて直した。抑制・ゲートの緩和は無い。
+- 確かめていないこと：並べ替えそのもの（鍵を取り出す裏の処理・一時ファイルへの退避・スレッドと塊の切り方に依らないこと）・速さ・画面。ADR 0040 に書かれていなかった 7 点を実装補足に書き、3 点を施主に尋ねている。機能の状態は変えていない。
