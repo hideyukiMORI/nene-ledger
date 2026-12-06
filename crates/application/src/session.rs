@@ -61,6 +61,10 @@ pub trait Session {
     /// IME の候補の窓を置く所（編集中のセルの、窓の中の矩形）。無ければ `None`（UI は動かさない）。
     fn composition_area(&self, view: WindowView) -> Option<PixelRect>;
 
+    /// 字を打ち始めるセルの、窓の中の矩形（編集中ならそのセル、そうでなければカーソルのセル）。無ければ `None`。
+    /// 確定前の文字列を自分の窓に出す入力メソッドに、出す所を先に知らせる（X11 の XIM・GitHub Issue #749）。
+    fn typing_area(&self, view: WindowView) -> Option<PixelRect>;
+
     /// 指がボタンを押さずに中身の `at` へ動いた（`None` は中身の外）。見た目が変わるなら `true`（描き直す）。
     fn hover(&mut self, at: Option<PixelPoint>, view: WindowView) -> bool;
 

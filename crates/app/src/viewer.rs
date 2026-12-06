@@ -2139,6 +2139,13 @@ impl Session for Viewer {
             .flatten()
     }
 
+    fn typing_area(&self, view: WindowView) -> Option<PixelRect> {
+        if self.startup.is_some() || self.palette.is_some() {
+            return None;
+        }
+        self.document.typing_area(view)
+    }
+
     fn hover(&mut self, at: Option<PixelPoint>, view: WindowView) -> bool {
         // パレットが開いている間は、下の表の見た目を変えない。
         self.startup.is_none() && self.palette.is_none() && self.document.hover(at, view)

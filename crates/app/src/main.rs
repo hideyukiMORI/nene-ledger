@@ -284,6 +284,9 @@ fn run_window(
     } = start;
     let ui =
         Ui::open(document.title()).map_err(|failure| format!("窓を出せなかった: {failure:?}"))?;
+    // 入力メソッド（XIM サーバ）に名乗るロケールは、アダプタが環境から読んで渡す（RS-015・GitHub Issue #749）。
+    #[cfg(not(windows))]
+    let ui = ui.with_input_locale(&nene_ledger_adapters_x11::input_locale::input_locale());
     let job = IndexJob::spawn(open_source()?, format, BlockSize::MEBIBYTE, ui.wakeup())
         .map_err(|failure| format!("索引の仕事を始められなかった: {failure:?}"))?;
     // 画面のスレッドが範囲を読むための原本は、索引の仕事とは別に開く（位置を指定して読むので共有しなくてよい）。

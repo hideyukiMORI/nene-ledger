@@ -3439,6 +3439,14 @@ impl Document {
     #[must_use]
     pub fn composition_area(&self, window: WindowView) -> Option<PixelRect> {
         self.editor.as_ref()?;
+        self.typing_area(window)
+    }
+
+    /// 字を打ち始めるセルの、窓の中の矩形。編集中ならそのセル、編集していなければカーソルのセル（そこで打ち始めると
+    /// 編集に入る）。セルが見えていなければ `None`。確定前の文字列を自分の窓に出す入力メソッドに、出す所を先に知らせる
+    /// （X11 の XIM・GitHub Issue #749）。
+    #[must_use]
+    pub fn typing_area(&self, window: WindowView) -> Option<PixelRect> {
         let layout = self.layout(self.first_column, window.content_metrics());
         let cell = if let Some((index, display)) = self.renaming() {
             layout.cell_rect(index, display)?
@@ -12225,8 +12233,13 @@ mod tests {
         assert_eq!(document.composition_area(normal()), None);
         document.apply(Intent::Advance(CursorStep::Right), normal());
         document.apply(Intent::Confirm, normal());
+        // 編集していなくても、打ち始めるセル（カーソルのセル）は分かる。編集に入れば同じ矩形になる。
+        let typing = document.typing_area(normal()).unwrap();
+        assert_eq!(document.composition_area(normal()), None);
         document.compose(Some(Preedit::new("と", 1)));
         let area = document.composition_area(normal()).unwrap();
+        assert_eq!(typing, area);
+        assert_eq!(document.typing_area(normal()), Some(area));
         assert_eq!(
             document.cell_at(center(area), normal()),
             Some(CellPosition::new(1, 1))
