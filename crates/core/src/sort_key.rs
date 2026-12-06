@@ -8,6 +8,9 @@ use crate::natural_order::natural_cmp;
 use crate::sort_direction::SortDirection;
 
 /// セル 1 つを、選んだ比較の方法で読んだ鍵。閉じた集合。1 つの並べ替えの鍵は、どれも同じ方法で読んだもの。
+///
+/// 🔴 `==` は鍵の中身が同じかを見るだけで、並べる順で等しいか（[`Self::compare`] が `Equal`）とは違う
+/// （`1.0` と `1`・`a01` と `a1` は、順では等しいが `==` ではない）。順で等しいかは `compare` で確かめる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortKey<'a> {
     /// 文字列（Unicode の符号位置の順）。
