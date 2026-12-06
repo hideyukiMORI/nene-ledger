@@ -33,6 +33,13 @@ pub(crate) struct InputMethod {
     link: Option<XimLink>,
     /// 属性に置いて送った長い伝言の数（属性の名前を順に替えるため）。
     sent_long: usize,
+    root: Window,
+    /// 入力を受ける窓。
+    window: Window,
+    /// サーバに名乗るロケール。
+    locale: String,
+    /// 窓に焦点があるか（つなぎ直したサーバにも知らせる）。
+    focused: bool,
 }
 
 impl InputMethod {
@@ -49,20 +56,37 @@ impl InputMethod {
             atoms,
             link: None,
             sent_long: 0,
+            root,
+            window,
+            locale: String::from(locale),
+            focused: false,
         };
-        if let Some(owner) = method.server(root) {
-            method.greet(root, owner, XimClient::new(window, locale.as_bytes()))?;
-        }
+        // サーバが後から立ち上がった（立ち上がり直した）ら分かるように、root の属性の変化を受ける。
+        method.connection.change_window_attributes(
+            root,
+            &ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE),
+        )?;
+        method.connect()?;
         Ok(method)
     }
 
+    /// 動いているサーバが居れば、接続の合図を送る。居なければ何もしない。
+    fn connect(&mut self) -> Result<(), UiFailure> {
+        let Some(owner) = self.server() else {
+            return Ok(());
+        };
+        let mut client = XimClient::new(self.window, self.locale.as_bytes());
+        client.set_focus(self.focused);
+        self.greet(owner, client)
+    }
+
     /// 動いているサーバの窓（`XIM_SERVERS` に並んだ名前のうち、持ち主が居る最初のもの）。
-    fn server(&self, root: Window) -> Option<Window> {
+    fn server(&self) -> Option<Window> {
         let names = self
             .connection
             .get_property(
                 false,
-                root,
+                self.root,
                 self.atoms.servers(),
                 AtomEnum::ATOM,
                 0,
@@ -84,12 +108,12 @@ impl InputMethod {
     }
 
     /// 通信用の窓を作り、サーバの窓 `owner` が消えたら分かるようにして、接続の合図を送る。
-    fn greet(&mut self, root: Window, owner: Window, client: XimClient) -> Result<(), UiFailure> {
+    fn greet(&mut self, owner: Window, client: XimClient) -> Result<(), UiFailure> {
         let own = self.connection.generate_id()?;
         self.connection.create_window(
             0,
             own,
-            root,
+            self.root,
             0,
             0,
             1,
@@ -120,7 +144,7 @@ impl InputMethod {
     /// XIM のイベントなら受けて、画面に求めることを返す。XIM のイベントでなければ `None`。
     pub(crate) fn handle(&mut self, event: &Event) -> Result<Option<Vec<XimEffect>>, UiFailure> {
         let Some(link) = self.link.as_mut() else {
-            return Ok(None);
+            return self.server_appeared(event).map(|()| None);
         };
         if let Some((window, destroyed)) = structure_window(event) {
             if !link.is_server(window) {
@@ -141,6 +165,17 @@ impl InputMethod {
         let effects = self.message(message);
         self.flush()?;
         Ok(Some(effects))
+    }
+
+    /// つながっていない間に root の `XIM_SERVERS` が変わったら、サーバを探し直してつなぐ。
+    fn server_appeared(&mut self, event: &Event) -> Result<(), UiFailure> {
+        if let Event::PropertyNotify(notify) = event
+            && notify.window == self.root
+            && notify.atom == self.atoms.servers()
+        {
+            self.connect()?;
+        }
+        Ok(())
     }
 
     /// こちらの通信用の窓に届いた `ClientMessage` を受ける。
@@ -259,6 +294,7 @@ impl InputMethod {
 
     /// 窓に焦点が来た（`focused`）・去った。
     pub(crate) fn set_focus(&mut self, focused: bool) -> Result<(), UiFailure> {
+        self.focused = focused;
         if let Some(link) = self.link.as_mut() {
             link.client().set_focus(focused);
         }
