@@ -16,3 +16,7 @@ nene-ledger-application = { path = "../application" }
 nene-ledger-core = { path = "../core" }
 # 書き換えた値の符号化（ADR 0015・scan と同じ版）。既定の機能は alloc だけ。
 encoding_rs = { version = "0.8.42", default-features = false, features = ["alloc"] }
+
+# 保存先のボリュームの空きを読む（`statvfs`・SAVE-02・ADR 0043）。Unix だけ。x11rb が連れてくるのと同じ版で、新しいクレートは入らない。
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["fs", "std"] }

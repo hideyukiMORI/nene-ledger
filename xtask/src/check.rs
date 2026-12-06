@@ -644,7 +644,8 @@ pub(crate) fn source_writes_are_confined(file: &SourceFile) -> Vec<Violation> {
 /// クレート間で許された依存（ARC-002）。鍵はディレクトリ名、値は依存してよいパッケージ名。
 /// 🔴 外部クレートを足すのは ADR と deny.toml と、この表の仕事（ARC-013）。中核の外部クレートは scan と store の `encoding_rs`
 /// （ADR 0015・Issue #18・ADR 0025・GitHub Issue #58）と、core の `regex-automata`（正規表現の照合・ADR 0031・GitHub Issue #171）と
-/// `regex-syntax`（`regex-automata` が連れてくるのと同じクレート。式から先探しの字の並びを取り出す・ADR 0031 の追記・GitHub Issue #223）。
+/// `regex-syntax`（`regex-automata` が連れてくるのと同じクレート。式から先探しの字の並びを取り出す・ADR 0031 の追記・GitHub Issue #223）と、
+/// store の `rustix`（Unix の空きの読み取り・`x11rb` が連れてくるのと同じクレート・ADR 0043・GitHub Issue #752）。
 const ALLOWED_DEPENDENCIES: [(&str, &[&str]); 10] = [
     ("crates/core/", &["regex-automata", "regex-syntax"]),
     ("crates/application/", &["nene-ledger-core"]),
@@ -654,7 +655,12 @@ const ALLOWED_DEPENDENCIES: [(&str, &[&str]); 10] = [
     ),
     (
         "crates/store/",
-        &["nene-ledger-application", "nene-ledger-core", "encoding_rs"],
+        &[
+            "nene-ledger-application",
+            "nene-ledger-core",
+            "encoding_rs",
+            "rustix",
+        ],
     ),
     (
         "crates/adapters-x11/",

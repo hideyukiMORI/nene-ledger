@@ -193,6 +193,7 @@ dependencies = [
  "encoding_rs",
  "nene-ledger-application",
  "nene-ledger-core",
+ "rustix",
 ]
 
 [[package]]

@@ -20,6 +20,24 @@ impl Replacing for RenameReplacing {
         sync_folder(target);
         Ok(())
     }
+
+    fn free_space(&self, folder: &Path) -> Option<u64> {
+        free_bytes(folder)
+    }
+}
+
+/// フォルダ `folder` のあるファイルシステムの、今の利用者が使える空きのバイト数（`statvfs` の `f_bavail` × `f_frsize`。
+/// 管理者のための予約分は入らない・SAVE-02・ADR 0043）。読めない・掛け算があふれるなら `None`（確かめずに書く）。
+#[cfg(unix)]
+fn free_bytes(folder: &Path) -> Option<u64> {
+    let volume = rustix::fs::statvfs(folder).ok()?;
+    volume.f_bavail.checked_mul(volume.f_frsize)
+}
+
+/// Unix の外では読む口を持たない（この経路は Windows では使わない。Windows は adapters-windows の `GetDiskFreeSpaceExW`）。
+#[cfg(not(unix))]
+const fn free_bytes(_folder: &Path) -> Option<u64> {
+    None
 }
 
 /// `rename` の失敗の種類。
@@ -46,3 +64,23 @@ fn sync_folder(target: &Path) {
 /// Unix の外ではフォルダを開いて同期できない（この経路は Windows では使わない）。
 #[cfg(not(unix))]
 fn sync_folder(_target: &Path) {}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// 一時フォルダのあるファイルシステムの空きを読める。無いフォルダは読めない（確かめずに書く側に倒れる・SAVE-02）。
+    #[test]
+    fn the_free_space_of_a_folder_is_read() {
+        let folder = std::env::temp_dir();
+        assert!(
+            RenameReplacing
+                .free_space(&folder)
+                .is_some_and(|free| free > 0)
+        );
+        assert_eq!(
+            RenameReplacing.free_space(&folder.join("nene-ledger-no-such-folder")),
+            None
+        );
+    }
+}
