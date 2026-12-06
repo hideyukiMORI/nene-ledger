@@ -2329,3 +2329,11 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 指摘を直した後のビルドで A〜F をやり直し、保存したバイト列は 6 場面とも同じ。
 - `make lint`・`make lint-windows`・`make conformance`（572 ファイル）・`make doc-check` 成功。テストの数値リテラルの型注釈と変数の重なりは clippy の指摘に従って直した。抑制・ゲートの緩和・依存の追加は無い。
 - 確かめていないこと：人の手で打つ手応え（WSLg を含む）・fcitx5 ＋ mozc 以外のサーバ（ibus・uim など）・`UTF8_STRING` を話さないサーバ（つながないことは状態の試験だけで、実サーバでは見ていない）・掴みの焦点とカーソルの動き（試験だけ）・長い文の変換や再変換・高い負荷での取りこぼし。Windows の経路は変えていない（`Session` に足した `typing_area` は Windows では呼ばない）。機能の状態は `実装済み`。
+
+## 188. `rustix` の勧告で落ちた依存の検査を直す（2026-12-07・GitHub Issue #753）
+
+- ARC-013・QLT-011・CNF-013。main `386ffdb` で `make deny` が advisories で失敗した。`x11rb` が連れてくる `rustix` 1.1.5 への RUSTSEC-2026-0486（拡張属性の関数が長さ 0 のバッファで未書き込みのバイトを初期化済みと印す）。本製品はその関数を呼んでいない（直接の利用は無く、`x11rb` の接続だけ）。
+- `cargo update -p rustix` で 1.1.6 へ。`Cargo.lock` の差分は版と checksum の 2 行だけ。マニフェスト・`deny.toml`・免除（`ignore`）は変えていない。
+- `make deny` は 4 項目とも ok。`cargo build --locked`、ui-x11 の 72 件と adapters-x11 の 6 件成功。Xvfb ＋ fcitx5 ＋ mozc の 5 場面（第 187 節の A〜E）をやり直し、保存したバイト列は同じ。
+- 気づいた経緯：必須 check（`make ci`）は Git の規約と空白の検査で、`make deny` を含まない。別の作業（GitHub Issue #752）で手元の `make deny` を打って見つけた。勧告は時間で増えるので、PR の差分だけでは見つからない。
+- 確かめていないこと：Windows の組み立てと試験（`cargo tree --target x86_64-pc-windows-gnu -p nene-ledger -i rustix` が空で、Windows の製品の依存の木に `rustix` は入らないので走らせていない）。
