@@ -165,8 +165,8 @@
 | 番号 | 機能 | フェーズ | 状態 | FR | 競合 | 根拠 |
 | --- | --- | --- | --- | --- | --- | --- |
 | SORT-01 | 複数キー・昇順 / 降順・安定 | 1 | 未着手 | FR-009 | 多 | 競合 |
-| SORT-02 | 比較の方法を列ごとに: 文字列 / 数 / 日付 / 長さ / 自然順（`a2` < `a10`） | 1 | 未着手 | FR-009 | 一部（自然順は無） | 討議 A・競合 |
-| SORT-03 | 数や日付として読めない値の置き場（先頭 / 末尾）と件数 | 1 | 未着手 | FR-009 | 無 | 討議 A |
+| SORT-02 | 比較の方法を列ごとに: 文字列 / 数 / 日付 / 長さ / 自然順（`a2` < `a10`） | 1 | 未着手 | FR-009 | 一部（自然順は無） | 討議 A・競合・ADR 0040。規則だけ core に置いた（GitHub Issue #757：`Comparison`・`SortKey`・`read_date`・`natural_cmp`・`Decimal::total_cmp`。乱数の値で反射・推移・全順序を確かめる `every_method_is_a_total_preorder_on_random_cells`・gate-proofs 第 189 節）。並べ替えの処理と画面はまだなので状態は変えない |
+| SORT-03 | 数や日付として読めない値の置き場（先頭 / 末尾）と件数 | 1 | 未着手 | FR-009 | 無 | 討議 A・ADR 0040 の決定 5（昇順でも降順でも末尾）。規則だけ core に置いた（GitHub Issue #757：`SortKey::compare`・`unreadable_values_go_last_in_both_directions_keeping_their_order`）。件数の知らせと画面はまだなので状態は変えない |
 | SORT-04 | 見えている順で保存するか、元の順で保存するか | 1 | 未着手 | FR-009 | 無 | ADR 0005 |
 | SORT-05 | 範囲だけの並べ替え | 3 | 未着手 | FR-009 | 少 | 競合・Modern / Easy |
 | SORT-06 | 日本語の並び（読みではなく文字コード順 / Unicode 照合順の選択） | 2 | 未着手 | FR-009 | 無 | 要望・日本 |

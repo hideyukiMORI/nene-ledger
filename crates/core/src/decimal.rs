@@ -12,6 +12,24 @@ pub struct Decimal {
     scale: u32,
 }
 
+/// 負でない数 `left.0 / 10^left.1` と `right.0 / 10^right.1` を比べる。桁の少ないほうに 10 の冪を掛ける代わりに、
+/// 桁の多いほうを割って商と余りで比べる（掛け算の桁あふれが起きない）。
+fn magnitude_cmp(left: (u128, u32), right: (u128, u32)) -> core::cmp::Ordering {
+    if left.1 > right.1 {
+        return magnitude_cmp(right, left).reverse();
+    }
+    // 10 の冪が u128 を超えるなら、商は 0 で余りは割られる数そのもの。
+    let (quotient, remainder) = 10_u128
+        .checked_pow(right.1.saturating_sub(left.1))
+        .and_then(|power| Some((right.0.checked_div(power)?, right.0.checked_rem(power)?)))
+        .unwrap_or((0_u128, right.0));
+    left.0.cmp(&quotient).then(if remainder == 0_u128 {
+        core::cmp::Ordering::Equal
+    } else {
+        core::cmp::Ordering::Less
+    })
+}
+
 impl Decimal {
     /// 0。
     pub const ZERO: Self = Self {
@@ -55,6 +73,25 @@ impl Decimal {
     pub fn checked_cmp(self, other: Self) -> Option<core::cmp::Ordering> {
         let scale = self.scale.max(other.scale);
         Some(self.rescaled(scale)?.cmp(&other.rescaled(scale)?))
+    }
+
+    /// 大きさを比べる。桁をそろえずに比べるので、どの 2 つも比べられる（並べ替えの比較・ADR 0040 の決定 3）。
+    /// `1.0` と `1` は等しい。[`Self::checked_cmp`] が答えを出す組では、同じ答えになる。
+    #[must_use]
+    pub fn total_cmp(self, other: Self) -> core::cmp::Ordering {
+        let signs = self.mantissa.signum().cmp(&other.mantissa.signum());
+        if signs != core::cmp::Ordering::Equal {
+            return signs;
+        }
+        let magnitudes = magnitude_cmp(
+            (self.mantissa.unsigned_abs(), self.scale),
+            (other.mantissa.unsigned_abs(), other.scale),
+        );
+        if self.mantissa < 0_i128 {
+            magnitudes.reverse()
+        } else {
+            magnitudes
+        }
     }
 
     /// `count` 個で割った平均を、小数点以下 `AVERAGE_SCALE` 桁で四捨五入する（0.5 は 0 から遠い側へ）。
@@ -148,6 +185,79 @@ mod tests {
 
     fn number(mantissa: i128, scale: u32) -> Decimal {
         Decimal::new(mantissa, scale)
+    }
+
+    #[test]
+    fn the_total_order_needs_no_common_scale() {
+        use core::cmp::Ordering;
+        let cases = [
+            (number(1, 0), number(10, 1), Ordering::Equal),
+            (number(110, 2), number(11, 1), Ordering::Equal),
+            (number(0, 0), number(0, 38), Ordering::Equal),
+            (number(0, 0), number(0, 90), Ordering::Equal),
+            (number(9, 0), number(10, 0), Ordering::Less),
+            (number(-9, 0), number(-10, 0), Ordering::Greater),
+            (number(-1, 3), number(0, 0), Ordering::Less),
+            (number(1, 38), number(0, 0), Ordering::Greater),
+            (number(15, 1), number(149, 2), Ordering::Greater),
+            (number(-15, 1), number(-149, 2), Ordering::Less),
+            // 桁をそろえると i128 を超える組（`checked_cmp` は答えられない）。
+            (number(i128::MAX, 0), number(1, 38), Ordering::Greater),
+            (number(i128::MIN, 0), number(-1, 38), Ordering::Less),
+            (
+                number(i128::MAX, 0),
+                number(i128::MAX, 1),
+                Ordering::Greater,
+            ),
+            (number(i128::MIN, 0), number(i128::MAX, 38), Ordering::Less),
+            (number(1, 0), number(i128::MAX, 38), Ordering::Less),
+            (number(1, 0), number(i128::MAX, 39), Ordering::Greater),
+            (number(1, 0), number(1, 90), Ordering::Greater),
+            (number(-1, 0), number(-1, 90), Ordering::Less),
+        ];
+        for (left, right, expected) in cases {
+            assert_eq!(left.total_cmp(right), expected, "{left:?} {right:?}");
+            assert_eq!(
+                right.total_cmp(left),
+                expected.reverse(),
+                "{right:?} {left:?}"
+            );
+        }
+        assert_eq!(number(i128::MAX, 0).checked_cmp(number(1, 38)), None);
+    }
+
+    /// 種を固定した乱数の数（仮数は 0〜19 桁・符号つき、小数は 0〜21 桁）。
+    fn random_numbers(count: usize) -> alloc::vec::Vec<Decimal> {
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = || {
+            state ^= state << 13_u32;
+            state ^= state >> 7_u32;
+            state ^= state << 17_u32;
+            state
+        };
+        (0..count)
+            .map(|_| {
+                let digits = u32::try_from(next() % 20_u64).unwrap();
+                let mantissa = i128::from(next()) % 10_i128.pow(digits).max(2_i128);
+                let sign = i128::from(next() % 2_u64) * 2_i128 - 1_i128;
+                number(mantissa * sign, u32::try_from(next() % 22_u64).unwrap())
+            })
+            .collect()
+    }
+
+    /// 種を固定した乱数の組で、`checked_cmp` が答えを出すときは同じ答えになる。
+    #[test]
+    fn the_total_order_agrees_with_the_checked_one() {
+        let numbers = random_numbers(40_000);
+        let answered = numbers
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[left, right]| (*left, *right))
+            .filter_map(|(left, right)| Some((left.total_cmp(right), left.checked_cmp(right)?)))
+            .inspect(|(total, checked)| assert_eq!(total, checked))
+            .count();
+        assert!(answered > 15_000, "{answered}");
     }
 
     #[test]
