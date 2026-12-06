@@ -2336,4 +2336,4 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - `cargo update -p rustix` で 1.1.6 へ。`Cargo.lock` の差分は版と checksum の 2 行だけ。マニフェスト・`deny.toml`・免除（`ignore`）は変えていない。
 - `make deny` は 4 項目とも ok。`cargo build --locked`、ui-x11 の 72 件と adapters-x11 の 6 件成功。Xvfb ＋ fcitx5 ＋ mozc の 5 場面（第 187 節の A〜E）をやり直し、保存したバイト列は同じ。
 - 気づいた経緯：必須 check（`make ci`）は Git の規約と空白の検査で、`make deny` を含まない。別の作業（GitHub Issue #752）で手元の `make deny` を打って見つけた。勧告は時間で増えるので、PR の差分だけでは見つからない。
-- 確かめていないこと：Windows の組み立て（`rustix` は Windows の依存の木に入らないので走らせていない）。
+- 確かめていないこと：Windows の組み立てと試験（`cargo tree --target x86_64-pc-windows-gnu -p nene-ledger -i rustix` が空で、Windows の製品の依存の木に `rustix` は入らないので走らせていない）。
