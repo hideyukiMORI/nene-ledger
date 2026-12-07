@@ -3,6 +3,12 @@
 use alloc::format;
 use alloc::string::String;
 
+use nene_ledger_core::language::Language;
+use nene_ledger_core::status_word::StatusWord;
+use nene_ledger_core::table_word::TableWord;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
+
 use crate::status_line::group_digits;
 
 /// 飛ぶ先。ファイルの中のレコードの番号（0 始まり・見出しの行を含む）と、元の列の番号（0 始まり・無ければ今の列）。
@@ -66,13 +72,23 @@ impl GoToTarget {
         self.column
     }
 
-    /// 飛ぶ先の文言（「1,200 行目 · 3 列目」）。
+    /// 飛ぶ先の文言（日本語・「1,200 行目 · 3 列目」）。パレットの案内の文を文言の表へ移したら、呼ぶ側を
+    /// [`Self::describe_in`] に替えてこの関数を消す（GitHub Issue #794）。
     #[must_use]
     pub fn describe(self) -> String {
-        let row = format!("{} 行目", group_digits(self.record.saturating_add(1)));
+        self.describe_in(Language::Japanese)
+    }
+
+    /// 飛ぶ先の、言語 `language` での文言。
+    #[must_use]
+    pub fn describe_in(self, language: Language) -> String {
+        let row = group_digits(self.record.saturating_add(1));
         match self.column {
-            Some(column) => format!("{row} · {} 列目", column.saturating_add(1)),
-            None => row,
+            Some(column) => {
+                let column = format!("{}", column.saturating_add(1));
+                wording::fill(language, Word::Status(StatusWord::Cursor), &[&row, &column])
+            }
+            None => wording::fill(language, Word::Table(TableWord::RowNumber), &[&row]),
         }
     }
 }
@@ -86,9 +102,14 @@ mod tests {
         let target = GoToTarget::parse(" 1200 ").unwrap();
         assert_eq!((target.record(), target.column()), (1_199, None));
         assert_eq!(target.describe(), "1,200 行目");
+        assert_eq!(target.describe_in(Language::English), "Row 1,200");
         let cell = GoToTarget::parse("1200, 3").unwrap();
         assert_eq!((cell.record(), cell.column()), (1_199, Some(2)));
         assert_eq!(cell.describe(), "1,200 行目 · 3 列目");
+        assert_eq!(
+            cell.describe_in(Language::TraditionalChinese),
+            "第 1,200 列 · 第 3 欄"
+        );
         for bad in ["", "0", "abc", "12,", ",3", "1,0", "-5", "1.5", "1,2,3"] {
             assert_eq!(GoToTarget::parse(bad), None, "{bad}");
         }

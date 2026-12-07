@@ -1,7 +1,6 @@
 //! 全部の置換の内訳（何が何に変わるか・GitHub Issue #289）。
 
 use alloc::collections::BTreeMap;
-use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::ControlFlow;
@@ -9,6 +8,11 @@ use core::ops::ControlFlow;
 use nene_ledger_core::cell_change::CellChange;
 use nene_ledger_core::display_width::char_columns;
 use nene_ledger_core::find_query::FindQuery;
+use nene_ledger_core::language::Language;
+use nene_ledger_core::table_replace_word::TableReplaceWord;
+use nene_ledger_core::table_word::TableWord;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 use crate::pair_group::PairGroup;
 use crate::status_line::group_digits;
@@ -113,10 +117,10 @@ impl ReplaceBreakdown {
 
     /// 確かめの行（多くて 2 行・注意は `true`）。セル全体の組（いちばん多い組と残りの組の数）、一部だけの組（セルの数と
     /// いちばん多い組・強調）、表記の違う所で当たったセル（強調）、置き換える文字 `replacement` が空なら消す注意（強調）。
-    /// 3 つ以上あれば、注意を残してセル全体の組を落とし、なお多ければ先の 2 つの注意を残す。
+    /// 3 つ以上あれば、注意を残してセル全体の組を落とし、なお多ければ先の 2 つの注意を残す。文は言語 `language` で。
     #[must_use]
-    pub fn lines(&self, replacement: &str) -> Vec<(String, bool)> {
-        self.lines_checked(replacement, &mut || false)
+    pub fn lines(&self, language: Language, replacement: &str) -> Vec<(String, bool)> {
+        self.lines_checked(language, replacement, &mut || false)
             .continue_value()
             .unwrap_or_default()
     }
@@ -124,24 +128,28 @@ impl ReplaceBreakdown {
     /// 背景で表示用の文字列まで完成させる。零幅文字が長く続く場合も中止を受ける。
     pub fn lines_checked<F: FnMut() -> bool>(
         &self,
+        language: Language,
         replacement: &str,
         stopped: &mut F,
     ) -> ControlFlow<(), Vec<(String, bool)>> {
         check(stopped)?;
         let whole = match self.whole.as_ref() {
-            Some(group) => Some(whole_line(group, stopped)?),
+            Some(group) => Some(whole_line(language, group, stopped)?),
             None => None,
         };
         let partial = match self.partial.as_ref() {
-            Some(group) => Some(partial_line(group, stopped)?),
+            Some(group) => Some(partial_line(language, group, stopped)?),
             None => None,
         };
         let variant = match self.variant.as_ref() {
             Some((found, cells)) => Some((
-                format!(
-                    "表記の違う “{}” などにも当たる {} セル",
-                    clipped_to_checked(found, VARIANT_COLUMNS, stopped)?,
-                    digits(*cells)
+                line(
+                    language,
+                    TableReplaceWord::Variant,
+                    &[
+                        &clipped_to_checked(found, VARIANT_COLUMNS, stopped)?,
+                        &digits(*cells),
+                    ],
                 ),
                 true,
             )),
@@ -149,7 +157,7 @@ impl ReplaceBreakdown {
         };
         let erase = replacement
             .is_empty()
-            .then(|| (String::from("置換後が空なので、当たった所を消します"), true));
+            .then(|| (line(language, TableReplaceWord::Erase, &[]), true));
         let mut lines: Vec<(String, bool)> = [whole, partial, variant, erase]
             .into_iter()
             .flatten()
@@ -181,38 +189,50 @@ fn check<F: FnMut() -> bool>(stopped: &mut F) -> ControlFlow<()> {
     }
 }
 
+/// 内訳の語 `word` を、言語 `language` の型紙に引数 `arguments` を埋めて文にする。
+fn line(language: Language, word: TableReplaceWord, arguments: &[&str]) -> String {
+    wording::fill(language, Word::Table(TableWord::Replace(word)), arguments)
+}
+
 fn whole_line<F: FnMut() -> bool>(
+    language: Language,
     group: &PairGroup,
     stopped: &mut F,
 ) -> ControlFlow<(), (String, bool)> {
     let rest = group.kinds().saturating_sub(1);
-    let others = if rest > 0 {
-        format!(" · ほか {} 通り", digits(rest))
-    } else {
-        String::new()
-    };
     let (before, after, count) = group.top();
-    ControlFlow::Continue((
-        format!(
-            "“{}”→“{}” {} セル{others}",
-            clipped_to_checked(before, VALUE_COLUMNS, stopped)?,
-            clipped_to_checked(after, VALUE_COLUMNS, stopped)?,
-            digits(*count)
-        ),
-        false,
-    ))
+    let before = clipped_to_checked(before, VALUE_COLUMNS, stopped)?;
+    let after = clipped_to_checked(after, VALUE_COLUMNS, stopped)?;
+    let text = if rest > 0 {
+        line(
+            language,
+            TableReplaceWord::WholeOthers,
+            &[&before, &after, &digits(*count), &digits(rest)],
+        )
+    } else {
+        line(
+            language,
+            TableReplaceWord::Whole,
+            &[&before, &after, &digits(*count)],
+        )
+    };
+    ControlFlow::Continue((text, false))
 }
 
 fn partial_line<F: FnMut() -> bool>(
+    language: Language,
     group: &PairGroup,
     stopped: &mut F,
 ) -> ControlFlow<(), (String, bool)> {
     ControlFlow::Continue((
-        format!(
-            "一部だけ変わる {} セル: “{}”→“{}” など",
-            digits(group.cells()),
-            clipped_to_checked(&group.top().0, VALUE_COLUMNS, stopped)?,
-            clipped_to_checked(&group.top().1, VALUE_COLUMNS, stopped)?
+        line(
+            language,
+            TableReplaceWord::Partial,
+            &[
+                &digits(group.cells()),
+                &clipped_to_checked(&group.top().0, VALUE_COLUMNS, stopped)?,
+                &clipped_to_checked(&group.top().1, VALUE_COLUMNS, stopped)?,
+            ],
         ),
         true,
     ))
@@ -258,6 +278,7 @@ fn clipped_to_checked<F: FnMut() -> bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::format;
     use alloc::vec;
     use nene_ledger_core::column_id::ColumnId;
     use nene_ledger_core::display_width::display_columns;
@@ -392,7 +413,7 @@ mod tests {
             &(String::from("29800"), String::from("29900"), 2)
         );
         assert_eq!(
-            breakdown.lines("990"),
+            breakdown.lines(Language::Japanese, "990"),
             vec![
                 (String::from("“980”→“990” 3 セル"), false),
                 (
@@ -400,6 +421,21 @@ mod tests {
                     true
                 ),
             ]
+        );
+        // 確かめの行は、表示言語で替わる（値と数は替わらない）。
+        assert_eq!(
+            breakdown.lines(Language::English, "990"),
+            vec![
+                (String::from("“980”→“990” cells: 3"), false),
+                (
+                    String::from("Cells changed only in part: 3, e.g. “29800”→“29900”"),
+                    true
+                ),
+            ]
+        );
+        assert_eq!(
+            breakdown.lines(Language::Korean, "990").first(),
+            Some(&(String::from("“980”→“990” 셀 3개"), false))
         );
         // 正規表現は一部だけを見ない（後の値が $1 などで変わる）。
         assert!(
@@ -425,7 +461,7 @@ mod tests {
             &(String::from("a"), String::new(), 1)
         );
         assert_eq!(breakdown.whole().unwrap().kinds(), 3);
-        let lines = breakdown.lines("");
+        let lines = breakdown.lines(Language::Japanese, "");
         assert_eq!(lines.len(), 2);
         assert!(lines[0].0.starts_with("一部だけ変わる 1 セル"));
         assert_eq!(
@@ -439,7 +475,8 @@ mod tests {
             breakdown
         );
         // 一部だけの組が無ければ、セル全体の組と消す注意。
-        let simple = ReplaceBreakdown::of(&[change(1, "a", "")], "", &literal("a")).lines("");
+        let simple = ReplaceBreakdown::of(&[change(1, "a", "")], "", &literal("a"))
+            .lines(Language::Japanese, "");
         assert_eq!(simple[0], (String::from("“a”→“” 1 セル"), false));
     }
 
@@ -456,7 +493,8 @@ mod tests {
             change(3, "1,000,000,000", long),
         ];
         // 3 つとも一部だけ変わる（後の値が y でない）。
-        let lines = ReplaceBreakdown::of(&changes, "y", &literal("1,000")).lines("y");
+        let lines =
+            ReplaceBreakdown::of(&changes, "y", &literal("1,000")).lines(Language::Japanese, "y");
         assert_eq!(
             lines[0].0,
             "一部だけ変わる 3 セル: “1,000,…”→“とても…” など"
@@ -473,13 +511,17 @@ mod tests {
                 ]
             })
             .collect();
-        for (line, _) in ReplaceBreakdown::of(&many, "", &literal("a")).lines("") {
+        for (line, _) in
+            ReplaceBreakdown::of(&many, "", &literal("a")).lines(Language::Japanese, "")
+        {
             assert!(display_columns(&line) <= LINE_COLUMNS, "{line}");
         }
         let wide: Vec<(CellChange, String)> = (0..2_000)
             .map(|row| change(row, &format!("{long}{row}"), "y"))
             .collect();
-        for (line, _) in ReplaceBreakdown::of(&wide, "y", &literal("1,000")).lines("y") {
+        for (line, _) in
+            ReplaceBreakdown::of(&wide, "y", &literal("1,000")).lines(Language::Japanese, "y")
+        {
             assert!(display_columns(&line) <= LINE_COLUMNS, "{line}");
         }
     }
@@ -490,7 +532,8 @@ mod tests {
         let folded: Vec<(CellChange, String)> = (0..2_000)
             .map(|row| change(row, "ＡＢＣＤＥＦＧＨＩＪＫＬ", "y"))
             .collect();
-        let variant = ReplaceBreakdown::of(&folded, "", &literal("ABCDEFGHIJKL")).lines("");
+        let variant = ReplaceBreakdown::of(&folded, "", &literal("ABCDEFGHIJKL"))
+            .lines(Language::Japanese, "");
         assert!(
             variant
                 .iter()
@@ -514,7 +557,7 @@ mod tests {
         let breakdown = ReplaceBreakdown::of(&changes, "No.01", &literal("No.1"));
         assert_eq!(breakdown.variant(), Some(&(String::from("Ｎｏ．１"), 3)));
         assert_eq!(
-            breakdown.lines("No.01"),
+            breakdown.lines(Language::Japanese, "No.01"),
             vec![
                 (
                     String::from("一部だけ変わる 1 セル: “型 Ｎ…”→“型 No.…” など"),

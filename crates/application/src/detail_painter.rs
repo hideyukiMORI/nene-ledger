@@ -10,14 +10,19 @@ use nene_ledger_core::display_width::display_columns;
 use nene_ledger_core::draw_command::DrawCommand;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
 use nene_ledger_core::json_layout::pretty_json;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::palette::Palette;
 use nene_ledger_core::pixel_point::PixelPoint;
 use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
+use nene_ledger_core::table_detail_word::TableDetailWord;
 use nene_ledger_core::table_layout::{GRID_LINE, TableLayout};
+use nene_ledger_core::table_word::TableWord;
 use nene_ledger_core::text_caret::TextCaret;
 use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::text_role::TextRole;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 use crate::cell_display::mark_legend;
 use crate::client_bands::{ClientBands, DETAIL_PADDING, DETAIL_RULE};
@@ -33,10 +38,6 @@ const BAR: u32 = 3;
 const TEXT_LEFT: u32 = 12;
 /// 右の余白。字の幅は近似で測るので広めにとる。
 const RIGHT_PADDING: u32 = 16;
-/// 開閉の案内。
-const HINT: &str = "Ctrl+Shift+U で閉じる";
-/// ペインで直している間の、見出しの行の右の案内（GitHub Issue #458）。
-const EDITING_HINT: &str = "直している · Enter 確定 · Alt+Enter 改行 · Esc やめる";
 /// ペインで直している間のカーソルの棒の幅（画素・100% のとき・GitHub Issue #458）。
 const CARET: u32 = 2;
 /// IME の確定前の字の下線の太さ（画素・100% のとき・表のセルと同じ・GitHub Issue #476）。
@@ -59,6 +60,8 @@ pub(crate) struct DetailPainter {
     caret: Option<TextCaret>,
     /// 中身の字の送り幅（カーソルの棒と選択の位置・GitHub Issue #462）。
     advances: CharAdvances,
+    /// 文言の言語（案内・断り書き・補助の情報）。
+    language: Language,
 }
 
 impl DetailPainter {
@@ -78,7 +81,13 @@ impl DetailPainter {
             scroll: 0,
             caret: None,
             advances: CharAdvances::uniform(metrics.half_width()),
+            language: Language::Japanese,
         }
+    }
+
+    /// 文言を言語 `language` で出す。
+    pub(crate) fn in_language(self, language: Language) -> Self {
+        Self { language, ..self }
     }
 
     /// ペインで直している：本文の `caret` の字の前にカーソルの棒を描き、選んだ字の下を選択の色で塗り、棒が見えるように
@@ -149,7 +158,11 @@ impl DetailPainter {
             ),
             self.palette.grid(),
         );
-        let column = format!("{} 列目", place.column().saturating_add(1));
+        let column = wording::fill(
+            self.language,
+            Word::Table(TableWord::ColumnNumber),
+            &[&format!("{}", place.column().saturating_add(1))],
+        );
         let name = place.name().map_or_else(|| column.clone(), String::from);
         let name_left = left.saturating_add(self.metrics.px(TEXT_LEFT));
         // 字の幅は近似（半角 1・全角 2 × 数字の幅）なので、英大文字などは近似より長い。名前は幅の半分までを見せ、
@@ -160,11 +173,14 @@ impl DetailPainter {
         let line = height.saturating_sub(self.metrics.px(GRID_LINE));
         self.text_in(area(name_left, top, half, line), name, self.palette.text());
         // ペインで直している間は、閉じ方の代わりに直し方を強調の色で（見ているときと見分ける・GitHub Issue #458）。
+        // 閉じ方（開閉の案内）か、直している間の直し方（GitHub Issue #458）。
         let (hint, hint_color) = if self.caret.is_some() {
-            (EDITING_HINT, self.palette.cursor())
+            (TableDetailWord::EditingHint, self.palette.cursor())
         } else {
-            (HINT, self.palette.gutter_text())
+            (TableDetailWord::CloseHint, self.palette.gutter_text())
         };
+        let hint = detail(self.language, hint, &[]);
+        let hint = hint.as_str();
         let hint_width = self.columns_width(hint);
         let hint_left = (left.saturating_add(width))
             .saturating_sub(self.metrics.px(RIGHT_PADDING))
@@ -178,7 +194,7 @@ impl DetailPainter {
         let aux_left = name_left
             .saturating_add(name_width)
             .saturating_add(self.metrics.half_width().saturating_mul(4));
-        let aux = aux_text(place, content, &column, self.encoding);
+        let aux = aux_text(self.language, place, content, (&column, self.encoding));
         let aux_color = if place
             .record_preview()
             .is_some_and(crate::record_preview::RecordPreview::differs)
@@ -210,9 +226,9 @@ impl DetailPainter {
             Some((caret, value)) => {
                 let first =
                     editing_first(value, columns, limit, (self.scroll, Some(caret.cursor())));
-                body_lines_for_editing(content, columns, limit, first)
+                body_lines_for_editing(self.language, content, (columns, limit, first))
             }
-            None => body_lines(content, columns, limit, self.scroll),
+            None => body_lines(self.language, content, (columns, limit, self.scroll)),
         };
         let (total, first) = (shown.total(), shown.first());
         let (lines, note) = shown.into_lines();
@@ -412,15 +428,25 @@ impl DetailPainter {
     }
 }
 
-/// 本文の行（幅 `columns` で折り返し、`scroll` 行目から `limit` 行まで）。`scroll` は最後の画面に収める。
-fn body_lines(content: DetailContent<'_>, columns: u32, limit: usize, scroll: usize) -> ShownBody {
-    let note_only = ShownBody::note_only;
+/// 詳細ペインの語 `word` を、言語 `language` の型紙に引数 `arguments` を埋めて文にする。
+fn detail(language: Language, word: TableDetailWord, arguments: &[&str]) -> String {
+    wording::fill(language, Word::Table(TableWord::Detail(word)), arguments)
+}
+
+/// 本文の行（幅 `columns` で折り返し、`scroll` 行目から `limit` 行まで）。`scroll` は最後の画面に収める。断り書きは
+/// 言語 `language` で。
+fn body_lines(
+    language: Language,
+    content: DetailContent<'_>,
+    (columns, limit, scroll): (u32, usize, usize),
+) -> ShownBody {
+    let note_only = |word| ShownBody::note_only(&detail(language, word, &[]));
     let value = match content {
-        DetailContent::OutOfView => return note_only("〈カーソルの行は見えている範囲の外〉"),
-        DetailContent::Missing => return note_only("〈この行にはこの列のセルが無い〉"),
-        DetailContent::NoRows => return note_only("〈表に行が無い（見出しの行だけ）〉"),
+        DetailContent::OutOfView => return note_only(TableDetailWord::OutOfView),
+        DetailContent::Missing => return note_only(TableDetailWord::Missing),
+        DetailContent::NoRows => return note_only(TableDetailWord::NoRows),
         DetailContent::Value("") | DetailContent::Cut { value: "", .. } => {
-            return note_only("〈空のセル〉");
+            return note_only(TableDetailWord::EmptyCell);
         }
         DetailContent::Value(value) | DetailContent::Cut { value, .. } => value,
     };
@@ -451,9 +477,12 @@ fn body_lines(content: DetailContent<'_>, columns: u32, limit: usize, scroll: us
             .get(first..first.saturating_add(shown))
             .unwrap_or_default()
             .to_vec(),
-        Some(format!(
-            "〈あと {} 行〉",
-            group_digits(u64::try_from(rest.saturating_sub(shown)).unwrap_or(u64::MAX))
+        Some(detail(
+            language,
+            TableDetailWord::MoreLines,
+            &[&group_digits(
+                u64::try_from(rest.saturating_sub(shown)).unwrap_or(u64::MAX),
+            )],
         )),
         total,
         first,
@@ -463,13 +492,12 @@ fn body_lines(content: DetailContent<'_>, columns: u32, limit: usize, scroll: us
 /// 直している間の本文の行：「〈あと N 行〉」の断り書きを出さず、`scroll` 行目から `limit` 行を見せる（カーソルの棒の
 /// 行が隠れないように・GitHub Issue #458）。空の値も断り書きにせず、空の 1 行にする。
 fn body_lines_for_editing(
+    language: Language,
     content: DetailContent<'_>,
-    columns: u32,
-    limit: usize,
-    scroll: usize,
+    (columns, limit, scroll): (u32, usize, usize),
 ) -> ShownBody {
     let DetailContent::Value(value) = content else {
-        return body_lines(content, columns, limit, scroll);
+        return body_lines(language, content, (columns, limit, scroll));
     };
     let all = wrap(value, columns, usize::MAX);
     let total = all.lines().len();
@@ -495,7 +523,11 @@ pub(crate) fn body_extent(
     let columns = text_columns(pane, metrics);
     let room = usize::try_from(ClientBands::body_lines(pane.size().height(), metrics))
         .unwrap_or(usize::MAX);
-    (body_lines(content, columns, room, 0).total(), room)
+    // 行の数は言語に依らない（断り書きは数えない）。
+    (
+        body_lines(Language::Japanese, content, (columns, room, 0)).total(),
+        room,
+    )
 }
 
 /// 直している値 `value` を詳細ペイン（矩形 `pane`）に見せているとき、窓の中の `at`（左・上）に近い字の境目が何字目か
@@ -612,25 +644,32 @@ fn text_columns(pane: PixelRect, metrics: GlyphMetrics) -> u32 {
 }
 
 /// 見出しの行の補助の情報。行（と見出しがあれば列）の番号、値があれば文字数とファイルの文字コード `encoding` での
-/// バイト数（Issue #59）。全角の空きで区切る。
+/// バイト数（Issue #59）。全角の空きで区切る。文は言語 `language` で。`column` は列の番号の文（「3 列目」）。
 fn aux_text(
+    language: Language,
     place: DetailPlace<'_>,
     content: DetailContent<'_>,
-    column: &str,
-    encoding: TextEncoding,
+    (column, encoding): (&str, TextEncoding),
 ) -> String {
     if let Some(preview) = place.record_preview() {
-        return preview.text();
+        return preview.text(language);
     }
-    let number = format!("{} 行目", group_digits(place.record().saturating_add(1)));
+    let number = wording::fill(
+        language,
+        Word::Table(TableWord::RowNumber),
+        &[&group_digits(place.record().saturating_add(1))],
+    );
     // 列の数が見出しと違う行は、そう言う（GitHub Issue #317・専門家ペルソナの 4 巡目）。
     let row = match place.shape() {
-        // 見出しより多ければ、消し方を添える（GitHub Issue #413）。
-        Some((cells, expected)) if cells > expected => format!(
-            "{number}（{cells} 列・見出しは {expected} 列 · Ctrl+Shift+P「余計なセル」で消せる）"
-        ),
         Some((cells, expected)) => {
-            format!("{number}（列の数が違う：{cells} 列・見出しは {expected} 列）")
+            // 見出しより多ければ、消し方を添える（GitHub Issue #413）。
+            let word = if cells > expected {
+                TableDetailWord::RowTooWide
+            } else {
+                TableDetailWord::RowWidthDiffers
+            };
+            let (cells, expected) = (format!("{cells}"), format!("{expected}"));
+            detail(language, word, &[&number, &cells, &expected])
         }
         None => number,
     };
@@ -640,45 +679,10 @@ fn aux_text(
     };
     match content {
         DetailContent::Value(value) => {
-            let characters = u64::try_from(value.chars().count()).unwrap_or(u64::MAX);
-            // 整形して見せている JSON には印を添える（数は元の値のもの・VIEW-07）。
-            let json = if pretty_json(value).is_some() {
-                "　JSON（整形して表示）"
-            } else {
-                ""
-            };
-            // 表の印（□ など）を言葉にする（豆腐に見えて驚かない・GitHub Issue #387）。
-            let legend = mark_legend(value);
-            let marks = if legend.is_empty() {
-                legend
-            } else {
-                format!("　{legend}")
-            };
-            // 必ず表せない字があれば、バイト数の代わりにそう言う（保存で止まる・GitHub Issue #395）。
-            let bytes = encoding.surely_unrepresentable(value).map_or_else(
-                || {
-                    format!(
-                        "{} で {} バイト",
-                        byte_encoding_name(encoding),
-                        group_digits(encoding.encoded_length(value))
-                    )
-                },
-                |character| {
-                    // 字体に無い字（絵文字）は豆腐になるので、符号の位置も添える。
-                    format!(
-                        "{} で表せない字「{character}」U+{:04X} あり",
-                        byte_encoding_name(encoding),
-                        u32::from(character)
-                    )
-                },
-            );
-            format!(
-                "{position}　{} 文字　{bytes}{json}{marks}",
-                group_digits(characters)
-            )
+            format!("{position}　{}", value_text(language, value, encoding))
         }
         // 切り詰めた行の値は先頭の部分だけなので、文字数とバイト数の代わりに切り詰めたことと全体の大きさを出す（GitHub Issue #36）。
-        DetailContent::Cut { cut, .. } => format!("{position}　{}", cut.describe()),
+        DetailContent::Cut { cut, .. } => format!("{position}　{}", cut.describe(language)),
         DetailContent::OutOfView | DetailContent::Missing => position,
         // 本体の行が無いので、行の番号は言わない（列の名前だけ・GitHub Issue #256）。
         DetailContent::NoRows => match place.name() {
@@ -689,6 +693,106 @@ fn aux_text(
 }
 
 /// 左端 `left`・上端 `top`・幅 `width`・高さ `height` の矩形。
+/// 値 `value` の補助の情報（文字数・文字コード `encoding` でのバイト数か表せない字・JSON の印・表の印の凡例）。
+fn value_text(language: Language, value: &str, encoding: TextEncoding) -> String {
+    let characters = group_digits(u64::try_from(value.chars().count()).unwrap_or(u64::MAX));
+    let characters = detail(language, TableDetailWord::Characters, &[&characters]);
+    // 整形して見せている JSON には印を添える（数は元の値のもの・VIEW-07）。
+    let json = if pretty_json(value).is_some() {
+        format!("　{}", detail(language, TableDetailWord::JsonPretty, &[]))
+    } else {
+        String::new()
+    };
+    // 表の印（□ など）を言葉にする（豆腐に見えて驚かない・GitHub Issue #387）。
+    let legend = mark_legend(language, value);
+    let marks = if legend.is_empty() {
+        legend
+    } else {
+        format!("　{legend}")
+    };
+    let name = byte_encoding_name(encoding);
+    // 必ず表せない字があれば、バイト数の代わりにそう言う（保存で止まる・GitHub Issue #395）。
+    let bytes = encoding.surely_unrepresentable(value).map_or_else(
+        || {
+            let length = group_digits(encoding.encoded_length(value));
+            detail(language, TableDetailWord::BytesIn, &[name, &length])
+        },
+        |character| {
+            // 字体に無い字（絵文字）は豆腐になるので、符号の位置も添える。
+            let (shown, code) = (
+                format!("{character}"),
+                format!("{:04X}", u32::from(character)),
+            );
+            detail(
+                language,
+                TableDetailWord::Unrepresentable,
+                &[name, &shown, &code],
+            )
+        },
+    );
+    format!("{characters}　{bytes}{json}{marks}")
+}
+
 fn area(left: u32, top: u32, width: u32, height: u32) -> PixelRect {
     PixelRect::new(PixelPoint::new(left, top), PixelSize::new(width, height))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_notes_and_the_aux_text_change_with_the_language() {
+        let note = |language, content| {
+            body_lines(language, content, (40, 3, 0))
+                .into_lines()
+                .1
+                .unwrap_or_default()
+        };
+        assert_eq!(
+            note(Language::Japanese, DetailContent::Value("")),
+            "〈空のセル〉"
+        );
+        assert_eq!(
+            note(Language::English, DetailContent::Value("")),
+            "〈Empty cell〉"
+        );
+        assert_eq!(
+            note(Language::Japanese, DetailContent::Value("a\nb\nc\nd\ne")),
+            "〈あと 3 行〉"
+        );
+        assert_eq!(
+            note(Language::Spanish, DetailContent::Value("a\nb\nc\nd\ne")),
+            "〈Más líneas: 3〉"
+        );
+        let place = DetailPlace::new(1_199, 2, Some("name")).with_shape(Some((4, 3)));
+        let aux = |language, column: &str| {
+            aux_text(
+                language,
+                place,
+                DetailContent::Value("あ\tb"),
+                (column, TextEncoding::Utf8),
+            )
+        };
+        assert_eq!(
+            aux(Language::Japanese, "3 列目"),
+            "1,200 行目（4 列・見出しは 3 列 · Ctrl+Shift+P「余計なセル」で消せる）　3 列目　3 文字　UTF-8 で 5 バイト　→ タブ 1"
+        );
+        assert_eq!(
+            aux(Language::English, "Column 3"),
+            "Row 1,200 (columns: 4 · header: 3 · delete them with Ctrl+Shift+P “extra cell”)　Column 3　Characters: 3　Bytes in UTF-8: 5　→ tab 1"
+        );
+        assert_eq!(
+            value_text(Language::Japanese, "{\"a\":1}", TextEncoding::Utf8),
+            "7 文字　UTF-8 で 7 バイト　JSON（整形して表示）"
+        );
+        assert_eq!(
+            value_text(Language::Japanese, "😀", TextEncoding::ShiftJis),
+            "1 文字　Shift_JIS で表せない字「😀」U+1F600 あり"
+        );
+        assert_eq!(
+            value_text(Language::Korean, "😀", TextEncoding::ShiftJis),
+            "1자　Shift_JIS로 나타낼 수 없는 문자 ‘😀’ U+1F600 있음"
+        );
+    }
 }

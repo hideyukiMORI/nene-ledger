@@ -204,9 +204,10 @@ impl Viewer {
     pub(crate) fn with_startup(mut self, enabled: bool) -> Self {
         if enabled {
             self.read_window(0);
-            self.startup = Some(nene_ledger_application::startup_prompt::StartupPrompt::new(
-                cfg!(windows),
-            ));
+            self.startup = Some(
+                nene_ledger_application::startup_prompt::StartupPrompt::new(cfg!(windows))
+                    .in_language(self.preferences.language()),
+            );
         }
         self
     }

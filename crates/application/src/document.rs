@@ -156,8 +156,15 @@ use nene_ledger_core::row_id::RowId;
 use nene_ledger_core::row_order::RowOrder;
 use nene_ledger_core::scroll_axis::ScrollAxis;
 use nene_ledger_core::structure_problem::StructureProblem;
+use nene_ledger_core::table_detail_word::TableDetailWord;
+use nene_ledger_core::table_find_word::TableFindWord;
+use nene_ledger_core::table_hint_word::TableHintWord;
 use nene_ledger_core::table_layout::{GRID_LINE, TableLayout};
+use nene_ledger_core::table_replace_word::TableReplaceWord;
+use nene_ledger_core::table_word::TableWord;
 use nene_ledger_core::text_role::TextRole;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 /// 開いたファイルの画面の状態。題名・固定した見出しの行・列の幅・本体の見えている行・索引の一括処理の状態。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -263,15 +270,6 @@ pub struct Document {
 /// 窓を知る前（開いた直後）に、窓の行が持つ元の列の数（左から・高い解像度の画面に下限の幅の列を並べても足りる数・
 /// ADR 0033 の決定 1）。
 pub const FIRST_HELD_COLUMNS: usize = 1_024;
-
-/// 状態の行の右端に出すパレットの案内。
-const PALETTE_HINT: &str = "F1 · Ctrl+Shift+P で操作の一覧";
-
-/// 入力の状態の案内（ADR 0026 の決定 2）。
-const EDITING_HINT_ENTERING: &str = "入力中 · Enter 確定 · Esc やめる · F2 編集へ";
-
-/// 編集の状態の案内。
-const EDITING_HINT_EDITING: &str = "編集中 · Enter 確定 · Esc やめる · F2 入力へ";
 
 /// 一度にコピーする行の上限。
 pub const MAX_COPY_ROWS: u64 = 100_000;
@@ -951,8 +949,13 @@ impl Document {
         // 読み取り専用の印はファイル名の直後に付ける（「名前 — NeNe Ledger」ならアプリ名の前・EDIT-13）。
         let title = match (self.is_read_only(), self.title.split_once(" — ")) {
             (false, _) => self.title.clone(),
-            (true, Some((name, app))) => format!("{name}（読み取り専用） — {app}"),
-            (true, None) => format!("{}（読み取り専用）", self.title),
+            (true, Some((name, app))) => {
+                format!(
+                    "{} — {app}",
+                    self.hint_text(TableHintWord::ReadOnly, &[name])
+                )
+            }
+            (true, None) => self.hint_text(TableHintWord::ReadOnly, &[&self.title]),
         };
         if self.has_unsaved() {
             format!("● {title}")
@@ -2646,16 +2649,16 @@ impl Document {
         let within = self.find_area.columns()?;
         let columns = self.find_columns_label(&within);
         Some(match self.find_area.rows() {
-            None => format!("範囲：{columns}"),
+            None => self.find_text(TableFindWord::ScopeColumns, &[&columns]),
             Some((first, last)) => {
                 let (from, to) = (
                     group_digits(self.line_of(first).saturating_add(1)),
                     group_digits(self.line_of(last).saturating_add(1)),
                 );
                 if first == last {
-                    format!("範囲：{from} 行目 × {columns}")
+                    self.find_text(TableFindWord::ScopeRow, &[&from, &columns])
                 } else {
-                    format!("範囲：{from}〜{to} 行目 × {columns}")
+                    self.find_text(TableFindWord::ScopeRows, &[&from, &to, &columns])
                 }
             }
         })
@@ -2665,18 +2668,20 @@ impl Document {
     fn find_columns_label(&self, within: &Range<usize>) -> String {
         let name = |display: usize| {
             let source = self.source_column(display);
-            self.column_name(source)
-                .unwrap_or_else(|| format!("{} 列目", source.saturating_add(1)))
+            self.column_name(source).unwrap_or_else(|| {
+                let number = format!("{}", source.saturating_add(1));
+                table_text(self.language, TableWord::ColumnNumber, &[&number])
+            })
         };
         let first = name(within.start);
         if within.len() == 1 {
             first
         } else {
-            format!(
-                "{first}〜{}（{} 列）",
+            let (last, count) = (
                 name(within.end.saturating_sub(1)),
-                within.len()
-            )
+                format!("{}", within.len()),
+            );
+            self.find_text(TableFindWord::ColumnSpan, &[&first, &last, &count])
         }
     }
 
@@ -2775,7 +2780,7 @@ impl Document {
         Some((
             run.scope().clone(),
             String::from(run.replacement()),
-            ReplaceCompletion::new(run.stamp(), added),
+            ReplaceCompletion::new(run.stamp(), added).in_language(self.language),
         ))
     }
 
@@ -2898,62 +2903,91 @@ impl Document {
     pub fn replace_guide(&self) -> Option<String> {
         if let Some(run) = &self.replacing {
             return Some(match (run.counted(), run.progress()) {
-                (Some((changes, _)), _) => format!(
-                    "{} セルを置き換えます · Enter 置き換える · Esc やめる",
-                    group_digits(u64::try_from(changes.len()).unwrap_or(u64::MAX))
+                (Some((changes, _)), _) => self.replace_text(
+                    TableReplaceWord::GuideReady,
+                    &[&group_digits(
+                        u64::try_from(changes.len()).unwrap_or(u64::MAX),
+                    )],
                 ),
                 (None, Some((done, total))) if total > 0 && total < u64::MAX => {
                     let percent = u128::from(done).saturating_mul(100) / u128::from(total);
-                    format!(
-                        "置き換えるセルを数えています… {}% · Esc やめる",
-                        percent.min(99)
+                    self.replace_text(
+                        TableReplaceWord::GuideCountingPercent,
+                        &[&format!("{}", percent.min(99))],
                     )
                 }
-                (None, Some(_) | None) => {
-                    String::from("置き換えるセルを数えています… · Esc やめる")
-                }
+                (None, Some(_) | None) => self.replace_text(TableReplaceWord::GuideCounting, &[]),
             });
         }
         match self.notice {
-            Some(Notice::Replace(ReplaceNotice::Replaced { cells, .. })) => Some(format!(
-                "{} セルを置き換えました · 表で Ctrl+Z で戻す",
-                group_digits(u64::try_from(cells).unwrap_or(u64::MAX))
-            )),
+            Some(Notice::Replace(ReplaceNotice::Replaced { cells, .. })) => {
+                Some(self.replace_text(
+                    TableReplaceWord::GuideReplaced,
+                    &[&group_digits(u64::try_from(cells).unwrap_or(u64::MAX))],
+                ))
+            }
             // 置き換えなかった訳は、欄の中でその場に言う（目を状態の行へ送らない・GitHub Issue #291）。
             Some(Notice::Replace(ReplaceNotice::NothingToReplace { .. })) => {
-                Some(self.nothing_found("当たるセルがありません"))
+                Some(self.nothing_found(TableWord::Replace(TableReplaceWord::NoMatchingCells)))
             }
-            Some(Notice::Replace(ReplaceNotice::TooMany)) => Some(String::from(
-                "100 万セルを越えるので置き換えません（範囲や条件を狭めて）",
-            )),
-            Some(Notice::Replace(ReplaceNotice::Changed)) => Some(String::from(
-                "数えている間に表が変わりました（もう一度 Alt+A）",
-            )),
+            Some(Notice::Replace(ReplaceNotice::TooMany)) => {
+                Some(self.replace_text(TableReplaceWord::TooMany, &[]))
+            }
+            Some(Notice::Replace(ReplaceNotice::Changed)) => {
+                Some(self.replace_text(TableReplaceWord::Changed, &[]))
+            }
             Some(Notice::Replace(ReplaceNotice::Stopped)) => {
-                Some(String::from("置き換えをやめました"))
+                Some(self.replace_text(TableReplaceWord::Stopped, &[]))
             }
             Some(Notice::Replace(ReplaceNotice::Failed)) => {
-                Some(String::from("ファイルを読めず、置き換えをやめました"))
+                Some(self.replace_text(TableReplaceWord::Failed, &[]))
             }
-            Some(Notice::Find(notice)) => Some(match notice {
-                FindNotice::NotFound => self.nothing_found("見つかりません"),
-                FindNotice::Wrapped => String::from("表の端から続けて見つけました"),
-                FindNotice::Stopped => String::from("探すのをやめました"),
-                FindNotice::Failed => String::from("ファイルを読めず、探すのをやめました"),
-                FindNotice::NothingToRepeat => String::from("続けて探すものがありません"),
-                FindNotice::BrokenPattern => String::from("正規表現の式が読めません"),
-                FindNotice::HeaderProblem(record) => {
-                    format!("見出しの {} 行目に問題があります", record.saturating_add(1))
-                }
-                FindNotice::EditedStructure => {
-                    String::from("未保存の変更があります。保存後に検査し直します")
-                }
-                FindNotice::NoRagged => String::from("該当する行は見つかりませんでした"),
-                FindNotice::NoShape => String::from("見出しの列数が不明です"),
-                FindNotice::NoUnclosedQuote => String::from("閉じていない引用符はありません"),
-            }),
+            Some(Notice::Find(notice)) => Some(self.find_guide(notice)),
             Some(_) | None => None,
         }
+    }
+
+    /// 検索の結果の知らせ `notice` の、欄の案内に出す短い 1 行。
+    fn find_guide(&self, notice: FindNotice) -> String {
+        let word = match notice {
+            FindNotice::NotFound => {
+                return self.nothing_found(TableWord::Find(TableFindWord::NotFound));
+            }
+            FindNotice::HeaderProblem(record) => {
+                let row = format!("{}", record.saturating_add(1));
+                return self.find_text(TableFindWord::HeaderProblem, &[&row]);
+            }
+            FindNotice::Wrapped => TableFindWord::Wrapped,
+            FindNotice::Stopped => TableFindWord::Stopped,
+            FindNotice::Failed => TableFindWord::Failed,
+            FindNotice::NothingToRepeat => TableFindWord::NothingToRepeat,
+            FindNotice::BrokenPattern => TableFindWord::BrokenPattern,
+            FindNotice::EditedStructure => TableFindWord::EditedStructure,
+            FindNotice::NoRagged => TableFindWord::NoRagged,
+            FindNotice::NoShape => TableFindWord::NoShape,
+            FindNotice::NoUnclosedQuote => TableFindWord::NoUnclosedQuote,
+        };
+        self.find_text(word, &[])
+    }
+
+    /// 検索の語 `word` を、表示言語の型紙に引数 `arguments` を埋めて文にする。
+    fn find_text(&self, word: TableFindWord, arguments: &[&str]) -> String {
+        table_text(self.language, TableWord::Find(word), arguments)
+    }
+
+    /// 全部の置換の語 `word` を、表示言語の型紙に引数 `arguments` を埋めて文にする。
+    fn replace_text(&self, word: TableReplaceWord, arguments: &[&str]) -> String {
+        table_text(self.language, TableWord::Replace(word), arguments)
+    }
+
+    /// 状態の行の右側と窓の飾りの語 `word` を、表示言語の型紙に引数 `arguments` を埋めて文にする。
+    fn hint_text(&self, word: TableHintWord, arguments: &[&str]) -> String {
+        table_text(self.language, TableWord::Hint(word), arguments)
+    }
+
+    /// 状態の行の右端に出す、操作の一覧の案内（描く側と当たり判定の側が、同じ言語の同じ文言を使う）。
+    fn palette_hint(&self) -> String {
+        self.hint_text(TableHintWord::PaletteHint, &[])
     }
 
     /// 全部の置換の件数を見せている間の、内訳の行（何が何に変わるか・残りの組の数・注意。注意は `true`・GitHub Issue #289）。
@@ -2971,15 +3005,19 @@ impl Document {
         let columns = self.widths.columns().len();
         if query.trim().is_empty() {
             let rows = lines.map_or_else(
-                || String::from("行の数を数えています"),
-                |count| format!("1〜{} 行", group_digits(count)),
+                || self.hint_text(TableHintWord::CountingRows, &[]),
+                |count| self.hint_text(TableHintWord::RowRange, &[&group_digits(count)]),
             );
-            return Some((format!("{rows} · 1〜{columns} 列"), NoteTone::Prompt));
+            let columns = format!("{columns}");
+            return Some((
+                self.hint_text(TableHintWord::GoToRange, &[&rows, &columns]),
+                NoteTone::Prompt,
+            ));
         }
         let target = GoToTarget::parse(query)?;
         if let Some(count) = lines.filter(|&count| target.record() >= count) {
             return Some((
-                format!("{} 行までです（Enter で末尾の行へ）", group_digits(count)),
+                self.hint_text(TableHintWord::RowsUpTo, &[&group_digits(count)]),
                 NoteTone::Problem,
             ));
         }
@@ -2988,7 +3026,7 @@ impl Document {
             .filter(|&column| column >= columns)
             .map(|_| {
                 (
-                    format!("{columns} 列までです（Enter で右端の列へ）"),
+                    self.hint_text(TableHintWord::ColumnsUpTo, &[&format!("{columns}")]),
                     NoteTone::Problem,
                 )
             })
@@ -3010,23 +3048,24 @@ impl Document {
 
     /// 見つからなかったときの短い知らせ `head` に、絞り込む条件のうちオンのものを添える（GitHub Issue #291）。かなの区別は
     /// 既定でオンなので添えない。
-    fn nothing_found(&self, head: &str) -> String {
+    fn nothing_found(&self, head: TableWord) -> String {
+        let head = table_text(self.language, head, &[]);
         let Some(options) = self.find_query.as_ref().map(FindQuery::options) else {
-            return String::from(head);
+            return head;
         };
-        let on: Vec<&str> = [
-            (options.match_case(), "大小を区別"),
-            (options.whole_cell(), "セル全体"),
-            (options.regex(), "正規表現"),
-            (options.match_width(), "全角半角を区別"),
+        let on = [
+            (options.match_case(), TableFindWord::OptionCase),
+            (options.whole_cell(), TableFindWord::OptionWholeCell),
+            (options.regex(), TableFindWord::OptionRegex),
+            (options.match_width(), TableFindWord::OptionWidth),
         ]
         .into_iter()
-        .filter_map(|(on, name)| on.then_some(name))
-        .collect();
-        if on.is_empty() {
-            String::from(head)
-        } else {
-            format!("{head}（オン: {}）", on.join("・"))
+        .filter(|&(on, _)| on)
+        .map(|(_, name)| self.find_text(name, &[]))
+        .reduce(|listed, next| table_text(self.language, TableWord::ListJoin, &[&listed, &next]));
+        match on {
+            Some(on) => self.find_text(TableFindWord::OptionsOn, &[&head, &on]),
+            None => head,
         }
     }
 
@@ -6397,7 +6436,11 @@ impl Document {
         ) = (self.hold, bars.bar(ScrollOrientation::Vertical))
         {
             let line = self.line_of(self.view.first_body());
-            let text = format!("{} 行目", group_digits(line.saturating_add(1)));
+            let text = table_text(
+                self.language,
+                TableWord::RowNumber,
+                &[&group_digits(line.saturating_add(1))],
+            );
             commands.extend(painter.tip(scrollbar, text, view.metrics()));
         }
         commands
@@ -7063,6 +7106,7 @@ impl Document {
             .collect();
         commands.extend(
             ChromePainter::new(view, palette)
+                .in_language(self.language)
                 .with_menu_hovered(self.hovered == Some(HoverTarget::Menu))
                 .title_bar(&self.window_name()),
         );
@@ -7223,7 +7267,11 @@ impl Document {
     ) -> Vec<DrawCommand> {
         let cursor = self.selection.cursor();
         let name = if self.record_editor().is_some() {
-            Some(String::from("元の行"))
+            Some(table_text(
+                self.language,
+                TableWord::Detail(TableDetailWord::OriginalRow),
+                &[],
+            ))
         } else {
             self.column_name(self.source_column(cursor.column()))
         };
@@ -7260,6 +7308,7 @@ impl Document {
             palette,
             self.format.format().encoding(),
         )
+        .in_language(self.language)
         .with_scroll(self.detail_offset())
         .with_advances(self.advances_for(view.content_metrics()));
         match &typing {
@@ -7386,7 +7435,7 @@ impl Document {
                 // 操作の一覧の案内は、見落とされないよう本文の字の色（押せる・GitHub Issue #422）。
                 color: if right.starts_with(ragged_totals(self.language)) {
                     palette.danger()
-                } else if right == PALETTE_HINT {
+                } else if right == self.palette_hint() {
                     palette.text()
                 } else {
                     palette.gutter_text()
@@ -7402,7 +7451,9 @@ impl Document {
     /// 知らせを出している間は案内が無いので `false`。
     #[must_use]
     pub fn palette_hint_hit(&self, at: PixelPoint, window: WindowView) -> bool {
-        if self.right_status() != PALETTE_HINT {
+        // 描いた文言と同じ言語の文言の幅で、押せる範囲を決める。
+        let hint = self.palette_hint();
+        if self.right_status() != hint {
             return false;
         }
         let client = window.chrome().client();
@@ -7418,7 +7469,7 @@ impl Document {
             .saturating_add(bands.table())
             .saturating_add(bands.detail());
         let right = client.origin().x().saturating_add(client.size().width());
-        let left = right.saturating_sub(right_width(PALETTE_HINT, window.metrics()));
+        let left = right.saturating_sub(right_width(&hint, window.metrics()));
         (left..right).contains(&at.x())
             && (top..top.saturating_add(bands.status())).contains(&at.y())
     }
@@ -7432,7 +7483,7 @@ impl Document {
             ..
         }) = self.hold
         {
-            return String::from("離した所へ列を移します（Esc でやめる）");
+            return self.hint_text(TableHintWord::MoveColumns, &[]);
         }
         if let Some(PointerHold::Cells {
             kind: PressKind::MoveRows,
@@ -7440,24 +7491,22 @@ impl Document {
             ..
         }) = self.hold
         {
-            return String::from("離した所へ行を移します（Esc でやめる）");
+            return self.hint_text(TableHintWord::MoveRows, &[]);
         }
         if self.hold.is_some_and(PointerHold::dragging_cells) {
             let (top, bottom) = (self.selection.top_left(), self.selection.bottom_right());
-            return format!(
-                "{} 行 × {} 列",
-                group_digits(
-                    bottom
-                        .body()
-                        .min(self.last_body())
-                        .saturating_sub(top.body())
-                        .saturating_add(1)
-                ),
+            let rows = group_digits(
                 bottom
-                    .column()
-                    .saturating_sub(top.column())
-                    .saturating_add(1)
+                    .body()
+                    .min(self.last_body())
+                    .saturating_sub(top.body())
+                    .saturating_add(1),
             );
+            let columns = bottom
+                .column()
+                .saturating_sub(top.column())
+                .saturating_add(1);
+            return self.hint_text(TableHintWord::DragSize, &[&rows, &format!("{columns}")]);
         }
         if let Some(notice) = self.notice {
             return notice_status(self.language, notice);
@@ -7467,24 +7516,25 @@ impl Document {
             return notice_status(self.language, self.stale_notice(change));
         }
         if self.closing == CloseState::AfterSave {
-            return String::from("保存してから閉じます…");
+            return self.hint_text(TableHintWord::SaveThenClose, &[]);
         }
         if let Some(kind) = self.writing {
-            return saving_status(self.save_progress, kind);
+            return saving_status(self.language, self.save_progress, kind);
         }
         if let Some(run) = &self.finding {
-            return finding_status(run.progress());
+            return finding_status(self.language, run.progress());
         }
         if let Some(run) = &self.replacing {
-            return replacing_status(run);
+            return replacing_status(self.language, run);
         }
         if let Some(editor) = &self.editor {
-            return String::from(match editor.mode() {
-                EditMode::Entering => EDITING_HINT_ENTERING,
-                EditMode::Editing => EDITING_HINT_EDITING,
-            });
+            let word = match editor.mode() {
+                EditMode::Entering => TableHintWord::Entering,
+                EditMode::Editing => TableHintWord::Editing,
+            };
+            return self.hint_text(word, &[]);
         }
-        totals_status(self.language, self.totals).unwrap_or_else(|| String::from(PALETTE_HINT))
+        totals_status(self.language, self.totals).unwrap_or_else(|| self.palette_hint())
     }
 
     /// 表（大きさ `size`）の命令。表示の最初の列から、選択を付けて描く。
@@ -7547,18 +7597,18 @@ impl Document {
         let StructureCheck::Counted(counts) = self.structure_check() else {
             return String::new();
         };
-        let partial = if counts.skipped() > 0 || counts.columns_unknown() {
-            " · 検査は一部のみ"
-        } else {
-            ""
-        };
-        if counts.total() == 0 && partial.is_empty() {
+        let partial = counts.skipped() > 0 || counts.columns_unknown();
+        if counts.total() == 0 && !partial {
             return String::new();
         }
+        let word = if partial {
+            TableHintWord::StructureProblemsPartial
+        } else {
+            TableHintWord::StructureProblems
+        };
         format!(
-            " · 構造の問題 {} 件{}（問題の一覧）",
-            group_digits(counts.total()),
-            partial
+            " · {}",
+            self.hint_text(word, &[&group_digits(counts.total())])
         )
     }
 
@@ -7812,51 +7862,67 @@ fn passed(scrollbar: ScrollBar, side: TrackSide, along: i64) -> bool {
     }
 }
 
+/// 表の語 `word` を、言語 `language` の型紙に引数 `arguments` を埋めて文にする。
+fn table_text(language: Language, word: TableWord, arguments: &[&str]) -> String {
+    wording::fill(language, Word::Table(word), arguments)
+}
+
 /// 探している間の状態の行。進み具合が分かれば割合と、やめ方を添える。
-fn finding_status(progress: Option<(u64, u64)>) -> String {
+fn finding_status(language: Language, progress: Option<(u64, u64)>) -> String {
     match progress {
         Some((done, total)) if total > 0 && total < u64::MAX => {
             let percent = u128::from(done).saturating_mul(100) / u128::from(total);
-            format!("探しています… {}%（Esc でやめる）", percent.min(99))
+            table_text(
+                language,
+                TableWord::Find(TableFindWord::FindingPercent),
+                &[&format!("{}", percent.min(99))],
+            )
         }
-        Some(_) | None => String::from("探しています…（Esc でやめる）"),
+        Some(_) | None => table_text(language, TableWord::Find(TableFindWord::Finding), &[]),
     }
 }
 
 /// 全部の置換の状態の行。数えている間は進み具合、数え終えたら件数と決め方。
-fn replacing_status(run: &ReplaceRun) -> String {
+fn replacing_status(language: Language, run: &ReplaceRun) -> String {
+    let replace =
+        |word, arguments: &[&str]| table_text(language, TableWord::Replace(word), arguments);
     if let Some((changes, skipped)) = run.counted() {
-        return format!(
-            "{} セルを置き換えます{}（Enter で置き換える・Esc でやめる）",
-            group_digits(u64::try_from(changes.len()).unwrap_or(u64::MAX)),
-            skipped_note(Language::Japanese, *skipped)
-        );
+        let cells = group_digits(u64::try_from(changes.len()).unwrap_or(u64::MAX));
+        let skipped = skipped_note(language, *skipped);
+        return replace(TableReplaceWord::StatusReady, &[&cells, &skipped]);
     }
     match run.progress() {
         Some((done, total)) if total > 0 && total < u64::MAX => {
             let percent = u128::from(done).saturating_mul(100) / u128::from(total);
-            format!(
-                "置き換えるセルを数えています… {}%（Esc でやめる）",
-                percent.min(99)
+            replace(
+                TableReplaceWord::StatusCountingPercent,
+                &[&format!("{}", percent.min(99))],
             )
         }
-        Some(_) | None => String::from("置き換えるセルを数えています…（Esc でやめる）"),
+        Some(_) | None => replace(TableReplaceWord::StatusCounting, &[]),
     }
 }
 
 /// 保存の途中の状態の行。進み具合が分かれば割合（書き終える前は 99% で止める）と、やめ方を添える。
-fn saving_status(progress: Option<(u64, u64)>, kind: WriteKind) -> String {
-    let doing = match kind {
-        WriteKind::Export => "書き出しています",
-        WriteKind::Save => "保存しています",
-    };
+fn saving_status(language: Language, progress: Option<(u64, u64)>, kind: WriteKind) -> String {
+    let hint = |word, arguments: &[&str]| table_text(language, TableWord::Hint(word), arguments);
     match progress {
         // 書き出しは、書く前に表せない字を調べる間は 1 バイトも書かない（割合を出さない）。
         Some((written, total)) if total > 0 && (written > 0 || kind == WriteKind::Save) => {
-            let percent = written.saturating_mul(100) / total;
-            format!("{doing}… {}%（Esc でやめる）", percent.min(99))
+            let percent = format!("{}", (written.saturating_mul(100) / total).min(99));
+            let word = match kind {
+                WriteKind::Export => TableHintWord::ExportingPercent,
+                WriteKind::Save => TableHintWord::SavingPercent,
+            };
+            hint(word, &[&percent])
         }
-        Some(_) | None => format!("{doing}…（Esc でやめる）"),
+        Some(_) | None => hint(
+            match kind {
+                WriteKind::Export => TableHintWord::Exporting,
+                WriteKind::Save => TableHintWord::Saving,
+            },
+            &[],
+        ),
     }
 }
 
@@ -8128,6 +8194,9 @@ mod tests {
     use nene_ledger_core::text_caret::TextCaret;
     use nene_ledger_core::window_placement::WindowPlacement;
 
+    /// 状態の行の右端の案内の、日本語の文（移す前と 1 字も変わらない）。
+    const PALETTE_HINT: &str = "F1 · Ctrl+Shift+P で操作の一覧";
+
     /// 試しの配色（表の先頭のライト `neutral-light` を導いたもの）。
     fn palette() -> Palette {
         crate::theme_state::ThemeState::at(1).palette()
@@ -8297,7 +8366,7 @@ mod tests {
         let (baseline, clip) = text_at(&frame, "a.csv — NeNe Ledger");
         // 左端に「≡ 操作」（半角 9 桁＝72・字は左から半角 1.5 字）。題名はその右から半角 1.5 字。縦は 28 の余り 12 の
         // 半分 6 ＋ ascent 12。ボタン 3 つ（42 × 3）と右の縁の線の左で切る（GitHub Issue #446）。
-        let (menu, menu_clip) = text_at(&frame, crate::chrome_painter::MENU_LABEL);
+        let (menu, menu_clip) = text_at(&frame, "≡ 操作");
         assert_eq!(menu, PixelPoint::new(12, 6 + 12));
         assert_eq!(menu_clip.size(), PixelSize::new(72, 28));
         assert_eq!(baseline, PixelPoint::new(72 + 12, 6 + 12));
@@ -15983,6 +16052,41 @@ mod tests {
         document.end_replace_note();
         assert_eq!(document.replace_guide(), None);
         text_at(&document.frame(normal(), palette()), PALETTE_HINT);
+    }
+
+    /// 表示言語を替えると、状態の行の右の案内・押せる範囲・行へ飛ぶ段と検索の知らせ・窓の名前が、その言語の文言になる
+    /// （GitHub Issue #794）。
+    #[test]
+    fn the_table_wording_follows_the_display_language() {
+        let mut document = indexed_editable();
+        document.set_language(Language::English);
+        let hint = "F1 · Ctrl+Shift+P for all commands";
+        assert_eq!(document.right_status(), hint);
+        // 押せる範囲は、描いた英語の文言の幅で決まる（日本語の文言の幅ではない）。
+        let frame = document.frame(normal(), palette());
+        let (_, clip) = text_at(&frame, hint);
+        let (left, top) = (clip.origin().x(), clip.origin().y());
+        assert!(document.palette_hint_hit(PixelPoint::new(left + 1, top + 1), normal()));
+        assert!(!document.palette_hint_hit(PixelPoint::new(left - 1, top + 1), normal()));
+        text_at(&frame, "≡ Menu");
+        assert_eq!(
+            document.go_to_note("").map(|note| note.0).as_deref(),
+            Some("Rows 1–3 · Columns 1–2")
+        );
+        let strict = FindOptions::standard().toggled_case().toggled_whole_cell();
+        let effect = document.find(FindQuery::new("B1", strict), true);
+        finish_finding(&mut document, effect);
+        assert_eq!(
+            document.replace_guide().as_deref(),
+            Some("Not found (on: match case, whole cell)")
+        );
+        document.set_language(Language::SimplifiedChinese);
+        assert_eq!(
+            document.replace_guide().as_deref(),
+            Some("未找到（已开启：区分大小写、整个单元格）")
+        );
+        document.apply(Intent::ToggleReadOnly, normal());
+        assert!(document.window_name().contains("（只读）"));
     }
 
     /// 行へ飛ぶ段は、打つ前に表の行と列の範囲と書き方を、範囲の外の番号にはどこまでかを言う（GitHub Issue #307）。

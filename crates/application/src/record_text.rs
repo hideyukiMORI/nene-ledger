@@ -4,9 +4,14 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 use nene_ledger_core::dialect::Dialect;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::records::Records;
+use nene_ledger_core::table_record_word::TableRecordWord;
+use nene_ledger_core::table_word::TableWord;
 use nene_ledger_core::text_units::TextUnits;
 use nene_ledger_core::value::value;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 /// 復号済みの文字列を行とセルへ分ける。空の欄は空のセル1つで、行を黙って消さない。
 #[must_use]
@@ -28,28 +33,27 @@ pub fn record_cells(text: &str, dialect: Dialect) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// 元の行の編集で知らせる文言。
+/// 元の行の編集で知らせる、言語 `language` での文言。
 #[must_use]
-pub fn record_message(notice: crate::record_notice::RecordNotice) -> String {
+pub fn record_message_in(language: Language, notice: crate::record_notice::RecordNotice) -> String {
     use crate::record_notice::RecordNotice;
-    match notice {
-        RecordNotice::NoSource => {
-            String::from("足した行には元の文字列がありません。保存してから直してください")
-        }
-        RecordNotice::NeedsSave => {
-            String::from("この行か列の並びに変更があります。保存してから元の行を直してください")
-        }
-        RecordNotice::Unread => String::from("元の行を読めませんでした"),
-        RecordNotice::Cut => String::from(
-            "長い行は全体を直せません。引用符が閉じない場合は「文字として読む」で開き直してください",
-        ),
-        RecordNotice::Malformed => {
-            String::from("読めないバイトがあります。文字コードを選び直してから直してください")
-        }
-        RecordNotice::Applied(rows) => {
-            alloc::format!("元の行を読み直しました（{rows} 行） · Ctrl+Z で戻せます")
-        }
-    }
+    let rows = match notice {
+        RecordNotice::Applied(rows) => alloc::format!("{rows}"),
+        RecordNotice::NoSource
+        | RecordNotice::NeedsSave
+        | RecordNotice::Unread
+        | RecordNotice::Cut
+        | RecordNotice::Malformed => String::new(),
+    };
+    let word = match notice {
+        RecordNotice::NoSource => TableRecordWord::NoSource,
+        RecordNotice::NeedsSave => TableRecordWord::NeedsSave,
+        RecordNotice::Unread => TableRecordWord::Unread,
+        RecordNotice::Cut => TableRecordWord::TooLong,
+        RecordNotice::Malformed => TableRecordWord::Malformed,
+        RecordNotice::Applied(_) => TableRecordWord::Applied,
+    };
+    wording::fill(language, Word::Table(TableWord::Record(word)), &[&rows])
 }
 
 #[cfg(test)]
@@ -75,6 +79,27 @@ mod tests {
         assert_eq!(
             record_cells("\"あ\"\t001", dialect),
             vec![vec!["\"あ\"", "001"]]
+        );
+    }
+
+    #[test]
+    fn the_message_is_said_in_the_display_language() {
+        use crate::record_notice::RecordNotice;
+        assert_eq!(
+            record_message_in(Language::Japanese, RecordNotice::Applied(2)),
+            "元の行を読み直しました（2 行） · Ctrl+Z で戻せます"
+        );
+        assert_eq!(
+            record_message_in(Language::Japanese, RecordNotice::Unread),
+            "元の行を読めませんでした"
+        );
+        assert_eq!(
+            record_message_in(Language::English, RecordNotice::Applied(2)),
+            "Re-read the original row (rows: 2) · Ctrl+Z to undo"
+        );
+        assert_eq!(
+            record_message_in(Language::Spanish, RecordNotice::Unread),
+            "No se pudo leer la fila original"
         );
     }
 }
