@@ -146,13 +146,6 @@ impl ExportFormat {
         wording::text(language, Word::Palette(PaletteWord::Export(word)))
     }
 
-    /// 形式の全部の面を並べた日本語の文言（「UTF-8 · タブ · LF · 引用符 すべてのセル」）。まだ文言の表へ移していない文
-    /// （保存と書き出しの知らせ）の中から呼ぶ口で、その文を移すときに [`Self::describe_in`] へ替える。
-    #[must_use]
-    pub fn describe(&self) -> String {
-        self.describe_in(Language::Japanese)
-    }
-
     /// 言語 `language` で、形式の全部の面を並べた文言。
     #[must_use]
     pub fn describe_in(&self, language: Language) -> String {
@@ -198,13 +191,13 @@ mod tests {
             Some(LineEnding::Lf),
         );
         assert_eq!(
-            kept.describe(),
+            kept.describe_in(Language::Japanese),
             "Shift_JIS（CP932） · タブ · LF · 引用符 要るときだけ"
         );
         assert_eq!(kept.extension(), "tsv");
         let other = ExportFormat::starting(format_of(TextEncoding::Windows1252, b'#'), None);
         assert_eq!(
-            other.describe(),
+            other.describe_in(Language::Japanese),
             "UTF-8 · カンマ · CRLF · 引用符 要るときだけ"
         );
         assert_eq!(other.extension(), "csv");
@@ -230,7 +223,10 @@ mod tests {
             .turned(ExportAspect::Delimiter, false)
             .turned(ExportAspect::LineBreak, true)
             .turned(ExportAspect::Quotes, true);
-        assert_eq!(all.describe(), "UTF-8 · 縦棒 · LF · 引用符 すべてのセル");
+        assert_eq!(
+            all.describe_in(Language::Japanese),
+            "UTF-8 · 縦棒 · LF · 引用符 すべてのセル"
+        );
         assert_eq!(all.shape().policy(), QuotePolicy::All);
         assert_eq!(all.shape().dialect().delimiter().byte(), b'|');
     }
@@ -241,7 +237,6 @@ mod tests {
         let all = ExportFormat::starting(format_of(TextEncoding::Utf8, b','), Some(LineEnding::Lf))
             .turned(ExportAspect::Delimiter, false)
             .turned(ExportAspect::Quotes, true);
-        assert_eq!(all.describe(), all.describe_in(Language::Japanese));
         assert_eq!(
             all.describe_in(Language::English),
             "UTF-8 · Pipe · LF · Quotes: Every cell"

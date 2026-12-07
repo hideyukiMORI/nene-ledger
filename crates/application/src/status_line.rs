@@ -684,7 +684,9 @@ pub fn outside_status(language: Language, notice: OutsideNotice) -> String {
 fn export_status(language: Language, notice: ExportNotice) -> String {
     let export = |word, arguments: &[&str]| say(language, NoticeWord::Export(word), arguments);
     match notice {
-        ExportNotice::Written(format) => export(NoticeExportWord::Written, &[&format.describe()]),
+        ExportNotice::Written(format) => {
+            export(NoticeExportWord::Written, &[&format.describe_in(language)])
+        }
         ExportNotice::Busy => export(NoticeExportWord::Busy, &[]),
         ExportNotice::Unrepresentable { encoding, cells } => export(
             NoticeExportWord::Unrepresentable,
