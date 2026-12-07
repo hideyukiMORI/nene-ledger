@@ -43,9 +43,9 @@ const fn hint(word: TableHintWord) -> &'static str {
         TableHintWord::SavingPercent => "正在儲存… {0}%（Esc 取消）",
         TableHintWord::Exporting => "正在匯出…（Esc 取消）",
         TableHintWord::ExportingPercent => "正在匯出… {0}%（Esc 取消）",
-        TableHintWord::CountingRows => "正在統計列數",
-        TableHintWord::RowRange => "1〜{0} 列",
-        TableHintWord::GoToRange => "{0} · 1〜{1} 欄",
+        TableHintWord::CountingRows => "正在計算列數",
+        TableHintWord::RowRange => "1～{0} 列",
+        TableHintWord::GoToRange => "{0} · 1～{1} 欄",
         TableHintWord::RowsUpTo => "最多到第 {0} 列（Enter 跳到最後一列）",
         TableHintWord::ColumnsUpTo => "最多到第 {0} 欄（Enter 跳到最右邊的欄）",
     }
@@ -56,8 +56,8 @@ const fn find(word: TableFindWord) -> &'static str {
     match word {
         TableFindWord::ScopeColumns => "範圍：{0}",
         TableFindWord::ScopeRow => "範圍：第 {0} 列 × {1}",
-        TableFindWord::ScopeRows => "範圍：第 {0}〜{1} 列 × {2}",
-        TableFindWord::ColumnSpan => "{0}〜{1}（{2} 欄）",
+        TableFindWord::ScopeRows => "範圍：第 {0}～{1} 列 × {2}",
+        TableFindWord::ColumnSpan => "{0}～{1}（{2} 欄）",
         TableFindWord::NotFound => "找不到",
         TableFindWord::Wrapped => "已從表格另一端繼續找到",
         TableFindWord::Stopped => "已停止尋找",
@@ -73,7 +73,7 @@ const fn find(word: TableFindWord) -> &'static str {
         TableFindWord::OptionWholeCell => "整個儲存格",
         TableFindWord::OptionRegex => "規則運算式",
         TableFindWord::OptionWidth => "區分全形半形",
-        TableFindWord::OptionsOn => "{0}（已開啟：{1}）",
+        TableFindWord::OptionsOn => "{0}（已啟用：{1}）",
         TableFindWord::Finding => "正在尋找…（Esc 取消）",
         TableFindWord::FindingPercent => "正在尋找… {0}%（Esc 取消）",
     }
@@ -83,17 +83,17 @@ const fn find(word: TableFindWord) -> &'static str {
 const fn replace(word: TableReplaceWord) -> &'static str {
     match word {
         TableReplaceWord::GuideReady => "將取代 {0} 個儲存格 · Enter 取代 · Esc 取消",
-        TableReplaceWord::GuideCountingPercent => "正在統計要取代的儲存格… {0}% · Esc 取消",
-        TableReplaceWord::GuideCounting => "正在統計要取代的儲存格… · Esc 取消",
+        TableReplaceWord::GuideCountingPercent => "正在計算要取代的儲存格… {0}% · Esc 取消",
+        TableReplaceWord::GuideCounting => "正在計算要取代的儲存格… · Esc 取消",
         TableReplaceWord::GuideReplaced => "已取代 {0} 個儲存格 · 在表格中按 Ctrl+Z 復原",
         TableReplaceWord::NoMatchingCells => "沒有符合的儲存格",
         TableReplaceWord::TooMany => "超過 100 萬個儲存格，不進行取代（請縮小範圍或條件）",
-        TableReplaceWord::Changed => "統計期間表格已變更（請再按 Alt+A）",
+        TableReplaceWord::Changed => "計算期間表格已變更（請再按 Alt+A）",
         TableReplaceWord::Stopped => "已取消取代",
         TableReplaceWord::Failed => "無法讀取檔案，已取消取代",
         TableReplaceWord::StatusReady => "將取代 {0} 個儲存格{1}（Enter 取代 · Esc 取消）",
-        TableReplaceWord::StatusCountingPercent => "正在統計要取代的儲存格… {0}%（Esc 取消）",
-        TableReplaceWord::StatusCounting => "正在統計要取代的儲存格…（Esc 取消）",
+        TableReplaceWord::StatusCountingPercent => "正在計算要取代的儲存格… {0}%（Esc 取消）",
+        TableReplaceWord::StatusCounting => "正在計算要取代的儲存格…（Esc 取消）",
         TableReplaceWord::Variant => "也符合“{0}”等寫法不同的 {1} 個儲存格",
         TableReplaceWord::Erase => "取代內容為空，將刪除符合的部分",
         TableReplaceWord::Whole => "“{0}”→“{1}” {2} 個儲存格",
@@ -114,11 +114,11 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::EmptyCell => "〈空白儲存格〉",
         TableDetailWord::MoreLines => "〈還有 {0} 行〉",
         TableDetailWord::RowTooWide => {
-            "{0}（{1} 欄，標題為 {2} 欄 · 可用 Ctrl+Shift+P「extra cell」刪除）"
+            "{0}（{1} 欄，標題為 {2} 欄 · 可用 Ctrl+Shift+P「超出標題」刪除）"
         }
         TableDetailWord::RowWidthDiffers => "{0}（欄數不同：{1} 欄，標題為 {2} 欄）",
         TableDetailWord::Characters => "{0} 個字元",
-        TableDetailWord::BytesIn => "{0} 下 {1} 位元組",
+        TableDetailWord::BytesIn => "以 {0} 計 {1} 位元組",
         TableDetailWord::Unrepresentable => "含有 {0} 無法表示的字元「{1}」U+{2}",
         TableDetailWord::JsonPretty => "JSON（格式化顯示）",
     }
@@ -142,16 +142,16 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::PreviewOne => "此列有 {0} 個儲存格",
         TableRecordWord::PreviewSplit => "分割為 {0} 列 · {1} 個儲存格",
         TableRecordWord::PreviewExpected => "{0}（標題 {1} 個儲存格）",
-        TableRecordWord::CellRange => "{0}〜{1}",
+        TableRecordWord::CellRange => "{0}～{1}",
         TableRecordWord::CutWithTotal => "在 1 MiB 處截斷（整列 {0}）",
         TableRecordWord::CutUnknown => "在 1 MiB 處截斷（此列超過 1 MiB）",
         TableRecordWord::NoSource => "新增的列沒有原始文字。請儲存後再修改",
         TableRecordWord::NeedsSave => "此列或欄的順序有變更。請儲存後再修改原始列",
         TableRecordWord::Unread => "無法讀取原始列",
         TableRecordWord::TooLong => {
-            "過長的列無法整體修改。如果引號未閉合，請以「以文字讀取」重新開啟"
+            "過長的列無法整體修改。如果引號未閉合，請選擇「當作文字讀取」重新開啟"
         }
-        TableRecordWord::Malformed => "有無法讀取的位元組。請重新選擇字元編碼後再修改",
+        TableRecordWord::Malformed => "有無法讀取的位元組。請重新選擇編碼後再修改",
         TableRecordWord::Applied => "已重新讀取原始列（{0} 列） · Ctrl+Z 可復原",
     }
 }
