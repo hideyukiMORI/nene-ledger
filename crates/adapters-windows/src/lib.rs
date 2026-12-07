@@ -9,6 +9,7 @@
 pub mod adapter_failure;
 pub mod appearance;
 mod config_directory;
+pub mod display_language;
 pub mod file_replacing;
 pub mod new_window;
 pub mod path_names;
