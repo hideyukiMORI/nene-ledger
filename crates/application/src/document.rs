@@ -110,7 +110,7 @@ use crate::selection_mode::SelectionMode;
 use crate::selection_stats::SelectionStats;
 use crate::selection_totals::SelectionTotals;
 use crate::status_line::{
-    RAGGED_TOTALS, cursor_status, format_status, group_digits, notice_status, reading_index_status,
+    cursor_status, format_status, group_digits, notice_status, ragged_totals, reading_index_status,
     skipped_note, totals_status, width_status,
 };
 use crate::structure_check::StructureCheck;
@@ -7384,7 +7384,7 @@ impl Document {
                 baseline: PixelPoint::new(hint_left, baseline_y),
                 // 範囲に列の数が違う行があれば、集計は注意の色（GitHub Issue #329）。
                 // 操作の一覧の案内は、見落とされないよう本文の字の色（押せる・GitHub Issue #422）。
-                color: if right.starts_with(RAGGED_TOTALS) {
+                color: if right.starts_with(ragged_totals(self.language)) {
                     palette.danger()
                 } else if right == PALETTE_HINT {
                     palette.text()
@@ -7460,11 +7460,11 @@ impl Document {
             );
         }
         if let Some(notice) = self.notice {
-            return notice_status(notice);
+            return notice_status(self.language, notice);
         }
         // 外からの変更は、読み直すまで言い続ける（次の操作で消えない）。
         if let Some(change) = self.outside.change() {
-            return notice_status(self.stale_notice(change));
+            return notice_status(self.language, self.stale_notice(change));
         }
         if self.closing == CloseState::AfterSave {
             return String::from("保存してから閉じます…");
@@ -7484,7 +7484,7 @@ impl Document {
                 EditMode::Editing => EDITING_HINT_EDITING,
             });
         }
-        totals_status(self.totals).unwrap_or_else(|| String::from(PALETTE_HINT))
+        totals_status(self.language, self.totals).unwrap_or_else(|| String::from(PALETTE_HINT))
     }
 
     /// 表（大きさ `size`）の命令。表示の最初の列から、選択を付けて描く。
@@ -7829,7 +7829,7 @@ fn replacing_status(run: &ReplaceRun) -> String {
         return format!(
             "{} セルを置き換えます{}（Enter で置き換える・Esc でやめる）",
             group_digits(u64::try_from(changes.len()).unwrap_or(u64::MAX)),
-            skipped_note(*skipped)
+            skipped_note(Language::Japanese, *skipped)
         );
     }
     match run.progress() {

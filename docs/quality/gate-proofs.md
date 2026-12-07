@@ -2466,3 +2466,11 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - clippy の `disallowed_names`（`data`）に当たり、変数の名前を替えた。
 - `cargo test --locked` は core 330・application 652・app 132 件成功。`make test-windows` の結果は下の PR。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
 - 確かめていないこと：Windows の実機の画面・訳の質・狭い窓で英語の文が収まるか（日本語より長い）。機能の状態は変えていない。
+
+## 203. 知らせの文を文言の表へ移す（2026-12-07・GitHub Issue #793）
+
+- LANG-01・FR-034・ARC-001/003/011・RS-002・CNF-012・QLT-012/013・ADR0011（実装補足）。core に `notice_<まとまり>_word`（14 個・145 語）と言語ごとの表を足し、application の `notice_status`・`outside_status`・`totals_status`・`skipped_note` が表示言語を受ける。`RAGGED_TOTALS`（定数）は `ragged_totals(language)` に替えた。
+- この変更は、別の作業木で走らせたサブエージェント 1 席が作り、統合する側が枝を受け取って全部の検証を走らせ直した（席の報告の数字は使っていない）。本番の側に残る日本語の文字列は、別の数え方（正規表現でリテラルを数えるスクリプト）で `status_line.rs` が 0 であることを確かめた。
+- 試験：application に、言語で文が替わる試験を 4 つ足した（652 → 656）。既存の試験は日本語を渡すだけでそのまま通った。app の試験 1 つは、試験の窓が英語で立つために日本語の知らせを期待して落ちたので、試験の中で表示言語を日本語にした。
+- `cargo test --locked` は core 330・application 656・app 132 件成功。`make test-windows` は core 330・application 656・app 133 件ほか、失敗 0。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
+- 確かめていないこと：画面（長い英語やスペイン語の知らせが状態の行の幅に収まるか）・Windows の実機・訳の質（母語の人の目を通していない）。行の知らせと書き出しの知らせに埋める文（`record_text`・`ExportFormat::describe`）は別の Issue（#794・#795）で移すので、この時点では日本語が混ざる。機能の状態は変えていない。
