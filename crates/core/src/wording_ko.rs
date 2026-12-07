@@ -1,0 +1,27 @@
+//! 文言の表: 한국어（ADR 0011 の決定 2）。
+
+use crate::close_word::CloseWord;
+use crate::split_kind::SplitKind;
+use crate::word::Word;
+
+/// 語 `word` の한국어の文字列。
+pub(crate) const fn text(word: Word) -> &'static str {
+    match word {
+        Word::FollowSystem => "시스템 설정 따르기",
+        Word::Close(CloseWord::Unsaved) => {
+            "변경한 내용이 저장되지 않았습니다. 닫기 전에 저장할까요?"
+        }
+        Word::Close(CloseWord::ChangedOutside) => {
+            "파일이 다른 프로그램에서 변경되었습니다. 편집한 표를 다른 이름으로 저장할까요?"
+        }
+        Word::Close(CloseWord::UnreadableSource) => {
+            "원래 파일을 읽을 수 없습니다. 편집 내용을 버리고 다시 읽을까요?"
+        }
+        Word::Close(CloseWord::Save) => "저장하고 닫기 (S)",
+        Word::Close(CloseWord::Discard) => "저장하지 않고 닫기 (D)",
+        Word::Close(CloseWord::Cancel) => "취소 (Esc)",
+        Word::Split(SplitKind::Literal) => "문자 그대로",
+        Word::Split(SplitKind::Pattern) => "정규식",
+        Word::Split(SplitKind::Widths) => "고정 너비",
+    }
+}

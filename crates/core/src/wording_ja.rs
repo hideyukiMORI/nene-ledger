@@ -1,0 +1,25 @@
+//! 文言の表: 日本語（ADR 0011 の決定 2）。
+
+use crate::close_word::CloseWord;
+use crate::split_kind::SplitKind;
+use crate::word::Word;
+
+/// 語 `word` の日本語の文字列。
+pub(crate) const fn text(word: Word) -> &'static str {
+    match word {
+        Word::FollowSystem => "OS に従う",
+        Word::Close(CloseWord::Unsaved) => "変えた所が保存されていません。閉じる前に保存しますか？",
+        Word::Close(CloseWord::ChangedOutside) => {
+            "ファイルが外から変わりました。編集した表を別名で保存しますか？"
+        }
+        Word::Close(CloseWord::UnreadableSource) => {
+            "古い原本を読めません。編集を捨てて読み直しますか？"
+        }
+        Word::Close(CloseWord::Save) => "保存して閉じる (S)",
+        Word::Close(CloseWord::Discard) => "保存しないで閉じる (D)",
+        Word::Close(CloseWord::Cancel) => "やめる (Esc)",
+        Word::Split(SplitKind::Literal) => "文字どおり",
+        Word::Split(SplitKind::Pattern) => "正規表現",
+        Word::Split(SplitKind::Widths) => "固定幅",
+    }
+}

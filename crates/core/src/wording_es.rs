@@ -1,0 +1,27 @@
+//! 文言の表: Español（ADR 0011 の決定 2）。
+
+use crate::close_word::CloseWord;
+use crate::split_kind::SplitKind;
+use crate::word::Word;
+
+/// 語 `word` のEspañolの文字列。
+pub(crate) const fn text(word: Word) -> &'static str {
+    match word {
+        Word::FollowSystem => "Según el sistema",
+        Word::Close(CloseWord::Unsaved) => {
+            "Los cambios no se han guardado. ¿Guardar antes de cerrar?"
+        }
+        Word::Close(CloseWord::ChangedOutside) => {
+            "Otro programa ha modificado el archivo. ¿Guardar la tabla editada con otro nombre?"
+        }
+        Word::Close(CloseWord::UnreadableSource) => {
+            "No se puede leer el archivo original. ¿Descartar los cambios y volver a cargarlo?"
+        }
+        Word::Close(CloseWord::Save) => "Guardar y cerrar (S)",
+        Word::Close(CloseWord::Discard) => "Cerrar sin guardar (D)",
+        Word::Close(CloseWord::Cancel) => "Cancelar (Esc)",
+        Word::Split(SplitKind::Literal) => "Texto literal",
+        Word::Split(SplitKind::Pattern) => "Expresión regular",
+        Word::Split(SplitKind::Widths) => "Ancho fijo",
+    }
+}
