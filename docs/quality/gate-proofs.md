@@ -2413,3 +2413,11 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 語か言語を足して表に抜けがあると、`match` の網羅性でコンパイルが落ちる（表は `_` の腕を持たない・RS-002）。試験の「全部の語」は、まとまりごとの `ALL` をつないで作る。
 - `cargo test --locked -p nene-ledger-core` は 323 件成功（316 → 323）。`make test-windows` で Windows のターゲットの core も 323 件成功。`make lint`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
 - 確かめていないこと：画面に出したときの見え（まだ出していない）・訳の質（中国語・韓国語・スペイン語は母語の人の目を通していない）・字形（LANG-04）。機能の状態は変えていない。
+
+## 197. 表示言語の希望を設定に残し、OS の言語を観測する（2026-12-07・GitHub Issue #778）
+
+- LANG-02・LANG-03・FR-023/034・ARC-006/007/009・RS-010・CNF-012・QLT-012/013・ADR0011（決定 3・4 と実装補足）。application の設定の型と設定のファイル（版 4）に表示言語の希望を足し、adapters-x11 と adapters-windows に `display_language`（OS の表示言語の観測）を足した。依存の追加なし（`Win32_Globalization` は既に有効）。**画面にはつないでいない。**
+- 試験：設定のファイルは、7 つの希望（`system` と 6 言語）が往復する・韓国語を選んだときの全文（`version = 4` … `language = ko`）・既定の希望は版 1 のまま（今までのファイルと同じバイト列）・版 4 で鍵が無ければ `system`・版 3 以下の `language`・知らない言語・鍵の重なりは読まない。X11 は最初の空でない変数で決まり、優先の高い値が `C` や知らない言語なら後ろの値で補わない。Windows は地域名 4 つ・知らない言語・空・終わりの 0 の後ろを読まない・対にならない代用符号、に加えて**実機の観測が名前を返し、落ちない**こと。
+- 初回の実行で既存の試験が 1 件落ちた。「知らない版」の例に `version = 4` を使っていたためで、版 4 を足したので例を版 5 に替えた（試験の意図は同じ）。
+- `cargo test --locked -p nene-ledger-application` は 643 件成功（642 → 643）。adapters-x11 は 7 件（6 → 7）。`make test-windows` で Windows のターゲットの application 643 件・adapters-windows 11 件（9 → 11）成功。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制は Win32 を呼ぶ関数 1 つの `#[expect(unsafe_code, reason = "RS-010: …")]`（下の PR に書く）。ゲートの緩和は無い。
+- 確かめていないこと：施主の実機が返す地域名そのもの（試験は「名前が返る」ことだけを見る）・画面での切り替え（まだ無い）・版 4 のファイルを古い exe に読ませたときの実際の見え。機能の状態は変えていない。

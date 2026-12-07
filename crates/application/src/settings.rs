@@ -1,6 +1,7 @@
 //! 設定。
 
 use nene_ledger_core::find_options::FindOptions;
+use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::theme_choice::ThemeChoice;
 
 use crate::client_bands::DETAIL_LINES;
@@ -18,6 +19,7 @@ pub struct Settings {
     find: FindOptions,
     /// 詳細ペインの本文の行の数（境の線で変える・GitHub Issue #452）。
     detail_lines: u32,
+    language: LanguageChoice,
 }
 
 impl Settings {
@@ -31,6 +33,7 @@ impl Settings {
             detail: DetailPane::Open,
             find: FindOptions::standard(),
             detail_lines: DETAIL_LINES,
+            language: LanguageChoice::System,
         }
     }
 
@@ -95,5 +98,17 @@ impl Settings {
     #[must_use]
     pub fn with_detail(self, detail: DetailPane) -> Self {
         Self { detail, ..self }
+    }
+
+    /// 表示言語の希望（ADR 0011 の決定 3）。初期値は OS に従う。
+    #[must_use]
+    pub fn language(self) -> LanguageChoice {
+        self.language
+    }
+
+    /// 表示言語の希望を替えた設定。
+    #[must_use]
+    pub fn with_language(self, language: LanguageChoice) -> Self {
+        Self { language, ..self }
     }
 }

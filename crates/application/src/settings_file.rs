@@ -5,6 +5,8 @@
 //! `鍵 = 値`。版 1（`find` の無い版）も読む。
 //! 版 3: 版 2 に `detail_lines = <詳細ペインの本文の行の数>` を足す（GitHub Issue #452）。既定の行の数なら版 2 以下で書く
 //! （古い exe でも読める）。
+//! 版 4: 版 3 に `language = system|<言語の語>` を足す（ADR 0011 の決定 3・GitHub Issue #778）。希望が `system`（既定）なら
+//! 版 3 以下で書く（古い exe でも読める）。
 //! 形はここ（純関数）、読み書きはアダプタ。知らない版・知らない鍵・読めない値・同じ鍵の重なりは `None` で、黙って既定値へ
 //! 落とさない。無い鍵は初期値で補う。
 
@@ -12,6 +14,7 @@ use alloc::format;
 use alloc::string::String;
 
 use nene_ledger_core::find_options::FindOptions;
+use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::theme_choice::ThemeChoice;
 
 use crate::client_bands::{DETAIL_LINES, MAX_DETAIL_LINES, MIN_DETAIL_LINES};
@@ -19,6 +22,8 @@ use crate::detail_pane::DetailPane;
 use crate::settings::Settings;
 use crate::zoom_level::ZoomLevel;
 
+/// 表示言語の希望まで書く版（GitHub Issue #778）。
+const LANGUAGE_VERSION: &str = "4";
 /// 詳細ペインの行の数まで書く版（GitHub Issue #452）。
 const LINES_VERSION: &str = "3";
 /// 検索の条件まで書く版。
@@ -50,7 +55,11 @@ pub fn encode(settings: &Settings) -> String {
         settings.zoom().percent()
     );
     // 検索の条件と詳細ペインの行の数が既定なら版 1 のまま書く（版 1 しか読めない古い exe でも、配色と文字の大きさを失わない）。
-    if settings.find() == FindOptions::standard() && settings.detail_lines() == DETAIL_LINES {
+    let system = settings.language() == LanguageChoice::System;
+    if system
+        && settings.find() == FindOptions::standard()
+        && settings.detail_lines() == DETAIL_LINES
+    {
         return format!("version = {OLD_VERSION}\n{head}");
     }
     let find: alloc::vec::Vec<&str> = FIND_FLAGS
@@ -63,12 +72,16 @@ pub fn encode(settings: &Settings) -> String {
     } else {
         format!("find = {}", find.join(" "))
     };
-    if settings.detail_lines() == DETAIL_LINES {
+    if system && settings.detail_lines() == DETAIL_LINES {
         return format!("version = {VERSION}\n{head}{find}\n");
     }
+    let lines = settings.detail_lines();
+    if system {
+        return format!("version = {LINES_VERSION}\n{head}{find}\ndetail_lines = {lines}\n");
+    }
     format!(
-        "version = {LINES_VERSION}\n{head}{find}\ndetail_lines = {}\n",
-        settings.detail_lines()
+        "version = {LANGUAGE_VERSION}\n{head}{find}\ndetail_lines = {lines}\nlanguage = {}\n",
+        settings.language().keyword()
     )
 }
 
@@ -120,12 +133,13 @@ fn pane_of(value: &str) -> Option<DetailPane> {
     }
 }
 
-/// `version` の値を読む（1・2・3）。知らない版は `None`。
+/// `version` の値を読む（1〜4）。知らない版は `None`。
 fn version_of(value: &str) -> Option<u8> {
     match value {
         OLD_VERSION => Some(1),
         VERSION => Some(2),
         LINES_VERSION => Some(3),
+        LANGUAGE_VERSION => Some(4),
         _ => None,
     }
 }
@@ -143,13 +157,14 @@ fn parse_find(value: &str) -> Option<FindOptions> {
 
 /// 読み取り中の値。鍵ごとに、まだ読んでいなければ `None`。
 struct Reading {
-    /// 読んだ版（1・2・3）。
+    /// 読んだ版（1〜4）。
     version: Option<u8>,
     theme: Option<ThemeChoice>,
     zoom: Option<ZoomLevel>,
     detail: Option<DetailPane>,
     find: Option<FindOptions>,
     detail_lines: Option<u32>,
+    language: Option<LanguageChoice>,
 }
 
 impl Reading {
@@ -161,6 +176,7 @@ impl Reading {
             detail: None,
             find: None,
             detail_lines: None,
+            language: None,
         }
     }
 
@@ -169,6 +185,7 @@ impl Reading {
         match key {
             "version" => once(&mut self.version, version_of(value)),
             "detail_lines" => once(&mut self.detail_lines, lines_of(value)),
+            "language" => once(&mut self.language, LanguageChoice::from_keyword(value)),
             "find" => once(&mut self.find, parse_find(value)),
             "theme" => once(&mut self.theme, ThemeChoice::from_keyword(value)),
             "zoom" => once(
@@ -182,9 +199,13 @@ impl Reading {
 
     /// 版が書いてあれば設定にする。無い鍵は初期値で補う。
     fn into_settings(self) -> Option<Settings> {
-        // 版 1 には `find` の鍵が無く、版 2 以下には `detail_lines` の鍵が無い（あれば読めない版として断る）。
+        // 版 1 には `find` の鍵が無く、版 2 以下には `detail_lines` の鍵が無く、版 3 以下には `language` の鍵が無い
+        // （あれば読めない版として断る）。
         let version = self.version?;
-        if (version < 2 && self.find.is_some()) || (version < 3 && self.detail_lines.is_some()) {
+        let early = (version < 2 && self.find.is_some())
+            || (version < 3 && self.detail_lines.is_some())
+            || (version < 4 && self.language.is_some());
+        if early {
             return None;
         }
         let initial = Settings::initial();
@@ -194,7 +215,8 @@ impl Reading {
                 .with_zoom(self.zoom.unwrap_or(initial.zoom()))
                 .with_detail(self.detail.unwrap_or(initial.detail()))
                 .with_find(self.find.unwrap_or(initial.find()))
-                .with_detail_lines(self.detail_lines.unwrap_or(initial.detail_lines())),
+                .with_detail_lines(self.detail_lines.unwrap_or(initial.detail_lines()))
+                .with_language(self.language.unwrap_or(initial.language())),
         )
     }
 }
@@ -269,7 +291,7 @@ mod tests {
         for text in [
             "",
             "theme = system\n",
-            "version = 4\n",
+            "version = 5\n",
             "version = 2\ndetail_lines = 8\n",
             "version = 3\ndetail_lines = many\n",
             "version = 3\ndetail_lines = 8\ndetail_lines = 9\n",
@@ -310,5 +332,33 @@ mod tests {
             parse("version = 3\ndetail_lines = 0\n").map(Settings::detail_lines),
             Some(MIN_DETAIL_LINES)
         );
+    }
+
+    /// 表示言語の希望は版 4 で書き、読み戻すと同じ。`system`（既定）なら今までの版のまま書く（GitHub Issue #778）。
+    #[test]
+    fn the_language_choice_round_trips_in_version_four() {
+        use nene_ledger_core::language::Language;
+        for choice in LanguageChoice::ALL {
+            let settings = Settings::initial().with_language(choice);
+            assert_eq!(parse(&encode(&settings)), Some(settings), "{choice:?}");
+        }
+        let korean = Settings::initial().with_language(LanguageChoice::Fixed(Language::Korean));
+        assert_eq!(
+            encode(&korean),
+            "version = 4\ntheme = system\nzoom = 100\ndetail = open\nfind = kana\ndetail_lines = 5\nlanguage = ko\n"
+        );
+        // 既定の希望は、版を上げずに書く（古い exe でも読める）。
+        assert_eq!(
+            encode(&Settings::initial()),
+            "version = 1\ntheme = system\nzoom = 100\ndetail = open\n"
+        );
+        // 版 4 で `language` が無ければ OS に従う。版 3 以下に `language` があれば読まない。知らない言語も読まない。
+        assert_eq!(
+            parse("version = 4\ntheme = system\n").map(Settings::language),
+            Some(LanguageChoice::System)
+        );
+        assert_eq!(parse("version = 3\nlanguage = ko\n"), None);
+        assert_eq!(parse("version = 4\nlanguage = fr\n"), None);
+        assert_eq!(parse("version = 4\nlanguage = ko\nlanguage = ja\n"), None);
     }
 }
