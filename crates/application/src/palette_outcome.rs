@@ -29,6 +29,14 @@ pub enum PaletteOutcome {
     Commit(usize),
     /// 閉じて、この位置の配色（開いたときの配色）に戻す。
     Revert(usize),
+    /// 表示言語の段を開く（合成ルートが今の希望を渡して `CommandPalette::enter_languages` を呼ぶ・ADR 0011）。
+    OpenLanguages,
+    /// 開いたまま、この位置の希望の言語をその場で試す（設定は変えない）。
+    PreviewLanguage(usize),
+    /// 閉じて、この位置の希望に決める（設定に残す）。
+    CommitLanguage(usize),
+    /// 閉じて、この位置の希望（開いたときの希望）に戻す。
+    RevertLanguage(usize),
     /// 読み方の面を選ぶ段を開く（合成ルートが今の読み方を渡して `CommandPalette::enter_reading` を呼ぶ）。
     OpenReading(ReadingAspect),
     /// 候補の読み方で、先頭の行を読み直して試す（保存しない）。

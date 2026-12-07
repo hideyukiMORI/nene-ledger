@@ -11,6 +11,7 @@ use nene_ledger_core::draw_command::DrawCommand;
 use nene_ledger_core::find_options::FindOptions;
 use nene_ledger_core::find_query::FindQuery;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
+use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::palette::Palette;
 use nene_ledger_core::pixel_point::PixelPoint;
 use nene_ledger_core::pixel_rect::PixelRect;
@@ -18,6 +19,8 @@ use nene_ledger_core::pixel_size::PixelSize;
 use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::text_role::TextRole;
 use nene_ledger_core::theme_catalog::{COUNT, at};
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 use crate::command_id::CommandId;
 use crate::command_palette::CommandPalette;
@@ -356,6 +359,7 @@ impl<'state> PalettePainter<'state> {
             PaletteMode::Commands => Some(CommandId::ALL.len()),
             PaletteMode::Keys => Some(key_list("").len()),
             PaletteMode::Themes { .. } => Some(COUNT),
+            PaletteMode::Languages { .. } => Some(LanguageChoice::ALL.len()),
             PaletteMode::Reading { aspect, .. } => Some(aspect.options().len()),
             PaletteMode::Candidates { .. } => Some(self.palette.candidates().len()),
         }
@@ -376,6 +380,9 @@ impl<'state> PalettePainter<'state> {
                     "Enter で決める · Esc で戻す · 試し中: {}",
                     at(position).name()
                 )
+            }
+            Some(&PaletteItem::Language(_)) => {
+                String::from(wording::text(self.palette.language(), Word::TryHint))
             }
             Some(&PaletteItem::Reading(choice)) => {
                 format!("Enter で開き直す · Esc で戻す · 試し中: {}", choice.name())
@@ -455,6 +462,7 @@ impl<'state> PalettePainter<'state> {
             PaletteMode::Problems { .. } => "種類",
             PaletteMode::EncodingIssues => "問題",
             PaletteMode::Themes { .. } => "配色",
+            PaletteMode::Languages { .. } => "言語",
             PaletteMode::Reading { aspect, .. } => aspect.noun(),
             PaletteMode::Candidates { .. } => "候補",
         };
@@ -736,6 +744,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Keys
             | PaletteMode::About
             | PaletteMode::Themes { .. }
+            | PaletteMode::Languages { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
             | PaletteMode::Export { .. }
@@ -783,6 +792,37 @@ impl<'state> PalettePainter<'state> {
         );
     }
 
+    /// 表示言語の行：名前（言語はその言語の自分の名前、OS に従うは今の表示言語で）と、右に設定の語。開いたときの希望には
+    /// 印を付ける。
+    fn language_row(&self, position: usize) -> (String, String) {
+        let Some(&choice) = LanguageChoice::ALL.get(position) else {
+            return (String::new(), String::new());
+        };
+        let name = crate::status_line::language_choice_name(self.palette.language(), choice);
+        let aside = match self.palette.mode() {
+            PaletteMode::Languages { original } if original == position => {
+                format!("✓ {}", choice.keyword())
+            }
+            PaletteMode::Languages { .. }
+            | PaletteMode::Themes { .. }
+            | PaletteMode::Commands
+            | PaletteMode::GoTo
+            | PaletteMode::Find
+            | PaletteMode::Replace { .. }
+            | PaletteMode::Keys
+            | PaletteMode::EncodingIssues
+            | PaletteMode::Problems { .. }
+            | PaletteMode::About
+            | PaletteMode::Reading { .. }
+            | PaletteMode::Candidates { .. }
+            | PaletteMode::RoundtripWarning { .. }
+            | PaletteMode::Export { .. }
+            | PaletteMode::Columns { .. }
+            | PaletteMode::SaveAs { .. } => String::from(choice.keyword()),
+        };
+        (String::from(name), aside)
+    }
+
     /// 配色の右の字：明暗と、開いたときの配色の印（GitHub Issue #312）。
     fn theme_aside(&self, position: usize) -> String {
         let appearance = match at(position).appearance() {
@@ -794,6 +834,7 @@ impl<'state> PalettePainter<'state> {
                 format!("今の配色 · {appearance}")
             }
             PaletteMode::Themes { .. }
+            | PaletteMode::Languages { .. }
             | PaletteMode::Commands
             | PaletteMode::GoTo
             | PaletteMode::Find
@@ -870,6 +911,7 @@ impl<'state> PalettePainter<'state> {
             PaletteItem::Export(line) => self.export_row((row, left), slot, line),
             // 上で描いて戻っている。
             PaletteItem::Heading(heading) => (String::from(heading.name()), String::new()),
+            PaletteItem::Language(position) => self.language_row(position),
             PaletteItem::Theme(position) => {
                 left = self.swatches(row, left, position);
                 (
@@ -919,6 +961,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. }
+            | PaletteMode::Languages { .. }
             | PaletteMode::Themes { .. } => false,
         }
     }
@@ -1145,6 +1188,8 @@ fn placeholder(mode: PaletteMode) -> &'static str {
         PaletteMode::Problems { .. } => "問題の一覧（Enter で最初の行へ）",
         PaletteMode::EncodingIssues => "文字コードの問題（Enter で移動・Esc で中止）",
         PaletteMode::Themes { .. } => "配色の名前を英字で（例: solarized）",
+        // どの表示言語でも読めるよう、言語の語だけを並べる。
+        PaletteMode::Languages { .. } => "Language: ja · en · zh-hans · zh-hant · ko · es · system",
         PaletteMode::Reading {
             aspect: ReadingAspect::Delimiter,
             ..
@@ -1278,7 +1323,7 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Open);
         let shown = texts(&commands);
         assert!(shown.contains(&"したいことを打って探す（例: 保存・置換・文字化け）"));
-        assert!(shown.contains(&"59 / 59"));
+        assert!(shown.contains(&"60 / 60"));
         // 空の一覧は見出しから：よく使う（開く・保存・探す・置換・元に戻す）と、その下の分類（GitHub Issue #420）。
         assert!(shown.contains(&"よく使う") && shown.contains(&"ファイル"));
         assert!(shown.contains(&"ファイルを開く…") && shown.contains(&"Ctrl+O"));
@@ -1364,7 +1409,7 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let shown = texts(&commands);
         assert!(shown.contains(&"“xyz” に合う操作は無い"));
-        assert!(shown.contains(&"0 / 59") && shown.contains(&"xyz"));
+        assert!(shown.contains(&"0 / 60") && shown.contains(&"xyz"));
         assert!(fills(&commands, colors().selection()).is_empty());
     }
 

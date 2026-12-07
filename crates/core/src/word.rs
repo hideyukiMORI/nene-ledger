@@ -8,6 +8,10 @@ use crate::split_kind::SplitKind;
 pub enum Word {
     /// 言語の選択肢の「OS に従う」。
     FollowSystem,
+    /// その場で試す段の案内（Enter で決める・Esc で戻す）。
+    TryHint,
+    /// 「表示言語」（言語の段の名前・決めたときの知らせの頭）。
+    DisplayLanguage,
     /// 未保存のまま閉じるときに尋ねる画面の語。
     Close(CloseWord),
     /// 列の分け方の名前。

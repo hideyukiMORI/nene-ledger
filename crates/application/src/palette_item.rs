@@ -24,6 +24,8 @@ pub enum PaletteItem {
     Command(CommandId),
     /// 配色（組み込みの表の中の位置）。
     Theme(usize),
+    /// 表示言語の希望（選択肢の中の位置・ADR 0011）。
+    Language(usize),
     /// 読み方の候補（Issue #52）。
     Reading(ReadingChoice),
     /// パレットに無いキーの操作（キーの一覧の後半・読むだけ・Issue #63）。

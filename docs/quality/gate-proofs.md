@@ -2439,3 +2439,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - clippy の行数の上限（`Document::open` が 61 行）に当たったので、変数を 1 つ畳んだ（振る舞いは同じ）。
 - `cargo test --locked` は core 327・application 644（643 → 644）・app 132 件成功。`make test-windows` で Windows のターゲットも成功（下の PR に数）。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
 - 確かめていないこと：Windows の実機の画面での見え（試験と組み立てだけ）・訳の質・中国語とスペイン語の画面。機能の状態は変えていない。
+
+## 200. パレットから表示言語を選ぶ（2026-12-07・GitHub Issue #784）
+
+- LANG-03・LANG-01・FR-023/034・ARC-001/006/011・RS-002・CNF-012・QLT-012/013・ADR0011（決定 3・5 と実装補足）。application に `CommandId::ChooseLanguage`・`PaletteMode::Languages`・`PaletteItem::Language`・`PaletteOutcome` の 4 つ（開く・試す・決める・戻す）・`Notice::Language` と描画を足し、app の `Preferences`（試す・決める）と `Viewer` をつないだ。core の語は 14 個。
+- 試験（application 644 → 648）：「language」と打って決めると段を開く合図が返る／段では 7 行が並び、↓ で試す合図・Enter で決める合図・Esc で開いたときの希望へ戻す合図が返る／`zh` で 2 行・`한국` で 1 行・`system` で 1 行に絞れ、行のクリックで決まる／知らせが替えた後の言語で出る（英語・日本語・韓国語）。操作の数を 59 から 60 にした既存の試験 2 件と、別名が名前と重ならない試験に合わせて直した（別名から「言語」を外した）。
+- 画面：Xvfb（1024×640・`ja_JP.UTF-8`・空の設定）で、Ctrl+Shift+P →「language」→ Enter → ↓ 5 回 → Enter。段に 7 行（1 行は送りの先）が自分の名前で並び、韓国語を選んでいる間は案内と「OS に従う」が韓国語になり、決めると状態の行に「표시 언어: 한국어」が出て、設定のファイルは `version = 4` … `language = ko` になった。続けてセルを変えて閉じるボタンを押すと、確認の段が韓国語で出た。
+- clippy の行数の上限（操作の表の 5 つの関数が 61 行）に当たったので、既存の流儀（`problem_name` と同じ小分けの関数）で配色と表示言語の名前・読み・検索語・別名と、文字の大きさの向きを分けた。試験の複雑さの上限には、試験を 3 つに分けて合わせた。
+- `cargo test --locked` は core 327・application 648・app 132 件成功。`make test-windows` の結果は下の PR。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
+- 確かめていないこと：Windows の実機の画面での操作・訳の質。機能の状態は変えていない（LANG-03 は「全部の語に効く」まで `未着手` のまま）。

@@ -21,6 +21,7 @@ use nene_ledger_application::theme_step::ThemeStep;
 use nene_ledger_application::zoom_level::ZoomLevel;
 use nene_ledger_core::find_options::FindOptions;
 use nene_ledger_core::language::Language;
+use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::theme_choice::ThemeChoice;
 
 /// 起動をまたいで残す見た目。設定（application）と、今の配色と、書く先（adapters-x11）を結ぶだけ（ARC-006）。
@@ -30,6 +31,8 @@ use nene_ledger_core::theme_choice::ThemeChoice;
 pub(crate) struct Preferences {
     settings: Settings,
     theme: ThemeState,
+    /// 今の表示言語（言語の段で試している間は、設定の希望と違うことがある）。
+    language: Language,
     /// OS の表示言語（起動のときに 1 度だけ観測する・ADR 0011 の決定 4）。分からなければ `None`。
     observed_language: Option<Language>,
     store: Option<SettingsStore>,
@@ -63,11 +66,13 @@ impl Preferences {
                     .resolve(appearance::read(), appearance::high_contrast()),
             )
         });
+        let observed_language = display_language::read();
         (
             Self {
                 settings,
                 theme,
-                observed_language: display_language::read(),
+                language: settings.language().resolve(observed_language),
+                observed_language,
                 store,
             },
             warning,
@@ -81,7 +86,22 @@ impl Preferences {
 
     /// 今の表示言語（希望が OS に従うなら観測した言語、分からなければ English・ADR 0011 の決定 4）。
     pub(crate) fn language(&self) -> Language {
-        self.settings.language().resolve(self.observed_language)
+        self.language
+    }
+
+    /// 希望 `choice` の言語をその場で試す（設定は変えない）。パレットの言語の段で選んだとき・Esc で戻すとき。
+    pub(crate) fn preview_language(&mut self, choice: LanguageChoice) {
+        self.language = choice.resolve(self.observed_language);
+    }
+
+    /// 希望 `choice` に決めて残す。
+    pub(crate) fn commit_language(
+        &mut self,
+        choice: LanguageChoice,
+    ) -> Result<(), SettingsFailure> {
+        self.preview_language(choice);
+        self.settings = self.settings.with_language(choice);
+        self.save()
     }
 
     /// 残した設定。

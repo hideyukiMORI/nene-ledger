@@ -8,6 +8,8 @@ use crate::word::Word;
 pub(crate) const fn text(word: Word) -> &'static str {
     match word {
         Word::FollowSystem => "Follow system",
+        Word::TryHint => "Enter to apply · Esc to go back",
+        Word::DisplayLanguage => "Display language",
         Word::Close(CloseWord::Unsaved) => "Your changes are not saved. Save before closing?",
         Word::Close(CloseWord::ChangedOutside) => {
             "The file was changed by another program. Save your edited table under a new name?"

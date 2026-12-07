@@ -6,6 +6,7 @@ use core::cell::Cell;
 
 use nene_ledger_core::dialect_candidate::DialectCandidate;
 use nene_ledger_core::draw_command::DrawCommand;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::palette::Palette;
 
 use crate::about_line::AboutLine;
@@ -54,6 +55,8 @@ pub struct CommandPalette {
     whole_selected: bool,
     /// 最近使った操作（新しい順・多くて `RECENT` 個・GitHub Issue #309）。何も打っていない操作の一覧の上に出す。
     recent: Vec<CommandId>,
+    /// 表示言語（ADR 0011）。文言と、文言の幅で決まる当たり判定に使う。作ったばかりのパレットは日本語。
+    language: Language,
     /// 検索と置換で照らす列の名札（「範囲：販売価格」・列を選んで開いたとき・GitHub Issue #411）。
     scope: Option<String>,
     /// 列の分割の段で、候補の所に出す見本の行（見えている行の分け方・合成ルートが打つたびに渡す・ADR 0037 の決定 2）。
@@ -93,6 +96,7 @@ impl CommandPalette {
             low: false,
             whole_selected: false,
             recent: Vec::new(),
+            language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
             top: Cell::new(0),
@@ -114,6 +118,7 @@ impl CommandPalette {
             low: false,
             whole_selected: !text.is_empty(),
             recent: Vec::new(),
+            language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
             top: Cell::new(0),
@@ -136,6 +141,7 @@ impl CommandPalette {
             low: false,
             whole_selected: !text.is_empty(),
             recent: Vec::new(),
+            language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
             top: Cell::new(0),
@@ -246,6 +252,7 @@ impl CommandPalette {
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Themes { .. }
+            | PaletteMode::Languages { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
             | PaletteMode::Export { .. }
@@ -276,6 +283,7 @@ impl CommandPalette {
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Themes { .. }
+            | PaletteMode::Languages { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
             | PaletteMode::RoundtripWarning { .. }
@@ -312,6 +320,7 @@ impl CommandPalette {
             low: false,
             whole_selected: false,
             recent: Vec::new(),
+            language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
             top: Cell::new(0),
@@ -343,6 +352,7 @@ impl CommandPalette {
             low: false,
             whole_selected: false,
             recent: Vec::new(),
+            language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
             top: Cell::new(0),
@@ -410,6 +420,7 @@ impl CommandPalette {
                 .as_ref()
                 .map_or_else(Vec::new, crate::encoding_wording::items),
             PaletteMode::Themes { .. } => themes(&self.query),
+            PaletteMode::Languages { .. } => palette_search::languages(&self.query),
             PaletteMode::Reading { aspect, .. } => readings(aspect, &self.query),
             PaletteMode::Candidates { .. } => {
                 palette_search::candidates(&self.candidates, &self.query)
@@ -517,6 +528,7 @@ impl CommandPalette {
             | PaletteMode::Candidates { .. }
             | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
+            | PaletteMode::Languages { .. }
             | PaletteMode::Themes { .. } => self.confirm(current_theme),
         }
     }
@@ -570,6 +582,7 @@ impl CommandPalette {
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Themes { .. }
+            | PaletteMode::Languages { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
             | PaletteMode::SaveAs { .. } => None,
@@ -872,6 +885,24 @@ impl CommandPalette {
             .paint(detail)
     }
 
+    /// 表示言語。
+    #[must_use]
+    pub const fn language(&self) -> Language {
+        self.language
+    }
+
+    /// 表示言語を `language` にする（開いた直後と、言語の段で試したとき）。
+    pub fn set_language(&mut self, language: Language) {
+        self.language = language;
+    }
+
+    /// 表示言語の段へ入る。`current` は今の希望の、選択肢の中の位置で、それを選んだ状態にする（ADR 0011）。
+    pub fn enter_languages(&mut self, current: usize) {
+        self.mode = PaletteMode::Languages { original: current };
+        self.query.clear();
+        self.selected = current;
+    }
+
     /// 読み方の面 `aspect` を選ぶ段へ入る。`current` は今の読み方で、それを選んだ状態にする（Issue #52）。
     pub fn enter_reading(&mut self, aspect: ReadingAspect, current: ReadingChoice) {
         self.mode = PaletteMode::Reading { aspect, current };
@@ -983,6 +1014,7 @@ impl CommandPalette {
         self.selected = index;
         match self.items().get(self.selected()) {
             Some(&PaletteItem::Theme(position)) => PaletteOutcome::Preview(position),
+            Some(&PaletteItem::Language(position)) => PaletteOutcome::PreviewLanguage(position),
             Some(&PaletteItem::Reading(choice)) => PaletteOutcome::PreviewReading(choice),
             Some(&PaletteItem::Candidate(candidate)) => {
                 PaletteOutcome::PreviewReading(ReadingChoice::dialect(candidate.dialect()))
@@ -1063,6 +1095,7 @@ impl CommandPalette {
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => PaletteOutcome::Close,
             PaletteMode::Themes { original } => PaletteOutcome::Revert(original),
+            PaletteMode::Languages { original } => PaletteOutcome::RevertLanguage(original),
             PaletteMode::Reading { .. } | PaletteMode::Candidates { .. } => {
                 PaletteOutcome::RevertReading
             }
@@ -1084,6 +1117,7 @@ impl CommandPalette {
             PaletteMode::Find => intent == (Intent::OpenFind { replace: false }),
             PaletteMode::Replace { .. } => intent == (Intent::OpenFind { replace: true }),
             PaletteMode::Themes { .. }
+            | PaletteMode::Languages { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
             | PaletteMode::RoundtripWarning { .. }
@@ -1128,6 +1162,7 @@ impl CommandPalette {
             Some(&PaletteItem::EncodingIssue(issue)) => PaletteOutcome::EncodingIssue(issue),
             Some(&PaletteItem::EncodingPage(request)) => PaletteOutcome::EncodingPage(request),
             Some(&PaletteItem::Theme(position)) => PaletteOutcome::Commit(position),
+            Some(&PaletteItem::Language(position)) => PaletteOutcome::CommitLanguage(position),
             Some(&PaletteItem::Reading(choice)) => PaletteOutcome::CommitReading(choice),
             Some(&PaletteItem::Candidate(candidate)) => {
                 PaletteOutcome::CommitReading(ReadingChoice::dialect(candidate.dialect()))
@@ -1163,6 +1198,9 @@ impl CommandPalette {
         }
         if command == CommandId::ExportAs {
             return PaletteOutcome::OpenExport;
+        }
+        if command == CommandId::ChooseLanguage {
+            return PaletteOutcome::OpenLanguages;
         }
         if let Some(task) = command.column_task() {
             return PaletteOutcome::OpenColumns(task);
@@ -2324,6 +2362,76 @@ mod tests {
                 cells: 7,
                 kind: crate::write_kind::WriteKind::Export
             }
+        );
+    }
+
+    /// 「language」と打って決めると、表示言語の段を開く合図が返る（ADR 0011 の決定 3・5・GitHub Issue #784）。
+    #[test]
+    fn choosing_the_language_command_asks_to_open_the_list() {
+        let mut palette = CommandPalette::open();
+        for letter in "language".chars() {
+            palette.handle(Intent::Type(letter), 0);
+        }
+        assert_eq!(
+            palette.items().first(),
+            Some(&PaletteItem::Command(CommandId::ChooseLanguage))
+        );
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::OpenLanguages
+        );
+    }
+
+    /// 表示言語の段では、選んだ行をその場で試し、Enter で決め、Esc で開いたときの希望に戻す（GitHub Issue #784）。
+    #[test]
+    fn the_language_list_tries_the_selected_row() {
+        let mut palette = CommandPalette::open();
+        // 今の希望は「OS に従う」（位置 0）。
+        palette.enter_languages(0);
+        assert_eq!(palette.mode(), PaletteMode::Languages { original: 0 });
+        assert_eq!(palette.query(), "");
+        assert_eq!(
+            palette.items(),
+            (0..7).map(PaletteItem::Language).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            palette.handle(down(), 0),
+            PaletteOutcome::PreviewLanguage(1)
+        );
+        assert_eq!(
+            palette.handle(down(), 0),
+            PaletteOutcome::PreviewLanguage(2)
+        );
+        assert_eq!(
+            palette.clone().handle(Intent::Confirm, 0),
+            PaletteOutcome::CommitLanguage(2)
+        );
+        assert_eq!(
+            palette.clone().handle(Intent::Cancel, 0),
+            PaletteOutcome::RevertLanguage(0)
+        );
+    }
+
+    /// 表示言語の段は、言語の語か自分の名前で絞れる（GitHub Issue #784）。
+    #[test]
+    fn the_language_list_filters_by_tag_or_native_name() {
+        let mut palette = CommandPalette::open();
+        palette.enter_languages(0);
+        for letter in "zh".chars() {
+            palette.handle(Intent::Type(letter), 0);
+        }
+        assert_eq!(
+            palette.items(),
+            [PaletteItem::Language(3), PaletteItem::Language(4)]
+        );
+        assert_eq!(palette.click(1, 0), PaletteOutcome::CommitLanguage(4));
+        assert_eq!(
+            palette_search::languages("한국"),
+            [PaletteItem::Language(5)]
+        );
+        assert_eq!(
+            palette_search::languages("system"),
+            [PaletteItem::Language(0)]
         );
     }
 }
