@@ -85,6 +85,8 @@ pub mod row_piece;
 pub mod row_shape;
 pub mod row_write_failure;
 pub mod row_writing;
+pub mod run_entry;
+pub mod run_merge;
 pub mod save_plan;
 pub mod save_step;
 pub mod scanning;
