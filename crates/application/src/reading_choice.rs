@@ -2,6 +2,7 @@
 
 use alloc::format;
 use alloc::string::String;
+use nene_ledger_core::language::Language;
 
 use nene_ledger_core::delimiter::Delimiter;
 use nene_ledger_core::dialect::Dialect;
@@ -81,7 +82,7 @@ impl ReadingChoice {
     pub fn name(self) -> String {
         match self {
             Self::Encoding(encoding) => String::from(encoding_name(encoding)),
-            Self::Delimiter(byte) => delimiter_name(byte),
+            Self::Delimiter(byte) => delimiter_name(Language::Japanese, byte),
             Self::Quoting { quoting, quote } => quoting_name(quoting, quote),
             Self::UnclosedQuote(UnclosedQuote::ToEnd) => {
                 String::from("終わりまでを 1 つのセルにする（既定・RFC 4180）")
@@ -105,8 +106,8 @@ impl ReadingChoice {
                 quote,
             } => format!(
                 "{}・{}",
-                delimiter_name(delimiter),
-                quoting_short_name(quoting, quote)
+                delimiter_name(Language::Japanese, delimiter),
+                quoting_short_name(Language::Japanese, quoting, quote)
             ),
         }
     }

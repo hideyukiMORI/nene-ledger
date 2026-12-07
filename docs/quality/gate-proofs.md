@@ -2457,3 +2457,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 作業中の誤り 2 つ：古い関数を消すスクリプトが隣の関数（`moving`）を巻き込んだ（コンパイルで気づき、差分を見て戻した）。この節を書くシェルの書き方を誤り、文中のコマンドの名前が実行された（走ったのは試験・lint・規約検査・rustdoc だけ。文書が壊れたので 2 つの文書を戻して書き直した）。
 - `cargo test --locked` は core 328・application 651・app 132 件成功。`make test-windows` の結果は下の PR。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
 - 確かめていないこと：Windows の実機の画面・訳の質・表示言語の名前での検索（GitHub Issue #787）。機能の状態は変えていない。
+
+## 202. 数を含む文の型紙と、状態の行の基本の文（2026-12-07・GitHub Issue #789）
+
+- LANG-01・FR-034・ARC-001/003/011・RS-002・CNF-012・QLT-012/013・ADR0011（決定 2 と実装補足）。core に `wording::fill`（型紙の穴を引数で埋める）と `status_word`（30 語）・言語ごとの `wording_<言語>_status` を足した。application の `index_status`・`reading_index_status`・`width_status`・`format_status`・`cursor_status`・`quoting_short_name`・`delimiter_name` が表示言語を受け、文言のリテラルを消した。
+- 試験：core は「どの言語の型紙も日本語と同じ番号の穴を持ち、穴は 0 から詰まっている」（105 語 × 6 言語）と、`fill` が言語ごとの位置に引数を入れる・足りない引数の穴は空・引数の中の `{0}` をもう 1 度は埋めない、を足した（328 → 330）。application は、**既存の 651 件が日本語を渡すだけでそのまま通った**（日本語の文は 1 字も変わっていない）うえに、言語で文が替わる 1 件を足した（652）。
+- 画面：Xvfb（`en_US.UTF-8`）で、状態の行が「Data rows: 2 (header rows: 1) · UTF-8 · Comma-separated · LF · Columns: 2 · Row 2 · Column 1」と出た。韓国語でも撮った。詳細ペインの帯と右の案内はまだ日本語。
+- clippy の `disallowed_names`（`data`）に当たり、変数の名前を替えた。
+- `cargo test --locked` は core 330・application 652・app 132 件成功。`make test-windows` の結果は下の PR。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
+- 確かめていないこと：Windows の実機の画面・訳の質・狭い窓で英語の文が収まるか（日本語より長い）。機能の状態は変えていない。

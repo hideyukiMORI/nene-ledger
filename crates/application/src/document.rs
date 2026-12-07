@@ -7312,14 +7312,20 @@ impl Document {
             // 壊れた行の数は行の数のすぐ後ろ（狭い窓で後ろの項目から落としても残す・GitHub Issue #409）。
             "{}{} · {} · {} · {}",
             reading_index_status(
+                self.language,
                 self.shown_index(),
                 self.header_line(),
                 self.format.format().dialect().unclosed_quote()
             ),
             self.structure_status(),
-            format_status(self.format),
-            width_status(self.widths.columns().len(), self.expected_columns()),
+            format_status(self.language, self.format),
+            width_status(
+                self.language,
+                self.widths.columns().len(),
+                self.expected_columns()
+            ),
             cursor_status(
+                self.language,
                 self.line_of(cursor.body()),
                 self.source_column(cursor.column())
             )

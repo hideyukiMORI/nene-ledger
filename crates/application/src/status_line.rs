@@ -9,6 +9,7 @@ use nene_ledger_core::language::Language;
 use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::line_ending_counts::LineEndingCounts;
 use nene_ledger_core::quoting::Quoting;
+use nene_ledger_core::status_word::StatusWord;
 use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::unclosed_quote::UnclosedQuote;
 use nene_ledger_core::word::Word;
@@ -149,12 +150,16 @@ fn pasted_status(
     }
 }
 
+/// 状態の行の語 `word` を、言語 `language` の型紙に引数 `arguments` を埋めて文にする。
+fn status(language: Language, word: StatusWord, arguments: &[&str]) -> String {
+    wording::fill(language, Word::Status(word), arguments)
+}
+
 /// 索引の状態を、窓の下の行の文言にする。`header` は行の並びの中の見出しの位置（無ければ `None`）。作り終えたら、
 /// データの行の数を見出しと前書きの行と分けて言う（pandas の `len` や件数と突き合わせて 1 行ずれて見えない・GitHub Issue #383）。
-/// 🔴 表示言語の文言の表（ADR 0011）を入れるまでの仮の日本語。
 #[must_use]
-pub fn index_status(state: JobState, header: Option<HeaderRows>) -> String {
-    reading_index_status(state, header, UnclosedQuote::ToEnd)
+pub fn index_status(language: Language, state: JobState, header: Option<HeaderRows>) -> String {
+    reading_index_status(language, state, header, UnclosedQuote::ToEnd)
 }
 
 /// [`index_status`] を、閉じない引用符の読み方 `unclosed` で。規則の正本（終わりまでが 1 つのセル）で読んでいれば、閉じない
@@ -162,136 +167,157 @@ pub fn index_status(state: JobState, header: Option<HeaderRows>) -> String {
 /// GitHub Issue #511）。文言は、1024 幅の窓の状態の行に行の数と並べて収まる長さにする。
 #[must_use]
 pub fn reading_index_status(
+    language: Language,
     state: JobState,
     header: Option<HeaderRows>,
     unclosed: UnclosedQuote,
 ) -> String {
     match state {
-        JobState::Waiting => String::from("索引を作る準備をしています"),
-        JobState::Running(progress) => match progress.long_quoted_cell() {
-            Some(quote) => format!(
-                "索引を作っています {}% · {} バイト目の引用符が閉じていないかもしれません",
-                progress.percent(),
-                group_digits(quote)
-            ),
-            None => format!("索引を作っています {}%", progress.percent()),
-        },
-        JobState::CancelRequested(progress) => {
-            format!("索引を止めています（{}% まで）", progress.percent())
+        JobState::Waiting => status(language, StatusWord::IndexWaiting, &[]),
+        JobState::Running(progress) => {
+            let percent = format!("{}", progress.percent());
+            match progress.long_quoted_cell() {
+                Some(quote) => status(
+                    language,
+                    StatusWord::IndexRunningQuote,
+                    &[&percent, &group_digits(quote)],
+                ),
+                None => status(language, StatusWord::IndexRunning, &[&percent]),
+            }
         }
+        JobState::CancelRequested(progress) => status(
+            language,
+            StatusWord::IndexStopping,
+            &[&format!("{}", progress.percent())],
+        ),
         JobState::Finished(summary) => match summary.unclosed_quote() {
             Some(quote) => format!(
                 "{} · {}",
-                records_status(summary.records(), header),
-                unclosed_status(quote, summary.unclosed_record(), unclosed)
+                records_status(language, summary.records(), header),
+                unclosed_status(language, quote, summary.unclosed_record(), unclosed)
             ),
-            None => records_status(summary.records(), header),
+            None => records_status(language, summary.records(), header),
         },
-        JobState::Failed => String::from("索引を作れませんでした"),
-        JobState::Cancelled => String::from("索引を中止しました"),
+        JobState::Failed => status(language, StatusWord::IndexFailed, &[]),
+        JobState::Cancelled => status(language, StatusWord::IndexCancelled, &[]),
     }
 }
 
 /// 閉じなかった引用符（バイトの位置 `quote`・行 `record` は 0 始まりで分からなければ `None`）の知らせ。行が分かれば行で
 /// 言う（そこへ飛べる・ADR 0018 の決定 2・GitHub Issue #519）。
-fn unclosed_status(quote: u64, record: Option<u64>, unclosed: UnclosedQuote) -> String {
+fn unclosed_status(
+    language: Language,
+    quote: u64,
+    record: Option<u64>,
+    unclosed: UnclosedQuote,
+) -> String {
     let byte = group_digits(quote);
     match (
         record.map(|record| group_digits(record.saturating_add(1))),
         unclosed,
     ) {
         (Some(row), UnclosedQuote::ToEnd) => {
-            format!("{row} 行目の引用符が閉じていません（{byte} バイト目）")
+            status(language, StatusWord::UnclosedRow, &[&row, &byte])
         }
         (Some(row), UnclosedQuote::Literal) => {
-            format!("{row} 行目の閉じない引用符を文字として読んでいます")
+            status(language, StatusWord::UnclosedRowLiteral, &[&row])
         }
-        (None, UnclosedQuote::ToEnd) => {
-            format!("{byte} バイト目の引用符が閉じていません（最後の行）")
-        }
+        (None, UnclosedQuote::ToEnd) => status(language, StatusWord::UnclosedByte, &[&byte]),
         (None, UnclosedQuote::Literal) => {
-            format!("{byte} バイト目の閉じない引用符を文字として読んでいます")
+            status(language, StatusWord::UnclosedByteLiteral, &[&byte])
         }
     }
 }
 
 /// 行の数の文言。見出しがあれば、データの行と見出し（と前書き）の行を分ける。
-fn records_status(records: u64, header: Option<HeaderRows>) -> String {
-    match header {
-        None => format!("{} 行", group_digits(records)),
-        Some(header) if header.first() == 0 => format!(
-            "データ {} 行（見出し {} 行）",
-            group_digits(records.saturating_sub(header.end())),
-            header.count()
-        ),
-        Some(header) => format!(
-            "データ {} 行（見出し {} 行・前書き {} 行）",
-            group_digits(records.saturating_sub(header.end())),
-            header.count(),
-            group_digits(header.first())
-        ),
+fn records_status(language: Language, records: u64, header: Option<HeaderRows>) -> String {
+    let Some(header) = header else {
+        return status(language, StatusWord::Records, &[&group_digits(records)]);
+    };
+    let body_rows = group_digits(records.saturating_sub(header.end()));
+    let heading = format!("{}", header.count());
+    if header.first() == 0 {
+        status(language, StatusWord::DataRecords, &[&body_rows, &heading])
+    } else {
+        status(
+            language,
+            StatusWord::DataRecordsPreamble,
+            &[&body_rows, &heading, &group_digits(header.first())],
+        )
     }
 }
 
 /// 列の数の文言。見出しと違う列の数の行があって表の列が見出しより多ければ、見出しの列の数と最大を分ける
 /// （空の列が足されて見えるのを、表の列の数と取り違えない・GitHub Issue #383）。
 #[must_use]
-pub fn width_status(columns: usize, expected: Option<usize>) -> String {
+pub fn width_status(language: Language, columns: usize, expected: Option<usize>) -> String {
+    let all = format!("{columns}");
     match expected {
-        Some(heading) if heading < columns => format!("{heading} 列（最大 {columns}）"),
-        Some(_) | None => format!("{columns} 列"),
+        Some(heading) if heading < columns => status(
+            language,
+            StatusWord::ColumnsMax,
+            &[&format!("{heading}"), &all],
+        ),
+        Some(_) | None => status(language, StatusWord::Columns, &[&all]),
     }
 }
 
 /// 読み方の文言（文字コード · 区切り · 引用の扱い · 改行）。引用の扱いは既定（RFC 4180）でないときだけ（Issue #68）。
-/// 🔴 表示言語の文言の表（ADR 0011）を入れるまでの仮の日本語。
 #[must_use]
-pub fn format_status(summary: FormatSummary) -> String {
+pub fn format_status(language: Language, summary: FormatSummary) -> String {
     let format = summary.format();
     let dialect = format.dialect();
-    let quoting = quoting_status(dialect.quoting(), dialect.quote())
+    let quoting = quoting_status(language, dialect.quoting(), dialect.quote())
         .map(|name| format!(" · {name}"))
         .unwrap_or_default();
     // 閉じない引用符を文字として読んでいる（利用者が選んだ・既定でない読み方は見えるように・ADR 0018 の決定 3）。
     let unclosed = match dialect.unclosed_quote() {
-        UnclosedQuote::ToEnd => "",
-        UnclosedQuote::Literal => " · 閉じない引用符は文字",
+        UnclosedQuote::ToEnd => String::new(),
+        UnclosedQuote::Literal => format!(
+            " · {}",
+            status(language, StatusWord::UnclosedIsLiteral, &[])
+        ),
     };
     format!(
         "{} · {}{}{} · {}",
         encoding_name(format.encoding()),
-        delimiter_name(dialect.delimiter().byte()),
+        delimiter_name(language, dialect.delimiter().byte()),
         quoting,
         unclosed,
-        line_ending_name(summary.line_endings())
+        line_ending_name(language, summary.line_endings())
     )
 }
 
 /// 状態の行の、引用の扱いの短い名前。既定（`"` を `""` で書く・RFC 4180）なら `None`。
-fn quoting_status(quoting: Quoting, quote: u8) -> Option<String> {
-    ((quoting, quote) != (Quoting::Doubled, b'"')).then(|| quoting_short_name(quoting, quote))
+fn quoting_status(language: Language, quoting: Quoting, quote: u8) -> Option<String> {
+    ((quoting, quote) != (Quoting::Doubled, b'"'))
+        .then(|| quoting_short_name(language, quoting, quote))
 }
 
 /// 引用の扱いの短い名前（状態の行と、判別の候補の一覧で使う）。
-pub(crate) fn quoting_short_name(quoting: Quoting, quote: u8) -> String {
+pub(crate) fn quoting_short_name(language: Language, quoting: Quoting, quote: u8) -> String {
+    let mark = String::from(char::from(quote));
     match (quoting, quote) {
-        (Quoting::Doubled, b'"') => String::from("\"\" で引用符（RFC 4180）"),
-        (Quoting::Doubled, other) => format!("{} で引用", char::from(other)),
-        (Quoting::QuotedBackslash, other) => {
-            format!("{} で引用・中は \\ で逃がす", char::from(other))
+        (Quoting::Doubled, b'"') => status(language, StatusWord::QuoteRfc, &[]),
+        (Quoting::Doubled, _) => status(language, StatusWord::QuoteWith, &[&mark]),
+        (Quoting::QuotedBackslash, _) => {
+            status(language, StatusWord::QuoteBackslashInside, &[&mark])
         }
-        (Quoting::Backslash, _) => String::from("\\ で逃がす"),
-        (Quoting::Plain, _) => String::from("引用なし"),
+        (Quoting::Backslash, _) => status(language, StatusWord::BackslashEscape, &[]),
+        (Quoting::Plain, _) => status(language, StatusWord::NoQuote, &[]),
     }
 }
 
 /// カーソルの位置の文言。`record` はファイルの中のレコードの番号、`column` は列の番号（どちらも 0 始まり・1 始まりで見せる）。
 #[must_use]
-pub fn cursor_status(record: u64, column: usize) -> String {
-    format!(
-        "{} 行目 · {} 列目",
-        group_digits(record.saturating_add(1)),
-        column.saturating_add(1)
+pub fn cursor_status(language: Language, record: u64, column: usize) -> String {
+    status(
+        language,
+        StatusWord::Cursor,
+        &[
+            &group_digits(record.saturating_add(1)),
+            &format!("{}", column.saturating_add(1)),
+        ],
     )
 }
 
@@ -412,7 +438,7 @@ fn unrepresentable_status(found: UnrepresentableNotice) -> String {
     };
     format!(
         "{} の「{}」U+{:04X} は {} で表せないので保存できませんでした（{others}直してから Ctrl+S · 直した値は残っています）",
-        cursor_status(found.line, found.column),
+        cursor_status(Language::Japanese, found.line, found.column),
         found.character,
         u32::from(found.character),
         encoding_name(found.encoding)
@@ -448,7 +474,7 @@ fn saved_status(notice: Notice) -> String {
     format!(
         "保存しました（{} セル{rows} · {} のまま）",
         group_digits(cells),
-        format_status(format)
+        format_status(Language::Japanese, format)
     )
 }
 
@@ -485,9 +511,9 @@ fn dialect_unsure_status(top: Dialect, rival: Option<Dialect>) -> String {
     match rival {
         Some(other) if other.delimiter() == top.delimiter() => format!(
             "{}は確か。引用の読み方が決まらない（{} で開いた・{} もありうる）· {DIALECT_ROUTE}",
-            delimiter_name(top.delimiter().byte()),
-            quoting_short_name(top.quoting(), top.quote()),
-            quoting_short_name(other.quoting(), other.quote())
+            delimiter_name(Language::Japanese, top.delimiter().byte()),
+            quoting_short_name(Language::Japanese, top.quoting(), top.quote()),
+            quoting_short_name(Language::Japanese, other.quoting(), other.quote())
         ),
         Some(other) => format!(
             "判別に確信なし（{opened} で開いた・{} もありうる）· {DIALECT_ROUTE}",
@@ -504,8 +530,8 @@ const DIALECT_ROUTE: &str = "選び直すのは Ctrl+Shift+P →「判別」";
 fn dialect_name(dialect: Dialect) -> String {
     format!(
         "{}・{}",
-        delimiter_name(dialect.delimiter().byte()),
-        quoting_short_name(dialect.quoting(), dialect.quote())
+        delimiter_name(Language::Japanese, dialect.delimiter().byte()),
+        quoting_short_name(Language::Japanese, dialect.quoting(), dialect.quote())
     )
 }
 
@@ -854,37 +880,44 @@ pub(crate) fn byte_encoding_name(encoding: TextEncoding) -> &'static str {
 }
 
 /// 区切りの名前。名前の無い区切りは字をそのまま見せる。
-pub(crate) fn delimiter_name(byte: u8) -> String {
-    match byte {
-        b',' => String::from("カンマ区切り"),
-        b'\t' => String::from("タブ区切り"),
-        b';' => String::from("セミコロン区切り"),
-        b'|' => String::from("縦棒区切り"),
-        b' ' => String::from("空白区切り"),
-        other => format!("「{}」区切り", char::from(other)),
-    }
+pub(crate) fn delimiter_name(language: Language, byte: u8) -> String {
+    let word = match byte {
+        b',' => StatusWord::Comma,
+        b'\t' => StatusWord::Tab,
+        b';' => StatusWord::Semicolon,
+        b'|' => StatusWord::Pipe,
+        b' ' => StatusWord::Space,
+        other => {
+            let mark = String::from(char::from(other));
+            return status(language, StatusWord::OtherDelimiter, &[&mark]);
+        }
+    };
+    status(language, word, &[])
 }
 
 /// 改行の名前。混ざっていれば内訳を見せる。標本に改行が無ければそう言う。
-fn line_ending_name(counts: LineEndingCounts) -> String {
+fn line_ending_name(language: Language, counts: LineEndingCounts) -> String {
+    let grouped = |count: usize| group_digits(u64::try_from(count).unwrap_or(u64::MAX));
     if counts.mixed() {
-        return format!(
-            "改行が混在（CRLF {} · LF {} · CR {}）",
-            group_digits(u64::try_from(counts.crlf()).unwrap_or(u64::MAX)),
-            group_digits(u64::try_from(counts.lf()).unwrap_or(u64::MAX)),
-            group_digits(u64::try_from(counts.cr()).unwrap_or(u64::MAX))
+        return status(
+            language,
+            StatusWord::MixedLineEndings,
+            &[
+                &grouped(counts.crlf()),
+                &grouped(counts.lf()),
+                &grouped(counts.cr()),
+            ],
         );
     }
-    let name = if counts.crlf() > 0 {
-        "CRLF"
+    if counts.crlf() > 0 {
+        String::from("CRLF")
     } else if counts.lf() > 0 {
-        "LF"
+        String::from("LF")
     } else if counts.cr() > 0 {
-        "CR"
+        String::from("CR")
     } else {
-        "改行なし"
-    };
-    String::from(name)
+        status(language, StatusWord::NoLineEnding, &[])
+    }
 }
 
 /// 3 桁ごとにカンマで区切る（1,234,567）。
@@ -1064,34 +1097,40 @@ mod tests {
     #[test]
     fn each_state_has_a_line() {
         assert_eq!(
-            index_status(JobState::Waiting, None),
+            index_status(Language::Japanese, JobState::Waiting, None),
             "索引を作る準備をしています"
         );
         let running = JobState::Running(JobProgress::new(45, 100, None));
-        assert_eq!(index_status(running, None), "索引を作っています 45%");
+        assert_eq!(
+            index_status(Language::Japanese, running, None),
+            "索引を作っています 45%"
+        );
         let suspicious = JobState::Running(JobProgress::new(50, 100, Some(1_048_577)));
         assert_eq!(
-            index_status(suspicious, None),
+            index_status(Language::Japanese, suspicious, None),
             "索引を作っています 50% · 1,048,577 バイト目の引用符が閉じていないかもしれません"
         );
         let stopping = JobState::CancelRequested(JobProgress::new(30, 100, None));
         assert_eq!(
-            index_status(stopping, None),
+            index_status(Language::Japanese, stopping, None),
             "索引を止めています（30% まで）"
         );
         let finished = JobState::Finished(IndexSummary::new(1_234_567, None));
-        assert_eq!(index_status(finished, None), "1,234,567 行");
+        assert_eq!(
+            index_status(Language::Japanese, finished, None),
+            "1,234,567 行"
+        );
         let unclosed = JobState::Finished(IndexSummary::new(2, Some(4)));
         assert_eq!(
-            index_status(unclosed, None),
+            index_status(Language::Japanese, unclosed, None),
             "2 行 · 4 バイト目の引用符が閉じていません（最後の行）"
         );
         assert_eq!(
-            index_status(JobState::Failed, None),
+            index_status(Language::Japanese, JobState::Failed, None),
             "索引を作れませんでした"
         );
         assert_eq!(
-            index_status(JobState::Cancelled, None),
+            index_status(Language::Japanese, JobState::Cancelled, None),
             "索引を中止しました"
         );
     }
@@ -1101,21 +1140,25 @@ mod tests {
     fn data_rows_are_counted_apart_from_the_header() {
         let finished = JobState::Finished(IndexSummary::new(5_001, None));
         assert_eq!(
-            index_status(finished, Some(HeaderRows::single(0))),
+            index_status(Language::Japanese, finished, Some(HeaderRows::single(0))),
             "データ 5,000 行（見出し 1 行）"
         );
         assert_eq!(
-            index_status(finished, HeaderRows::new(2, 2)),
+            index_status(Language::Japanese, finished, HeaderRows::new(2, 2)),
             "データ 4,997 行（見出し 2 行・前書き 2 行）"
         );
         let unclosed = JobState::Finished(IndexSummary::new(3, Some(4)));
         assert_eq!(
-            index_status(unclosed, Some(HeaderRows::single(0))),
+            index_status(Language::Japanese, unclosed, Some(HeaderRows::single(0))),
             "データ 2 行（見出し 1 行） · 4 バイト目の引用符が閉じていません（最後の行）"
         );
         // 作っている間は数えた行の数を言わないので、見出しは関わらない。
         assert_eq!(
-            index_status(JobState::Waiting, Some(HeaderRows::single(0))),
+            index_status(
+                Language::Japanese,
+                JobState::Waiting,
+                Some(HeaderRows::single(0))
+            ),
             "索引を作る準備をしています"
         );
     }
@@ -1123,10 +1166,13 @@ mod tests {
     /// 見出しより多い列の行があれば、見出しの列の数と最大を分ける（GitHub Issue #383）。
     #[test]
     fn the_column_count_follows_the_header() {
-        assert_eq!(width_status(6, Some(5)), "5 列（最大 6）");
-        assert_eq!(width_status(5, Some(5)), "5 列");
-        assert_eq!(width_status(5, None), "5 列");
-        assert_eq!(width_status(5, Some(6)), "5 列");
+        assert_eq!(
+            width_status(Language::Japanese, 6, Some(5)),
+            "5 列（最大 6）"
+        );
+        assert_eq!(width_status(Language::Japanese, 5, Some(5)), "5 列");
+        assert_eq!(width_status(Language::Japanese, 5, None), "5 列");
+        assert_eq!(width_status(Language::Japanese, 5, Some(6)), "5 列");
     }
 
     use alloc::vec;
@@ -1153,10 +1199,13 @@ mod tests {
             TextEncoding::Utf8,
             Dialect::rfc4180().with_unclosed_quote(UnclosedQuote::Literal),
         );
-        let line = format_status(FormatSummary::new(
-            literal,
-            LineEndingCounts::tally([LineEnding::Lf].into_iter()),
-        ));
+        let line = format_status(
+            Language::Japanese,
+            FormatSummary::new(
+                literal,
+                LineEndingCounts::tally([LineEnding::Lf].into_iter()),
+            ),
+        );
         assert!(
             line.contains("カンマ区切り · 閉じない引用符は文字 · "),
             "{line}"
@@ -1169,11 +1218,11 @@ mod tests {
         let unclosed =
             JobState::Finished(IndexSummary::new(4, Some(27)).with_unclosed_record(Some(2)));
         assert_eq!(
-            reading_index_status(unclosed, None, UnclosedQuote::ToEnd),
+            reading_index_status(Language::Japanese, unclosed, None, UnclosedQuote::ToEnd),
             "4 行 · 3 行目の引用符が閉じていません（27 バイト目）"
         );
         assert_eq!(
-            reading_index_status(unclosed, None, UnclosedQuote::Literal),
+            reading_index_status(Language::Japanese, unclosed, None, UnclosedQuote::Literal),
             "4 行 · 3 行目の閉じない引用符を文字として読んでいます"
         );
     }
@@ -1182,12 +1231,12 @@ mod tests {
     fn an_unclosed_quote_read_as_text_says_so_instead_of_pointing_at_the_last_row() {
         let unclosed = JobState::Finished(IndexSummary::new(4, Some(27)));
         assert_eq!(
-            reading_index_status(unclosed, None, UnclosedQuote::Literal),
+            reading_index_status(Language::Japanese, unclosed, None, UnclosedQuote::Literal),
             "4 行 · 27 バイト目の閉じない引用符を文字として読んでいます"
         );
         assert_eq!(
-            reading_index_status(unclosed, None, UnclosedQuote::ToEnd),
-            index_status(unclosed, None)
+            reading_index_status(Language::Japanese, unclosed, None, UnclosedQuote::ToEnd),
+            index_status(Language::Japanese, unclosed, None)
         );
     }
 
@@ -1195,10 +1244,13 @@ mod tests {
     fn the_format_line_names_the_quoting_only_when_it_is_not_rfc4180() {
         let with = |quoting, quote| {
             let dialect = Dialect::new(Delimiter::TAB, quoting, quote).unwrap();
-            format_status(FormatSummary::new(
-                TextFormat::new(TextEncoding::Utf8, dialect),
-                LineEndingCounts::tally([LineEnding::Lf].into_iter()),
-            ))
+            format_status(
+                Language::Japanese,
+                FormatSummary::new(
+                    TextFormat::new(TextEncoding::Utf8, dialect),
+                    LineEndingCounts::tally([LineEnding::Lf].into_iter()),
+                ),
+            )
         };
         assert_eq!(with(Quoting::Doubled, b'"'), "UTF-8 · タブ区切り · LF");
         assert_eq!(
@@ -1223,24 +1275,39 @@ mod tests {
     fn the_format_line_names_encoding_delimiter_and_line_ending() {
         let crlf = [LineEnding::CrLf, LineEnding::CrLf];
         assert_eq!(
-            format_status(summary(TextEncoding::Utf8WithBom, b',', &crlf)),
+            format_status(
+                Language::Japanese,
+                summary(TextEncoding::Utf8WithBom, b',', &crlf)
+            ),
             "UTF-8（BOM） · カンマ区切り · CRLF"
         );
         assert_eq!(
-            format_status(summary(TextEncoding::ShiftJis, b'\t', &[LineEnding::Lf])),
+            format_status(
+                Language::Japanese,
+                summary(TextEncoding::ShiftJis, b'\t', &[LineEnding::Lf])
+            ),
             "Shift_JIS（CP932） · タブ区切り · LF"
         );
         assert_eq!(
-            format_status(summary(TextEncoding::Utf8, b':', &[LineEnding::Cr])),
+            format_status(
+                Language::Japanese,
+                summary(TextEncoding::Utf8, b':', &[LineEnding::Cr])
+            ),
             "UTF-8 · 「:」区切り · CR"
         );
         let mixed = [LineEnding::CrLf, LineEnding::Lf, LineEnding::Lf];
         assert_eq!(
-            format_status(summary(TextEncoding::EucJp, b';', &mixed)),
+            format_status(
+                Language::Japanese,
+                summary(TextEncoding::EucJp, b';', &mixed)
+            ),
             "EUC-JP · セミコロン区切り · 改行が混在（CRLF 1 · LF 2 · CR 0）"
         );
         assert_eq!(
-            format_status(summary(TextEncoding::Windows1252, b'|', &[])),
+            format_status(
+                Language::Japanese,
+                summary(TextEncoding::Windows1252, b'|', &[])
+            ),
             "Windows-1252 · 縦棒区切り · 改行なし"
         );
     }
@@ -1260,7 +1327,7 @@ mod tests {
             names,
             vec!["UTF-16LE（BOM）", "UTF-16BE（BOM）", "UTF-16LE", "UTF-16BE"]
         );
-        assert_eq!(delimiter_name(b' '), "空白区切り");
+        assert_eq!(delimiter_name(Language::Japanese, b' '), "空白区切り");
     }
 
     /// コピーしなかった理由の文言（GitHub Issue #39）。
@@ -1395,8 +1462,11 @@ mod tests {
 
     #[test]
     fn the_cursor_line_counts_from_one() {
-        assert_eq!(cursor_status(0, 0), "1 行目 · 1 列目");
-        assert_eq!(cursor_status(1_233, 8), "1,234 行目 · 9 列目");
+        assert_eq!(cursor_status(Language::Japanese, 0, 0), "1 行目 · 1 列目");
+        assert_eq!(
+            cursor_status(Language::Japanese, 1_233, 8),
+            "1,234 行目 · 9 列目"
+        );
     }
 
     /// 表示言語を替えた知らせは、替えた後の言語で出す。言語の名前はその言語の自分の名前（GitHub Issue #784）。
@@ -1414,6 +1484,32 @@ mod tests {
         assert_eq!(
             notice(Language::Korean, LanguageChoice::Fixed(Language::Korean)),
             "표시 언어: 한국어"
+        );
+    }
+
+    /// 状態の行の基本の文は、表示言語の型紙で組む。数の位置は言語ごとに違う（GitHub Issue #789）。
+    #[test]
+    fn the_base_status_follows_the_language() {
+        assert_eq!(cursor_status(Language::English, 11, 2), "Row 12 · Column 3");
+        assert_eq!(
+            width_status(Language::Spanish, 5, Some(3)),
+            "Columnas: 3 (máx. 5)"
+        );
+        assert_eq!(
+            delimiter_name(Language::TraditionalChinese, b'#'),
+            "以「#」分隔"
+        );
+        assert_eq!(
+            quoting_short_name(Language::Korean, Quoting::Plain, b'"'),
+            "인용 없음"
+        );
+        assert_eq!(
+            index_status(Language::SimplifiedChinese, JobState::Waiting, None),
+            "正在准备建立索引"
+        );
+        assert_eq!(
+            quoting_short_name(Language::English, Quoting::QuotedBackslash, b'\''),
+            "quoted with ' · \\ escapes inside"
         );
     }
 }
