@@ -2354,3 +2354,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 初回の実行で 3 つとも成功した。成功が空回りでないことを、符号化を 6 通りに壊して確かめた（どれも 2 つ以上の試験が失敗し、元に戻して成功）：0 のバイトを逃がさない・数の末尾の 0 を落とさない・負の数を反転しない・自然順の桁数を書かない・文字列の終わりの印を 1 バイトにする・読めない値の印も向きで反転する。
 - `cargo test --locked -p nene-ledger-core` は 288 件成功（285 → 288）。`make test-windows` で Windows のターゲットの core も 288 件成功。`make lint`・`make conformance`（580 ファイル）・`make doc-check`・`cargo fmt --check` 成功。試験の入れ子と複雑度の指摘は補助の関数と表に直した。抑制・ゲートの緩和は無い。
 - 確かめていないこと：鍵の大きさと速さ（1 行あたりの符号化の時間・記憶の上限に何行入るか）・長い文字列の鍵の扱い・実際の連の書き出しと併合。機能の状態は変えていない。
+
+## 191. Unix でも保存の前に空きを確かめる（2026-12-07・GitHub Issue #752）
+
+- SAVE-02・FR-007・ARC-007/013・CNF-013・QLT-010/012・ADR0043（ADR0025 の施主の判断 6 の続き）。store の `RenameReplacing::free_space` を `rustix::fs::statvfs` で実装（`f_bavail × f_frsize`）。Unix だけ。Windows の経路は変えていない。
+- 依存の実測：`rustix`（第 188 節で 1.1.6）は `x11rb` 経由で既に `Cargo.lock` にあり、`fs` の機能つき。直接の依存にした後の `Cargo.lock` の差分は store の依存の並びの 1 行だけで、新しいクレートは 0。`make deny` は `deny.toml` を変えずに成功。
+- CNF-013 の表の store に `rustix` を足した（ADR 0043 による表の更新。閾値や禁止の緩和ではない）。`make conformance` と `make test`（xtask の正例・反例を含む）成功。
+- 実際に足りない所での確認：2 MiB の tmpfs に 1,517,794 バイトの合成 CSV（空き 577,536 バイト）を置き、`--resave`。変更の前のビルドは書いている途中で `Write(StorageFull)`、後のビルドは書き始めずに「保存先の空きが足りないので、保存を始めなかった（要る 1517794 バイト・空き 577536 バイト・原本は元のまま）」。どちらも終了コード 1・原本の SHA-256 は不変・フォルダに一時ファイルは残らない。tmpfs は確認の後に外した。
+- store の `rename_replacing::tests::the_free_space_of_a_folder_is_read` 成功（一時フォルダは読める・無いフォルダは `None`）。
+- 確かめていないこと：画面からの保存での知らせの見え・quota のあるファイルシステム・ネットワークの置き場・macOS や BSD（組み立てていない）。機能の状態は変えていない。
