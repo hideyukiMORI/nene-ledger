@@ -89,6 +89,7 @@ pub mod scroll_axis;
 pub mod shift_jis_roundtrip;
 pub mod sort_direction;
 pub mod sort_key;
+pub mod sort_key_bytes;
 pub mod split_kind;
 pub mod structure_problem;
 pub mod table_layout;

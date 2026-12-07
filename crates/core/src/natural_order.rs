@@ -25,7 +25,7 @@ fn digit_value(character: char) -> Option<u32> {
 
 /// 頭の 1 つ（数字の続きか、ほかの 1 字）と残り。空なら `None`。1 つは `(比べる符号位置, 数字の続き)` で、
 /// ほかの字のときの数字の続きは空。
-fn split_first(text: &str) -> Option<((u32, &str), &str)> {
+pub(crate) fn split_first(text: &str) -> Option<((u32, &str), &str)> {
     let first = text.chars().next()?;
     if digit_value(first).is_none() {
         let rest = text.get(first.len_utf8()..)?;
@@ -39,15 +39,17 @@ fn split_first(text: &str) -> Option<((u32, &str), &str)> {
     Some(((DIGIT_RANK, run), rest))
 }
 
+/// 数字の続き `run` の、頭の 0 を除いた数字の並び（`007` は `[7]`・`000` は空）。
+pub(crate) fn significant_digits(run: &str) -> alloc::vec::Vec<u32> {
+    run.chars()
+        .filter_map(digit_value)
+        .skip_while(|value| *value == 0_u32)
+        .collect()
+}
+
 /// 数字の続き 2 つを数として比べる（桁数に上限は無い）。頭の 0 は数えない（`007` と `7` は等しい）。
 fn run_cmp(left: &str, right: &str) -> Ordering {
-    let significant = |run: &str| {
-        run.chars()
-            .filter_map(digit_value)
-            .skip_while(|value| *value == 0_u32)
-            .collect::<alloc::vec::Vec<u32>>()
-    };
-    let (one, other) = (significant(left), significant(right));
+    let (one, other) = (significant_digits(left), significant_digits(right));
     one.len().cmp(&other.len()).then_with(|| one.cmp(&other))
 }
 

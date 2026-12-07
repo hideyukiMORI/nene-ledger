@@ -43,7 +43,7 @@ impl Comparison {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use alloc::string::String;
     use alloc::vec::Vec;
     use core::cmp::Ordering;
@@ -51,7 +51,7 @@ mod tests {
     use super::*;
     use crate::sort_direction::SortDirection;
 
-    const METHODS: [Comparison; 7] = [
+    pub(crate) const METHODS: [Comparison; 7] = [
         Comparison::Text,
         Comparison::Number,
         Comparison::Date(DateOrder::YearFirst),
@@ -61,7 +61,8 @@ mod tests {
         Comparison::Natural,
     ];
 
-    const DIRECTIONS: [SortDirection; 2] = [SortDirection::Ascending, SortDirection::Descending];
+    pub(crate) const DIRECTIONS: [SortDirection; 2] =
+        [SortDirection::Ascending, SortDirection::Descending];
 
     /// 値を並べた結果（安定な並べ替え）。`None` は「セルが無い」。
     fn sorted<'a>(
@@ -216,7 +217,7 @@ mod tests {
     }
 
     /// 種を固定した乱数で、数・日付・文字が混ざった値を作る（等しい値と読めない値がよく出るように）。
-    fn random_cells(seed: u64, count: usize) -> Vec<Option<String>> {
+    pub(crate) fn random_cells(seed: u64, count: usize) -> Vec<Option<String>> {
         let mut dice = Dice(seed);
         (0..count)
             .map(|_| match dice.below(10) {
