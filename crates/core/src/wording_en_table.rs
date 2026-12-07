@@ -110,7 +110,7 @@ const fn replace(word: TableReplaceWord) -> &'static str {
         TableReplaceWord::Erase => "The replacement is empty, so the matched text is deleted",
         TableReplaceWord::Whole => "“{0}”→“{1}” cells: {2}",
         TableReplaceWord::WholeOthers => "“{0}”→“{1}” cells: {2} · other pairs: {3}",
-        TableReplaceWord::Partial => "Cells changed only in part: {0}, e.g. “{1}”→“{2}”",
+        TableReplaceWord::Partial => "Cells only partly changed: {0}, e.g. “{1}”→“{2}”",
     }
 }
 

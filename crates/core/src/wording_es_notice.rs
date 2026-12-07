@@ -48,7 +48,7 @@ const fn find(word: NoticeFindWord) -> &'static str {
         NoticeFindWord::Wrapped => {
             "Se llegó al final de la tabla y se encontró una coincidencia al continuar desde el otro extremo"
         }
-        NoticeFindWord::NotFound => "No se encontró",
+        NoticeFindWord::NotFound => "No se encontraron coincidencias",
         NoticeFindWord::Stopped => "Se detuvo la búsqueda",
         NoticeFindWord::Failed => "No se pudo leer el archivo; se detuvo la búsqueda",
         NoticeFindWord::NothingToRepeat => "No hay nada que seguir buscando (Ctrl+F para buscar)",
@@ -224,7 +224,7 @@ const fn save_problem(word: NoticeSaveProblemWord) -> &'static str {
             "No se guardó porque el archivo tiene vínculos físicos (hard links)"
         }
         NoticeSaveProblemWord::NoSpace => {
-            "No hay espacio libre suficiente en el destino, así que no se guardó (necesario {0} · libre {1})"
+            "No se guardó porque no hay espacio libre suficiente en el destino (necesario: {0} · libre: {1})"
         }
         NoticeSaveProblemWord::Interrupted => {
             "La sustitución del archivo se interrumpió. El contenido nuevo quedó en .nene-ledger-*.tmp, en la misma carpeta"
@@ -379,7 +379,7 @@ const fn export(word: NoticeExportWord) -> &'static str {
             "Se canceló la exportación. No se creó el archivo de destino"
         }
         NoticeExportWord::NoSpace => {
-            "No hay espacio libre suficiente en el destino, así que no se exportó nada (necesario {0} · libre {1})"
+            "No se exportó nada porque no hay espacio libre suficiente en el destino (necesario: {0} · libre: {1})"
         }
         NoticeExportWord::Locked => {
             "No se pudo exportar porque otra aplicación tiene abierto el archivo de destino (ciérrelo e inténtelo de nuevo)"

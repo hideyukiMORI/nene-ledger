@@ -168,7 +168,7 @@ const fn save_problem(word: NoticeSaveProblemWord) -> &'static str {
         NoticeSaveProblemWord::Unrepresentable => "“{0}”无法用文件的字符编码表示，因此无法保存",
         NoticeSaveProblemWord::HardLinked => "文件带有硬链接，因此未保存",
         NoticeSaveProblemWord::NoSpace => {
-            "保存位置的可用空间不足，因此没有保存（需要 {0}・可用 {1}）"
+            "保存位置的可用空间不足，因此没有保存（需要 {0}，可用 {1}）"
         }
         NoticeSaveProblemWord::Interrupted => {
             "替换文件时中途停止。新内容保留在同一文件夹的 .nene-ledger-*.tmp 中"
@@ -288,7 +288,7 @@ const fn export(word: NoticeExportWord) -> &'static str {
         }
         NoticeExportWord::SameFile => "导出的目标与当前文件相同。请选择其他名称（未导出）",
         NoticeExportWord::Cancelled => "已取消导出。未创建目标文件",
-        NoticeExportWord::NoSpace => "导出位置的可用空间不足，因此没有导出（需要 {0}・可用 {1}）",
+        NoticeExportWord::NoSpace => "导出位置的可用空间不足，因此没有导出（需要 {0}，可用 {1}）",
         NoticeExportWord::Locked => "其他应用正在使用导出的目标文件，因此无法导出（请关闭后重试）",
         NoticeExportWord::ChangedOutside => "导出期间文件在外部发生了更改，因此已停止导出",
         NoticeExportWord::Unplannable => "存在无法读取或过长的行，因此无法导出",

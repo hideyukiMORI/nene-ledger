@@ -107,7 +107,7 @@ const fn view(word: NoticeViewWord) -> &'static str {
         NoticeViewWord::Zoom => "文字大小 {0}%",
         NoticeViewWord::Theme => "配色 {0}（{1} / {2}）",
         NoticeViewWord::FrozenOff => "已取消凍結欄",
-        NoticeViewWord::Frozen => "已凍結左側 {0} 欄（橫向捲動時保留）",
+        NoticeViewWord::Frozen => "已凍結左側 {0} 欄（水平捲動時保持顯示）",
         NoticeViewWord::NewWindowFailed => "無法開啟新表格的視窗",
         NoticeViewWord::NoFileChooser => {
             "此處無法顯示選擇檔案的畫面。請將要開啟的檔案拖放到視窗，或在啟動時指定"
@@ -203,7 +203,7 @@ const fn reading(word: NoticeReadingWord) -> &'static str {
             "編碼和格式不確定（以 {0} 開啟）· Ctrl+Shift+P →「編碼」/「偵測」"
         }
         NoticeReadingWord::EncodingUnsure => {
-            "字元編碼不確定（以 {0} 開啟）· 按 Ctrl+Shift+P →「encoding」重新選擇"
+            "編碼不確定（以 {0} 開啟）· 按 Ctrl+Shift+P →「編碼」重新選擇"
         }
         NoticeReadingWord::QuotingUnsure => {
             "{0}已確定。引號的讀取方式無法確定（以 {1} 開啟，也可能是 {2}）· 重新選擇請按 Ctrl+Shift+P →「偵測」"

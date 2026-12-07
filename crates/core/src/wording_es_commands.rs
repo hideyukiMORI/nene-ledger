@@ -123,8 +123,8 @@ const fn reading(word: ReadingCommandWord) -> &'static str {
 /// 「表示」の区分の操作の名前。
 const fn view(word: ViewCommandWord) -> &'static str {
     match word {
-        ViewCommandWord::CloseDetail => "Cerrar el panel de detalle",
-        ViewCommandWord::OpenDetail => "Abrir el panel de detalle",
+        ViewCommandWord::CloseDetail => "Cerrar el panel de detalles",
+        ViewCommandWord::OpenDetail => "Abrir el panel de detalles",
         ViewCommandWord::ZoomIn => "Aumentar el tamaño del texto",
         ViewCommandWord::ZoomOut => "Reducir el tamaño del texto",
         ViewCommandWord::ZoomReset => "Restablecer el tamaño del texto",

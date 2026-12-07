@@ -42,7 +42,7 @@ pub(crate) const fn text(word: NoticeWord) -> &'static str {
 /// 探した結果の知らせ。
 const fn find(word: NoticeFindWord) -> &'static str {
     match word {
-        NoticeFindWord::HeaderProblemAt => "There is a problem on header row {0} (F8 for the next)",
+        NoticeFindWord::HeaderProblemAt => "There is a problem in header row {0} (F8 for the next)",
         NoticeFindWord::Wrapped => {
             "Reached the end of the table, continued from the other end, and found a match"
         }
@@ -262,7 +262,7 @@ const fn reading(word: NoticeReadingWord) -> &'static str {
             "Not sure about the encoding (opened as {0}) · Ctrl+Shift+P → “encoding” to choose again"
         }
         NoticeReadingWord::QuotingUnsure => {
-            "{0} is certain. The quoting is undecided (opened as {1} · {2} is also possible) · Ctrl+Shift+P → “detect” to choose again"
+            "{0} is certain, but the quoting is not (opened as {1} · {2} is also possible) · Ctrl+Shift+P → “detect” to choose again"
         }
         NoticeReadingWord::DialectUnsureRival => {
             "Not sure about the format (opened as {0} · {1} is also possible) · Ctrl+Shift+P → “detect” to choose again"
@@ -397,7 +397,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Average => "Average {0}",
         NoticeTotalsWord::Range => "Range {0} to {1}",
         NoticeTotalsWord::Rewritten => "With symbols or exponents {0}",
-        NoticeTotalsWord::NotNumbers => "Not numbers {0}",
+        NoticeTotalsWord::NotNumbers => "Non-numeric {0}",
         NoticeTotalsWord::Empties => "Empty {0}",
     }
 }

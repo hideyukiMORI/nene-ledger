@@ -277,7 +277,7 @@ const fn key(word: PaletteKeyWord) -> &'static str {
             "Editar la celda desde el final (alternar entre escribir y editar)"
         }
         PaletteKeyWord::SwitchTyping => {
-            "Alternar la escritura entre la celda y el panel de detalle"
+            "Alternar la escritura entre la celda y el panel de detalles"
         }
         PaletteKeyWord::ClearCell => "Vaciar la celda",
         PaletteKeyWord::BreakLine => "Insertar un salto de línea en la celda",

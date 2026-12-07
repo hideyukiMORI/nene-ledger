@@ -64,7 +64,7 @@ const fn find(word: TableFindWord) -> &'static str {
         TableFindWord::ScopeRow => "Rango: fila {0} × {1}",
         TableFindWord::ScopeRows => "Rango: filas {0}–{1} × {2}",
         TableFindWord::ColumnSpan => "{0}–{1} (columnas: {2})",
-        TableFindWord::NotFound => "No se encontró",
+        TableFindWord::NotFound => "No se encontraron coincidencias",
         TableFindWord::Wrapped => "Se encontró al continuar desde el otro extremo de la tabla",
         TableFindWord::Stopped => "Búsqueda detenida",
         TableFindWord::Failed => "No se pudo leer el archivo; búsqueda detenida",
