@@ -4,7 +4,10 @@ use crate::close_word::CloseWord;
 use crate::split_kind::SplitKind;
 use crate::word::Word;
 use crate::wording_es_commands;
+use crate::wording_es_notice;
+use crate::wording_es_palette;
 use crate::wording_es_status;
+use crate::wording_es_table;
 
 /// 語 `word` のEspañolの文字列。
 pub(crate) const fn text(word: Word) -> &'static str {
@@ -31,5 +34,8 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Split(SplitKind::Widths) => "Ancho fijo",
         Word::Command(word) => wording_es_commands::text(word),
         Word::Status(word) => wording_es_status::text(word),
+        Word::Notice(word) => wording_es_notice::text(word),
+        Word::Table(word) => wording_es_table::text(word),
+        Word::Palette(word) => wording_es_palette::text(word),
     }
 }

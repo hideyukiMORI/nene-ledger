@@ -59,10 +59,13 @@ mod tests {
     use crate::find_command_word::FindCommandWord;
     use crate::help_command_word::HelpCommandWord;
     use crate::move_command_word::MoveCommandWord;
+    use crate::notice_word::NoticeWord;
+    use crate::palette_word::PaletteWord;
     use crate::reading_command_word::ReadingCommandWord;
     use crate::rows_columns_command_word::RowsColumnsCommandWord;
     use crate::split_kind::SplitKind;
     use crate::status_word::StatusWord;
+    use crate::table_word::TableWord;
     use crate::view_command_word::ViewCommandWord;
 
     /// 全部の語（まとまりごとの `ALL` をつなぐ。まとまりを足したら、ここにも足す）。
@@ -71,6 +74,9 @@ mod tests {
         all.extend(CloseWord::ALL.map(Word::Close));
         all.extend(SplitKind::ALL.map(Word::Split));
         all.extend(StatusWord::ALL.map(Word::Status));
+        all.extend(PaletteWord::all().into_iter().map(Word::Palette));
+        all.extend(TableWord::all().into_iter().map(Word::Table));
+        all.extend(NoticeWord::all().into_iter().map(Word::Notice));
         all.extend(FileCommandWord::ALL.map(|word| Word::Command(CommandWord::File(word))));
         all.extend(FindCommandWord::ALL.map(|word| Word::Command(CommandWord::Find(word))));
         all.extend(EditCommandWord::ALL.map(|word| Word::Command(CommandWord::Edit(word))));
