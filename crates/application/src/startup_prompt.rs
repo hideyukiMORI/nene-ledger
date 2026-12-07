@@ -9,17 +9,23 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use nene_ledger_core::draw_command::DrawCommand;
 use nene_ledger_core::frame::Frame;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::palette::Palette;
 use nene_ledger_core::pixel_point::PixelPoint;
 use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
+use nene_ledger_core::table_start_word::TableStartWord;
+use nene_ledger_core::table_word::TableWord;
 use nene_ledger_core::text_role::TextRole;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 /// 入口の選択状態。ファイル選択が無い環境では新規だけを出す。
 #[derive(Debug, Clone)]
 pub struct StartupPrompt {
     selected: StartupChoice,
     file_chooser: bool,
+    language: Language,
 }
 
 impl StartupPrompt {
@@ -29,7 +35,19 @@ impl StartupPrompt {
         Self {
             selected: StartupChoice::NewTable,
             file_chooser,
+            language: Language::Japanese,
         }
+    }
+
+    /// 文言を言語 `language` で出す。
+    #[must_use]
+    pub const fn in_language(self, language: Language) -> Self {
+        Self { language, ..self }
+    }
+
+    /// 入口の語 `word` の、表示言語での文字列。
+    const fn word(&self, word: TableStartWord) -> &'static str {
+        wording::text(self.language, Word::Table(TableWord::Start(word)))
     }
 
     /// 背面へ意図を渡さず、入口の操作だけを受ける。
@@ -83,7 +101,12 @@ impl StartupPrompt {
         let rows = if self.file_chooser { 4_u32 } else { 3 };
         let height = panel.size().height() / rows;
         let heading = PixelRect::new(panel.origin(), PixelSize::new(panel.size().width(), height));
-        commands.push(text(heading, "どちらで始めますか", view, palette.text()));
+        commands.push(text(
+            heading,
+            self.word(TableStartWord::Heading),
+            view,
+            palette.text(),
+        ));
         for (choice, rect) in self.buttons(view) {
             commands.push(DrawCommand::Fill {
                 rect,
@@ -93,10 +116,10 @@ impl StartupPrompt {
                     palette.background()
                 },
             });
-            let label = match choice {
-                StartupChoice::NewTable => "新しい表を作る",
-                StartupChoice::OpenFile => "ファイルを開く…",
-            };
+            let label = self.word(match choice {
+                StartupChoice::NewTable => TableStartWord::NewTable,
+                StartupChoice::OpenFile => TableStartWord::OpenFile,
+            });
             commands.push(text(rect, label, view, palette.text()));
         }
         let bottom = panel.origin().y().saturating_add(panel.size().height());
@@ -106,11 +129,11 @@ impl StartupPrompt {
         );
         commands.push(text(
             hint,
-            if self.file_chooser {
-                "Tab 選択 · Enter 決定 · Esc 新しい表"
+            self.word(if self.file_chooser {
+                TableStartWord::Keys
             } else {
-                "ファイルは引数で指定して開けます"
-            },
+                TableStartWord::ArgumentHint
+            }),
             view,
             palette.gutter_text(),
         ));
@@ -242,6 +265,47 @@ mod tests {
         assert_eq!(
             prompt.apply(Intent::Root(RootCommand::OpenFile), view),
             Some(StartupChoice::OpenFile)
+        );
+    }
+
+    #[test]
+    fn startup_wording_follows_the_display_language() {
+        let view = view(800, 600, 100);
+        let texts = |prompt: &StartupPrompt| -> Vec<String> {
+            let palette = crate::theme_state::ThemeState::at(1).palette();
+            prompt
+                .frame(Frame::new(view.size(), Vec::new()), view, palette)
+                .into_commands()
+                .into_iter()
+                .filter_map(|command| match command {
+                    DrawCommand::Text { text, .. } => Some(text),
+                    DrawCommand::Fill { .. }
+                    | DrawCommand::Line { .. }
+                    | DrawCommand::TextSpan { .. } => None,
+                })
+                .collect()
+        };
+        assert_eq!(
+            texts(&StartupPrompt::new(true)),
+            [
+                "どちらで始めますか",
+                "新しい表を作る",
+                "ファイルを開く…",
+                "Tab 選択 · Enter 決定 · Esc 新しい表"
+            ]
+        );
+        assert_eq!(
+            texts(&StartupPrompt::new(true).in_language(Language::English)),
+            [
+                "How do you want to start?",
+                "Create a new table",
+                "Open a file…",
+                "Tab select · Enter confirm · Esc new table"
+            ]
+        );
+        assert_eq!(
+            texts(&StartupPrompt::new(false).in_language(Language::TraditionalChinese)),
+            ["要如何開始？", "建立新表格", "可透過引數指定檔案來開啟"]
         );
     }
 

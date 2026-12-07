@@ -4,6 +4,11 @@ use crate::record_text::record_cells;
 use alloc::format;
 use alloc::string::String;
 use nene_ledger_core::dialect::Dialect;
+use nene_ledger_core::language::Language;
+use nene_ledger_core::table_record_word::TableRecordWord;
+use nene_ledger_core::table_word::TableWord;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 /// 最少と最大のセル数を持ち、複数行の一部だけ合う状態を「合う」としない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,20 +37,50 @@ impl RecordPreview {
             .is_some_and(|expected| self.least != expected || self.most != expected)
     }
 
-    pub(crate) fn text(self) -> String {
+    /// 言語 `language` での 1 行（「この行は3 セル（見出し 3 セル）」「2 行に分割 · 2〜3 セル」）。
+    pub(crate) fn text(self, language: Language) -> String {
+        let fill = |word, arguments: &[&str]| {
+            wording::fill(language, Word::Table(TableWord::Record(word)), arguments)
+        };
+        let (least, most) = (format!("{}", self.least), format!("{}", self.most));
         let cells = if self.least == self.most {
-            format!("{} セル", self.least)
+            least
         } else {
-            format!("{}〜{} セル", self.least, self.most)
+            fill(TableRecordWord::CellRange, &[&least, &most])
         };
-        let rows = if self.rows == 1 {
-            String::from("この行は")
+        let shape = if self.rows == 1 {
+            fill(TableRecordWord::PreviewOne, &[&cells])
         } else {
-            format!("{} 行に分割 · ", self.rows)
+            let rows = format!("{}", self.rows);
+            fill(TableRecordWord::PreviewSplit, &[&rows, &cells])
         };
-        let expected = self
-            .expected
-            .map_or_else(String::new, |count| format!("（見出し {count} セル）"));
-        format!("{rows}{cells}{expected}")
+        match self.expected {
+            Some(count) => {
+                let count = format!("{count}");
+                fill(TableRecordWord::PreviewExpected, &[&shape, &count])
+            }
+            None => shape,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_preview_is_said_in_the_display_language() {
+        let one = RecordPreview::new("a,b,c", Dialect::rfc4180(), Some(3));
+        assert_eq!(
+            one.text(Language::Japanese),
+            "この行は3 セル（見出し 3 セル）"
+        );
+        assert_eq!(
+            one.text(Language::English),
+            "Cells in this row: 3 (header: 3)"
+        );
+        let split = RecordPreview::new("a,b\nc,d,e", Dialect::rfc4180(), None);
+        assert_eq!(split.text(Language::Japanese), "2 行に分割 · 2〜3 セル");
+        assert_eq!(split.text(Language::Korean), "2행으로 나뉨 · 셀 2〜3개");
     }
 }

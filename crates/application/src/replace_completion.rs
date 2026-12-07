@@ -9,6 +9,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::ControlFlow;
 use nene_ledger_core::cell_change::CellChange;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::row_id::RowId;
 
 /// 書き換えと、そのセルの原本の値。確認後の既存Undo経路へ渡す。
@@ -23,13 +24,24 @@ pub type ReplacementLines = Vec<(String, bool)>;
 pub struct ReplaceCompletion {
     stamp: SearchStamp,
     added: Vec<u64>,
+    language: Language,
 }
 
 impl ReplaceCompletion {
     /// 同じ要求の追加行を原本の後に数える。
     #[must_use]
     pub const fn new(stamp: SearchStamp, added: Vec<u64>) -> Self {
-        Self { stamp, added }
+        Self {
+            stamp,
+            added,
+            language: Language::Japanese,
+        }
+    }
+
+    /// 確かめの行の文を言語 `language` で作る。
+    #[must_use]
+    pub fn in_language(self, language: Language) -> Self {
+        Self { language, ..self }
     }
 
     /// 全体の上限を確認し、置換内訳・短い案内を背景で完成させる。
@@ -67,7 +79,7 @@ impl ReplaceCompletion {
         }
         let breakdown =
             ReplaceBreakdown::of_checked(&changes, (replacement, scope.query()), stopped)?;
-        let lines = breakdown.lines_checked(replacement, stopped)?;
+        let lines = breakdown.lines_checked(self.language, replacement, stopped)?;
         check(stopped)?;
         ControlFlow::Continue(self.complete(ReplacementOutcome::Ready {
             changes,
@@ -138,7 +150,7 @@ mod tests {
         assert_eq!(skipped, 2);
         assert_eq!(
             lines,
-            ReplaceBreakdown::of(&changes, "文", scope.query()).lines("文")
+            ReplaceBreakdown::of(&changes, "文", scope.query()).lines(Language::Japanese, "文")
         );
     }
 

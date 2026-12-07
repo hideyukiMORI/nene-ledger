@@ -381,7 +381,7 @@ pub fn notice_status(language: Language, notice: Notice) -> String {
         Notice::ReopenFailed => NoticeWord::Save(NoticeSaveWord::ReopenFailed),
         Notice::ReadingNeedsFile => NoticeWord::Reading(NoticeReadingWord::NeedsFile),
         Notice::ReadingNeedsSave => NoticeWord::Reading(NoticeReadingWord::NeedsSave),
-        Notice::Record(notice) => return crate::record_text::record_message(notice),
+        Notice::Record(notice) => return crate::record_text::record_message_in(language, notice),
         Notice::EditCut => NoticeWord::Edit(NoticeEditWord::CutRecord),
         Notice::Rows(rows) => return rows_status(language, rows),
         Notice::Columns(columns) => return columns_status(language, columns),
