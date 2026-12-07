@@ -403,7 +403,7 @@ impl CommandPalette {
     #[must_use]
     pub fn items(&self) -> Vec<PaletteItem> {
         match self.mode {
-            PaletteMode::Commands => commands_with_recent(&self.query, &self.recent),
+            PaletteMode::Commands => commands_with_recent(self.language, &self.query, &self.recent),
             // 飛ぶ先は候補ではなく、打った番号そのもの。
             // 飛ぶ先と保存先は候補ではなく、打った文字列そのもの。
             PaletteMode::GoTo
@@ -419,7 +419,7 @@ impl CommandPalette {
                 PaletteItem::InspectEncoding,
             ],
             PaletteMode::Export { .. } => ExportLine::ALL.map(PaletteItem::Export).to_vec(),
-            PaletteMode::Keys => key_list(&self.query),
+            PaletteMode::Keys => key_list(self.language, &self.query),
             PaletteMode::About => AboutLine::ALL.map(PaletteItem::About).to_vec(),
             PaletteMode::Problems { check } => crate::structure_wording::problem_items(check),
             PaletteMode::EncodingIssues => self
@@ -428,9 +428,9 @@ impl CommandPalette {
                 .map_or_else(Vec::new, crate::encoding_wording::items),
             PaletteMode::Themes { .. } => themes(&self.query),
             PaletteMode::Languages { .. } => palette_search::languages(&self.query),
-            PaletteMode::Reading { aspect, .. } => readings(aspect, &self.query),
+            PaletteMode::Reading { aspect, .. } => readings(self.language, aspect, &self.query),
             PaletteMode::Candidates { .. } => {
-                palette_search::candidates(&self.candidates, &self.query)
+                palette_search::candidates(self.language, &self.candidates, &self.query)
             }
         }
     }
