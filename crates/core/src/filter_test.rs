@@ -1,0 +1,27 @@
+//! 絞り込みの条件 1 つの演算（ADR 0040 の決定 8）。
+
+use alloc::string::String;
+
+use crate::find_query::FindQuery;
+
+/// 条件 1 つの演算。閉じた集合。
+///
+/// 「含む」と「正規表現」は、探すときと同じ問い [`FindQuery`] に通す（大文字小文字・全角半角・かなの畳み方と
+/// 式の読み方を 1 か所にする）。ほかの演算は、条件の比較の方法で読んだ値どうしを比べる。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FilterTest {
+    /// 比較の方法で読んだ値が、相手の値と等しい（数なら `1.10` と `1.1` は等しい）。
+    Equal(String),
+    /// 比較の方法で読んだ値が、相手の値以上。
+    AtLeast(String),
+    /// 比較の方法で読んだ値が、相手の値以下。
+    AtMost(String),
+    /// 比較の方法で読んだ値が、1 つ目の値以上・2 つ目の値以下（両端を含む）。
+    Between(String, String),
+    /// 空のセルか、「セルが無い」。
+    Empty,
+    /// 空でないセル。
+    NotEmpty,
+    /// 探す問いに当たる（含む・セル全体の一致・正規表現）。比較の方法は見ない。
+    Find(FindQuery),
+}
