@@ -23,6 +23,33 @@ pub enum Filter {
 }
 
 impl Filter {
+    /// 木の深さの上限。画面で組む木はこれよりずっと浅い。
+    ///
+    /// 🔴 行に当てる・写す・捨てるのは木の深さだけ再帰するので、深すぎる木はスタックをあふれさせる（プロセスが落ちる）。
+    /// 外から木を読み戻す所（保存した条件・設定）は、**読みながら**深さを数え、これを超える木を組み立てない。
+    pub const MAX_DEPTH: usize = 64;
+
+    /// 木の深さが [`Self::MAX_DEPTH`] 以下か。再帰せずに数えるので、深すぎる木に呼んでも落ちない。
+    #[must_use]
+    pub fn is_shallow(&self) -> bool {
+        let mut pending: Vec<(&Self, usize)> = Vec::new();
+        pending.push((self, 1_usize));
+        while let Some((part, depth)) = pending.pop() {
+            if depth > Self::MAX_DEPTH {
+                return false;
+            }
+            let below = depth.saturating_add(1_usize);
+            match part {
+                Self::Condition(_) => {}
+                Self::All(parts) | Self::Any(parts) => {
+                    pending.extend(parts.iter().map(|one| (one, below)));
+                }
+                Self::Not(inner) => pending.push((inner.as_ref(), below)),
+            }
+        }
+        true
+    }
+
     /// 行がこの木に当たるか。`cell_of` は、その行の列のセルを返す（`None` は「セルが無い」）。
     #[must_use]
     pub fn matches<'a, F: Fn(ColumnId) -> Option<&'a str>>(&self, cell_of: &F) -> bool {
@@ -171,6 +198,28 @@ mod tests {
     fn an_empty_all_takes_every_row_and_an_empty_any_takes_none() {
         assert_eq!(hits(&Filter::All(Vec::new())).len(), ROWS.len());
         assert_eq!(hits(&Filter::Any(Vec::new())), [0_usize; 0]);
+    }
+
+    /// `Not` を `depth` 重ねた木（いちばん内側は条件 1 つ。全体の深さは `depth` ＋ 1）。
+    fn nested(depth: usize) -> Filter {
+        (0..depth).fold(tokyo(), |inner, _| Filter::Not(Box::new(inner)))
+    }
+
+    #[test]
+    fn the_depth_check_does_not_recurse() {
+        assert!(tokyo().is_shallow());
+        assert!(Filter::All(vec![tokyo(), Filter::Any(vec![large(), summer()])]).is_shallow());
+        assert!(nested(Filter::MAX_DEPTH.saturating_sub(1_usize)).is_shallow());
+        assert!(!nested(Filter::MAX_DEPTH).is_shallow());
+        // 横に広い木は深くない。
+        assert!(Filter::All((0..500_usize).map(|_| large()).collect()).is_shallow());
+        // 再帰で数えていれば落ちる深さでも、答えが返る。捨てるときに再帰しないよう、外側から 1 枚ずつ剥がす。
+        let mut deep = nested(200_000_usize);
+        assert!(!deep.is_shallow());
+        while let Filter::Not(inner) = deep {
+            deep = *inner;
+        }
+        assert_eq!(deep, tokyo());
     }
 
     #[test]

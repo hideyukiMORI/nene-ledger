@@ -35,6 +35,9 @@ impl RunEntry {
     }
 
     /// `bytes` の頭から 1 件を読む。読めた 1 件と、使ったバイト数。1 件に足りなければ `None`（続きを読み足してから呼ぶ）。
+    ///
+    /// 🔴 `None` は、頭の長さが壊れていて大きすぎるときにも返る（足りないのと見分けられない）。ファイルから読む側は、
+    /// 頭の長さをファイルの残りと比べてから読み足す（store の `RunReader`）。
     #[must_use]
     pub fn read(bytes: &[u8]) -> Option<(Self, usize)> {
         let (head, rest) = bytes.split_first_chunk::<LENGTH_BYTES>()?;

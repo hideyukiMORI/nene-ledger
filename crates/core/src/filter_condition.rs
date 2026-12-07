@@ -5,6 +5,7 @@ use core::cmp::Ordering;
 use crate::column_id::ColumnId;
 use crate::comparison::Comparison;
 use crate::filter_test::FilterTest;
+use crate::number_reading::read_number;
 use crate::sort_direction::SortDirection;
 use crate::sort_key::SortKey;
 
@@ -19,15 +20,22 @@ pub struct FilterCondition {
     pub test: FilterTest,
 }
 
+/// 長さの条件の相手の値 `text`（字の数）。0 以上の整数として読めなければ `None`。
+///
+/// 数と同じ読み方（[`read_number`]）で読むので、全角の数字や桁区切りも読める（`５`・`1,000`・`3.0`）。
+fn length_operand(text: &str) -> Option<usize> {
+    let number = read_number(text)?.trimmed();
+    (number.scale() == 0_u32)
+        .then(|| usize::try_from(number.mantissa()).ok())
+        .flatten()
+}
+
 /// 条件に書いた相手の値 `text` を、方法 `comparison` で読んだ鍵。読めなければ `None`。
 ///
 /// 長さの条件の相手は字の数そのもの（`5`）で、文字列の長さではない。ほかはセルと同じ読み方。
 fn operand(comparison: Comparison, text: &str) -> Option<SortKey<'_>> {
     let key = match comparison {
-        Comparison::Length => text
-            .trim()
-            .parse::<usize>()
-            .map_or(SortKey::Unreadable, SortKey::Length),
+        Comparison::Length => length_operand(text).map_or(SortKey::Unreadable, SortKey::Length),
         Comparison::Text | Comparison::Number | Comparison::Date(_) | Comparison::Natural => {
             comparison.key(Some(text))
         }
@@ -56,6 +64,19 @@ impl FilterCondition {
             FilterTest::Empty | FilterTest::NotEmpty => false,
             FilterTest::Find(query) => query.is_broken(),
         }
+    }
+
+    /// 範囲の条件で、始まりが終わりより後か（両方とも読めるのに、どの行にも当たらない・画面はそう知らせる）。
+    #[must_use]
+    pub fn is_reversed(&self) -> bool {
+        let FilterTest::Between(low, high) = &self.test else {
+            return false;
+        };
+        operand(self.comparison, low)
+            .zip(operand(self.comparison, high))
+            .is_some_and(|(start, end)| {
+                start.compare(&end, SortDirection::Ascending) == Ordering::Greater
+            })
     }
 
     /// セル `cell`（`None` は「セルが無い」）が、この条件に当たるか。
@@ -166,13 +187,21 @@ mod tests {
             ),
             [true, false, false, false]
         );
-        // 長さの相手は字の数。「abc」という相手は読めない。
-        let long = condition(Comparison::Length, FilterTest::AtLeast(text(" 3 ")));
-        assert_eq!(
-            answers(&long, &[Some("東京都"), Some("大阪"), Some(""), None]),
-            [true, false, false, false]
-        );
-        assert!(condition(Comparison::Length, FilterTest::Equal(text("abc"))).is_broken());
+        // 長さの相手は字の数で、数と同じ読み方（全角・小数点の後ろの 0）。字の数にならない相手は読めない。
+        for three in [" 3 ", "３", "3.0", "+3", "03"] {
+            let long = condition(Comparison::Length, FilterTest::AtLeast(text(three)));
+            assert_eq!(
+                answers(&long, &[Some("東京都"), Some("大阪"), Some(""), None]),
+                [true, false, false, false],
+                "{three}"
+            );
+        }
+        for unreadable in ["abc", "3.5", "-1", ""] {
+            let broken = condition(Comparison::Length, FilterTest::Equal(text(unreadable)));
+            assert!(broken.is_broken(), "{unreadable}");
+        }
+        let none = condition(Comparison::Length, FilterTest::Equal(text("-0")));
+        assert_eq!(answers(&none, &[Some(""), Some("a")]), [true, false]);
     }
 
     #[test]
@@ -191,6 +220,26 @@ mod tests {
         assert_eq!(answers(&half, &[Some("5")]), [false]);
         assert!(!condition(Comparison::Number, FilterTest::Equal(text("1"))).is_broken());
         assert!(!condition(Comparison::Text, FilterTest::Empty).is_broken());
+    }
+
+    #[test]
+    fn a_reversed_range_matches_nothing_and_says_so() {
+        let range = |low: &str, high: &str| {
+            condition(
+                Comparison::Number,
+                FilterTest::Between(text(low), text(high)),
+            )
+        };
+        assert!(range("10", "1").is_reversed());
+        assert!(!range("10", "1").is_broken());
+        assert_eq!(
+            answers(&range("10", "1"), &[Some("5"), Some("10"), Some("1")]),
+            [false; 3]
+        );
+        // 同じ値の範囲・読めない端・範囲でない条件は、逆ではない。
+        assert!(!range("1", "1.0").is_reversed());
+        assert!(!range("10", "上限なし").is_reversed());
+        assert!(!condition(Comparison::Number, FilterTest::AtLeast(text("10"))).is_reversed());
     }
 
     #[test]

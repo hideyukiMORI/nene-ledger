@@ -2,6 +2,7 @@
 //!
 //! 受け取るのは、鍵の順（等しければ行の位置の順）に並んだ 1 件の列（[`crate::run_merge::RunMerge`] の出力）。
 //! 記憶に持つのは、いま数えているまとまり 1 つだけ。
+//! 並んでいることは確かめない（並んでいない列を渡すと、同じ鍵が別のまとまりとして出る）。
 
 use crate::run_entry::RunEntry;
 use crate::run_group::RunGroup;
