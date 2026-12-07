@@ -18,6 +18,8 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Close(CloseWord::Save) => "Save and close (S)",
         Word::Close(CloseWord::Discard) => "Close without saving (D)",
         Word::Close(CloseWord::Cancel) => "Cancel (Esc)",
+        Word::Close(CloseWord::SaveAs) => "Save as… (S)",
+        Word::Close(CloseWord::Reload) => "Discard and reload (D)",
         Word::Split(SplitKind::Literal) => "Literal text",
         Word::Split(SplitKind::Pattern) => "Regular expression",
         Word::Split(SplitKind::Widths) => "Fixed width",

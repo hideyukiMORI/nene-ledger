@@ -65,6 +65,8 @@ mod tests {
             (CloseWord::Save, "(S)"),
             (CloseWord::Discard, "(D)"),
             (CloseWord::Cancel, "(Esc)"),
+            (CloseWord::SaveAs, "(S)"),
+            (CloseWord::Reload, "(D)"),
         ];
         for language in Language::ALL {
             for (word, key) in buttons {

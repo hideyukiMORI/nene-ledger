@@ -15,16 +15,22 @@ pub enum CloseWord {
     Discard,
     /// ボタン: やめる。
     Cancel,
+    /// ボタン: 別名で保存（ファイルが外から変わったとき）。
+    SaveAs,
+    /// ボタン: 捨てて読み直す（ファイルが外から変わったとき）。
+    Reload,
 }
 
 impl CloseWord {
     /// 全部の語。
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Unsaved,
         Self::ChangedOutside,
         Self::UnreadableSource,
         Self::Save,
         Self::Discard,
         Self::Cancel,
+        Self::SaveAs,
+        Self::Reload,
     ];
 }

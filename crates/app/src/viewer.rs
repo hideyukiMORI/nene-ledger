@@ -156,6 +156,7 @@ impl Viewer {
         preferences: Preferences,
     ) -> Self {
         document.set_detail(preferences.settings().detail());
+        document.set_language(preferences.language());
         document.set_detail_lines(preferences.settings().detail_lines());
         let (job, ticker) = workers.into_parts();
         Self {
@@ -264,6 +265,7 @@ impl Viewer {
         let reader = Reader::new((source, start.path, start.stamp), start.format, wakeup);
         let mut document = start.document;
         document.set_detail(self.preferences.settings().detail());
+        document.set_language(self.preferences.language());
         document.set_detail_lines(self.preferences.settings().detail_lines());
         if let Some(advances) = self.document.advances() {
             document.set_advances(advances);
@@ -2194,6 +2196,7 @@ fn rebuilt(
     let mut fresh = Document::open(base.title().to_owned(), summary, header, cells);
     fresh.mark_cut(cuts);
     fresh.set_detail(base.detail());
+    fresh.set_language(base.language());
     fresh.set_detail_lines(base.detail_lines());
     // 測った字の送り幅を引き継ぐ（作り直した表は持っていない。欄の字の位置と列の幅が見積もりに戻る・GitHub Issue #528）。
     if let Some(advances) = base.advances() {

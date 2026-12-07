@@ -20,6 +20,8 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Close(CloseWord::Save) => "저장하고 닫기 (S)",
         Word::Close(CloseWord::Discard) => "저장하지 않고 닫기 (D)",
         Word::Close(CloseWord::Cancel) => "취소 (Esc)",
+        Word::Close(CloseWord::SaveAs) => "다른 이름으로 저장 (S)",
+        Word::Close(CloseWord::Reload) => "버리고 다시 읽기 (D)",
         Word::Split(SplitKind::Literal) => "문자 그대로",
         Word::Split(SplitKind::Pattern) => "정규식",
         Word::Split(SplitKind::Widths) => "고정 너비",
