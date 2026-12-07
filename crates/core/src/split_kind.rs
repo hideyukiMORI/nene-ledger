@@ -12,6 +12,9 @@ pub enum SplitKind {
 }
 
 impl SplitKind {
+    /// 全部の種類（Tab で替わる順）。
+    pub const ALL: [Self; 3] = [Self::Literal, Self::Pattern, Self::Widths];
+
     /// 次の種類（段で Tab を押すたびに替わる。最後からは最初へ回る）。
     #[must_use]
     pub const fn next(self) -> Self {

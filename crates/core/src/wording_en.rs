@@ -1,0 +1,25 @@
+//! 文言の表: English（ADR 0011 の決定 2）。
+
+use crate::close_word::CloseWord;
+use crate::split_kind::SplitKind;
+use crate::word::Word;
+
+/// 語 `word` のEnglishの文字列。
+pub(crate) const fn text(word: Word) -> &'static str {
+    match word {
+        Word::FollowSystem => "Follow system",
+        Word::Close(CloseWord::Unsaved) => "Your changes are not saved. Save before closing?",
+        Word::Close(CloseWord::ChangedOutside) => {
+            "The file was changed by another program. Save your edited table under a new name?"
+        }
+        Word::Close(CloseWord::UnreadableSource) => {
+            "The original file can no longer be read. Discard your edits and reload?"
+        }
+        Word::Close(CloseWord::Save) => "Save and close (S)",
+        Word::Close(CloseWord::Discard) => "Close without saving (D)",
+        Word::Close(CloseWord::Cancel) => "Cancel (Esc)",
+        Word::Split(SplitKind::Literal) => "Literal text",
+        Word::Split(SplitKind::Pattern) => "Regular expression",
+        Word::Split(SplitKind::Widths) => "Fixed width",
+    }
+}

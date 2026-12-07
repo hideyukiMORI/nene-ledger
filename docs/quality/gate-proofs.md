@@ -2405,3 +2405,11 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 直した所を 3 通りに壊して確かめた（どれも 1 件が失敗し、元に戻して成功）：深さの上限を 1 つ甘くする・長さの相手に小数を許す・逆の範囲を見ない。
 - `cargo test --locked -p nene-ledger-core` は 316 件成功（314 → 316）。`make test-windows` で Windows のターゲットの core も 316 件成功。`make lint`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。clippy が `mem::forget`（試験で深い木を捨てずに置く書き方）を拒んだので、木を外側から 1 枚ずつ剥がす形に直した。抑制・ゲートの緩和は無い。
 - 確かめていないこと：Windows の実機（主スレッドのスタックは 1 MB）と debug ビルドで、深さ 64 の木が余裕をもって通るかの実測。レビューは `FindQuery` の中を見ていない。
+
+## 196. 表示言語の土台（言語・希望・語・文言の表）（2026-12-07・GitHub Issue #776）
+
+- LANG-01・LANG-02・FR-034・ARC-001/003・RS-002・CNF-012・QLT-012・ADR0011（決定 1〜4 と実装補足）。M1 に残っている 6 言語の画面の 1 歩目。core に `language`・`language_choice`・`word`・`close_word`・`wording` と言語ごとの 6 ファイルを足し、`SplitKind::ALL` を足した。`no_std` のまま・依存の追加なし。**画面の文言は移していない**（どの画面も今までどおり）。
+- 試験 7 件：設定の語が往復する・OS のロケール 9 つ（`ja_JP.UTF-8`・`zh-Hant-TW`・`zh_HK.UTF-8`・`es_MX@euro`・`C`・空 など）の解決／希望の語が往復し、`system` は観測できなければ English／**6 言語 × 10 語がどれも空でなく、前後に空白が無い**／日本語の語が今の画面の文言と同じ／ボタンの押すキー（`(S)`・`(D)`・`(Esc)`）がどの言語でも同じ／閉じるときの確認の文が、日本語のまま別の言語に写されていない。
+- 語か言語を足して表に抜けがあると、`match` の網羅性でコンパイルが落ちる（表は `_` の腕を持たない・RS-002）。試験の「全部の語」は、まとまりごとの `ALL` をつないで作る。
+- `cargo test --locked -p nene-ledger-core` は 323 件成功（316 → 323）。`make test-windows` で Windows のターゲットの core も 323 件成功。`make lint`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
+- 確かめていないこと：画面に出したときの見え（まだ出していない）・訳の質（中国語・韓国語・スペイン語は母語の人の目を通していない）・字形（LANG-04）。機能の状態は変えていない。
