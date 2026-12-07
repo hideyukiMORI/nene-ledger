@@ -35,6 +35,8 @@ impl TopGroups {
     }
 
     /// まとまり `group` を数に入れ、上位に入るなら残す。
+    ///
+    /// 🔴 同じ鍵のまとまりは 1 度だけ渡す（[`crate::run_groups::RunGroups`] の出力を 1 本）。2 度渡すと別の種類として数える。
     pub fn add(&mut self, group: RunGroup) {
         self.kinds = self.kinds.saturating_add(1_u64);
         self.rows = self.rows.saturating_add(group.count);
