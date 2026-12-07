@@ -2474,3 +2474,11 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 試験：application に、言語で文が替わる試験を 4 つ足した（652 → 656）。既存の試験は日本語を渡すだけでそのまま通った。app の試験 1 つは、試験の窓が英語で立つために日本語の知らせを期待して落ちたので、試験の中で表示言語を日本語にした。
 - `cargo test --locked` は core 330・application 656・app 132 件成功。`make test-windows` は core 330・application 656・app 133 件ほか、失敗 0。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
 - 確かめていないこと：画面（長い英語やスペイン語の知らせが状態の行の幅に収まるか）・Windows の実機・訳の質（母語の人の目を通していない）。行の知らせと書き出しの知らせに埋める文（`record_text`・`ExportFormat::describe`）は別の Issue（#794・#795）で移すので、この時点では日本語が混ざる。機能の状態は変えていない。
+
+## 204. 表・詳細ペイン・セルの表示の文を文言の表へ移す（2026-12-07・GitHub Issue #794）
+
+- LANG-01・FR-034・ARC-001/003/011・RS-002・CNF-012・QLT-012/013・ADR0011（実装補足）。core に `table_<まとまり>_word`（7 個）と根の 3 語（合わせて 99 語）を足し、application の `document`・`detail_painter`・`cell_display`・`record_text`・`record_preview`・`startup_prompt`・`chrome_painter`・`go_to_target`・`cut_record`・`replace_breakdown` から本番の側の日本語の文字列を消した。
+- サブエージェント 1 席が別の作業木で作り、統合する側が main（第 203 節の後）へ載せ直した。衝突は `document.rs` の 2 か所（集計の文の言語・置換の件数の文）で、両方の変更を生かして解いた。席が担当の外で直せなかった行の知らせ（`status_line` から `record_text` を呼ぶ 1 行）は、統合のときに表示言語を通し、日本語の包みの関数を消した。検証は載せ直した後に全部走らせ直した。
+- 試験：application は 656 → 662。状態の行の右の案内の当たり判定（英語）・「≡ 操作」の文言が全言語で幅に収まること・言語で文が替わること、を足した。既存の試験の日本語の期待値は変えていない。
+- `cargo test --locked` は core 330・application 662・app 132 件成功。`make test-windows` は core 330・application 662・app 133 件ほか、失敗 0。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
+- 確かめていないこと：画面（起動の入口の箱・詳細ペインの見出しの行・置換の欄の案内で、長い訳がはみ出すか）・Windows の実機・訳の質。内訳の行が 64 桁に収まることの試験は日本語だけを見ている。機能の状態は変えていない。
