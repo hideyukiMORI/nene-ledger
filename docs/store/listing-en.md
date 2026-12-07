@@ -1,6 +1,6 @@
 # Store listing (English) — draft (ADR 0035 / GitHub Issue #342)
 
-> Copy into Partner Center → Store listings → English. 🔴 While it is a preview, say so at the top (ADR 0032, decision 1).
+> Copy into Partner Center → Store listings → English. Submitted as 1.0.0 (owner's decision, 2026-12-07, GitHub Issue #801). Say honestly what works and what does not.
 
 ## Product name
 
@@ -11,8 +11,6 @@ NeNe Ledger
 A CSV / TSV editor that keeps values as text, with find and replace, copy and paste, and encoding checks before saving.
 
 ## Description
-
-[Preview / early access] This is a preview released before the first stable version. Some features are still missing — keep a copy of important files while you try it.
 
 NeNe Ledger is a table editor for CSV and TSV files. Edit leading zeros, date-like values and long numbers as text. NeNe Ledger treats values as text without automatically converting them to numbers or dates. During a normal save, source rows unaffected by edits or row/column structure changes are preserved byte for byte. Changing row order, column structure or output format may adjust record boundaries or rebuild affected rows.
 
@@ -32,11 +30,11 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 - Sorting, row filtering and a row-by-row before/after replacement preview table are not implemented yet.
 - Normal cell edits can be undone after saving. Saves that change row or column identities reset undo/redo history.
 - Replacement suggestions are not available for every encoding problem.
-- The user interface is currently Japanese only.
+- The interface is available in Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish (it follows the Windows language and can be changed from the command palette). Text other than Japanese has not yet been checked by native speakers. File dialogs follow the Windows language.
 
-## What's new (next submission candidate; version not yet decided)
+## What's new (1.0.0)
 
-Added an encoding problem list with limited replacement suggestions, remembered confirmed file readings, and HTML copy for spreadsheet apps. Improved value and missing-cell preservation after row/column operations, undo/redo, and cut protection when copying fails. More stages of search, replacement and save preparation now respond to cancellation. Long values can also be edited in the detail pane.
+The interface is now available in six languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish). It follows the Windows language; type "language" in the command palette to change it. Commands can be found by their names in the language shown. Added an encoding problem list with limited replacement suggestions, remembered confirmed file readings, export in another format, split and join columns, and HTML copy for spreadsheet apps. Improved value and missing-cell preservation after row/column operations, undo/redo, and cut protection when copying fails.
 
 ## Keywords (up to 7)
 
