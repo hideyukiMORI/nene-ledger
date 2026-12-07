@@ -2920,6 +2920,10 @@ mod tests {
                 &path,
                 TextFormat::new(TextEncoding::ShiftJis, Dialect::rfc4180()),
             );
+            // 知らせは表示言語で出る（GitHub Issue #793）。この試験は日本語の文で確かめる。
+            viewer
+                .document
+                .set_language(nene_ledger_core::language::Language::Japanese);
             for character in "prefix-safe".chars() {
                 viewer.document.apply(Intent::Type(character), window());
             }

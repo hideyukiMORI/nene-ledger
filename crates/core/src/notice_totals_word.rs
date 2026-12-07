@@ -1,0 +1,54 @@
+//! 知らせの語：選んだ範囲の集計の文（FR-034・ADR 0011 の決定 2）。`{0}`・`{1}` は `wording::fill` が引数で埋める穴。
+
+/// 選んだ範囲の集計の文。閉じた集合。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NoticeTotalsWord {
+    /// 合計を計算している（{0} は百分率）。
+    Counting,
+    /// 合計を止めた。
+    Stopped,
+    /// 合計を出せなかった。
+    Failed,
+    /// 長い行の全体を読めないので、合計を出せない。
+    Truncated,
+    /// 列の数が違う行がある集計の頭の言葉（状態の行は、これで始まる集計を注意の色にする）。
+    RaggedHead,
+    /// 列の数が違う行を含む（{0} は行の数）。どの言語でも頭の言葉で始まる。
+    RaggedRows,
+    /// 件数（{0}）。
+    Count,
+    /// 合計（{0}）。
+    Sum,
+    /// 合計が桁あふれした。
+    Overflow,
+    /// 平均（{0}）。
+    Average,
+    /// 最小（{0}）から最大（{1}）。
+    Range,
+    /// 記号や指数を読み替えて数にしたセルの数（{0}）。
+    Rewritten,
+    /// 数でないセルの数（{0}）。
+    NotNumbers,
+    /// 空のセルの数（{0}）。
+    Empties,
+}
+
+impl NoticeTotalsWord {
+    /// 全部の語。
+    pub const ALL: [Self; 14] = [
+        Self::Counting,
+        Self::Stopped,
+        Self::Failed,
+        Self::Truncated,
+        Self::RaggedHead,
+        Self::RaggedRows,
+        Self::Count,
+        Self::Sum,
+        Self::Overflow,
+        Self::Average,
+        Self::Range,
+        Self::Rewritten,
+        Self::NotNumbers,
+        Self::Empties,
+    ];
+}
