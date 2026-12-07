@@ -4,21 +4,23 @@
 
 use alloc::vec::Vec;
 
+use nene_ledger_core::close_word::CloseWord;
 use nene_ledger_core::display_width::display_columns;
 use nene_ledger_core::draw_command::DrawCommand;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::palette::Palette;
 use nene_ledger_core::pixel_point::PixelPoint;
 use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
 use nene_ledger_core::text_role::TextRole;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 use crate::close_choice::CloseChoice;
 use crate::detail_key::DetailKey;
 use crate::intent::Intent;
 use crate::window_view::WindowView;
 
-/// 問いの文言。
-const QUESTION: &str = "変えた所が保存されていません。閉じる前に保存しますか？";
 /// 箱の内側の余白（論理の画素）。
 const PADDING: u32 = 16;
 /// ボタンの間（論理の画素）。
@@ -33,6 +35,7 @@ const EDGE: u32 = 2;
 pub(crate) struct ClosePrompt {
     view: WindowView,
     outside: Option<bool>,
+    language: Language,
 }
 
 impl ClosePrompt {
@@ -41,6 +44,7 @@ impl ClosePrompt {
         Self {
             view,
             outside: None,
+            language: Language::Japanese,
         }
     }
 
@@ -49,15 +53,22 @@ impl ClosePrompt {
         Self {
             view,
             outside: Some(rescuable),
+            language: Language::Japanese,
         }
     }
 
+    /// 文言を言語 `language` で出す（ボタンの幅と当たり判定も、その文言で決まる）。
+    pub(crate) const fn in_language(self, language: Language) -> Self {
+        Self { language, ..self }
+    }
+
     fn question(&self) -> &'static str {
-        match self.outside {
-            None => QUESTION,
-            Some(true) => "ファイルが外から変わりました。編集した表を別名で保存しますか？",
-            Some(false) => "古い原本を読めません。編集を捨てて読み直しますか？",
-        }
+        let word = match self.outside {
+            None => CloseWord::Unsaved,
+            Some(true) => CloseWord::ChangedOutside,
+            Some(false) => CloseWord::UnreadableSource,
+        };
+        wording::text(self.language, Word::Close(word))
     }
 
     fn choices(&self) -> &[CloseChoice] {
@@ -69,12 +80,11 @@ impl ClosePrompt {
     }
 
     fn label(&self, choice: CloseChoice) -> &'static str {
-        match (self.outside, choice) {
-            (None, choice) => choice.label(),
-            (Some(_), CloseChoice::Save) => "別名で保存 (S)",
-            (Some(_), CloseChoice::Discard) => "捨てて読み直す (D)",
-            (Some(_), CloseChoice::Cancel) => "やめる (Esc)",
-        }
+        let word = match self.outside {
+            None => choice.word(),
+            Some(_) => choice.outside_word(),
+        };
+        wording::text(self.language, Word::Close(word))
     }
 
     /// 文字列 `text` の幅（画素・半角 1 字の幅で数える近似）。
@@ -391,9 +401,59 @@ mod tests {
                 | DrawCommand::TextSpan { .. } => None,
             })
             .collect();
-        assert!(texts.contains(&QUESTION));
-        for choice in CloseChoice::ALL {
-            assert!(texts.contains(&choice.label()));
+        assert!(texts.contains(&"変えた所が保存されていません。閉じる前に保存しますか？"));
+        for label in [
+            "保存して閉じる (S)",
+            "保存しないで閉じる (D)",
+            "やめる (Esc)",
+        ] {
+            assert!(texts.contains(&label));
         }
+    }
+
+    /// 言語を替えると問いとボタンの文言が替わり、ボタンの幅と当たり判定もその文言に合う（ADR 0011・GitHub Issue #782）。
+    #[test]
+    fn the_language_changes_the_texts_and_the_buttons_follow_their_widths() {
+        let japanese = ClosePrompt::new(view());
+        let english = japanese.in_language(Language::English);
+        let commands = english.paint(crate::theme_state::ThemeState::at(1).palette());
+        let texts: Vec<&str> = commands
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::Text { text, .. } => Some(text.as_str()),
+                DrawCommand::Fill { .. }
+                | DrawCommand::Line { .. }
+                | DrawCommand::TextSpan { .. } => None,
+            })
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                "Your changes are not saved. Save before closing?",
+                "Save and close (S)",
+                "Close without saving (D)",
+                "Cancel (Esc)"
+            ]
+        );
+        // ボタンの幅は文言の幅で決まる（日本語の「保存して閉じる (S)」は 18 桁、英語は 18 桁、やめるは 12 桁）。
+        for language in Language::ALL {
+            let prompt = japanese.in_language(language);
+            for (choice, rect) in prompt.buttons() {
+                assert_eq!(
+                    rect.size().width(),
+                    prompt.button_width(choice),
+                    "{language:?}"
+                );
+                let inside = PixelPoint::new(rect.origin().x() + 1, rect.origin().y() + 1);
+                assert_eq!(prompt.choice_at(inside), Some(choice), "{language:?}");
+            }
+        }
+        // 外から変わったときのボタンは別の語。
+        let outside = ClosePrompt::outside(view(), true).in_language(Language::Spanish);
+        assert_eq!(outside.label(CloseChoice::Save), "Guardar como… (S)");
+        assert_eq!(
+            outside.label(CloseChoice::Discard),
+            "Descartar y recargar (D)"
+        );
     }
 }

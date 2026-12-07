@@ -18,6 +18,8 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Close(CloseWord::Save) => "保存して閉じる (S)",
         Word::Close(CloseWord::Discard) => "保存しないで閉じる (D)",
         Word::Close(CloseWord::Cancel) => "やめる (Esc)",
+        Word::Close(CloseWord::SaveAs) => "別名で保存 (S)",
+        Word::Close(CloseWord::Reload) => "捨てて読み直す (D)",
         Word::Split(SplitKind::Literal) => "文字どおり",
         Word::Split(SplitKind::Pattern) => "正規表現",
         Word::Split(SplitKind::Widths) => "固定幅",

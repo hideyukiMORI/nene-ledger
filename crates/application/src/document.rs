@@ -142,6 +142,7 @@ use nene_ledger_core::find_query::FindQuery;
 use nene_ledger_core::frame::Frame;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::line_ending::LineEnding;
 use nene_ledger_core::line_ending_counts::LineEndingCounts;
 use nene_ledger_core::order_run::OrderRun;
@@ -174,6 +175,8 @@ pub struct Document {
     frozen: usize,
     selection: Selection,
     detail: DetailPane,
+    /// 表示言語（ADR 0011）。文言と、文言の幅で決まる当たり判定の両方に使う。
+    language: Language,
     notice: Option<Notice>,
     /// 見えている行のうち、上限で切り詰めたレコード（GitHub Issue #36）。
     cuts: Vec<CutRecord>,
@@ -331,12 +334,11 @@ impl Document {
         let header = header_rows_in(header, &rows);
         let source_width = rows.iter().map(CellRow::len).max().unwrap_or(0);
         let view = TableView::from_records(0, rows, lines_of(&header));
-        let widths = initial_widths(&header, &view);
         let first_data = header.first().map_or(0, ViewRow::line);
         Self {
             title,
             format,
-            widths,
+            widths: initial_widths(&header, &view),
             header_cuts: Vec::new(),
             header_source: header.iter().map(|row| row.values().to_strings()).collect(),
             header,
@@ -347,6 +349,7 @@ impl Document {
             // Issue #273）。表示の先頭は動かさない（前書きも見える）。
             selection: Selection::at(CellPosition::new(first_data, 0)),
             detail: DetailPane::Open,
+            language: Language::Japanese,
             notice: None,
             cuts: Vec::new(),
             totals: SelectionTotals::Hidden,
@@ -485,7 +488,9 @@ impl Document {
             CloseState::Finished => return Some(DocumentEffect::Stay),
             CloseState::Asking => {}
         }
-        let choice = ClosePrompt::new(window).choice_for(intent);
+        let choice = ClosePrompt::new(window)
+            .in_language(self.language)
+            .choice_for(intent);
         Some(choice.map_or(DocumentEffect::Stay, |choice| self.choose_close(choice)))
     }
 
@@ -662,7 +667,9 @@ impl Document {
             return Some(DocumentEffect::Stay);
         }
         if self.outside.asking() {
-            let choice = ClosePrompt::outside(window, self.outside.rescuable()).choice_for(intent);
+            let choice = ClosePrompt::outside(window, self.outside.rescuable())
+                .in_language(self.language)
+                .choice_for(intent);
             let effect = match choice {
                 Some(CloseChoice::Save) => {
                     self.outside.ask(false);
@@ -1162,6 +1169,17 @@ impl Document {
     #[must_use]
     pub fn detail(&self) -> DetailPane {
         self.detail
+    }
+
+    /// 表示言語。
+    #[must_use]
+    pub fn language(&self) -> Language {
+        self.language
+    }
+
+    /// 表示言語を `language` にする（開いた直後と、言語を替えたとき）。作ったばかりの表は日本語。
+    pub fn set_language(&mut self, language: Language) {
+        self.language = language;
     }
 
     /// 詳細ペインの開閉を、残した設定のとおりにする（開いた直後）。
@@ -7051,9 +7069,17 @@ impl Document {
         commands.extend(ChromePainter::new(view, palette).border());
         if self.closing == CloseState::Asking {
             // 尋ねる画面は窓の真ん中に、表の上に重ねる（位置は窓の左上が原点・押した位置と同じ）。
-            commands.extend(ClosePrompt::new(view).paint(palette));
+            commands.extend(
+                ClosePrompt::new(view)
+                    .in_language(self.language)
+                    .paint(palette),
+            );
         } else if self.outside.asking() {
-            commands.extend(ClosePrompt::outside(view, self.outside.rescuable()).paint(palette));
+            commands.extend(
+                ClosePrompt::outside(view, self.outside.rescuable())
+                    .in_language(self.language)
+                    .paint(palette),
+            );
         }
         Frame::new(view.size(), commands)
     }

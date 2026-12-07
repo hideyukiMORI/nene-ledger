@@ -16,6 +16,8 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Close(CloseWord::Save) => "儲存並關閉 (S)",
         Word::Close(CloseWord::Discard) => "不儲存直接關閉 (D)",
         Word::Close(CloseWord::Cancel) => "取消 (Esc)",
+        Word::Close(CloseWord::SaveAs) => "另存新檔 (S)",
+        Word::Close(CloseWord::Reload) => "捨棄並重新讀取 (D)",
         Word::Split(SplitKind::Literal) => "依字面",
         Word::Split(SplitKind::Pattern) => "規則運算式",
         Word::Split(SplitKind::Widths) => "固定寬度",

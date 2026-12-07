@@ -2430,3 +2430,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 変異確認：13 区の終わりを `0x9F` から `0xA0` にすると core の試験が 1 件落ち、`0xEE` を拡張から外すと store の数の試験が落ちた。戻して成功を確かめた。
 - `cargo test --locked -p nene-ledger-core` 327 件（323 → 327）・store 23 件（21 → 23）成功。`make test-windows` で Windows のターゲットは core 327 件・store 22 件成功（store は OS で試験の数が違う）。`make lint`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
 - 確かめていないこと：JIS X 0208 の版の違い（1978・1983・1990）・JIS X 0213。機能の状態は変えていない（JP-01 は選ぶ手段が無いので `未着手` のまま）。
+
+## 199. 表示言語を画面の状態に通し、閉じるときの確認を 6 言語にする（2026-12-07・GitHub Issue #782）
+
+- LANG-01・LANG-02・FR-034・ARC-001/006/011・RS-002・CNF-012・QLT-012/013・ADR0011（決定 2・4 と実装補足）。core の閉じるときの確認の語に 2 つ足し（8 語）、application の `ClosePrompt` が言語を持ち、`Document` に `language`・`set_language` を足し、app の `Preferences` が表示言語を決める。`CloseChoice::label` と `ClosePrompt` の文言の定数は消した（文言は core の表だけ）。
+- 試験：既存の確認の段の試験（日本語の文言・配置・当たり判定）はそのまま通る／言語を英語にすると問いとボタン 3 つが英語になる／**6 言語のどれでも、ボタンの幅がその文言の幅で、ボタンの中を押すとそのボタンが返る**／外から変わったときのボタンは別の語（スペイン語で確かめた）。core の「ボタンの押すキーはどの言語でも同じ」に 2 語を足した。
+- 画面：Xvfb（1024×640）で、ロケールを `en_US.UTF-8`・`ko_KR.UTF-8`・`ja_JP.UTF-8` にして起動し、セルを 1 つ変えて閉じるボタンを押した。確認の段が英語・韓国語・日本語で出て、ボタンは文言に合う幅で並んだ（韓国語の字も `Noto Sans CJK JP` の代わりの字形で出た）。ほかの文言（状態の行・詳細ペイン・操作の入口）は日本語のまま。
+- clippy の行数の上限（`Document::open` が 61 行）に当たったので、変数を 1 つ畳んだ（振る舞いは同じ）。
+- `cargo test --locked` は core 327・application 644（643 → 644）・app 132 件成功。`make test-windows` で Windows のターゲットも成功（下の PR に数）。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
+- 確かめていないこと：Windows の実機の画面での見え（試験と組み立てだけ）・訳の質・中国語とスペイン語の画面。機能の状態は変えていない。

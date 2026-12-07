@@ -3,9 +3,13 @@
 #[cfg(windows)]
 use nene_ledger_adapters_windows::appearance;
 #[cfg(windows)]
+use nene_ledger_adapters_windows::display_language;
+#[cfg(windows)]
 use nene_ledger_adapters_windows::saved_settings::SettingsStore;
 #[cfg(not(windows))]
 use nene_ledger_adapters_x11::appearance;
+#[cfg(not(windows))]
+use nene_ledger_adapters_x11::display_language;
 #[cfg(not(windows))]
 use nene_ledger_adapters_x11::saved_settings::SettingsStore;
 use nene_ledger_application::detail_pane::DetailPane;
@@ -16,6 +20,7 @@ use nene_ledger_application::theme_state::ThemeState;
 use nene_ledger_application::theme_step::ThemeStep;
 use nene_ledger_application::zoom_level::ZoomLevel;
 use nene_ledger_core::find_options::FindOptions;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::theme_choice::ThemeChoice;
 
 /// 起動をまたいで残す見た目。設定（application）と、今の配色と、書く先（adapters-x11）を結ぶだけ（ARC-006）。
@@ -25,6 +30,8 @@ use nene_ledger_core::theme_choice::ThemeChoice;
 pub(crate) struct Preferences {
     settings: Settings,
     theme: ThemeState,
+    /// OS の表示言語（起動のときに 1 度だけ観測する・ADR 0011 の決定 4）。分からなければ `None`。
+    observed_language: Option<Language>,
     store: Option<SettingsStore>,
 }
 
@@ -60,6 +67,7 @@ impl Preferences {
             Self {
                 settings,
                 theme,
+                observed_language: display_language::read(),
                 store,
             },
             warning,
@@ -69,6 +77,11 @@ impl Preferences {
     /// 今の配色。
     pub(crate) fn theme(&self) -> ThemeState {
         self.theme
+    }
+
+    /// 今の表示言語（希望が OS に従うなら観測した言語、分からなければ English・ADR 0011 の決定 4）。
+    pub(crate) fn language(&self) -> Language {
+        self.settings.language().resolve(self.observed_language)
     }
 
     /// 残した設定。
