@@ -8,6 +8,8 @@ use crate::word::Word;
 pub(crate) const fn text(word: Word) -> &'static str {
     match word {
         Word::FollowSystem => "OS に従う",
+        Word::TryHint => "Enter で決める · Esc で戻す",
+        Word::DisplayLanguage => "表示言語",
         Word::Close(CloseWord::Unsaved) => "変えた所が保存されていません。閉じる前に保存しますか？",
         Word::Close(CloseWord::ChangedOutside) => {
             "ファイルが外から変わりました。編集した表を別名で保存しますか？"

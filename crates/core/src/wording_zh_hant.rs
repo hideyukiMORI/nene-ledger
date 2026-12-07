@@ -8,6 +8,8 @@ use crate::word::Word;
 pub(crate) const fn text(word: Word) -> &'static str {
     match word {
         Word::FollowSystem => "跟隨系統",
+        Word::TryHint => "Enter 確定 · Esc 返回",
+        Word::DisplayLanguage => "顯示語言",
         Word::Close(CloseWord::Unsaved) => "變更尚未儲存。關閉前要儲存嗎？",
         Word::Close(CloseWord::ChangedOutside) => {
             "檔案已被其他程式變更。要將編輯後的表格另存新檔嗎？"

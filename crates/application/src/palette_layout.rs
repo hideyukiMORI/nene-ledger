@@ -188,6 +188,7 @@ impl PaletteLayout {
             | PaletteMode::Problems { .. }
             | PaletteMode::About
             | PaletteMode::Themes { .. }
+            | PaletteMode::Languages { .. }
             | PaletteMode::Reading { .. }
             | PaletteMode::Candidates { .. }
             | PaletteMode::RoundtripWarning { .. }
@@ -401,6 +402,7 @@ fn least_rows(mode: PaletteMode) -> u32 {
         | PaletteMode::Problems { .. }
         | PaletteMode::About
         | PaletteMode::Themes { .. }
+        | PaletteMode::Languages { .. }
         | PaletteMode::Reading { .. }
         | PaletteMode::Candidates { .. }
         | PaletteMode::RoundtripWarning { .. }

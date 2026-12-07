@@ -44,6 +44,8 @@ pub enum CommandId {
     ZoomReset,
     /// 配色を選ぶ（2 段目で試して選ぶ）。
     ChooseTheme,
+    /// 表示言語を選ぶ（言語の段へ入る・ADR 0011）。
+    ChooseLanguage,
     /// 判別の候補から選んで開き直す（2 段目に点数の順で並べ、試して選ぶ・Issue #3）。
     ChooseDialect,
     /// 文字コードを選んで開き直す（2 段目で試して選ぶ・Issue #52）。
@@ -172,6 +174,51 @@ const EXPORT_KEYWORDS: &[&str] = &[
 ];
 
 impl CommandId {
+    /// 見た目の一覧を開く操作（配色・表示言語）の名前。
+    fn look_name(self) -> &'static str {
+        if self == Self::ChooseLanguage {
+            // 日本語を読めない人が探せるよう、英語を添える（操作の名前を文言の表へ移すまで）。
+            "表示言語を選ぶ (Language)…"
+        } else {
+            "配色を選ぶ…"
+        }
+    }
+
+    fn look_reading(self) -> &'static str {
+        if self == Self::ChooseLanguage {
+            "ひょうじげんごをえらぶ"
+        } else {
+            "はいしょくをえらぶ"
+        }
+    }
+
+    fn look_keywords(self) -> &'static [&'static str] {
+        if self == Self::ChooseLanguage {
+            &["language", "lang", "locale", "idioma"]
+        } else {
+            &["theme", "color", "colour", "scheme"]
+        }
+    }
+
+    fn look_aliases(self) -> &'static [&'static str] {
+        if self == Self::ChooseLanguage {
+            &["ランゲージ", "英語", "日本語", "语言", "語言", "언어"]
+        } else {
+            &["テーマ", "カラー", "ダーク", "ライト"]
+        }
+    }
+
+    /// 文字の大きさの操作の向き。
+    fn zoom_step(self) -> ZoomStep {
+        if self == Self::ZoomIn {
+            ZoomStep::In
+        } else if self == Self::ZoomOut {
+            ZoomStep::Out
+        } else {
+            ZoomStep::Reset
+        }
+    }
+
     fn problem_name(self) -> &'static str {
         if self == Self::EncodingIssues {
             "文字コードの問題一覧…"
@@ -197,7 +244,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 59] = [
+    pub const ALL: [Self; 60] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -209,6 +256,7 @@ impl CommandId {
         Self::ZoomOut,
         Self::ZoomReset,
         Self::ChooseTheme,
+        Self::ChooseLanguage,
         Self::ChooseDialect,
         Self::ChooseEncoding,
         Self::ChooseDelimiter,
@@ -326,7 +374,8 @@ impl CommandId {
             | Self::ZoomIn
             | Self::ZoomOut
             | Self::ZoomReset
-            | Self::ChooseTheme => PaletteHeading::View,
+            | Self::ChooseTheme
+            | Self::ChooseLanguage => PaletteHeading::View,
             Self::ShowKeys | Self::ShowAbout => PaletteHeading::Help,
         }
     }
@@ -347,7 +396,7 @@ impl CommandId {
             Self::ZoomIn => "文字を大きくする",
             Self::ZoomOut => "文字を小さくする",
             Self::ZoomReset => "文字の大きさを戻す",
-            Self::ChooseTheme => "配色を選ぶ…",
+            Self::ChooseTheme | Self::ChooseLanguage => self.look_name(),
             Self::ChooseDialect => "判別の候補から選んで開き直す…",
             Self::ChooseEncoding => "文字コードを選んで開き直す…",
             Self::ChooseDelimiter => "区切りを選んで開き直す…",
@@ -412,7 +461,7 @@ impl CommandId {
             Self::ZoomIn => "もじをおおきくする",
             Self::ZoomOut => "もじをちいさくする",
             Self::ZoomReset => "もじのおおきさをもどす",
-            Self::ChooseTheme => "はいしょくをえらぶ",
+            Self::ChooseTheme | Self::ChooseLanguage => self.look_reading(),
             Self::ChooseDialect => "はんべつのこうほからえらんでひらきなおす",
             Self::ChooseEncoding => "もじこーどをえらんでひらきなおす",
             Self::ChooseDelimiter => "くぎりをえらんでひらきなおす",
@@ -477,7 +526,7 @@ impl CommandId {
             Self::ZoomIn => &["zoom in", "bigger", "larger", "font"],
             Self::ZoomOut => &["zoom out", "smaller", "font"],
             Self::ZoomReset => &["zoom reset", "actual size", "font"],
-            Self::ChooseTheme => &["theme", "color", "colour", "scheme"],
+            Self::ChooseTheme | Self::ChooseLanguage => self.look_keywords(),
             Self::ChooseDialect => DIALECT_KEYWORDS,
             Self::ChooseEncoding => &["encoding", "charset", "reopen", "utf", "sjis"],
             Self::ChooseDelimiter => &["delimiter", "separator", "reopen", "tab", "comma"],
@@ -539,7 +588,7 @@ impl CommandId {
             Self::ZoomIn => &["拡大", "ズーム"],
             Self::ZoomOut => &["縮小", "ズーム"],
             Self::ZoomReset => &["ズーム", "等倍"],
-            Self::ChooseTheme => &["テーマ", "カラー", "ダーク", "ライト"],
+            Self::ChooseTheme | Self::ChooseLanguage => self.look_aliases(),
             Self::ChooseDialect => &["判定", "自動"],
             Self::ChooseEncoding => &["エンコード", "文字化け", "シフトJIS", "ユニコード"],
             Self::ChooseDelimiter => &["区切り文字", "カンマ", "タブ", "セパレータ"],
@@ -614,6 +663,7 @@ impl CommandId {
             | Self::ZoomIn
             | Self::ZoomOut
             | Self::ChooseTheme
+            | Self::ChooseLanguage
             | Self::ChooseDialect
             | Self::ChooseEncoding
             | Self::ChooseDelimiter
@@ -703,12 +753,11 @@ impl CommandId {
             Self::SelectColumns => Some(Intent::SelectColumns),
             Self::ToggleDetail => Some(Intent::Detail(DetailKey::Toggle)),
             Self::ToggleReadOnly => Some(Intent::ToggleReadOnly),
-            Self::ZoomIn => Some(Intent::Zoom(ZoomStep::In)),
-            Self::ZoomOut => Some(Intent::Zoom(ZoomStep::Out)),
-            Self::ZoomReset => Some(Intent::Zoom(ZoomStep::Reset)),
+            Self::ZoomIn | Self::ZoomOut | Self::ZoomReset => Some(Intent::Zoom(self.zoom_step())),
             Self::Problems
             | Self::EncodingIssues
             | Self::ChooseTheme
+            | Self::ChooseLanguage
             | Self::ChooseDialect
             | Self::ChooseEncoding
             | Self::ChooseDelimiter
@@ -774,6 +823,7 @@ mod tests {
             assert!(!command.keywords().is_empty());
             // 2 段目を開く操作（「…」）は意図もキーの案内も持たない（キーの無い操作もある）。
             let opens_a_list = command == CommandId::ChooseTheme
+                || command == CommandId::ChooseLanguage
                 || command == CommandId::ChooseDialect
                 || command == CommandId::ShowKeys
                 || command == CommandId::ShowAbout

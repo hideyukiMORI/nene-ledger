@@ -30,7 +30,7 @@ mod tests {
 
     /// 全部の語（まとまりごとの `ALL` をつなぐ。まとまりを足したら、ここにも足す）。
     fn words() -> Vec<Word> {
-        let mut all = Vec::from([Word::FollowSystem]);
+        let mut all = Vec::from([Word::FollowSystem, Word::TryHint, Word::DisplayLanguage]);
         all.extend(CloseWord::ALL.map(Word::Close));
         all.extend(SplitKind::ALL.map(Word::Split));
         all

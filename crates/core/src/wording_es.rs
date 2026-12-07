@@ -8,6 +8,8 @@ use crate::word::Word;
 pub(crate) const fn text(word: Word) -> &'static str {
     match word {
         Word::FollowSystem => "Según el sistema",
+        Word::TryHint => "Enter para aplicar · Esc para volver",
+        Word::DisplayLanguage => "Idioma de la interfaz",
         Word::Close(CloseWord::Unsaved) => {
             "Los cambios no se han guardado. ¿Guardar antes de cerrar?"
         }

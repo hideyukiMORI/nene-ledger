@@ -44,6 +44,13 @@ pub enum Notice {
     ReadingMemory(crate::reading_memory_notice::ReadingMemoryNotice),
     /// 文字の大きさを変えた。
     Zoom(ZoomLevel),
+    /// 表示言語を替えた（ADR 0011）。文は替えた後の言語 `shown` で出す。
+    Language {
+        /// 替えた後の表示言語。
+        shown: nene_ledger_core::language::Language,
+        /// 決めた希望。
+        choice: nene_ledger_core::language_choice::LanguageChoice,
+    },
     /// 配色を替えた。
     Theme {
         /// 配色の名前。

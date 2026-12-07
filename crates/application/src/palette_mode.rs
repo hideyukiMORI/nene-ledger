@@ -74,6 +74,11 @@ pub enum PaletteMode {
         /// 開いたときの配色の位置。
         original: usize,
     },
+    /// 表示言語の一覧（ADR 0011 の決定 3・5）。`original` は開いたときの希望の、選択肢の中の位置（Esc で戻す先）。
+    Languages {
+        /// 開いたときの希望の位置。
+        original: usize,
+    },
 }
 
 impl PaletteMode {
@@ -81,7 +86,10 @@ impl PaletteMode {
     #[must_use]
     pub fn tries_the_selection(self) -> bool {
         match self {
-            Self::Themes { .. } | Self::Reading { .. } | Self::Candidates { .. } => true,
+            Self::Themes { .. }
+            | Self::Languages { .. }
+            | Self::Reading { .. }
+            | Self::Candidates { .. } => true,
             Self::Commands
             | Self::GoTo
             | Self::Find

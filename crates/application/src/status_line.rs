@@ -5,10 +5,14 @@ use alloc::string::String;
 
 use nene_ledger_core::dialect::Dialect;
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::language::Language;
+use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::line_ending_counts::LineEndingCounts;
 use nene_ledger_core::quoting::Quoting;
 use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::unclosed_quote::UnclosedQuote;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 use crate::columns_notice::ColumnsNotice;
 use crate::document::MAX_COPY_ROWS;
@@ -332,6 +336,7 @@ pub fn notice_status(notice: Notice) -> String {
             String::from("設定を保存できませんでした（この起動の間だけ有効）")
         }
         Notice::Theme { name, position } => theme_status(name, position),
+        Notice::Language { shown, choice } => language_status(shown, choice),
         Notice::Frozen { columns: 0 } => String::from("列の固定を外しました"),
         Notice::Frozen { columns } => {
             format!("左の {columns} 列を固定しました（横に動いても残ります）")
@@ -900,6 +905,25 @@ fn push_grouped(out: &mut String, digits: &str) {
     }
 }
 
+/// 表示言語の希望 `choice` の、言語 `shown` での名前。言語はその言語の自分の名前（どの表示言語でも読める）、OS に従うは
+/// 文言の表から。
+#[must_use]
+pub fn language_choice_name(shown: Language, choice: LanguageChoice) -> &'static str {
+    match choice {
+        LanguageChoice::System => wording::text(shown, Word::FollowSystem),
+        LanguageChoice::Fixed(language) => language.native_name(),
+    }
+}
+
+/// 表示言語を替えた知らせ（替えた後の言語で出す・ADR 0011）。
+fn language_status(shown: Language, choice: LanguageChoice) -> String {
+    format!(
+        "{}: {}",
+        wording::text(shown, Word::DisplayLanguage),
+        language_choice_name(shown, choice)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1373,5 +1397,23 @@ mod tests {
     fn the_cursor_line_counts_from_one() {
         assert_eq!(cursor_status(0, 0), "1 行目 · 1 列目");
         assert_eq!(cursor_status(1_233, 8), "1,234 行目 · 9 列目");
+    }
+
+    /// 表示言語を替えた知らせは、替えた後の言語で出す。言語の名前はその言語の自分の名前（GitHub Issue #784）。
+    #[test]
+    fn the_language_notice_is_written_in_the_new_language() {
+        let notice = |shown, choice| notice_status(Notice::Language { shown, choice });
+        assert_eq!(
+            notice(Language::English, LanguageChoice::Fixed(Language::English)),
+            "Display language: English"
+        );
+        assert_eq!(
+            notice(Language::Japanese, LanguageChoice::System),
+            "表示言語: OS に従う"
+        );
+        assert_eq!(
+            notice(Language::Korean, LanguageChoice::Fixed(Language::Korean)),
+            "표시 언어: 한국어"
+        );
     }
 }

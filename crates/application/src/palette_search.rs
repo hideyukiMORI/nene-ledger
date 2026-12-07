@@ -6,6 +6,7 @@ use alloc::vec::Vec;
 
 use nene_ledger_core::dialect_candidate::DialectCandidate;
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::theme_catalog::SEEDS;
 
 use crate::command_id::CommandId;
@@ -225,6 +226,24 @@ pub fn themes(query: &str) -> Vec<PaletteItem> {
         .collect()
 }
 
+/// 表示言語の候補。何も打たなければ決まった順で全部。打てば、言語の語（`ja`・`zh-hant`）・自分の名前・`system` に含むもの。
+#[must_use]
+pub fn languages(query: &str) -> Vec<PaletteItem> {
+    let wanted = query.trim().to_lowercase();
+    LanguageChoice::ALL
+        .iter()
+        .enumerate()
+        .filter(|(_, choice)| {
+            let name = match choice {
+                LanguageChoice::System => "",
+                LanguageChoice::Fixed(language) => language.native_name(),
+            };
+            choice.keyword().contains(&wanted) || name.to_lowercase().contains(&wanted)
+        })
+        .map(|(position, _)| PaletteItem::Language(position))
+        .collect()
+}
+
 /// 読み方の面 `aspect` の候補。何も打たなければ決まった順で全部。打てば英字の検索語か名前に含むもの。
 /// 区切りの面で英数字でない半角の字を 1 つだけ打てば、その字で区切る候補 1 つ（Issue #67）。
 #[must_use]
@@ -336,6 +355,7 @@ mod tests {
             .filter_map(|item| match item {
                 PaletteItem::Command(command) => Some(*command),
                 PaletteItem::Theme(_)
+                | PaletteItem::Language(_)
                 | PaletteItem::Reading(_)
                 | PaletteItem::Key(_)
                 | PaletteItem::InspectEncoding
@@ -555,6 +575,7 @@ mod tests {
                     PaletteItem::Reading(choice) => Some(choice.name()),
                     PaletteItem::Command(_)
                     | PaletteItem::Theme(_)
+                    | PaletteItem::Language(_)
                     | PaletteItem::Key(_)
                     | PaletteItem::InspectEncoding
                     | PaletteItem::EncodingIssue(_)

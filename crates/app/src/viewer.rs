@@ -50,6 +50,7 @@ use nene_ledger_core::char_advances::CharAdvances;
 use nene_ledger_core::column_split::Splitter;
 use nene_ledger_core::find_query::FindQuery;
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::text_format::TextFormat;
 use std::path::{Path, PathBuf};
 
@@ -1380,7 +1381,10 @@ impl Viewer {
             }
         }
         let current = self.preferences.theme().position();
+        let language = self.preferences.language();
         let open = self.palette.as_mut()?;
+        // パレットの文言と当たり判定は、表と同じ表示言語で（ADR 0011）。
+        open.state_mut().set_language(language);
         let before = open.state().find_options();
         let outcome = palette_outcome(open, intent, view, current);
         // 決めた操作を覚えておく（次に開く一覧の上・GitHub Issue #309）。
@@ -1434,6 +1438,10 @@ impl Viewer {
             | PaletteOutcome::Preview(_)
             | PaletteOutcome::Commit(_)
             | PaletteOutcome::Revert(_)
+            | PaletteOutcome::OpenLanguages
+            | PaletteOutcome::PreviewLanguage(_)
+            | PaletteOutcome::CommitLanguage(_)
+            | PaletteOutcome::RevertLanguage(_)
             | PaletteOutcome::OpenReading(_)
             | PaletteOutcome::PreviewReading(_)
             | PaletteOutcome::CommitReading(_)
@@ -1479,6 +1487,13 @@ impl Viewer {
             PaletteOutcome::Revert(position) => {
                 self.palette = None;
                 self.preferences.preview_theme(ThemeState::at(position));
+            }
+            PaletteOutcome::OpenLanguages => self.open_languages(),
+            PaletteOutcome::PreviewLanguage(position) => self.try_language(position),
+            PaletteOutcome::CommitLanguage(position) => self.commit_language(position),
+            PaletteOutcome::RevertLanguage(position) => {
+                self.palette = None;
+                self.try_language(position);
             }
             PaletteOutcome::OpenReading(aspect) => self.open_reading(aspect),
             PaletteOutcome::PreviewReading(choice) => {
@@ -1694,6 +1709,50 @@ impl Viewer {
         let notice = Notice::Theme {
             name: theme.name(),
             position: theme.position(),
+        };
+        self.notify_saved(notice, saved);
+    }
+
+    /// 表示言語の段へ入る。今の希望（設定）を選んだ状態にする（ADR 0011 の決定 3）。
+    fn open_languages(&mut self) {
+        let current = self.preferences.settings().language().position();
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut().enter_languages(current);
+        }
+    }
+
+    /// 選択肢の `position` 番目の希望の言語を、その場で画面に出す（設定は変えない）。
+    fn try_language(&mut self, position: usize) {
+        let Some(&choice) = LanguageChoice::ALL.get(position) else {
+            return;
+        };
+        self.preferences.preview_language(choice);
+        self.show_language();
+    }
+
+    /// 今の表示言語を、表と開いているパレットに渡す。
+    fn show_language(&mut self) {
+        let language = self.preferences.language();
+        self.document.set_language(language);
+        if let Some(trial) = self.trial.as_mut() {
+            trial.set_language(language);
+        }
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut().set_language(language);
+        }
+    }
+
+    /// 選択肢の `position` 番目の希望に決めて残し、決めた言語で知らせる。
+    fn commit_language(&mut self, position: usize) {
+        self.palette = None;
+        let Some(&choice) = LanguageChoice::ALL.get(position) else {
+            return;
+        };
+        let saved = self.preferences.commit_language(choice);
+        self.show_language();
+        let notice = Notice::Language {
+            shown: self.preferences.language(),
+            choice,
         };
         self.notify_saved(notice, saved);
     }
