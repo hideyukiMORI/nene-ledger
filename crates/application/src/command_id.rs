@@ -14,7 +14,19 @@ use crate::root_command::RootCommand;
 use crate::row_place::RowPlace;
 use crate::selection_mode::SelectionMode;
 use crate::zoom_step::ZoomStep;
+use nene_ledger_core::command_word::CommandWord;
+use nene_ledger_core::edit_command_word::EditCommandWord;
+use nene_ledger_core::file_command_word::FileCommandWord;
+use nene_ledger_core::find_command_word::FindCommandWord;
+use nene_ledger_core::help_command_word::HelpCommandWord;
+use nene_ledger_core::language::Language;
+use nene_ledger_core::move_command_word::MoveCommandWord;
+use nene_ledger_core::reading_command_word::ReadingCommandWord;
+use nene_ledger_core::rows_columns_command_word::RowsColumnsCommandWord;
 use nene_ledger_core::split_kind::SplitKind;
+use nene_ledger_core::view_command_word::ViewCommandWord;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 /// パレットから実行できる操作。閉じた集合で、言語に依らない識別子（表示名は言語ごとの表から引く・ADR 0011）。
 /// 並びは分類（移動・表示・コピー）の固定の順で、何も打たないときの候補の順（Issue #41）。
@@ -142,14 +154,6 @@ pub enum CommandId {
     EditRecord,
 }
 
-/// 詳細ペインの開閉の操作の名前（今の開閉 `detail` で変わる）。
-const fn detail_toggle_name(detail: DetailPane) -> &'static str {
-    match detail {
-        DetailPane::Open => "詳細ペインを閉じる",
-        DetailPane::Closed => "詳細ペインを開く",
-    }
-}
-
 /// カーソルを `step` で動かす意図（選択は畳む）。
 const fn moving(step: CursorStep) -> Intent {
     Intent::Move {
@@ -173,17 +177,229 @@ const EXPORT_KEYWORDS: &[&str] = &[
     "export", "convert", "utf8", "utf-8", "shiftjis", "sjis", "bom", "tsv", "crlf", "quote",
 ];
 
-impl CommandId {
-    /// 見た目の一覧を開く操作（配色・表示言語）の名前。
-    fn look_name(self) -> &'static str {
-        if self == Self::ChooseLanguage {
-            // 日本語を読めない人が探せるよう、英語を添える（操作の名前を文言の表へ移すまで）。
-            "表示言語を選ぶ (Language)…"
-        } else {
-            "配色を選ぶ…"
-        }
-    }
+/// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
+const WORDS: [(CommandId, CommandWord); 59] = [
+    (
+        CommandId::OpenFile,
+        CommandWord::File(FileCommandWord::OpenFile),
+    ),
+    (CommandId::Save, CommandWord::File(FileCommandWord::Save)),
+    (
+        CommandId::Reload,
+        CommandWord::File(FileCommandWord::Reload),
+    ),
+    (
+        CommandId::SaveAs,
+        CommandWord::File(FileCommandWord::SaveAs),
+    ),
+    (
+        CommandId::ExportAs,
+        CommandWord::File(FileCommandWord::ExportAs),
+    ),
+    (
+        CommandId::NewTable,
+        CommandWord::File(FileCommandWord::NewTable),
+    ),
+    (CommandId::Find, CommandWord::Find(FindCommandWord::Find)),
+    (
+        CommandId::FindNext,
+        CommandWord::Find(FindCommandWord::FindNext),
+    ),
+    (
+        CommandId::FindPrevious,
+        CommandWord::Find(FindCommandWord::FindPrevious),
+    ),
+    (
+        CommandId::Replace,
+        CommandWord::Find(FindCommandWord::Replace),
+    ),
+    (
+        CommandId::NextRaggedRow,
+        CommandWord::Find(FindCommandWord::NextRaggedRow),
+    ),
+    (
+        CommandId::PreviousRaggedRow,
+        CommandWord::Find(FindCommandWord::PreviousRaggedRow),
+    ),
+    (
+        CommandId::EncodingIssues,
+        CommandWord::Find(FindCommandWord::EncodingIssues),
+    ),
+    (
+        CommandId::Problems,
+        CommandWord::Find(FindCommandWord::Problems),
+    ),
+    (
+        CommandId::GoToUnclosedQuote,
+        CommandWord::Find(FindCommandWord::GoToUnclosedQuote),
+    ),
+    (CommandId::Undo, CommandWord::Edit(EditCommandWord::Undo)),
+    (CommandId::Redo, CommandWord::Edit(EditCommandWord::Redo)),
+    (CommandId::Copy, CommandWord::Edit(EditCommandWord::Copy)),
+    (CommandId::Cut, CommandWord::Edit(EditCommandWord::Cut)),
+    (
+        CommandId::ToggleReadOnly,
+        CommandWord::Edit(EditCommandWord::ToggleReadOnly),
+    ),
+    (
+        CommandId::InsertRowsAbove,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::InsertRowsAbove),
+    ),
+    (
+        CommandId::InsertRowsBelow,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::InsertRowsBelow),
+    ),
+    (
+        CommandId::AppendRow,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::AppendRow),
+    ),
+    (
+        CommandId::DuplicateRows,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::DuplicateRows),
+    ),
+    (
+        CommandId::DuplicateColumns,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::DuplicateColumns),
+    ),
+    (
+        CommandId::RenameColumn,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::RenameColumn),
+    ),
+    (
+        CommandId::SplitColumn,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::SplitColumn),
+    ),
+    (
+        CommandId::JoinColumns,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::JoinColumns),
+    ),
+    (
+        CommandId::RemoveRows,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::RemoveRows),
+    ),
+    (
+        CommandId::InsertColumnsLeft,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::InsertColumnsLeft),
+    ),
+    (
+        CommandId::InsertColumnsRight,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::InsertColumnsRight),
+    ),
+    (
+        CommandId::RemoveColumns,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::RemoveColumns),
+    ),
+    (
+        CommandId::EditRecord,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::EditRecord),
+    ),
+    (
+        CommandId::TrimExtraCells,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::TrimExtraCells),
+    ),
+    (
+        CommandId::MoveColumnsLeft,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::MoveColumnsLeft),
+    ),
+    (
+        CommandId::MoveColumnsRight,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::MoveColumnsRight),
+    ),
+    (
+        CommandId::ResetColumns,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::ResetColumns),
+    ),
+    (
+        CommandId::ResetWidths,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::ResetWidths),
+    ),
+    (
+        CommandId::FreezeColumns,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::FreezeColumns),
+    ),
+    (
+        CommandId::UnfreezeColumns,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::UnfreezeColumns),
+    ),
+    (
+        CommandId::Top,
+        CommandWord::MoveSelect(MoveCommandWord::Top),
+    ),
+    (
+        CommandId::Bottom,
+        CommandWord::MoveSelect(MoveCommandWord::Bottom),
+    ),
+    (
+        CommandId::GoTo,
+        CommandWord::MoveSelect(MoveCommandWord::GoTo),
+    ),
+    (
+        CommandId::SelectAll,
+        CommandWord::MoveSelect(MoveCommandWord::SelectAll),
+    ),
+    (
+        CommandId::SelectRows,
+        CommandWord::MoveSelect(MoveCommandWord::SelectRows),
+    ),
+    (
+        CommandId::SelectColumns,
+        CommandWord::MoveSelect(MoveCommandWord::SelectColumns),
+    ),
+    (
+        CommandId::ChooseDialect,
+        CommandWord::Reading(ReadingCommandWord::ChooseDialect),
+    ),
+    (
+        CommandId::ChooseEncoding,
+        CommandWord::Reading(ReadingCommandWord::ChooseEncoding),
+    ),
+    (
+        CommandId::ChooseDelimiter,
+        CommandWord::Reading(ReadingCommandWord::ChooseDelimiter),
+    ),
+    (
+        CommandId::ChooseQuoting,
+        CommandWord::Reading(ReadingCommandWord::ChooseQuoting),
+    ),
+    (
+        CommandId::ChooseUnclosedQuote,
+        CommandWord::Reading(ReadingCommandWord::ChooseUnclosedQuote),
+    ),
+    (
+        CommandId::ChooseHeader,
+        CommandWord::Reading(ReadingCommandWord::ChooseHeader),
+    ),
+    (
+        CommandId::ZoomIn,
+        CommandWord::View(ViewCommandWord::ZoomIn),
+    ),
+    (
+        CommandId::ZoomOut,
+        CommandWord::View(ViewCommandWord::ZoomOut),
+    ),
+    (
+        CommandId::ZoomReset,
+        CommandWord::View(ViewCommandWord::ZoomReset),
+    ),
+    (
+        CommandId::ChooseTheme,
+        CommandWord::View(ViewCommandWord::ChooseTheme),
+    ),
+    (
+        CommandId::ChooseLanguage,
+        CommandWord::View(ViewCommandWord::ChooseLanguage),
+    ),
+    (
+        CommandId::ShowKeys,
+        CommandWord::Help(HelpCommandWord::ShowKeys),
+    ),
+    (
+        CommandId::ShowAbout,
+        CommandWord::Help(HelpCommandWord::ShowAbout),
+    ),
+];
 
+impl CommandId {
     fn look_reading(self) -> &'static str {
         if self == Self::ChooseLanguage {
             "ひょうじげんごをえらぶ"
@@ -216,14 +432,6 @@ impl CommandId {
             ZoomStep::Out
         } else {
             ZoomStep::Reset
-        }
-    }
-
-    fn problem_name(self) -> &'static str {
-        if self == Self::EncodingIssues {
-            "文字コードの問題一覧…"
-        } else {
-            "問題の一覧…"
         }
     }
 
@@ -380,70 +588,32 @@ impl CommandId {
         }
     }
 
-    /// 表示名（「対象を＋動詞」の言い切り。次に選ぶものがあれば「…」）。開閉は今の状態で名前が変わる。
-    /// 🔴 表示言語の文言の表（ADR 0011）を入れるまでの仮の日本語。
+    /// 表示名の語（「対象を＋動詞」の言い切り。次に選ぶものがあれば「…」）。開閉は今の状態で語が変わる。
+    #[must_use]
+    pub fn word(self, detail: DetailPane) -> CommandWord {
+        if self == Self::ToggleDetail {
+            return CommandWord::View(match detail {
+                DetailPane::Open => ViewCommandWord::CloseDetail,
+                DetailPane::Closed => ViewCommandWord::OpenDetail,
+            });
+        }
+        // 表に無い操作は無い（試験 `every_command_has_exactly_one_word` が固定する）。
+        WORDS.iter().find(|(command, _)| *command == self).map_or(
+            CommandWord::Help(HelpCommandWord::ShowAbout),
+            |(_, word)| *word,
+        )
+    }
+
+    /// 言語 `language` での表示名（文言の表から・ADR 0011）。
+    #[must_use]
+    pub fn name_in(self, detail: DetailPane, language: Language) -> &'static str {
+        wording::text(language, Word::Command(self.word(detail)))
+    }
+
+    /// 日本語の表示名（検索で、日本語の名前に当てるため）。
     #[must_use]
     pub fn name(self, detail: DetailPane) -> &'static str {
-        match self {
-            Self::Top => "表の先頭に移る",
-            Self::Bottom => "表の末尾に移る",
-            Self::GoTo => "行へ飛ぶ…",
-            Self::SelectAll => "すべてのセルを選ぶ",
-            Self::SelectRows => "行全体を選ぶ",
-            Self::SelectColumns => "列全体を選ぶ",
-            Self::ToggleDetail => detail_toggle_name(detail),
-            Self::ToggleReadOnly => "読み取り専用を切り替える",
-            Self::ZoomIn => "文字を大きくする",
-            Self::ZoomOut => "文字を小さくする",
-            Self::ZoomReset => "文字の大きさを戻す",
-            Self::ChooseTheme | Self::ChooseLanguage => self.look_name(),
-            Self::ChooseDialect => "判別の候補から選んで開き直す…",
-            Self::ChooseEncoding => "文字コードを選んで開き直す…",
-            Self::ChooseDelimiter => "区切りを選んで開き直す…",
-            Self::ChooseQuoting => "引用符の扱いを選んで開き直す…",
-            Self::ChooseUnclosedQuote => "閉じない引用符の読み方を選んで開き直す…",
-            Self::ChooseHeader => "見出しの行を選ぶ…",
-            Self::MoveColumnsLeft => "選んだ列を左へ移す",
-            Self::MoveColumnsRight => "選んだ列を右へ移す",
-            Self::ResetColumns => "列の並びを元に戻す",
-            Self::ResetWidths => "列の幅を元に戻す",
-            Self::FreezeColumns => "カーソルの列まで左に固定する",
-            Self::UnfreezeColumns => "列の固定を外す",
-            Self::Copy => "選んだ範囲をコピーする",
-            Self::Cut => "選んだ範囲を切り取る（貼るまで元は消さない）",
-            Self::Find => "探す（見えている値で）",
-            Self::FindNext => "次を探す",
-            Self::FindPrevious => "前を探す",
-            Self::NextRaggedRow => "次の問題の行へ",
-            Self::PreviousRaggedRow => "前の問題の行へ",
-            Self::GoToUnclosedQuote => "閉じていない引用符の行へ飛ぶ",
-            Self::Replace => "置き換える（探して）",
-            Self::OpenFile => "ファイルを開く…",
-            Self::Save => "変えた所を保存する",
-            Self::Reload => "ファイルを読み直す",
-            Self::SaveAs => "名前を付けて保存する",
-            Self::ExportAs => "形式を変えて書き出す…",
-            Self::NewTable => "新しい表を作る",
-            Self::Undo => "元に戻す",
-            Self::Redo => "やり直す",
-            Self::InsertRowsAbove => "上に行を足す",
-            Self::InsertRowsBelow => "下に行を足す",
-            Self::AppendRow => "末尾に行を足す",
-            Self::DuplicateRows => "行を複製する（すぐ下に同じ値の行を足す）",
-            Self::DuplicateColumns => "列を複製する（すぐ右に同じ値の列を足す）",
-            Self::RenameColumn => "列の名前を変える（見出しをその場で直す）",
-            Self::SplitColumn => "列を分割する…",
-            Self::JoinColumns => "列を結合する…",
-            Self::RemoveRows => "行を消す",
-            Self::InsertColumnsLeft => "左に列を足す",
-            Self::InsertColumnsRight => "右に列を足す",
-            Self::RemoveColumns => "列を消す",
-            Self::EditRecord => "この行を元の文字のまま直す",
-            Self::TrimExtraCells => "この行の見出しより後ろのセルを消す",
-            Self::ShowKeys => "キーの一覧を見る…",
-            Self::Problems | Self::EncodingIssues => self.problem_name(),
-            Self::ShowAbout => "このアプリについて…",
-        }
+        self.name_in(detail, Language::Japanese)
     }
 
     /// 名前の読み（ひらがな）。ローマ字はここから機械で作る。開閉はどちらの語でも当たるよう両方を持つ。
@@ -863,5 +1033,130 @@ mod tests {
             Some(Intent::Zoom(ZoomStep::Reset))
         );
         assert_eq!(CommandId::Copy.keys(), Some("Ctrl+C"));
+    }
+
+    /// どの操作も、名前の語の表に 1 度だけ載っている（GitHub Issue #786）。
+    #[test]
+    fn every_command_has_exactly_one_word() {
+        for command in CommandId::ALL {
+            let listed = WORDS.iter().filter(|(one, _)| *one == command).count();
+            let wanted = usize::from(command != CommandId::ToggleDetail);
+            assert_eq!(listed, wanted, "{command:?}");
+        }
+        // 同じ語を 2 つの操作に使っていない。
+        for (command, word) in WORDS {
+            let same = WORDS.iter().filter(|(_, other)| *other == word).count();
+            assert_eq!(same, 1_usize, "{command:?}");
+        }
+    }
+
+    /// 文言の表へ移す前の日本語の名前（開閉で変わる「詳細ペイン」を除く 59 個）。
+    const BEFORE: [(CommandId, &str); 59] = [
+        (CommandId::OpenFile, "ファイルを開く…"),
+        (CommandId::Save, "変えた所を保存する"),
+        (CommandId::Reload, "ファイルを読み直す"),
+        (CommandId::SaveAs, "名前を付けて保存する"),
+        (CommandId::ExportAs, "形式を変えて書き出す…"),
+        (CommandId::NewTable, "新しい表を作る"),
+        (CommandId::Find, "探す（見えている値で）"),
+        (CommandId::FindNext, "次を探す"),
+        (CommandId::FindPrevious, "前を探す"),
+        (CommandId::Replace, "置き換える（探して）"),
+        (CommandId::NextRaggedRow, "次の問題の行へ"),
+        (CommandId::PreviousRaggedRow, "前の問題の行へ"),
+        (CommandId::EncodingIssues, "文字コードの問題一覧…"),
+        (CommandId::Problems, "問題の一覧…"),
+        (CommandId::GoToUnclosedQuote, "閉じていない引用符の行へ飛ぶ"),
+        (CommandId::Undo, "元に戻す"),
+        (CommandId::Redo, "やり直す"),
+        (CommandId::Copy, "選んだ範囲をコピーする"),
+        (
+            CommandId::Cut,
+            "選んだ範囲を切り取る（貼るまで元は消さない）",
+        ),
+        (CommandId::ToggleReadOnly, "読み取り専用を切り替える"),
+        (CommandId::InsertRowsAbove, "上に行を足す"),
+        (CommandId::InsertRowsBelow, "下に行を足す"),
+        (CommandId::AppendRow, "末尾に行を足す"),
+        (
+            CommandId::DuplicateRows,
+            "行を複製する（すぐ下に同じ値の行を足す）",
+        ),
+        (
+            CommandId::DuplicateColumns,
+            "列を複製する（すぐ右に同じ値の列を足す）",
+        ),
+        (
+            CommandId::RenameColumn,
+            "列の名前を変える（見出しをその場で直す）",
+        ),
+        (CommandId::SplitColumn, "列を分割する…"),
+        (CommandId::JoinColumns, "列を結合する…"),
+        (CommandId::RemoveRows, "行を消す"),
+        (CommandId::InsertColumnsLeft, "左に列を足す"),
+        (CommandId::InsertColumnsRight, "右に列を足す"),
+        (CommandId::RemoveColumns, "列を消す"),
+        (CommandId::EditRecord, "この行を元の文字のまま直す"),
+        (
+            CommandId::TrimExtraCells,
+            "この行の見出しより後ろのセルを消す",
+        ),
+        (CommandId::MoveColumnsLeft, "選んだ列を左へ移す"),
+        (CommandId::MoveColumnsRight, "選んだ列を右へ移す"),
+        (CommandId::ResetColumns, "列の並びを元に戻す"),
+        (CommandId::ResetWidths, "列の幅を元に戻す"),
+        (CommandId::FreezeColumns, "カーソルの列まで左に固定する"),
+        (CommandId::UnfreezeColumns, "列の固定を外す"),
+        (CommandId::Top, "表の先頭に移る"),
+        (CommandId::Bottom, "表の末尾に移る"),
+        (CommandId::GoTo, "行へ飛ぶ…"),
+        (CommandId::SelectAll, "すべてのセルを選ぶ"),
+        (CommandId::SelectRows, "行全体を選ぶ"),
+        (CommandId::SelectColumns, "列全体を選ぶ"),
+        (CommandId::ChooseDialect, "判別の候補から選んで開き直す…"),
+        (CommandId::ChooseEncoding, "文字コードを選んで開き直す…"),
+        (CommandId::ChooseDelimiter, "区切りを選んで開き直す…"),
+        (CommandId::ChooseQuoting, "引用符の扱いを選んで開き直す…"),
+        (
+            CommandId::ChooseUnclosedQuote,
+            "閉じない引用符の読み方を選んで開き直す…",
+        ),
+        (CommandId::ChooseHeader, "見出しの行を選ぶ…"),
+        (CommandId::ZoomIn, "文字を大きくする"),
+        (CommandId::ZoomOut, "文字を小さくする"),
+        (CommandId::ZoomReset, "文字の大きさを戻す"),
+        (CommandId::ChooseTheme, "配色を選ぶ…"),
+        (CommandId::ChooseLanguage, "表示言語を選ぶ (Language)…"),
+        (CommandId::ShowKeys, "キーの一覧を見る…"),
+        (CommandId::ShowAbout, "このアプリについて…"),
+    ];
+
+    /// 文言の表へ移す前の日本語の名前と、1 字も変わっていない（GitHub Issue #786）。
+    #[test]
+    fn the_japanese_names_are_the_ones_before_the_table() {
+        assert_eq!(BEFORE.len() + 1, CommandId::ALL.len());
+        for (command, name) in BEFORE {
+            assert_eq!(command.name(DetailPane::Open), name, "{command:?}");
+        }
+    }
+
+    #[test]
+    fn names_follow_the_language() {
+        let name = |command: CommandId, language| command.name_in(DetailPane::Closed, language);
+        assert_eq!(name(CommandId::Save, Language::English), "Save changes");
+        assert_eq!(
+            name(CommandId::ToggleDetail, Language::English),
+            "Open detail pane"
+        );
+        assert_eq!(
+            name(CommandId::RemoveRows, Language::TraditionalChinese),
+            "刪除列"
+        );
+        assert_eq!(
+            name(CommandId::RemoveRows, Language::SimplifiedChinese),
+            "删除行"
+        );
+        assert_eq!(name(CommandId::Undo, Language::Korean), "실행 취소");
+        assert_eq!(name(CommandId::Undo, Language::Spanish), "Deshacer");
     }
 }

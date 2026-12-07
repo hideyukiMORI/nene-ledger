@@ -877,9 +877,10 @@ impl<'state> PalettePainter<'state> {
         }
         let mut left = row.origin().x().saturating_add(self.px(TEXT_INSET));
         let (name, aside) = match item {
-            PaletteItem::Command(command) => {
-                (String::from(command.name(detail)), command_aside(command))
-            }
+            PaletteItem::Command(command) => (
+                String::from(command.name_in(detail, self.palette.language())),
+                command_aside(command),
+            ),
             PaletteItem::Reading(choice) => (choice.name(), self.reading_aside(choice)),
             PaletteItem::Candidate(candidate) => {
                 let choice = ReadingChoice::dialect(candidate.dialect());

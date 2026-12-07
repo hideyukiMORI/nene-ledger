@@ -332,7 +332,7 @@ impl Viewer {
             return;
         }
         self.pending_save = Some(request);
-        self.palette = Some(OpenPalette::new(
+        self.palette = Some(self.opened(
             CommandPalette::open_roundtrip_warning(
                 count,
                 nene_ledger_application::write_kind::WriteKind::Save,
@@ -387,10 +387,7 @@ impl Viewer {
         {
             let colors = self.preferences.theme().palette();
             let initial = suggested_entry(self.reader.path());
-            self.palette = Some(OpenPalette::new(
-                CommandPalette::open_save_as(initial),
-                colors,
-            ));
+            self.palette = Some(self.opened(CommandPalette::open_save_as(initial), colors));
         }
     }
 
@@ -437,10 +434,7 @@ impl Viewer {
     fn choose_export_target(&mut self, format: ExportFormat, _view: WindowView) {
         let colors = self.preferences.theme().palette();
         let initial = suggested_export_entry(self.reader.path(), format.extension());
-        self.palette = Some(OpenPalette::new(
-            CommandPalette::open_export_to(initial, format),
-            colors,
-        ));
+        self.palette = Some(self.opened(CommandPalette::open_export_to(initial, format), colors));
     }
 
     /// `path` へ、形式 `format` で書き出しを裏で始める。始められなければ理由を知らせる。
@@ -516,7 +510,7 @@ impl Viewer {
         self.inspection_number = number;
         let mut state = CommandPalette::open();
         state.enter_encoding(EncodingListing::new(target, (number, 0)));
-        self.palette = Some(OpenPalette::new(state, self.preferences.theme().palette()));
+        self.palette = Some(self.opened(state, self.preferences.theme().palette()));
         let inspection = EncodingInspection::new(
             (number, self.document.content_revision()),
             &self.reader,
@@ -727,7 +721,7 @@ impl Viewer {
             return;
         }
         self.pending_export = Some((format, destination));
-        self.palette = Some(OpenPalette::new(
+        self.palette = Some(self.opened(
             CommandPalette::open_roundtrip_warning(
                 count,
                 nene_ledger_application::write_kind::WriteKind::Export,
@@ -1067,7 +1061,7 @@ impl Viewer {
         palette.set_scope(self.document.scope_find_to_selection());
         // 検索の欄から Ctrl+H で置換の欄へ切り替えたときのために、前に置き換えた文字を入れておく（GitHub Issue #187）。
         palette.set_replacement(&self.replacement);
-        self.palette = Some(OpenPalette::new(palette, colors));
+        self.palette = Some(self.opened(palette, colors));
     }
 
     /// パレットを開く意図（検索・置換・飛ぶ先・操作の一覧）なら開いて `true`。開いたときの配色でパレットを描く
@@ -1088,9 +1082,9 @@ impl Viewer {
                 self.open_find();
             }
         } else if intent == Intent::OpenGoTo {
-            self.palette = Some(OpenPalette::new(CommandPalette::open_go_to(), colors));
+            self.palette = Some(self.opened(CommandPalette::open_go_to(), colors));
         } else if intent == Intent::OpenPalette {
-            self.palette = Some(OpenPalette::new(
+            self.palette = Some(self.opened(
                 CommandPalette::open_with_recent(&self.recent_commands),
                 colors,
             ));
@@ -1112,7 +1106,7 @@ impl Viewer {
         let mut palette = CommandPalette::open_replace(&text, &self.replacement, options);
         // 列全体を選んで開いたら、その列だけを置き換える（説明文を巻き込まない・GitHub Issue #411）。
         palette.set_scope(self.document.scope_find_to_selection());
-        self.palette = Some(OpenPalette::new(palette, colors));
+        self.palette = Some(self.opened(palette, colors));
     }
 
     /// 置換の欄で Enter（カーソルのセルを置き換えて次へ・欄は開いたまま）か Alt+A（`all`・欄を閉じて全部を数える）。
@@ -1711,6 +1705,16 @@ impl Viewer {
             position: theme.position(),
         };
         self.notify_saved(notice, saved);
+    }
+
+    /// 開くパレット。文言と当たり判定が表と同じ表示言語になるよう、開くときに言語を渡す（ADR 0011）。
+    fn opened(
+        &self,
+        mut state: CommandPalette,
+        colors: nene_ledger_core::palette::Palette,
+    ) -> OpenPalette {
+        state.set_language(self.preferences.language());
+        OpenPalette::new(state, colors)
     }
 
     /// 表示言語の段へ入る。今の希望（設定）を選んだ状態にする（ADR 0011 の決定 3）。

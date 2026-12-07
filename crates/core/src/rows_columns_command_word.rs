@@ -1,0 +1,72 @@
+//! 操作の名前の語：行と列（FR-034・ADR 0011 の決定 2）。
+
+/// 「行と列」の区分の操作の名前。閉じた集合。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RowsColumnsCommandWord {
+    /// 「上に行を足す」。
+    InsertRowsAbove,
+    /// 「下に行を足す」。
+    InsertRowsBelow,
+    /// 「末尾に行を足す」。
+    AppendRow,
+    /// 「行を複製する（すぐ下に同じ値の行を足す）」。
+    DuplicateRows,
+    /// 「列を複製する（すぐ右に同じ値の列を足す）」。
+    DuplicateColumns,
+    /// 「列の名前を変える（見出しをその場で直す）」。
+    RenameColumn,
+    /// 「列を分割する…」。
+    SplitColumn,
+    /// 「列を結合する…」。
+    JoinColumns,
+    /// 「行を消す」。
+    RemoveRows,
+    /// 「左に列を足す」。
+    InsertColumnsLeft,
+    /// 「右に列を足す」。
+    InsertColumnsRight,
+    /// 「列を消す」。
+    RemoveColumns,
+    /// 「この行を元の文字のまま直す」。
+    EditRecord,
+    /// 「この行の見出しより後ろのセルを消す」。
+    TrimExtraCells,
+    /// 「選んだ列を左へ移す」。
+    MoveColumnsLeft,
+    /// 「選んだ列を右へ移す」。
+    MoveColumnsRight,
+    /// 「列の並びを元に戻す」。
+    ResetColumns,
+    /// 「列の幅を元に戻す」。
+    ResetWidths,
+    /// 「カーソルの列まで左に固定する」。
+    FreezeColumns,
+    /// 「列の固定を外す」。
+    UnfreezeColumns,
+}
+
+impl RowsColumnsCommandWord {
+    /// 全部の語。
+    pub const ALL: [Self; 20] = [
+        Self::InsertRowsAbove,
+        Self::InsertRowsBelow,
+        Self::AppendRow,
+        Self::DuplicateRows,
+        Self::DuplicateColumns,
+        Self::RenameColumn,
+        Self::SplitColumn,
+        Self::JoinColumns,
+        Self::RemoveRows,
+        Self::InsertColumnsLeft,
+        Self::InsertColumnsRight,
+        Self::RemoveColumns,
+        Self::EditRecord,
+        Self::TrimExtraCells,
+        Self::MoveColumnsLeft,
+        Self::MoveColumnsRight,
+        Self::ResetColumns,
+        Self::ResetWidths,
+        Self::FreezeColumns,
+        Self::UnfreezeColumns,
+    ];
+}

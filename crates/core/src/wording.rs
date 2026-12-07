@@ -26,13 +26,32 @@ mod tests {
 
     use super::*;
     use crate::close_word::CloseWord;
+    use crate::command_word::CommandWord;
+    use crate::edit_command_word::EditCommandWord;
+    use crate::file_command_word::FileCommandWord;
+    use crate::find_command_word::FindCommandWord;
+    use crate::help_command_word::HelpCommandWord;
+    use crate::move_command_word::MoveCommandWord;
+    use crate::reading_command_word::ReadingCommandWord;
+    use crate::rows_columns_command_word::RowsColumnsCommandWord;
     use crate::split_kind::SplitKind;
+    use crate::view_command_word::ViewCommandWord;
 
     /// 全部の語（まとまりごとの `ALL` をつなぐ。まとまりを足したら、ここにも足す）。
     fn words() -> Vec<Word> {
         let mut all = Vec::from([Word::FollowSystem, Word::TryHint, Word::DisplayLanguage]);
         all.extend(CloseWord::ALL.map(Word::Close));
         all.extend(SplitKind::ALL.map(Word::Split));
+        all.extend(FileCommandWord::ALL.map(|word| Word::Command(CommandWord::File(word))));
+        all.extend(FindCommandWord::ALL.map(|word| Word::Command(CommandWord::Find(word))));
+        all.extend(EditCommandWord::ALL.map(|word| Word::Command(CommandWord::Edit(word))));
+        all.extend(
+            RowsColumnsCommandWord::ALL.map(|word| Word::Command(CommandWord::RowsColumns(word))),
+        );
+        all.extend(MoveCommandWord::ALL.map(|word| Word::Command(CommandWord::MoveSelect(word))));
+        all.extend(ReadingCommandWord::ALL.map(|word| Word::Command(CommandWord::Reading(word))));
+        all.extend(ViewCommandWord::ALL.map(|word| Word::Command(CommandWord::View(word))));
+        all.extend(HelpCommandWord::ALL.map(|word| Word::Command(CommandWord::Help(word))));
         all
     }
 
@@ -86,6 +105,24 @@ mod tests {
             let japanese = shown.first().copied().unwrap_or("");
             let others = shown.iter().skip(1).filter(|one| **one == japanese).count();
             assert_eq!(others, 0_usize, "{word:?}");
+        }
+    }
+
+    #[test]
+    fn a_command_that_opens_a_list_ends_with_an_ellipsis_in_every_language() {
+        // 次に選ぶものがある操作は「…」で終わる。どの言語でも同じ。
+        let commands = words()
+            .into_iter()
+            .filter(|word| matches!(word, Word::Command(_)));
+        for word in commands {
+            let opens = text(Language::Japanese, word).ends_with('…');
+            for language in Language::ALL {
+                assert_eq!(
+                    text(language, word).ends_with('…'),
+                    opens,
+                    "{language:?} {word:?}"
+                );
+            }
         }
     }
 }
