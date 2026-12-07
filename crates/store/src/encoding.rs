@@ -142,4 +142,52 @@ mod tests {
             assert!(encoded("日本😀𠮷", encoding).is_some());
         }
     }
+
+    /// 2 バイトの組が `encoding_rs` の `Shift_JIS` で 1 字に復号できるか。
+    fn decodes(pair: [u8; 2]) -> bool {
+        let (text, replaced) = SHIFT_JIS.decode_without_bom_handling(&pair);
+        !replaced && text.chars().count() == 1
+    }
+
+    /// `encoding_rs` の `Shift_JIS` が復号する 2 バイトの組を、core の見分け（CP932 の拡張かどうか）で数える（JP-01・ADR 0015 の
+    /// 決定 5）。
+    #[test]
+    fn the_pairs_outside_the_cp932_extensions_are_counted() {
+        use nene_ledger_core::shift_jis_extension::ShiftJisExtension;
+        let pairs: Vec<[u8; 2]> = (0x81_u8..=0xFC)
+            .flat_map(|lead| (0x40_u8..=0xFC).map(move |trail| [lead, trail]))
+            .filter(|pair| decodes(*pair))
+            .collect();
+        let count = |kind: Option<ShiftJisExtension>| {
+            pairs
+                .iter()
+                .filter(|[lead, trail]| ShiftJisExtension::of_pair(*lead, *trail) == kind)
+                .count()
+        };
+        // 拡張でない組の 6,879 は、JIS X 0208 の文字の数（非漢字 524・第 1 水準 2,965・第 2 水準 3,390）と同じ。
+        assert_eq!(count(None), 6879_usize);
+        assert_eq!(count(Some(ShiftJisExtension::NecRow13)), 83_usize);
+        assert_eq!(count(Some(ShiftJisExtension::NecSelectedIbm)), 374_usize);
+        assert_eq!(count(Some(ShiftJisExtension::Ibm)), 388_usize);
+        assert_eq!(count(Some(ShiftJisExtension::UserDefined)), 1880_usize);
+        assert_eq!(pairs.len(), 9604_usize);
+    }
+
+    /// 決定 5 の【要確認】: 表の違いで揉める位置が、`encoding_rs` でどの字になるか。
+    #[test]
+    fn the_disputed_positions_decode_to_these_characters() {
+        let decoded = |bytes: &[u8]| -> Vec<u32> {
+            let (text, _) = SHIFT_JIS.decode_without_bom_handling(bytes);
+            text.chars().map(u32::from).collect()
+        };
+        // どれも Windows の CP932 の側の字（JIS の表なら U+301C・U+2016・U+2212・U+2014・U+00A5・U+203E）。
+        assert_eq!(decoded(&[0x81, 0x60]), [0xFF5E_u32]);
+        assert_eq!(decoded(&[0x81, 0x61]), [0x2225_u32]);
+        assert_eq!(decoded(&[0x81, 0x7C]), [0xFF0D_u32]);
+        assert_eq!(decoded(&[0x81, 0x5C]), [0x2015_u32]);
+        assert_eq!(decoded(&[0x5C]), [0x5C_u32]);
+        assert_eq!(decoded(&[0x7E]), [0x7E_u32]);
+        // 1 バイトの 0x80 は U+0080 になる（core はこれも拡張として数える）。
+        assert_eq!(decoded(&[0x80]), [0x80_u32]);
+    }
 }

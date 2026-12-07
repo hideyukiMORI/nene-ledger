@@ -2421,3 +2421,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 初回の実行で既存の試験が 1 件落ちた。「知らない版」の例に `version = 4` を使っていたためで、版 4 を足したので例を版 5 に替えた（試験の意図は同じ）。
 - `cargo test --locked -p nene-ledger-application` は 643 件成功（642 → 643）。adapters-x11 は 7 件（6 → 7）。`make test-windows` で Windows のターゲットの application 643 件・adapters-windows 11 件（9 → 11）成功。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制は Win32 を呼ぶ関数 1 つの `#[expect(unsafe_code, reason = "RS-010: …")]`（下の PR に書く）。ゲートの緩和は無い。
 - 確かめていないこと：施主の実機が返す地域名そのもの（試験は「名前が返る」ことだけを見る）・画面での切り替え（まだ無い）・版 4 のファイルを古い exe に読ませたときの実際の見え。機能の状態は変えていない。
+
+## 198. CP932 の拡張を見分ける規則（2026-12-07・GitHub Issue #780）
+
+- JP-01・OPEN-09・FR-002・ARC-003/007・RS-002/007・QLT-008/012・ADR0015（決定 5 と実装補足）。core に `shift_jis_extension`（`ShiftJisExtension::first_in`・`of_pair`）を足した。`no_std` のまま・依存の追加なし。**画面にはつないでいない。**
+- core の試験 4 件：JIS だけの列（16 区の最初・84 区の最後・`0x8160`・半角カナ・ASCII）に拡張が無い／5 種類の拡張が位置つきで見つかる（`①`・`㈱`・`髙` の 2 つの符号・外字・`0x80`）／字の 2 バイト目を先頭として読まない・2 バイト目になれないバイトが続く先頭を 1 バイトとして飛ばす・先頭で終わる列／拡張の隣の区（14・85〜88・93〜94 区）は拡張でない。
+- store の試験 2 件（`encoding_rs` と突き合わせ）：1 字に復号できる 2 バイトの組 9,604 のうち、拡張でない組が **6,879（JIS X 0208 の文字の数と同じ）**、拡張が 83・374・388・1,880／揉める 7 つの位置がどの字に復号されるか（ADR 0015 の実装補足に書いた）。
+- 変異確認：13 区の終わりを `0x9F` から `0xA0` にすると core の試験が 1 件落ち、`0xEE` を拡張から外すと store の数の試験が落ちた。戻して成功を確かめた。
+- `cargo test --locked -p nene-ledger-core` 327 件（323 → 327）・store 23 件（21 → 23）成功。`make test-windows` で Windows のターゲットは core 327 件・store 22 件成功（store は OS で試験の数が違う）。`make lint`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
+- 確かめていないこと：JIS X 0208 の版の違い（1978・1983・1990）・JIS X 0213。機能の状態は変えていない（JP-01 は選ぶ手段が無いので `未着手` のまま）。
