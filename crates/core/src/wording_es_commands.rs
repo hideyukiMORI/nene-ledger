@@ -43,8 +43,8 @@ const fn find(word: FindCommandWord) -> &'static str {
         FindCommandWord::FindNext => "Buscar siguiente",
         FindCommandWord::FindPrevious => "Buscar anterior",
         FindCommandWord::Replace => "Buscar y reemplazar",
-        FindCommandWord::NextRaggedRow => "Ir a la siguiente fila con problemas",
-        FindCommandWord::PreviousRaggedRow => "Ir a la fila con problemas anterior",
+        FindCommandWord::NextRaggedRow => "Ir a la fila siguiente con problemas",
+        FindCommandWord::PreviousRaggedRow => "Ir a la fila anterior con problemas",
         FindCommandWord::EncodingIssues => "Problemas de codificación…",
         FindCommandWord::Problems => "Problemas…",
         FindCommandWord::GoToUnclosedQuote => "Ir a la fila con comillas sin cerrar",
@@ -67,12 +67,14 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
     match word {
         RowsColumnsCommandWord::InsertRowsAbove => "Insertar fila arriba",
         RowsColumnsCommandWord::InsertRowsBelow => "Insertar fila abajo",
-        RowsColumnsCommandWord::AppendRow => "Añadir fila al final",
-        RowsColumnsCommandWord::DuplicateRows => "Duplicar filas (añade copias justo debajo)",
+        RowsColumnsCommandWord::AppendRow => "Agregar fila al final",
+        RowsColumnsCommandWord::DuplicateRows => "Duplicar filas (agrega copias justo debajo)",
         RowsColumnsCommandWord::DuplicateColumns => {
-            "Duplicar columnas (añade copias justo a la derecha)"
+            "Duplicar columnas (agrega copias justo a la derecha)"
         }
-        RowsColumnsCommandWord::RenameColumn => "Renombrar columna (editar el encabezado)",
+        RowsColumnsCommandWord::RenameColumn => {
+            "Cambiar el nombre de la columna (editar el encabezado)"
+        }
         RowsColumnsCommandWord::SplitColumn => "Dividir columna…",
         RowsColumnsCommandWord::JoinColumns => "Unir columnas…",
         RowsColumnsCommandWord::RemoveRows => "Eliminar filas",
@@ -81,14 +83,14 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::RemoveColumns => "Eliminar columnas",
         RowsColumnsCommandWord::EditRecord => "Editar esta fila como texto sin procesar",
         RowsColumnsCommandWord::TrimExtraCells => {
-            "Eliminar las celdas de esta fila que sobran tras el encabezado"
+            "Eliminar las celdas sobrantes de esta fila (más allá del encabezado)"
         }
         RowsColumnsCommandWord::MoveColumnsLeft => "Mover las columnas a la izquierda",
         RowsColumnsCommandWord::MoveColumnsRight => "Mover las columnas a la derecha",
         RowsColumnsCommandWord::ResetColumns => "Restablecer el orden de las columnas",
         RowsColumnsCommandWord::ResetWidths => "Restablecer el ancho de las columnas",
-        RowsColumnsCommandWord::FreezeColumns => "Fijar columnas hasta el cursor",
-        RowsColumnsCommandWord::UnfreezeColumns => "Liberar columnas",
+        RowsColumnsCommandWord::FreezeColumns => "Inmovilizar columnas hasta la del cursor",
+        RowsColumnsCommandWord::UnfreezeColumns => "Movilizar columnas",
     }
 }
 
@@ -110,7 +112,7 @@ const fn reading(word: ReadingCommandWord) -> &'static str {
         ReadingCommandWord::ChooseDialect => "Reabrir con un formato detectado…",
         ReadingCommandWord::ChooseEncoding => "Reabrir con otra codificación…",
         ReadingCommandWord::ChooseDelimiter => "Reabrir con otro delimitador…",
-        ReadingCommandWord::ChooseQuoting => "Reabrir con otra regla de comillas…",
+        ReadingCommandWord::ChooseQuoting => "Reabrir con otro tratamiento de las comillas…",
         ReadingCommandWord::ChooseUnclosedQuote => {
             "Reabrir con otra lectura de las comillas sin cerrar…"
         }
@@ -123,8 +125,8 @@ const fn view(word: ViewCommandWord) -> &'static str {
     match word {
         ViewCommandWord::CloseDetail => "Cerrar el panel de detalle",
         ViewCommandWord::OpenDetail => "Abrir el panel de detalle",
-        ViewCommandWord::ZoomIn => "Agrandar el texto",
-        ViewCommandWord::ZoomOut => "Reducir el texto",
+        ViewCommandWord::ZoomIn => "Aumentar el tamaño del texto",
+        ViewCommandWord::ZoomOut => "Reducir el tamaño del texto",
         ViewCommandWord::ZoomReset => "Restablecer el tamaño del texto",
         ViewCommandWord::ChooseTheme => "Elegir tema de color…",
         ViewCommandWord::ChooseLanguage => "Elegir idioma (Language)…",

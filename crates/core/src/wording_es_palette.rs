@@ -41,12 +41,12 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
 const fn heading(word: PaletteHeadingWord) -> &'static str {
     match word {
         PaletteHeadingWord::Recent => "Usados recientemente",
-        PaletteHeadingWord::Frequent => "Uso frecuente",
+        PaletteHeadingWord::Frequent => "Usados con frecuencia",
         PaletteHeadingWord::File => "Archivo",
         PaletteHeadingWord::Find => "Buscar y reemplazar",
-        PaletteHeadingWord::Edit => "Editar",
+        PaletteHeadingWord::Edit => "Edición",
         PaletteHeadingWord::RowsColumns => "Filas y columnas",
-        PaletteHeadingWord::MoveSelect => "Mover y seleccionar",
+        PaletteHeadingWord::MoveSelect => "Desplazamiento y selección",
         PaletteHeadingWord::Reading => "Lectura y codificación (si el texto sale ilegible)",
         PaletteHeadingWord::View => "Ver",
         PaletteHeadingWord::Help => "Ayuda",
@@ -57,13 +57,11 @@ const fn heading(word: PaletteHeadingWord) -> &'static str {
 const fn field(word: PaletteFieldWord) -> &'static str {
     match word {
         PaletteFieldWord::Commands => {
-            "Escribe lo que quieres hacer (p. ej.: save, replace, encoding)"
+            "Escriba lo que desea hacer (p. ej.: guardar, reemplazar, codificación)"
         }
         PaletteFieldWord::GoTo => "Número de fila (p. ej.: 1200; con columna: 1200,3)",
         PaletteFieldWord::Find => "Texto a buscar (Enter: siguiente, Shift+Enter: anterior)",
-        PaletteFieldWord::SavePath => {
-            "Ruta del archivo donde guardar (p. ej.: /srv/data/tabla.csv)"
-        }
+        PaletteFieldWord::SavePath => "Ruta del archivo de destino (p. ej.: /srv/data/tabla.csv)",
         PaletteFieldWord::ExportPath => {
             "Ruta del archivo de exportación (p. ej.: /srv/data/tabla-export.csv)"
         }
@@ -73,9 +71,9 @@ const fn field(word: PaletteFieldWord) -> &'static str {
         PaletteFieldWord::RoundtripExport => {
             "¿Continuar exportando? (↑ ↓ para elegir, Enter para confirmar)"
         }
-        PaletteFieldWord::Export => "Elige el formato de exportación (↑ ↓ línea · ← → valor)",
+        PaletteFieldWord::Export => "Elija el formato de exportación (↑ ↓ línea · ← → valor)",
         PaletteFieldWord::Keys => {
-            "Filtra por tecla o nombre de comando (p. ej.: ctrl, shift, copy)"
+            "Filtrar por tecla o nombre de comando (p. ej.: ctrl, shift, copiar)"
         }
         PaletteFieldWord::About => "Acerca de esta aplicación (Esc para cerrar)",
         PaletteFieldWord::Problems => "Problemas (Enter para ir a la primera fila)",
@@ -84,7 +82,7 @@ const fn field(word: PaletteFieldWord) -> &'static str {
         }
         PaletteFieldWord::Themes => "Nombre del tema en letras latinas (p. ej.: solarized)",
         PaletteFieldWord::Candidates => {
-            "Filtra con letras latinas (p. ej.: tab, comma). Mejor puntuación primero"
+            "Filtrar con letras latinas (p. ej.: tab, comma). Mejor puntuación primero"
         }
     }
 }
@@ -103,16 +101,16 @@ const fn columns(word: PaletteColumnsWord) -> &'static str {
         }
         PaletteColumnsWord::Join => "Texto delimitador para unir (puede quedar vacío)",
         PaletteColumnsWord::SplitHint => {
-            "Enter: añade columnas a la derecha (queda la original) · Tab: {0}"
+            "Enter: agrega columnas a la derecha (la original se conserva) · Tab: {0}"
         }
         PaletteColumnsWord::JoinHint => {
-            "Enter añade a la derecha la unión de las columnas elegidas (las originales quedan)"
+            "Enter: agrega a la derecha la unión de las columnas elegidas (las originales se conservan)"
         }
         PaletteColumnsWord::SplitEmpty => {
-            "Escribe para ver aquí cómo se dividen las filas visibles"
+            "Escriba para ver aquí cómo se dividen las filas visibles"
         }
         PaletteColumnsWord::JoinEmpty => {
-            "Si no escribes un delimitador, las columnas se unen tal cual"
+            "Si no escribe un delimitador, las columnas se unen tal cual"
         }
     }
 }
@@ -120,19 +118,19 @@ const fn columns(word: PaletteColumnsWord) -> &'static str {
 /// 探す段と置換の段の文。
 const fn find(word: PaletteFindWord) -> &'static str {
     match word {
-        PaletteFindWord::MatchCase => "May./min.",
+        PaletteFindWord::MatchCase => "Mayúsculas",
         PaletteFindWord::WholeCell => "Celda entera",
         PaletteFindWord::Regex => "Regex",
-        PaletteFindWord::MatchWidth => "Coincidir ancho",
-        PaletteFindWord::MatchKana => "Coincidir kana",
+        PaletteFindWord::MatchWidth => "Distinguir ancho",
+        PaletteFindWord::MatchKana => "Distinguir kana",
         PaletteFindWord::FindLabel => "Buscar",
         PaletteFindWord::ReplaceLabel => "Reemplazar por",
         PaletteFindWord::FindText => "Texto a buscar",
         PaletteFindWord::ReplaceText => "Texto de reemplazo (vacío para borrar las coincidencias)",
         PaletteFindWord::BrokenRegex => "Expresión regular no válida",
-        PaletteFindWord::ReplaceScoped => "{0} · Enter reemplazar y seguir · Alt+A todo",
+        PaletteFindWord::ReplaceScoped => "{0} · Enter: reemplazar y seguir · Alt+A: todo",
         PaletteFindWord::ReplaceKeys => {
-            "Enter reemplazar y seguir · Alt+A todo · Tab cambiar de campo"
+            "Enter: reemplazar y seguir · Alt+A: todo · Tab: cambiar de campo"
         }
     }
 }
@@ -143,7 +141,7 @@ const fn hint(word: PaletteHintWord) -> &'static str {
         PaletteHintWord::TryTheme => "Enter para aplicar · Esc para volver · Probando: {0}",
         PaletteHintWord::TryReopen => "Enter para reabrir · Esc para volver · Probando: {0}",
         PaletteHintWord::ExportTurn => {
-            "Enter o ← → cambia el valor · El archivo actual no se modifica"
+            "Enter o ← → cambian el valor · El archivo actual no se modifica"
         }
         PaletteHintWord::ExportChoose => {
             "Enter elige dónde exportar · El archivo actual no se modifica"
@@ -151,19 +149,19 @@ const fn hint(word: PaletteHintWord) -> &'static str {
         PaletteHintWord::RoundtripCells => {
             "Celdas que pueden cambiar al releer: {0} (yen, línea superior, etc.)"
         }
-        PaletteHintWord::GoToHelp => "Escribe el número de fila (con columna: 1200,3)",
+        PaletteHintWord::GoToHelp => "Escriba el número de fila (con columna: 1200,3)",
         PaletteHintWord::GoToRow => "Enter para ir a la fila {0}",
         PaletteHintWord::GoToCell => "Enter para ir a la fila {0} · columna {1}",
         PaletteHintWord::Overwrite => {
-            "Este archivo ya existe. Enter de nuevo: sobrescribir · Esc: cancelar"
+            "El archivo ya existe. Enter de nuevo: sobrescribir · Esc: cancelar"
         }
         PaletteHintWord::SaveHere => {
-            "Enter para guardar en esta ruta (el dialecto y la codificación no cambian)"
+            "Enter para guardar en esta ruta (el formato y la codificación no cambian)"
         }
         PaletteHintWord::ExportHere => "Enter para exportar ({0})",
-        PaletteHintWord::NoMatch => "No hay {1} que coincida con “{0}”",
+        PaletteHintWord::NoMatch => "No hay {1} que coincida con «{0}»",
         PaletteHintWord::Planned => {
-            "“{0}” aún no está disponible (previsto para una versión futura)"
+            "«{0}» aún no está disponible (previsto para una versión futura)"
         }
     }
 }
@@ -177,7 +175,7 @@ const fn row(word: PaletteRowWord) -> &'static str {
         PaletteRowWord::Kind => "tipo",
         PaletteRowWord::Problem => "problema",
         PaletteRowWord::Language => "idioma",
-        PaletteRowWord::Candidate => "candidato",
+        PaletteRowWord::Candidate => "opción",
         PaletteRowWord::Light => "Claro",
         PaletteRowWord::Dark => "Oscuro",
         PaletteRowWord::CurrentTheme => "Tema actual · {0}",
@@ -201,12 +199,12 @@ const fn reading(word: PaletteReadingWord) -> &'static str {
             "Leer hasta el final como una sola celda (predeterminado, RFC 4180)"
         }
         PaletteReadingWord::UnclosedLiteral => {
-            "Leer la comilla sin cerrar como texto (después se divide con normalidad)"
+            "Leer las comillas sin cerrar como texto (después se divide con normalidad)"
         }
         PaletteReadingWord::NoHeader => "Sin encabezado",
         PaletteReadingWord::HeaderOne => "La fila {0} es el encabezado",
         PaletteReadingWord::HeaderRange => "Las filas {0}–{1} son el encabezado",
-        PaletteReadingWord::QuoteRfc => "\"\" dentro de comillas es una comilla (RFC 4180)",
+        PaletteReadingWord::QuoteRfc => "\"\" dentro de comillas representa una comilla (RFC 4180)",
         PaletteReadingWord::QuoteSingle => "Encerrar entre comillas simples (')",
         PaletteReadingWord::QuoteOther => "Encerrar entre {0}; {0}{0} escribe {0}",
         PaletteReadingWord::QuoteBackslash => "Escapar con \\ dentro de comillas",
@@ -222,17 +220,17 @@ const fn reading(word: PaletteReadingWord) -> &'static str {
 const fn aspect(word: PaletteAspectWord) -> &'static str {
     match word {
         PaletteAspectWord::FilterDelimiter => {
-            "Filtra con letras latinas o escribe un delimitador (p. ej.: tab, #)"
+            "Filtrar con letras latinas o escribir un delimitador (p. ej.: tab, #)"
         }
-        PaletteAspectWord::FilterEncoding => "Filtra con letras latinas (p. ej.: sjis, utf8)",
-        PaletteAspectWord::FilterQuoting => "Filtra con letras latinas (p. ej.: single)",
-        PaletteAspectWord::FilterHeader => "Filtra por número de fila (p. ej.: 2, 2-3)",
-        PaletteAspectWord::FilterUnclosed => "Filtra con letras latinas (p. ej.: literal)",
+        PaletteAspectWord::FilterEncoding => "Filtrar con letras latinas (p. ej.: sjis, utf8)",
+        PaletteAspectWord::FilterQuoting => "Filtrar con letras latinas (p. ej.: single)",
+        PaletteAspectWord::FilterHeader => "Filtrar por número de fila (p. ej.: 2, 2-3)",
+        PaletteAspectWord::FilterUnclosed => "Filtrar con letras latinas (p. ej.: literal)",
         PaletteAspectWord::Encoding => "codificación",
         PaletteAspectWord::Delimiter => "delimitador",
-        PaletteAspectWord::Quoting => "tratamiento de comillas",
+        PaletteAspectWord::Quoting => "tratamiento de las comillas",
         PaletteAspectWord::HeaderRow => "fila de encabezado",
-        PaletteAspectWord::UnclosedQuote => "lectura de comilla sin cerrar",
+        PaletteAspectWord::UnclosedQuote => "lectura de las comillas sin cerrar",
         PaletteAspectWord::NoteUtf8 => "Estándar en la mayoría de las herramientas",
         PaletteAspectWord::NoteUtf8Bom => "UTF-8 que Excel puede abrir",
         PaletteAspectWord::NoteShiftJis => "Japonés de Windows y Excel",
@@ -254,7 +252,7 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Describe => "{0} · {1} · {2} · Comillas: {3}",
         PaletteExportWord::Encoding => "Codificación",
         PaletteExportWord::Delimiter => "Delimitador",
-        PaletteExportWord::LineBreak => "Fin de línea",
+        PaletteExportWord::LineBreak => "Salto de línea",
         PaletteExportWord::Quotes => "Comillas",
         PaletteExportWord::Write => "Exportar en este formato…",
     }
@@ -265,11 +263,11 @@ const fn key(word: PaletteKeyWord) -> &'static str {
     match word {
         PaletteKeyWord::MoveCursor => "Mover el cursor",
         PaletteKeyWord::ExtendSelection => "Ampliar la selección",
-        PaletteKeyWord::Page => "Mover una pantalla",
+        PaletteKeyWord::Page => "Desplazarse una pantalla",
         PaletteKeyWord::RowEnds => "Ir a los extremos de la fila",
-        PaletteKeyWord::ExtendClick => "Ampliar la selección hasta la celda pulsada",
-        PaletteKeyWord::AddRange => "Añadir un rango separado",
-        PaletteKeyWord::Sideways => "Desplazar en horizontal",
+        PaletteKeyWord::ExtendClick => "Ampliar la selección hasta la celda en la que se hace clic",
+        PaletteKeyWord::AddRange => "Agregar un rango separado",
+        PaletteKeyWord::Sideways => "Desplazarse en horizontal",
         PaletteKeyWord::WheelZoom => "Cambiar el tamaño del texto",
         PaletteKeyWord::NextTheme => "Probar el tema siguiente",
         PaletteKeyWord::PreviousTheme => "Probar el tema anterior",
@@ -284,7 +282,7 @@ const fn key(word: PaletteKeyWord) -> &'static str {
         PaletteKeyWord::ClearCell => "Vaciar la celda",
         PaletteKeyWord::BreakLine => "Insertar un salto de línea en la celda",
         PaletteKeyWord::FillSelection => "Escribir en todas las celdas de la selección",
-        PaletteKeyWord::Advance => "Confirmar y mover a la derecha, izquierda o arriba",
+        PaletteKeyWord::Advance => "Confirmar e ir a la derecha, a la izquierda o arriba",
     }
 }
 
@@ -319,10 +317,10 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
         PaletteEncodingWord::IssueRoundtrip => {
             "Fila {0} · Columna {1} · Cambia el carácter: «{2}» U+{3}"
         }
-        PaletteEncodingWord::FirstPage => "A los primeros 100",
-        PaletteEncodingWord::PreviousPage => "A los 100 anteriores",
-        PaletteEncodingWord::NextPage => "A los 100 siguientes",
-        PaletteEncodingWord::LastPage => "A los últimos 100",
+        PaletteEncodingWord::FirstPage => "Ir a los 100 primeros",
+        PaletteEncodingWord::PreviousPage => "Ir a los 100 anteriores",
+        PaletteEncodingWord::NextPage => "Ir a los 100 siguientes",
+        PaletteEncodingWord::LastPage => "Ir a los 100 últimos",
         PaletteEncodingWord::ContinueSave => {
             "¿Continuar guardando como {0}? (↑ ↓ · Enter para confirmar)"
         }
@@ -341,22 +339,22 @@ const fn repair(word: PaletteRepairWord) -> &'static str {
         PaletteRepairWord::Mapping => "Reemplazo sugerido «{0}» U+{1} · diferencia de asignación",
         PaletteRepairWord::NoCandidate => "Sin reemplazo sugerido",
         PaletteRepairWord::DifferentCharacter => {
-            "Es un carácter distinto. Comprueba que signifique lo mismo"
+            "Es un carácter distinto. Compruebe que signifique lo mismo"
         }
         PaletteRepairWord::KeepWithUtf8 => {
-            "Para conservar el carácter, exporta en otro formato como UTF-8"
+            "Para conservar el carácter, exporte en otro formato con UTF-8"
         }
         PaletteRepairWord::ReceiverDiffers => {
-            "Ten en cuenta que el carácter puede variar según el receptor"
+            "Tenga en cuenta que el carácter puede variar según el destinatario"
         }
         PaletteRepairWord::FirstOnly => {
-            "Solo el primer carácter con problema. Tras corregir, revisa antes de guardar"
+            "Solo el primer carácter con problemas. Tras corregir, revise antes de guardar"
         }
         PaletteRepairWord::CopyCandidate => {
-            "Ctrl+C copia la sugerencia · Editar o buscar y reemplazar tras Esc"
+            "Ctrl+C copia la sugerencia · Para editar o reemplazar, primero Esc"
         }
         PaletteRepairWord::MoveOnly => {
-            "Enter solo va al lugar. Editar o buscar y reemplazar tras Esc"
+            "Enter solo va a la celda. Para editar o reemplazar, primero Esc"
         }
     }
 }
@@ -365,28 +363,28 @@ const fn repair(word: PaletteRepairWord) -> &'static str {
 const fn structure(word: PaletteStructureWord) -> &'static str {
     match word {
         PaletteStructureWord::Columns => "El número de columnas difiere del encabezado",
-        PaletteStructureWord::UnclosedQuote => "Comilla sin cerrar",
+        PaletteStructureWord::UnclosedQuote => "Comillas sin cerrar",
         PaletteStructureWord::InvalidEncoding => "Bytes ilegibles con la codificación",
-        PaletteStructureWord::TrailingQuote => "Texto después de una comilla de cierre",
+        PaletteStructureWord::TrailingQuote => "Texto después de las comillas de cierre",
         PaletteStructureWord::Unasked => "La estructura se comprobará cuando el índice esté listo",
         PaletteStructureWord::Counting => "Comprobando la estructura…",
         PaletteStructureWord::Stale => {
-            "El archivo cambió desde fuera. Pulsa F5 para volver a leerlo"
+            "El archivo cambió fuera de la aplicación. Presione F5 para recargarlo"
         }
         PaletteStructureWord::Failed => {
-            "No se pudo comprobar la estructura. Vuelve a leer e inténtalo de nuevo"
+            "No se pudo comprobar la estructura. Recargue el archivo e inténtelo de nuevo"
         }
         PaletteStructureWord::Edited => {
             "Hay cambios sin guardar. La estructura se comprobará tras guardar"
         }
         PaletteStructureWord::PartialUnknown => {
-            "Revisión parcial · Columnas del encabezado desconocidas, sin comparar"
+            "Comprobación parcial · Columnas del encabezado desconocidas, sin comparar"
         }
         PaletteStructureWord::PartialUnknownSkipped => {
-            "Revisión parcial · Columnas del encabezado desconocidas, sin comparar · Filas sin leer: {0}"
+            "Comprobación parcial · Columnas del encabezado desconocidas, sin comparar · Filas sin leer: {0}"
         }
         PaletteStructureWord::PartialLong => {
-            "Revisión parcial · Filas largas no leídas por completo: {0}"
+            "Comprobación parcial · Filas largas no leídas por completo: {0}"
         }
         PaletteStructureWord::NoProblems => "No se encontraron problemas de estructura",
         PaletteStructureWord::Keys => {

@@ -8,15 +8,19 @@ pub(crate) const fn text(word: StatusWord) -> &'static str {
         StatusWord::IndexWaiting => "Preparando el índice",
         StatusWord::IndexRunning => "Indexando {0}%",
         StatusWord::IndexRunningQuote => {
-            "Indexando {0}% · puede que la comilla del byte {1} no esté cerrada"
+            "Indexando {0}% · posibles comillas sin cerrar en el byte {1}"
         }
         StatusWord::IndexStopping => "Deteniendo la indexación (en {0}%)",
         StatusWord::IndexFailed => "No se pudo crear el índice",
         StatusWord::IndexCancelled => "Indexación cancelada",
-        StatusWord::UnclosedRow => "La comilla de la fila {0} no está cerrada (byte {1})",
-        StatusWord::UnclosedRowLiteral => "La comilla sin cerrar de la fila {0} se lee como texto",
-        StatusWord::UnclosedByte => "La comilla del byte {0} no está cerrada (última fila)",
-        StatusWord::UnclosedByteLiteral => "La comilla sin cerrar del byte {0} se lee como texto",
+        StatusWord::UnclosedRow => "Comillas sin cerrar en la fila {0} (byte {1})",
+        StatusWord::UnclosedRowLiteral => {
+            "Las comillas sin cerrar de la fila {0} se leen como texto"
+        }
+        StatusWord::UnclosedByte => "Comillas sin cerrar en el byte {0} (última fila)",
+        StatusWord::UnclosedByteLiteral => {
+            "Las comillas sin cerrar del byte {0} se leen como texto"
+        }
         StatusWord::Records => "Filas: {0}",
         StatusWord::DataRecords => "Filas de datos: {0} (encabezado: {1})",
         StatusWord::DataRecordsPreamble => "Filas de datos: {0} (encabezado: {1} · preámbulo: {2})",

@@ -29,8 +29,12 @@ pub(crate) const fn text(word: TableWord) -> &'static str {
 const fn hint(word: TableHintWord) -> &'static str {
     match word {
         TableHintWord::PaletteHint => "F1 · Ctrl+Shift+P: lista de comandos",
-        TableHintWord::Entering => "Escribiendo · Enter confirmar · Esc cancelar · F2 modo edición",
-        TableHintWord::Editing => "Editando · Enter confirmar · Esc cancelar · F2 modo escritura",
+        TableHintWord::Entering => {
+            "Escribiendo · Enter: confirmar · Esc: cancelar · F2: modo edición"
+        }
+        TableHintWord::Editing => {
+            "Editando · Enter: confirmar · Esc: cancelar · F2: modo escritura"
+        }
         TableHintWord::MenuLabel => "≡ Menú",
         TableHintWord::ReadOnly => "{0} (solo lectura)",
         TableHintWord::MoveColumns => "Suelte para mover las columnas aquí (Esc para cancelar)",
@@ -49,9 +53,7 @@ const fn hint(word: TableHintWord) -> &'static str {
         TableHintWord::RowRange => "Filas 1–{0}",
         TableHintWord::GoToRange => "{0} · Columnas 1–{1}",
         TableHintWord::RowsUpTo => "La última fila es la {0} (Enter va a la última fila)",
-        TableHintWord::ColumnsUpTo => {
-            "La última columna es la {0} (Enter va a la del extremo derecho)"
-        }
+        TableHintWord::ColumnsUpTo => "La última columna es la {0} (Enter va a la última columna)",
     }
 }
 
@@ -75,8 +77,8 @@ const fn find(word: TableFindWord) -> &'static str {
         TableFindWord::NoRagged => "No se encontraron filas que coincidan",
         TableFindWord::NoShape => "Se desconoce el número de columnas del encabezado",
         TableFindWord::NoUnclosedQuote => "No hay comillas sin cerrar",
-        TableFindWord::OptionCase => "distinguir mayúsculas",
-        TableFindWord::OptionWholeCell => "celda completa",
+        TableFindWord::OptionCase => "distinguir mayúsculas y minúsculas",
+        TableFindWord::OptionWholeCell => "celda entera",
         TableFindWord::OptionRegex => "expresión regular",
         TableFindWord::OptionWidth => "distinguir ancho",
         TableFindWord::OptionsOn => "{0} (activado: {1})",
@@ -89,20 +91,22 @@ const fn find(word: TableFindWord) -> &'static str {
 const fn replace(word: TableReplaceWord) -> &'static str {
     match word {
         TableReplaceWord::GuideReady => {
-            "Celdas a reemplazar: {0} · Enter reemplazar · Esc cancelar"
+            "Celdas a reemplazar: {0} · Enter: reemplazar · Esc: cancelar"
         }
         TableReplaceWord::GuideCountingPercent => {
-            "Contando las celdas a reemplazar… {0}% · Esc cancelar"
+            "Contando las celdas a reemplazar… {0}% · Esc: cancelar"
         }
-        TableReplaceWord::GuideCounting => "Contando las celdas a reemplazar… · Esc cancelar",
+        TableReplaceWord::GuideCounting => "Contando las celdas a reemplazar… · Esc: cancelar",
         TableReplaceWord::GuideReplaced => {
             "Celdas reemplazadas: {0} · Ctrl+Z en la tabla para deshacer"
         }
         TableReplaceWord::NoMatchingCells => "No hay celdas que coincidan",
         TableReplaceWord::TooMany => {
-            "Son más de 1 000 000 de celdas; no se reemplaza (reduzca el rango o las condiciones)"
+            "Más de un millón de celdas; no se reemplaza (reduzca el rango o las condiciones)"
         }
-        TableReplaceWord::Changed => "La tabla cambió durante el recuento (pulse Alt+A otra vez)",
+        TableReplaceWord::Changed => {
+            "La tabla cambió durante el recuento (presione Alt+A otra vez)"
+        }
         TableReplaceWord::Stopped => "Reemplazo cancelado",
         TableReplaceWord::Failed => "No se pudo leer el archivo; reemplazo cancelado",
         TableReplaceWord::StatusReady => {
@@ -112,11 +116,11 @@ const fn replace(word: TableReplaceWord) -> &'static str {
             "Contando las celdas a reemplazar… {0}% (Esc para cancelar)"
         }
         TableReplaceWord::StatusCounting => "Contando las celdas a reemplazar… (Esc para cancelar)",
-        TableReplaceWord::Variant => "Celdas que también coinciden con variantes como “{0}”: {1}",
+        TableReplaceWord::Variant => "Celdas que también coinciden con variantes como «{0}»: {1}",
         TableReplaceWord::Erase => "El reemplazo está vacío; se borrará el texto coincidente",
-        TableReplaceWord::Whole => "“{0}”→“{1}” celdas: {2}",
-        TableReplaceWord::WholeOthers => "“{0}”→“{1}” celdas: {2} · otros pares: {3}",
-        TableReplaceWord::Partial => "Celdas que cambian solo en parte: {0}, p. ej. “{1}”→“{2}”",
+        TableReplaceWord::Whole => "«{0}»→«{1}» celdas: {2}",
+        TableReplaceWord::WholeOthers => "«{0}»→«{1}» celdas: {2} · otros pares: {3}",
+        TableReplaceWord::Partial => "Celdas que cambian solo en parte: {0}, p. ej. «{1}»→«{2}»",
     }
 }
 
@@ -125,7 +129,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
     match word {
         TableDetailWord::CloseHint => "Ctrl+Shift+U para cerrar",
         TableDetailWord::EditingHint => {
-            "Editando · Enter confirmar · Alt+Enter salto de línea · Esc cancelar"
+            "Editando · Enter: confirmar · Alt+Enter: salto de línea · Esc: cancelar"
         }
         TableDetailWord::OriginalRow => "Fila original",
         TableDetailWord::OutOfView => "〈La fila del cursor está fuera del área visible〉",
@@ -134,14 +138,16 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::EmptyCell => "〈Celda vacía〉",
         TableDetailWord::MoreLines => "〈Más líneas: {0}〉",
         TableDetailWord::RowTooWide => {
-            "{0} (columnas: {1} · encabezado: {2} · elimínelas con Ctrl+Shift+P «extra cell»)"
+            "{0} (columnas: {1} · encabezado: {2} · Ctrl+Shift+P «sobrantes» para eliminarlas)"
         }
         TableDetailWord::RowWidthDiffers => {
             "{0} (el número de columnas difiere: {1} · encabezado: {2})"
         }
         TableDetailWord::Characters => "Caracteres: {0}",
         TableDetailWord::BytesIn => "Bytes en {0}: {1}",
-        TableDetailWord::Unrepresentable => "Contiene «{1}» U+{2}, que {0} no puede representar",
+        TableDetailWord::Unrepresentable => {
+            "Contiene «{1}» U+{2}, que no se puede representar en {0}"
+        }
         TableDetailWord::JsonPretty => "JSON (con formato)",
     }
 }
@@ -150,7 +156,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
 const fn mark(word: TableMarkWord) -> &'static str {
     match word {
         TableMarkWord::LineBreak => "salto de línea",
-        TableMarkWord::Tab => "tabulador",
+        TableMarkWord::Tab => "tabulación",
         TableMarkWord::IdeographicSpace => "espacio de ancho completo",
         TableMarkWord::NoBreakSpace => "espacio de no separación",
         TableMarkWord::ZeroWidth => "carácter de ancho cero",
@@ -165,20 +171,20 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::PreviewSplit => "Dividida en filas: {0} · celdas: {1}",
         TableRecordWord::PreviewExpected => "{0} (encabezado: {1})",
         TableRecordWord::CellRange => "{0}–{1}",
-        TableRecordWord::CutWithTotal => "Cortado en 1 MiB (fila completa: {0})",
-        TableRecordWord::CutUnknown => "Cortado en 1 MiB (la fila supera 1 MiB)",
+        TableRecordWord::CutWithTotal => "Truncada en 1 MiB (fila completa: {0})",
+        TableRecordWord::CutUnknown => "Truncada en 1 MiB (la fila supera 1 MiB)",
         TableRecordWord::NoSource => {
-            "Una fila añadida no tiene texto original. Guarde primero y luego edítela"
+            "Una fila agregada no tiene texto original. Guarde primero y edítela después"
         }
         TableRecordWord::NeedsSave => {
-            "Esta fila o el orden de las columnas tiene cambios. Guarde primero y luego edite la fila original"
+            "Esta fila o el orden de las columnas tienen cambios. Guarde primero y edite después la fila original"
         }
         TableRecordWord::Unread => "No se pudo leer la fila original",
         TableRecordWord::TooLong => {
-            "Una fila larga no se puede editar entera. Si una comilla no se cierra, vuelva a abrir con «leer como texto»"
+            "Una fila tan larga no se puede editar entera. Si hay comillas sin cerrar, reabra el archivo leyéndolas como texto"
         }
         TableRecordWord::Malformed => {
-            "Hay bytes ilegibles. Elija de nuevo la codificación y luego edite"
+            "Hay bytes ilegibles. Vuelva a elegir la codificación antes de editar"
         }
         TableRecordWord::Applied => {
             "Se volvió a leer la fila original (filas: {0}) · Ctrl+Z para deshacer"
@@ -189,10 +195,10 @@ const fn record(word: TableRecordWord) -> &'static str {
 /// 引数なしの起動の入口。
 const fn start(word: TableStartWord) -> &'static str {
     match word {
-        TableStartWord::Heading => "¿Cómo quiere empezar?",
+        TableStartWord::Heading => "¿Cómo desea empezar?",
         TableStartWord::NewTable => "Crear una tabla nueva",
         TableStartWord::OpenFile => "Abrir un archivo…",
-        TableStartWord::Keys => "Tab elegir · Enter confirmar · Esc tabla nueva",
+        TableStartWord::Keys => "Tab: elegir · Enter: confirmar · Esc: tabla nueva",
         TableStartWord::ArgumentHint => "Para abrir un archivo, indíquelo como argumento",
     }
 }
