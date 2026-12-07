@@ -29,8 +29,8 @@ pub(crate) const fn text(word: TableWord) -> &'static str {
 const fn hint(word: TableHintWord) -> &'static str {
     match word {
         TableHintWord::PaletteHint => "F1 · Ctrl+Shift+P for all commands",
-        TableHintWord::Entering => "Entering · Enter confirm · Esc cancel · F2 to edit mode",
-        TableHintWord::Editing => "Editing · Enter confirm · Esc cancel · F2 to entry mode",
+        TableHintWord::Entering => "Entering · Enter confirm · Esc cancel · F2 for edit mode",
+        TableHintWord::Editing => "Editing · Enter confirm · Esc cancel · F2 for entry mode",
         TableHintWord::MenuLabel => "≡ Menu",
         TableHintWord::ReadOnly => "{0} (read-only)",
         TableHintWord::MoveColumns => "Release to move the columns here (Esc to cancel)",
@@ -48,8 +48,8 @@ const fn hint(word: TableHintWord) -> &'static str {
         TableHintWord::CountingRows => "Counting the rows",
         TableHintWord::RowRange => "Rows 1–{0}",
         TableHintWord::GoToRange => "{0} · Columns 1–{1}",
-        TableHintWord::RowsUpTo => "The last row is {0} (Enter goes to the last row)",
-        TableHintWord::ColumnsUpTo => "The last column is {0} (Enter goes to the rightmost column)",
+        TableHintWord::RowsUpTo => "The last row is {0} (Enter to go there)",
+        TableHintWord::ColumnsUpTo => "The last column is {0} (Enter to go there)",
     }
 }
 
@@ -62,15 +62,15 @@ const fn find(word: TableFindWord) -> &'static str {
         TableFindWord::ColumnSpan => "{0}–{1} (columns: {2})",
         TableFindWord::NotFound => "Not found",
         TableFindWord::Wrapped => "Found after wrapping around the table",
-        TableFindWord::Stopped => "Stopped searching",
-        TableFindWord::Failed => "Could not read the file; stopped searching",
-        TableFindWord::NothingToRepeat => "Nothing to find again",
-        TableFindWord::BrokenPattern => "The regular expression is not valid",
+        TableFindWord::Stopped => "Search stopped",
+        TableFindWord::Failed => "Couldn't read the file, so the search stopped",
+        TableFindWord::NothingToRepeat => "No previous search to repeat",
+        TableFindWord::BrokenPattern => "The regular expression isn't valid",
         TableFindWord::HeaderProblem => "There is a problem in header row {0}",
         TableFindWord::EditedStructure => {
-            "There are unsaved changes. The check runs again after saving"
+            "There are unsaved changes. The check will run again after you save"
         }
-        TableFindWord::NoRagged => "No matching rows were found",
+        TableFindWord::NoRagged => "No matching rows found",
         TableFindWord::NoShape => "The number of header columns is unknown",
         TableFindWord::NoUnclosedQuote => "There are no unclosed quotes",
         TableFindWord::OptionCase => "match case",
@@ -97,8 +97,8 @@ const fn replace(word: TableReplaceWord) -> &'static str {
             "More than 1,000,000 cells, so nothing is replaced (narrow the range or the conditions)"
         }
         TableReplaceWord::Changed => "The table changed while counting (press Alt+A again)",
-        TableReplaceWord::Stopped => "Replacing was cancelled",
-        TableReplaceWord::Failed => "Could not read the file; replacing was cancelled",
+        TableReplaceWord::Stopped => "Replacing stopped",
+        TableReplaceWord::Failed => "Couldn't read the file, so replacing stopped",
         TableReplaceWord::StatusReady => {
             "Cells to replace: {0}{1} (Enter to replace · Esc to cancel)"
         }
@@ -110,7 +110,7 @@ const fn replace(word: TableReplaceWord) -> &'static str {
         TableReplaceWord::Erase => "The replacement is empty, so the matched text is deleted",
         TableReplaceWord::Whole => "“{0}”→“{1}” cells: {2}",
         TableReplaceWord::WholeOthers => "“{0}”→“{1}” cells: {2} · other pairs: {3}",
-        TableReplaceWord::Partial => "Cells changed only in part: {0}, e.g. “{1}”→“{2}”",
+        TableReplaceWord::Partial => "Cells only partly changed: {0}, e.g. “{1}”→“{2}”",
     }
 }
 
@@ -133,7 +133,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::RowWidthDiffers => "{0} (column count differs: {1} · header: {2})",
         TableDetailWord::Characters => "Characters: {0}",
         TableDetailWord::BytesIn => "Bytes in {0}: {1}",
-        TableDetailWord::Unrepresentable => "Contains “{1}” U+{2}, which {0} cannot represent",
+        TableDetailWord::Unrepresentable => "Contains “{1}” U+{2}, which {0} can't represent",
         TableDetailWord::JsonPretty => "JSON (shown formatted)",
     }
 }
@@ -163,12 +163,12 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::NeedsSave => {
             "This row or the column order has changes. Save first, then edit the original row"
         }
-        TableRecordWord::Unread => "Could not read the original row",
+        TableRecordWord::Unread => "Couldn't read the original row",
         TableRecordWord::TooLong => {
-            "A long row cannot be edited as a whole. If a quote is unclosed, reopen with “read as text”"
+            "This row is too long to edit as a whole. If a quote is unclosed, reopen with unclosed quotes read as text"
         }
         TableRecordWord::Malformed => {
-            "There are unreadable bytes. Choose the encoding again, then edit"
+            "Some bytes can't be read. Choose a different encoding, then edit"
         }
         TableRecordWord::Applied => "Re-read the original row (rows: {0}) · Ctrl+Z to undo",
     }
@@ -181,6 +181,8 @@ const fn start(word: TableStartWord) -> &'static str {
         TableStartWord::NewTable => "Create a new table",
         TableStartWord::OpenFile => "Open a file…",
         TableStartWord::Keys => "Tab select · Enter confirm · Esc new table",
-        TableStartWord::ArgumentHint => "Pass a file as an argument to open it",
+        TableStartWord::ArgumentHint => {
+            "To open a file at startup, pass its path on the command line"
+        }
     }
 }

@@ -428,7 +428,7 @@ mod tests {
             vec![
                 (String::from("“980”→“990” cells: 3"), false),
                 (
-                    String::from("Cells changed only in part: 3, e.g. “29800”→“29900”"),
+                    String::from("Cells only partly changed: 3, e.g. “29800”→“29900”"),
                     true
                 ),
             ]

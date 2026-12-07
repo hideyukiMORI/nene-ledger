@@ -44,10 +44,10 @@ const fn hint(word: TableHintWord) -> &'static str {
         TableHintWord::Exporting => "正在导出…（Esc 取消）",
         TableHintWord::ExportingPercent => "正在导出… {0}%（Esc 取消）",
         TableHintWord::CountingRows => "正在统计行数",
-        TableHintWord::RowRange => "1〜{0} 行",
-        TableHintWord::GoToRange => "{0} · 1〜{1} 列",
-        TableHintWord::RowsUpTo => "最多到第 {0} 行（Enter 跳到最后一行）",
-        TableHintWord::ColumnsUpTo => "最多到第 {0} 列（Enter 跳到最右边的列）",
+        TableHintWord::RowRange => "1～{0} 行",
+        TableHintWord::GoToRange => "{0} · 1～{1} 列",
+        TableHintWord::RowsUpTo => "最多到第 {0} 行（Enter 转到最后一行）",
+        TableHintWord::ColumnsUpTo => "最多到第 {0} 列（Enter 转到最右边的列）",
     }
 }
 
@@ -56,17 +56,17 @@ const fn find(word: TableFindWord) -> &'static str {
     match word {
         TableFindWord::ScopeColumns => "范围：{0}",
         TableFindWord::ScopeRow => "范围：第 {0} 行 × {1}",
-        TableFindWord::ScopeRows => "范围：第 {0}〜{1} 行 × {2}",
-        TableFindWord::ColumnSpan => "{0}〜{1}（{2} 列）",
+        TableFindWord::ScopeRows => "范围：第 {0}～{1} 行 × {2}",
+        TableFindWord::ColumnSpan => "{0}～{1}（{2} 列）",
         TableFindWord::NotFound => "未找到",
-        TableFindWord::Wrapped => "已从表的另一端继续找到",
+        TableFindWord::Wrapped => "已从表格另一端继续找到",
         TableFindWord::Stopped => "已停止查找",
         TableFindWord::Failed => "无法读取文件，已停止查找",
         TableFindWord::NothingToRepeat => "没有可继续查找的内容",
-        TableFindWord::BrokenPattern => "无法解析正则表达式",
+        TableFindWord::BrokenPattern => "正则表达式有误",
         TableFindWord::HeaderProblem => "表头第 {0} 行有问题",
         TableFindWord::EditedStructure => "有未保存的更改。保存后将重新检查",
-        TableFindWord::NoRagged => "未找到符合的行",
+        TableFindWord::NoRagged => "未找到符合条件的行",
         TableFindWord::NoShape => "表头的列数未知",
         TableFindWord::NoUnclosedQuote => "没有未闭合的引号",
         TableFindWord::OptionCase => "区分大小写",
@@ -85,10 +85,10 @@ const fn replace(word: TableReplaceWord) -> &'static str {
         TableReplaceWord::GuideReady => "将替换 {0} 个单元格 · Enter 替换 · Esc 取消",
         TableReplaceWord::GuideCountingPercent => "正在统计要替换的单元格… {0}% · Esc 取消",
         TableReplaceWord::GuideCounting => "正在统计要替换的单元格… · Esc 取消",
-        TableReplaceWord::GuideReplaced => "已替换 {0} 个单元格 · 在表中按 Ctrl+Z 撤销",
+        TableReplaceWord::GuideReplaced => "已替换 {0} 个单元格 · 在表格中按 Ctrl+Z 撤销",
         TableReplaceWord::NoMatchingCells => "没有匹配的单元格",
         TableReplaceWord::TooMany => "超过 100 万个单元格，不进行替换（请缩小范围或条件）",
-        TableReplaceWord::Changed => "统计期间表已更改（请再按 Alt+A）",
+        TableReplaceWord::Changed => "统计期间表格已更改（请再按 Alt+A）",
         TableReplaceWord::Stopped => "已取消替换",
         TableReplaceWord::Failed => "无法读取文件，已取消替换",
         TableReplaceWord::StatusReady => "将替换 {0} 个单元格{1}（Enter 替换 · Esc 取消）",
@@ -110,15 +110,15 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::OriginalRow => "原始行",
         TableDetailWord::OutOfView => "〈光标所在行在可见范围之外〉",
         TableDetailWord::Missing => "〈此行没有此列的单元格〉",
-        TableDetailWord::NoRows => "〈表中没有行（只有表头）〉",
+        TableDetailWord::NoRows => "〈表格中没有行（只有表头）〉",
         TableDetailWord::EmptyCell => "〈空单元格〉",
         TableDetailWord::MoreLines => "〈还有 {0} 行〉",
         TableDetailWord::RowTooWide => {
-            "{0}（{1} 列，表头为 {2} 列 · 可用 Ctrl+Shift+P“extra cell”删除）"
+            "{0}（{1} 列，表头为 {2} 列 · 可按 Ctrl+Shift+P 搜“超出表头”删除）"
         }
         TableDetailWord::RowWidthDiffers => "{0}（列数不同：{1} 列，表头为 {2} 列）",
         TableDetailWord::Characters => "{0} 个字符",
-        TableDetailWord::BytesIn => "{0} 下 {1} 字节",
+        TableDetailWord::BytesIn => "按 {0} 计 {1} 字节",
         TableDetailWord::Unrepresentable => "含有 {0} 无法表示的字符“{1}”U+{2}",
         TableDetailWord::JsonPretty => "JSON（格式化显示）",
     }
@@ -127,7 +127,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
 /// 表の印（見えない字）の名前。
 const fn mark(word: TableMarkWord) -> &'static str {
     match word {
-        TableMarkWord::LineBreak => "换行",
+        TableMarkWord::LineBreak => "换行符",
         TableMarkWord::Tab => "制表符",
         TableMarkWord::IdeographicSpace => "全角空格",
         TableMarkWord::NoBreakSpace => "不换行空格",
@@ -142,27 +142,27 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::PreviewOne => "此行有 {0} 个单元格",
         TableRecordWord::PreviewSplit => "拆分为 {0} 行 · {1} 个单元格",
         TableRecordWord::PreviewExpected => "{0}（表头 {1} 个单元格）",
-        TableRecordWord::CellRange => "{0}〜{1}",
+        TableRecordWord::CellRange => "{0}～{1}",
         TableRecordWord::CutWithTotal => "在 1 MiB 处截断（整行 {0}）",
         TableRecordWord::CutUnknown => "在 1 MiB 处截断（此行超过 1 MiB）",
         TableRecordWord::NoSource => "新增的行没有原始文本。请保存后再修改",
         TableRecordWord::NeedsSave => "此行或列的顺序有更改。请保存后再修改原始行",
         TableRecordWord::Unread => "无法读取原始行",
         TableRecordWord::TooLong => {
-            "过长的行无法整体修改。如果引号未闭合，请用“以文字读取”重新打开"
+            "过长的行无法整体修改。如果引号未闭合，请用“按普通字符读取”重新打开"
         }
         TableRecordWord::Malformed => "存在无法读取的字节。请重新选择字符编码后再修改",
-        TableRecordWord::Applied => "已重新读取原始行（{0} 行） · Ctrl+Z 可撤销",
+        TableRecordWord::Applied => "已重新读取原始行（{0} 行）· 按 Ctrl+Z 撤销",
     }
 }
 
 /// 引数なしの起動の入口。
 const fn start(word: TableStartWord) -> &'static str {
     match word {
-        TableStartWord::Heading => "要如何开始？",
-        TableStartWord::NewTable => "新建表",
+        TableStartWord::Heading => "如何开始？",
+        TableStartWord::NewTable => "新建表格",
         TableStartWord::OpenFile => "打开文件…",
-        TableStartWord::Keys => "Tab 选择 · Enter 确定 · Esc 新建表",
-        TableStartWord::ArgumentHint => "可通过参数指定文件来打开",
+        TableStartWord::Keys => "Tab 选择 · Enter 确定 · Esc 新建表格",
+        TableStartWord::ArgumentHint => "也可在启动时用参数指定要打开的文件",
     }
 }

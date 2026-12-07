@@ -29,10 +29,10 @@ const fn file(word: FileCommandWord) -> &'static str {
     match word {
         FileCommandWord::OpenFile => "開啟檔案…",
         FileCommandWord::Save => "儲存變更",
-        FileCommandWord::Reload => "重新讀取檔案",
+        FileCommandWord::Reload => "重新載入檔案",
         FileCommandWord::SaveAs => "另存新檔",
         FileCommandWord::ExportAs => "以其他格式匯出…",
-        FileCommandWord::NewTable => "新增表格",
+        FileCommandWord::NewTable => "建立新表格",
     }
 }
 
@@ -45,7 +45,7 @@ const fn find(word: FindCommandWord) -> &'static str {
         FindCommandWord::Replace => "尋找並取代",
         FindCommandWord::NextRaggedRow => "前往下一個有問題的列",
         FindCommandWord::PreviousRaggedRow => "前往上一個有問題的列",
-        FindCommandWord::EncodingIssues => "字元編碼問題清單…",
+        FindCommandWord::EncodingIssues => "編碼問題清單…",
         FindCommandWord::Problems => "問題清單…",
         FindCommandWord::GoToUnclosedQuote => "前往引號未閉合的列",
     }
@@ -93,7 +93,7 @@ const fn moving(word: MoveCommandWord) -> &'static str {
     match word {
         MoveCommandWord::Top => "前往表格開頭",
         MoveCommandWord::Bottom => "前往表格結尾",
-        MoveCommandWord::GoTo => "前往列…",
+        MoveCommandWord::GoTo => "前往指定列…",
         MoveCommandWord::SelectAll => "選取所有儲存格",
         MoveCommandWord::SelectRows => "選取整列",
         MoveCommandWord::SelectColumns => "選取整欄",
@@ -104,9 +104,9 @@ const fn moving(word: MoveCommandWord) -> &'static str {
 const fn reading(word: ReadingCommandWord) -> &'static str {
     match word {
         ReadingCommandWord::ChooseDialect => "從偵測到的候選格式中選擇並重新開啟…",
-        ReadingCommandWord::ChooseEncoding => "選擇字元編碼並重新開啟…",
+        ReadingCommandWord::ChooseEncoding => "選擇編碼並重新開啟…",
         ReadingCommandWord::ChooseDelimiter => "選擇分隔符號並重新開啟…",
-        ReadingCommandWord::ChooseQuoting => "選擇引號規則並重新開啟…",
+        ReadingCommandWord::ChooseQuoting => "選擇引號處理方式並重新開啟…",
         ReadingCommandWord::ChooseUnclosedQuote => "選擇未閉合引號的讀取方式並重新開啟…",
         ReadingCommandWord::ChooseHeader => "選擇標題列…",
     }

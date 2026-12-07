@@ -20,7 +20,7 @@ use crate::notice_word::NoticeWord;
 pub(crate) const fn text(word: NoticeWord) -> &'static str {
     match word {
         NoticeWord::SettingsUnsaved => {
-            "Could not save the settings (they apply to this session only)"
+            "Couldn't save the settings (they apply to this session only)"
         }
         NoticeWord::Find(word) => find(word),
         NoticeWord::Replace(word) => replace(word),
@@ -42,26 +42,26 @@ pub(crate) const fn text(word: NoticeWord) -> &'static str {
 /// 探した結果の知らせ。
 const fn find(word: NoticeFindWord) -> &'static str {
     match word {
-        NoticeFindWord::HeaderProblemAt => "There is a problem on header row {0} (F8 for the next)",
+        NoticeFindWord::HeaderProblemAt => "There is a problem in header row {0} (F8 for the next)",
         NoticeFindWord::Wrapped => {
-            "Reached the end of the table and found a match continuing from the other end"
+            "Reached the end of the table, continued from the other end, and found a match"
         }
         NoticeFindWord::NotFound => "Not found",
-        NoticeFindWord::Stopped => "Stopped finding",
-        NoticeFindWord::Failed => "Could not read the file, so finding was stopped",
-        NoticeFindWord::NothingToRepeat => "Nothing to find again (Ctrl+F to find)",
+        NoticeFindWord::Stopped => "Search stopped",
+        NoticeFindWord::Failed => "Couldn't read the file, so the search stopped",
+        NoticeFindWord::NothingToRepeat => "No previous search to repeat (Ctrl+F to find)",
         NoticeFindWord::BrokenPattern => {
-            "The regular expression could not be read, so nothing was searched (Alt+R for literal text)"
+            "The regular expression isn't valid, so nothing was searched (Alt+R for literal text)"
         }
         NoticeFindWord::EditedStructure => {
-            "There are unsaved changes. The check will run again after saving"
+            "There are unsaved changes. The check will run again after you save"
         }
-        NoticeFindWord::NoRagged => "No matching rows were found",
+        NoticeFindWord::NoRagged => "No matching rows found",
         NoticeFindWord::NoShape => {
-            "The header's column count cannot be determined, so column counts cannot be compared"
+            "The header's column count can't be determined, so column counts can't be compared"
         }
         NoticeFindWord::NoUnclosedQuote => {
-            "No unclosed quote has been found (this is known once the index is finished)"
+            "No unclosed quotes found so far (this is final once the index is built)"
         }
     }
 }
@@ -72,15 +72,15 @@ const fn replace(word: NoticeReplaceWord) -> &'static str {
         NoticeReplaceWord::Replaced => "Cells replaced: {0}{1} (Ctrl+Z to undo)",
         NoticeReplaceWord::NothingToReplace => "There were no cells to replace{0}",
         NoticeReplaceWord::TooMany => {
-            "More than 1,000,000 cells would change, so nothing was replaced (narrow the range or the condition)"
+            "More than 1,000,000 cells would change, so nothing was replaced (narrow the range or the conditions)"
         }
         NoticeReplaceWord::Changed => {
             "The table changed while counting, so nothing was replaced (count again)"
         }
-        NoticeReplaceWord::Stopped => "Stopped replacing",
-        NoticeReplaceWord::Failed => "Could not read the file, so replacing was stopped",
+        NoticeReplaceWord::Stopped => "Replacing stopped",
+        NoticeReplaceWord::Failed => "Couldn't read the file, so replacing stopped",
         NoticeReplaceWord::SkippedNote => {
-            "; skipped rows cut off at 1 MiB, whose full values cannot be seen: {0}"
+            "; skipped rows cut off at 1 MiB, whose full values can't be seen: {0}"
         }
     }
 }
@@ -92,14 +92,14 @@ const fn paste(word: NoticePasteWord) -> &'static str {
             "Cut rows × columns: {0} × {1} (the original stays until you paste · Esc to cancel)"
         }
         NoticePasteWord::Unread => {
-            "The rows at the paste position could not be read from the file, so nothing was pasted"
+            "The rows at the paste position couldn't be read from the file, so nothing was pasted"
         }
-        NoticePasteWord::CutManyRanges => "Separate ranges cannot be cut (select a single range)",
+        NoticePasteWord::CutManyRanges => "Multiple ranges can't be cut (select a single range)",
         NoticePasteWord::TooLarge => {
-            "The paste is too large, so nothing was pasted (up to 1,000,000 cells · 64 MiB)"
+            "Too much to paste, so nothing was pasted (limit: 1,000,000 cells · 64 MiB)"
         }
         NoticePasteWord::AwaitIndex => {
-            "The paste may go past the end of the table, so paste after the rows have been counted (so far only the visible part has been counted)"
+            "This paste may extend past the end of the table. Try again once the rows have been counted (only the visible part is counted so far)"
         }
         NoticePasteWord::Pasted => "Pasted rows × columns: {0} × {1}",
         NoticePasteWord::Moved => "Moved rows × columns: {0} × {1}",
@@ -117,16 +117,14 @@ const fn copy(word: NoticeCopyWord) -> &'static str {
             "Copied rows × columns: {0} × {1} (rows with values cut off at 1 MiB: {2})"
         }
         NoticeCopyWord::TooLarge => "The selection is too large, so nothing was copied",
-        NoticeCopyWord::LooksBinary => {
-            "This does not look like a text file (it contains NUL bytes)"
-        }
+        NoticeCopyWord::LooksBinary => "This doesn't look like a text file (it contains NUL bytes)",
         NoticeCopyWord::RangesNotAligned => {
-            "Separate ranges can be copied only when their rows or columns line up"
+            "Multiple ranges can be copied only when their rows or columns line up"
         }
         NoticeCopyWord::AwaitsIndex => {
-            "Copy after the rows up to the end of the file have been counted (the index is being built)"
+            "Try copying again once all rows have been counted (the index is still being built)"
         }
-        NoticeCopyWord::Failed => "Could not copy to the clipboard",
+        NoticeCopyWord::Failed => "Couldn't copy to the clipboard",
         NoticeCopyWord::Nothing => "There are no rows to copy",
     }
 }
@@ -136,13 +134,13 @@ const fn view(word: NoticeViewWord) -> &'static str {
     match word {
         NoticeViewWord::Zoom => "Text size {0}%",
         NoticeViewWord::Theme => "Theme {0} ({1} / {2})",
-        NoticeViewWord::FrozenOff => "Unfroze the columns",
+        NoticeViewWord::FrozenOff => "Columns unfrozen",
         NoticeViewWord::Frozen => {
             "Columns frozen on the left: {0} (they stay when you scroll sideways)"
         }
-        NoticeViewWord::NewWindowFailed => "Could not open a window for the new table",
+        NoticeViewWord::NewWindowFailed => "Couldn't open a window for the new table",
         NoticeViewWord::NoFileChooser => {
-            "A file chooser cannot be shown here. Drop the file onto the window, or pass it when starting the app"
+            "A file picker isn't available here. Drop a file onto the window, or pass its path when starting the app"
         }
     }
 }
@@ -155,31 +153,29 @@ const fn edit(word: NoticeEditWord) -> &'static str {
         NoticeEditWord::NothingToUndo => "Nothing to undo",
         NoticeEditWord::NothingToRedo => "Nothing to redo",
         NoticeEditWord::CutRecord => {
-            "Cells in a row cut off at 1 MiB cannot be edited (the whole row cannot be read, so saving could not restore it)"
+            "Cells in a row cut off at 1 MiB can't be edited (the whole row can't be read, so saving couldn't restore it)"
         }
         NoticeEditWord::MissingCell => "This row has no cell in this column",
         NoticeEditWord::NoHeaderToRename => {
-            "There is no header row, so column names cannot be edited (set one with “Choose header rows…” in the palette)"
+            "There is no header row, so column names can't be edited (set one with “Choose header rows…” in the palette)"
         }
         NoticeEditWord::TrimNoShape => {
-            "The header's column count cannot be determined, so extra cells cannot be compared"
+            "The header's column count can't be determined, so extra cells can't be compared"
         }
         NoticeEditWord::TrimNone => "This row has no cells beyond the header",
         NoticeEditWord::Trimmed => {
             "Cells removed beyond the header: {0} (Ctrl+Z to undo · saving makes the row shorter)"
         }
-        NoticeEditWord::ReadOnlyOn => {
-            "Read-only is on (operations that change the table are not performed)"
-        }
+        NoticeEditWord::ReadOnlyOn => "Read-only is on (the table can't be changed)",
         NoticeEditWord::ReadOnlyOff => "Read-only is off",
         NoticeEditWord::ReadOnlyRefused => {
-            "Read-only. To edit, turn it off with “Toggle read-only” in Ctrl+Shift+P"
+            "Read-only. To edit, press Ctrl+Shift+P and choose “Toggle read-only”"
         }
         NoticeEditWord::OpenedLocked => {
             "Another app (such as Excel) has the file open, so it was opened read-only"
         }
         NoticeEditWord::OpenedDenied => {
-            "There is no write permission, so the file was opened read-only"
+            "You don't have permission to change this file, so it was opened read-only"
         }
     }
 }
@@ -187,10 +183,10 @@ const fn edit(word: NoticeEditWord) -> &'static str {
 /// 保存の知らせ。
 const fn save(word: NoticeSaveWord) -> &'static str {
     match word {
-        NoticeSaveWord::NothingToSave => "Nothing was changed, so nothing was saved",
-        NoticeSaveWord::StillSaving => "Saving. Editing is not possible until it finishes",
+        NoticeSaveWord::NothingToSave => "No changes to save",
+        NoticeSaveWord::StillSaving => "Still saving. You can edit again when it finishes",
         NoticeSaveWord::ReopenFailed => {
-            "Saved. The file could not be reopened, so the view is still the one from before saving"
+            "Saved, but the file couldn't be reopened, so the table is shown as it was before saving"
         }
         NoticeSaveWord::Saved => "Saved (cells: {0} · kept as {1})",
         NoticeSaveWord::SavedArranged => {
@@ -198,10 +194,10 @@ const fn save(word: NoticeSaveWord) -> &'static str {
         }
         NoticeSaveWord::SavedPlain => "Saved",
         NoticeSaveWord::Unrepresentable => {
-            "“{1}” U+{2} at {0} cannot be represented in {3}, so the file could not be saved (fix it, then Ctrl+S · your edits are kept)"
+            "“{1}” U+{2} at {0} can't be represented in {3}, so the file couldn't be saved (fix it, then Ctrl+S · your edits are kept)"
         }
         NoticeSaveWord::UnrepresentableMany => {
-            "“{1}” U+{2} at {0} cannot be represented in {3}, so the file could not be saved (cells with this character: {4} · fix them, then Ctrl+S · your edits are kept)"
+            "“{1}” U+{2} at {0} can't be represented in {3}, so the file couldn't be saved (cells with this character: {4} · fix them, then Ctrl+S · your edits are kept)"
         }
     }
 }
@@ -210,27 +206,27 @@ const fn save(word: NoticeSaveWord) -> &'static str {
 const fn save_problem(word: NoticeSaveProblemWord) -> &'static str {
     match word {
         NoticeSaveProblemWord::ChangedOutside => {
-            "Another app changed the file after it was opened, so it was not overwritten"
+            "Another app changed the file after it was opened, so it wasn't overwritten"
         }
-        NoticeSaveProblemWord::Locked => "Another app has the file open, so it could not be saved",
+        NoticeSaveProblemWord::Locked => "Another app has the file open, so it couldn't be saved",
         NoticeSaveProblemWord::Unrepresentable => {
-            "“{0}” cannot be represented in the file's encoding, so the file could not be saved"
+            "“{0}” can't be represented in the file's encoding, so the file couldn't be saved"
         }
-        NoticeSaveProblemWord::HardLinked => "The file has hard links, so it was not saved",
+        NoticeSaveProblemWord::HardLinked => "The file has hard links, so it wasn't saved",
         NoticeSaveProblemWord::NoSpace => {
-            "There is not enough free space at the destination, so the file was not saved (needed {0} · free {1})"
+            "There isn't enough free space at the destination, so the file wasn't saved (needed {0} · free {1})"
         }
         NoticeSaveProblemWord::Interrupted => {
-            "Replacing the file stopped partway. The new content was left in .nene-ledger-*.tmp in the same folder"
+            "Replacing the file was interrupted. The new content is in .nene-ledger-*.tmp in the same folder"
         }
         NoticeSaveProblemWord::Unplannable => {
-            "The edited rows could not be read, so the file could not be saved"
+            "The edited rows couldn't be read, so the file couldn't be saved"
         }
-        NoticeSaveProblemWord::Cancelled => "Saving was cancelled. The file is unchanged",
+        NoticeSaveProblemWord::Cancelled => "Save canceled. The file is unchanged",
         NoticeSaveProblemWord::Untitled => {
             "The new table has no file yet. Press Ctrl+Shift+S to save it with a name"
         }
-        NoticeSaveProblemWord::Other => "Could not save",
+        NoticeSaveProblemWord::Other => "Couldn't save",
         NoticeSaveProblemWord::Kept => "{0} (your edits are kept)",
         NoticeSaveProblemWord::KeptLocked => {
             "{0} (your edits are kept · close it, then Ctrl+S · Ctrl+Shift+S to save under another name)"
@@ -243,34 +239,34 @@ const fn save_problem(word: NoticeSaveProblemWord) -> &'static str {
 const fn reading(word: NoticeReadingWord) -> &'static str {
     match word {
         NoticeReadingWord::NeedsFile => {
-            "The reading of a new table cannot be changed (save it with a name first)"
+            "You can't change how a new table is read (save it with a name first)"
         }
         NoticeReadingWord::NeedsSave => {
-            "The reading cannot be changed while there are unsaved changes (save with Ctrl+S first)"
+            "You can't change how the file is read while there are unsaved changes (press Ctrl+S to save first)"
         }
         NoticeReadingWord::MemoryChanged => {
-            "The source file has changed, so the remembered reading was not used and it was detected automatically"
+            "The file has changed since last time, so the remembered reading wasn't used and the format was detected again"
         }
         NoticeReadingWord::MemoryUnavailable => {
-            "The remembered readings could not be read, so the reading was detected automatically (the settings are not changed)"
+            "The remembered readings couldn't be loaded, so the format was detected automatically (your settings are unchanged)"
         }
         NoticeReadingWord::MemoryUnsaved => {
-            "The reading could not be remembered (the operation on the table is complete)"
+            "Couldn't remember how this file is read (your change to the table was applied)"
         }
         NoticeReadingWord::BothUnsure => {
-            "Unsure of the encoding and the format (opened as {0}) · Ctrl+Shift+P → “encoding” / “detect”"
+            "Not sure about the encoding or the format (opened as {0}) · Ctrl+Shift+P → “encoding” / “detect”"
         }
         NoticeReadingWord::EncodingUnsure => {
-            "Unsure of the encoding (opened as {0}) · Ctrl+Shift+P → “encoding” to choose again"
+            "Not sure about the encoding (opened as {0}) · Ctrl+Shift+P → “encoding” to choose again"
         }
         NoticeReadingWord::QuotingUnsure => {
-            "{0} is certain. The quoting is undecided (opened as {1} · {2} is also possible) · Ctrl+Shift+P → “detect” to choose again"
+            "{0} is certain, but the quoting isn't (opened as {1} · {2} is also possible) · Ctrl+Shift+P → “detect” to choose again"
         }
         NoticeReadingWord::DialectUnsureRival => {
-            "Unsure of the format (opened as {0} · {1} is also possible) · Ctrl+Shift+P → “detect” to choose again"
+            "Not sure about the format (opened as {0} · {1} is also possible) · Ctrl+Shift+P → “detect” to choose again"
         }
         NoticeReadingWord::DialectUnsure => {
-            "Unsure of the format (opened as {0}) · Ctrl+Shift+P → “detect” to choose again"
+            "Not sure about the format (opened as {0}) · Ctrl+Shift+P → “detect” to choose again"
         }
         NoticeReadingWord::DialectName => "{0}, {1}",
     }
@@ -285,10 +281,10 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
         NoticeRowsWord::Removed => "Rows deleted: {0} (Ctrl+Z to undo)",
         NoticeRowsWord::Undone => "Undone (rows: {0})",
         NoticeRowsWord::Redone => "Redone (rows: {0})",
-        NoticeRowsWord::Unread => "The rows could not be read, so the operation was cancelled",
-        NoticeRowsWord::TooMany => "There are too many rows for this operation (maximum rows: {0})",
+        NoticeRowsWord::Unread => "The rows couldn't be read, so the operation was canceled",
+        NoticeRowsWord::TooMany => "Too many rows for this operation (maximum: {0})",
         NoticeRowsWord::AwaitIndex => {
-            "The end of the table can be worked on once the row count is known (the index is being built)"
+            "You can edit the end of the table once the row count is known (the index is still being built)"
         }
     }
 }
@@ -301,13 +297,13 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
         NoticeColumnsWord::Undone => "Undone (columns: {0})",
         NoticeColumnsWord::Redone => "Redone (columns: {0})",
         NoticeColumnsWord::Reordered => {
-            "The reordered columns are apart, so columns cannot be added or deleted (use “Reset column order” first)"
+            "The reordered columns aren't next to each other, so columns can't be added or deleted (use “Reset column order” first)"
         }
-        NoticeColumnsWord::KeepOne => "Not all columns can be deleted",
+        NoticeColumnsWord::KeepOne => "At least one column must remain",
         NoticeColumnsWord::Moved => "Columns moved: {0} (Ctrl+Z to undo)",
         NoticeColumnsWord::Duplicated => "Columns duplicated: {0} (Ctrl+Z to undo)",
         NoticeColumnsWord::AwaitIndex => {
-            "Columns can be duplicated, split or joined once the row count is known (the index is being built)"
+            "Columns can be duplicated, split, or joined once the row count is known (the index is still being built)"
         }
         NoticeColumnsWord::Split => {
             "Split the column; columns added to the right: {0} (the original column is kept · Ctrl+Z to undo)"
@@ -319,13 +315,13 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
             "Only one column can be split at a time (select a single column)"
         }
         NoticeColumnsWord::JoinNeedsTwo => {
-            "Select two or more adjacent columns to join (click a column header, then Shift-click its neighbour)"
+            "Select two or more adjacent columns to join (click a column header, then Shift+click the one next to it)"
         }
         NoticeColumnsWord::UnreadableSplit => {
-            "The way to split could not be read (type the delimiter characters · a regular expression must be one that splits · fixed widths like 3,5)"
+            "Couldn't understand how to split (type the delimiter text · a regular expression must match where to split · write fixed widths like 3,5)"
         }
         NoticeColumnsWord::NothingSplits => {
-            "That way of splitting does not split the value in any row (no columns were added)"
+            "That doesn't split the value in any row (no columns were added)"
         }
     }
 }
@@ -333,22 +329,22 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
 /// 外からの変更と読み直しの知らせ。
 const fn outside(word: NoticeOutsideWord) -> &'static str {
     match word {
-        NoticeOutsideWord::Changed => "The file was changed outside · F5 to reload",
+        NoticeOutsideWord::Changed => "Another app changed the file · F5 to reload",
         NoticeOutsideWord::ChangedEdited => {
-            "The file was changed outside · your edits are kept · F5 to discard them and reload"
+            "Another app changed the file · your edits are kept · F5 to discard them and reload"
         }
         NoticeOutsideWord::Missing => {
-            "The file cannot be found (it was deleted or moved) · put it back, then F5 to reload"
+            "The file can't be found (it was deleted or moved) · put it back, then F5 to reload"
         }
         NoticeOutsideWord::MissingEdited => {
-            "The file cannot be found (it was deleted or moved) · your edits are kept"
+            "The file can't be found (it was deleted or moved) · your edits are kept"
         }
         NoticeOutsideWord::DiscardToReload => {
             "Press F5 again to discard your edits and reload (any other key cancels)"
         }
         NoticeOutsideWord::Reloaded => "Reloaded (same reading)",
         NoticeOutsideWord::ReloadFailed => {
-            "Could not reload (the file cannot be opened). The table is as it was"
+            "Couldn't reload (the file can't be opened). The table is unchanged"
         }
         NoticeOutsideWord::NothingToReload => "A new table has no file to reload",
     }
@@ -358,29 +354,27 @@ const fn outside(word: NoticeOutsideWord) -> &'static str {
 const fn export(word: NoticeExportWord) -> &'static str {
     match word {
         NoticeExportWord::Written => "Exported ({0}) · the current file is unchanged",
-        NoticeExportWord::Busy => "Exporting. Editing is not possible until it finishes",
+        NoticeExportWord::Busy => "Still exporting. You can edit again when it finishes",
         NoticeExportWord::Unrepresentable => {
-            "Cells with characters that cannot be represented in {0}: {1}, so nothing was exported (moved to the first such cell)"
+            "Cells with characters that can't be represented in {0}: {1}. Nothing was exported (moved to the first such cell)"
         }
         NoticeExportWord::SameFile => {
             "The export destination is the same as the current file. Choose another name (nothing was exported)"
         }
-        NoticeExportWord::Cancelled => {
-            "Exporting was cancelled. The destination file was not created"
-        }
+        NoticeExportWord::Cancelled => "Export canceled. The destination file wasn't created",
         NoticeExportWord::NoSpace => {
-            "There is not enough free space at the destination, so nothing was exported (needed {0} · free {1})"
+            "There isn't enough free space at the destination, so nothing was exported (needed {0} · free {1})"
         }
         NoticeExportWord::Locked => {
-            "Another app has the destination open, so it could not be exported (close it and try again)"
+            "Another app has the destination file open, so nothing was exported (close it and try again)"
         }
         NoticeExportWord::ChangedOutside => {
-            "The file was changed outside during the export, so the export was stopped"
+            "Another app changed the file during the export, so the export was stopped"
         }
         NoticeExportWord::Unplannable => {
-            "There are rows that cannot be read or are too long, so it could not be exported"
+            "Some rows can't be read or are too long, so nothing was exported"
         }
-        NoticeExportWord::Failed => "Could not export",
+        NoticeExportWord::Failed => "Couldn't export",
     }
 }
 
@@ -388,10 +382,10 @@ const fn export(word: NoticeExportWord) -> &'static str {
 const fn totals(word: NoticeTotalsWord) -> &'static str {
     match word {
         NoticeTotalsWord::Counting => "Calculating the totals {0}% (Esc to stop)",
-        NoticeTotalsWord::Stopped => "Stopped the totals",
-        NoticeTotalsWord::Failed => "Could not calculate the totals",
+        NoticeTotalsWord::Stopped => "Totals stopped",
+        NoticeTotalsWord::Failed => "Couldn't calculate the totals",
         NoticeTotalsWord::Truncated => {
-            "A long row cannot be read in full, so the totals cannot be calculated"
+            "A long row can't be read in full, so the totals can't be calculated"
         }
         NoticeTotalsWord::RaggedHead => "Rows with a different column count",
         NoticeTotalsWord::RaggedRows => "Rows with a different column count: {0}",
@@ -400,8 +394,8 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Overflow => "overflow",
         NoticeTotalsWord::Average => "Average {0}",
         NoticeTotalsWord::Range => "Range {0} to {1}",
-        NoticeTotalsWord::Rewritten => "Read through symbols or exponents {0}",
-        NoticeTotalsWord::NotNumbers => "Not numbers {0}",
+        NoticeTotalsWord::Rewritten => "With symbols or exponents {0}",
+        NoticeTotalsWord::NotNumbers => "Non-numeric {0}",
         NoticeTotalsWord::Empties => "Empty {0}",
     }
 }

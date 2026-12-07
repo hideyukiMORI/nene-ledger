@@ -16,13 +16,13 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::TryHint => "Enter para aplicar · Esc para volver",
         Word::DisplayLanguage => "Idioma de la interfaz",
         Word::Close(CloseWord::Unsaved) => {
-            "Los cambios no se han guardado. ¿Guardar antes de cerrar?"
+            "Hay cambios sin guardar. ¿Desea guardarlos antes de cerrar?"
         }
         Word::Close(CloseWord::ChangedOutside) => {
-            "Otro programa ha modificado el archivo. ¿Guardar la tabla editada con otro nombre?"
+            "Otro programa modificó el archivo. ¿Desea guardar la tabla editada con otro nombre?"
         }
         Word::Close(CloseWord::UnreadableSource) => {
-            "No se puede leer el archivo original. ¿Descartar los cambios y volver a cargarlo?"
+            "No se puede leer el archivo original. ¿Desea descartar los cambios y recargarlo?"
         }
         Word::Close(CloseWord::Save) => "Guardar y cerrar (S)",
         Word::Close(CloseWord::Discard) => "Cerrar sin guardar (D)",

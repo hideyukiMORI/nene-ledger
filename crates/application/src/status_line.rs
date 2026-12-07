@@ -1607,18 +1607,18 @@ mod tests {
         );
         assert_eq!(
             notice_status(Language::Spanish, Notice::Find(FindNotice::NotFound)),
-            "No se encontró"
+            "No se encontraron coincidencias"
         );
         assert_eq!(
             notice_status(
                 Language::English,
                 Notice::Find(FindNotice::HeaderProblem(1))
             ),
-            "There is a problem on header row 2 (F8 for the next)"
+            "There is a problem in header row 2 (F8 for the next)"
         );
         assert_eq!(
             notice_status(Language::TraditionalChinese, Notice::Frozen { columns: 2 }),
-            "已凍結左側 2 欄（橫向捲動時保留）"
+            "已凍結左側 2 欄（水平捲動時保持顯示）"
         );
         assert_eq!(
             notice_status(Language::English, Notice::Undone(4)),
@@ -1633,7 +1633,7 @@ mod tests {
         );
         assert_eq!(
             notice_status(Language::English, Notice::SettingsUnsaved),
-            "Could not save the settings (they apply to this session only)"
+            "Couldn't save the settings (they apply to this session only)"
         );
     }
 
@@ -1669,7 +1669,7 @@ mod tests {
         );
         assert_eq!(
             notice_status(Language::English, replaced),
-            "Cells replaced: 1,200; skipped rows cut off at 1 MiB, whose full values cannot be seen: 2 (Ctrl+Z to undo)"
+            "Cells replaced: 1,200; skipped rows cut off at 1 MiB, whose full values can't be seen: 2 (Ctrl+Z to undo)"
         );
         assert_eq!(
             notice_status(Language::Spanish, Notice::Rows(RowsNotice::Removed(3))),
@@ -1690,7 +1690,7 @@ mod tests {
     fn the_file_notices_follow_the_language() {
         assert_eq!(
             notice_status(Language::English, Notice::SaveFailed(SaveProblem::Locked)),
-            "Another app has the file open, so it could not be saved (your edits are kept · close it, then Ctrl+S · Ctrl+Shift+S to save under another name)"
+            "Another app has the file open, so it couldn't be saved (your edits are kept · close it, then Ctrl+S · Ctrl+Shift+S to save under another name)"
         );
         let no_space = SaveProblem::NoSpace {
             needed: 900,
@@ -1698,14 +1698,14 @@ mod tests {
         };
         assert_eq!(
             notice_status(Language::SimplifiedChinese, Notice::SaveFailed(no_space)),
-            "保存位置的可用空间不足，因此没有保存（需要 900 字节・可用 2.0 KB）（已修改的值仍保留）"
+            "保存位置的可用空间不足，因此没有保存（需要 900 字节，可用 2.0 KB）（已修改的值仍保留）"
         );
         assert_eq!(
             notice_status(
                 Language::Spanish,
                 Notice::Export(ExportNotice::Failed(no_space))
             ),
-            "No hay espacio libre suficiente en el destino, así que no se exportó nada (necesario 900 B · libre 2.0 KB)"
+            "No se exportó nada porque no hay espacio libre suficiente en el destino (necesario: 900 B · libre: 2.0 KB)"
         );
         assert_eq!(
             outside_status(Language::English, OutsideNotice::Reloaded),
@@ -1722,14 +1722,14 @@ mod tests {
         });
         assert_eq!(
             notice_status(Language::English, unsure),
-            "Tab-separated is certain. The quoting is undecided (opened as \"\" quotes (RFC 4180) · \\ escapes is also possible) · Ctrl+Shift+P → “detect” to choose again"
+            "Tab-separated is certain, but the quoting isn't (opened as \"\" quotes (RFC 4180) · \\ escapes is also possible) · Ctrl+Shift+P → “detect” to choose again"
         );
         assert_eq!(
             notice_status(
                 Language::TraditionalChinese,
                 Notice::ReadingUnsure(ReadingDoubt::Encoding(TextEncoding::ShiftJis))
             ),
-            "字元編碼不確定（以 Shift_JIS（CP932） 開啟）· 按 Ctrl+Shift+P →「encoding」重新選擇"
+            "編碼不確定（以 Shift_JIS（CP932） 開啟）· 按 Ctrl+Shift+P →「編碼」重新選擇"
         );
     }
 
@@ -1743,7 +1743,7 @@ mod tests {
                 SelectionTotals::Counted(stats_of(&["1", "", "30", "x"]))
             )
             .as_deref(),
-            Some("Count 3 · Sum 31 · Average 15.5 · Range 1 to 30 · Not numbers 1 · Empty 1")
+            Some("Count 3 · Sum 31 · Average 15.5 · Range 1 to 30 · Non-numeric 1 · Empty 1")
         );
         assert_eq!(
             totals_status(Language::Spanish, SelectionTotals::Stopped).as_deref(),

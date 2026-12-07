@@ -56,8 +56,8 @@ const fn edit(word: EditCommandWord) -> &'static str {
     match word {
         EditCommandWord::Undo => "撤销",
         EditCommandWord::Redo => "重做",
-        EditCommandWord::Copy => "复制所选范围",
-        EditCommandWord::Cut => "剪切所选范围（粘贴前保留原内容）",
+        EditCommandWord::Copy => "复制所选区域",
+        EditCommandWord::Cut => "剪切所选区域（粘贴前保留原内容）",
         EditCommandWord::ToggleReadOnly => "切换只读",
     }
 }
@@ -106,7 +106,7 @@ const fn reading(word: ReadingCommandWord) -> &'static str {
         ReadingCommandWord::ChooseDialect => "从检测到的候选格式中选择并重新打开…",
         ReadingCommandWord::ChooseEncoding => "选择字符编码并重新打开…",
         ReadingCommandWord::ChooseDelimiter => "选择分隔符并重新打开…",
-        ReadingCommandWord::ChooseQuoting => "选择引号规则并重新打开…",
+        ReadingCommandWord::ChooseQuoting => "选择引号处理方式并重新打开…",
         ReadingCommandWord::ChooseUnclosedQuote => "选择未闭合引号的读取方式并重新打开…",
         ReadingCommandWord::ChooseHeader => "选择表头行…",
     }

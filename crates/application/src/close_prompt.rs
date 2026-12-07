@@ -429,7 +429,7 @@ mod tests {
         assert_eq!(
             texts,
             [
-                "Your changes are not saved. Save before closing?",
+                "You have unsaved changes. Save before closing?",
                 "Save and close (S)",
                 "Close without saving (D)",
                 "Cancel (Esc)"

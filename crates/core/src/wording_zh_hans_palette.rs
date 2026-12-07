@@ -56,34 +56,34 @@ const fn heading(word: PaletteHeadingWord) -> &'static str {
 /// 欄が空のときの案内。
 const fn field(word: PaletteFieldWord) -> &'static str {
     match word {
-        PaletteFieldWord::Commands => "输入想做的事来查找（例: save、replace、encoding）",
-        PaletteFieldWord::GoTo => "行号（例: 1200，同时选列则 1200,3）",
-        PaletteFieldWord::Find => "要查找的文字（Enter 下一个，Shift+Enter 上一个）",
-        PaletteFieldWord::SavePath => "保存目标文件的路径（例: /srv/data/表.csv）",
-        PaletteFieldWord::ExportPath => "导出目标文件的路径（例: /srv/data/表-导出.csv）",
+        PaletteFieldWord::Commands => "输入想做的事来查找（例：保存、替换、编码）",
+        PaletteFieldWord::GoTo => "行号（例：1200；同时指定列则 1200,3）",
+        PaletteFieldWord::Find => "查找内容（Enter 下一个 · Shift+Enter 上一个）",
+        PaletteFieldWord::SavePath => "要保存到的文件路径（例：/srv/data/表.csv）",
+        PaletteFieldWord::ExportPath => "要导出到的文件路径（例：/srv/data/表-导出.csv）",
         PaletteFieldWord::RoundtripSave => "要继续保存吗？（↑ ↓ 选择，Enter 确定）",
         PaletteFieldWord::RoundtripExport => "要继续导出吗？（↑ ↓ 选择，Enter 确定）",
         PaletteFieldWord::Export => "选择导出格式（↑ ↓ 选项目 · ← → 改值）",
-        PaletteFieldWord::Keys => "按按键或操作名称筛选（例: ctrl, shift, copy）",
+        PaletteFieldWord::Keys => "输入按键或操作名称来筛选（例：ctrl、shift、复制）",
         PaletteFieldWord::About => "关于此应用（Esc 关闭）",
-        PaletteFieldWord::Problems => "问题列表（Enter 跳到第一行）",
+        PaletteFieldWord::Problems => "问题列表（Enter 转到第一行）",
         PaletteFieldWord::EncodingIssues => "字符编码问题（Enter 跳转，Esc 中止）",
-        PaletteFieldWord::Themes => "用英文字母输入配色名称（例: solarized）",
-        PaletteFieldWord::Candidates => "用英文字母筛选（例: tab, comma）。按判别得分从高到低",
+        PaletteFieldWord::Themes => "用英文字母输入配色名称（例：solarized）",
+        PaletteFieldWord::Candidates => "用英文字母筛选（例：tab, comma）。按检测得分从高到低",
     }
 }
 
 /// 列の分割と結合の段の文。
 const fn columns(word: PaletteColumnsWord) -> &'static str {
     match word {
-        PaletteColumnsWord::SplitLiteral => "用来拆分的分隔文字（例: - 或空格）",
-        PaletteColumnsWord::SplitPattern => "拆分位置的正则表达式（例: [-/年月]）",
-        PaletteColumnsWord::SplitWidths => "用逗号列出字符数（例: 3,5,2）",
-        PaletteColumnsWord::Join => "用来连接的分隔文字（可留空）",
+        PaletteColumnsWord::SplitLiteral => "用于拆分的分隔符（例：- 或空格）",
+        PaletteColumnsWord::SplitPattern => "拆分位置的正则表达式（例：[-/年月]）",
+        PaletteColumnsWord::SplitWidths => "用逗号列出字符数（例：3,5,2）",
+        PaletteColumnsWord::Join => "用于连接的分隔符（可留空）",
         PaletteColumnsWord::SplitHint => "Enter 在右侧添加列（保留原列）· Tab 切换拆分方式：{0}",
-        PaletteColumnsWord::JoinHint => "Enter 在右侧添加一列，内容为所选列的连接（保留原列）",
+        PaletteColumnsWord::JoinHint => "Enter 将所选列合并为一列添加到右侧（保留原列）",
         PaletteColumnsWord::SplitEmpty => "输入后，这里会显示可见行的拆分结果",
-        PaletteColumnsWord::JoinEmpty => "不输入分隔文字则直接连接",
+        PaletteColumnsWord::JoinEmpty => "不输入分隔符则直接合并",
     }
 }
 
@@ -97,9 +97,9 @@ const fn find(word: PaletteFindWord) -> &'static str {
         PaletteFindWord::MatchKana => "区分平/片假名",
         PaletteFindWord::FindLabel => "查找",
         PaletteFindWord::ReplaceLabel => "替换为",
-        PaletteFindWord::FindText => "要查找的文字",
-        PaletteFindWord::ReplaceText => "替换成的文字（留空则删除匹配处）",
-        PaletteFindWord::BrokenRegex => "无法解析的正则表达式",
+        PaletteFindWord::FindText => "要查找的内容",
+        PaletteFindWord::ReplaceText => "替换成的内容（留空则删除匹配处）",
+        PaletteFindWord::BrokenRegex => "正则表达式有误",
         PaletteFindWord::ReplaceScoped => "{0} · Enter 替换并到下一个 · Alt+A 全部",
         PaletteFindWord::ReplaceKeys => "Enter 替换并到下一个 · Alt+A 全部 · Tab 切换输入栏",
     }
@@ -108,16 +108,16 @@ const fn find(word: PaletteFindWord) -> &'static str {
 /// 欄の下の案内と、候補の所に出す 1 行。
 const fn hint(word: PaletteHintWord) -> &'static str {
     match word {
-        PaletteHintWord::TryTheme => "Enter 确定 · Esc 返回 · 试用中: {0}",
-        PaletteHintWord::TryReopen => "Enter 重新打开 · Esc 返回 · 试用中: {0}",
+        PaletteHintWord::TryTheme => "Enter 确定 · Esc 还原 · 预览：{0}",
+        PaletteHintWord::TryReopen => "Enter 重新打开 · Esc 还原 · 预览：{0}",
         PaletteHintWord::ExportTurn => "Enter 或 ← → 更改值 · 不会改动当前文件",
         PaletteHintWord::ExportChoose => "Enter 选择导出位置 · 不会改动当前文件",
         PaletteHintWord::RoundtripCells => "回读时字符可能改变：{0} 个单元格（日元符号、上划线等）",
-        PaletteHintWord::GoToHelp => "请用数字输入行号（同时选列则 1200,3）",
-        PaletteHintWord::GoToRow => "Enter 跳到第 {0} 行",
-        PaletteHintWord::GoToCell => "Enter 跳到第 {0} 行 · 第 {1} 列",
+        PaletteHintWord::GoToHelp => "请用数字输入行号（同时指定列则 1200,3）",
+        PaletteHintWord::GoToRow => "Enter 转到第 {0} 行",
+        PaletteHintWord::GoToCell => "Enter 转到第 {0} 行 · 第 {1} 列",
         PaletteHintWord::Overwrite => "此文件已存在。再按一次 Enter 覆盖，Esc 取消",
-        PaletteHintWord::SaveHere => "Enter 以此路径另存（方言和字符编码保持不变）",
+        PaletteHintWord::SaveHere => "Enter 以此路径另存（格式和字符编码保持不变）",
         PaletteHintWord::ExportHere => "Enter 导出（{0}）",
         PaletteHintWord::NoMatch => "没有与“{0}”匹配的{1}",
         PaletteHintWord::Planned => "“{0}”功能尚未提供（计划在以后的版本中加入）",
@@ -130,7 +130,7 @@ const fn row(word: PaletteRowWord) -> &'static str {
         PaletteRowWord::Command => "操作",
         PaletteRowWord::Key => "按键",
         PaletteRowWord::Line => "行",
-        PaletteRowWord::Kind => "种类",
+        PaletteRowWord::Kind => "类型",
         PaletteRowWord::Problem => "问题",
         PaletteRowWord::Language => "语言",
         PaletteRowWord::Candidate => "候选项",
@@ -141,9 +141,9 @@ const fn row(word: PaletteRowWord) -> &'static str {
         PaletteRowWord::InspectEncoding => "取消并打开问题列表",
         PaletteRowWord::EnterToGo => "Enter 跳转",
         PaletteRowWord::Score => "{0}% · {1} 列",
-        PaletteRowWord::RoundtripSave => "确认字符可能改变并保存",
+        PaletteRowWord::RoundtripSave => "已了解字符可能改变，继续保存",
         PaletteRowWord::RoundtripSaveStop => "取消保存",
-        PaletteRowWord::RoundtripExport => "确认字符可能改变并导出",
+        PaletteRowWord::RoundtripExport => "已了解字符可能改变，继续导出",
         PaletteRowWord::RoundtripExportStop => "取消导出",
     }
 }
@@ -151,8 +151,8 @@ const fn row(word: PaletteRowWord) -> &'static str {
 /// 読み方の候補の名前。
 const fn reading(word: PaletteReadingWord) -> &'static str {
     match word {
-        PaletteReadingWord::UnclosedToEnd => "把直到末尾的内容作为一个单元格（默认，RFC 4180）",
-        PaletteReadingWord::UnclosedLiteral => "把未闭合的引号当作文字读取（其后正常拆分）",
+        PaletteReadingWord::UnclosedToEnd => "将直到末尾的内容作为一个单元格（默认，RFC 4180）",
+        PaletteReadingWord::UnclosedLiteral => "将未闭合的引号按普通字符读取（其后正常拆分）",
         PaletteReadingWord::NoHeader => "无表头",
         PaletteReadingWord::HeaderOne => "第 {0} 行为表头",
         PaletteReadingWord::HeaderRange => "第 {0}～{1} 行为表头",
@@ -171,11 +171,11 @@ const fn reading(word: PaletteReadingWord) -> &'static str {
 /// 読み方の面ごとの欄の案内・呼び名と、文字コードの注。
 const fn aspect(word: PaletteAspectWord) -> &'static str {
     match word {
-        PaletteAspectWord::FilterDelimiter => "用英文字母筛选，或输入一个分隔符（例: tab, #）",
-        PaletteAspectWord::FilterEncoding => "用英文字母筛选（例: sjis, utf8）",
-        PaletteAspectWord::FilterQuoting => "用英文字母筛选（例: single）",
-        PaletteAspectWord::FilterHeader => "按行号筛选（例: 2、2-3）",
-        PaletteAspectWord::FilterUnclosed => "用英文字母筛选（例: literal）",
+        PaletteAspectWord::FilterDelimiter => "用英文字母筛选，或输入一个分隔符（例：tab, #）",
+        PaletteAspectWord::FilterEncoding => "用英文字母筛选（例：sjis, utf8）",
+        PaletteAspectWord::FilterQuoting => "用英文字母筛选（例：single）",
+        PaletteAspectWord::FilterHeader => "按行号筛选（例：2、2-3）",
+        PaletteAspectWord::FilterUnclosed => "用英文字母筛选（例：literal）",
         PaletteAspectWord::Encoding => "字符编码",
         PaletteAspectWord::Delimiter => "分隔符",
         PaletteAspectWord::Quoting => "引号处理方式",
@@ -183,9 +183,9 @@ const fn aspect(word: PaletteAspectWord) -> &'static str {
         PaletteAspectWord::UnclosedQuote => "未闭合引号的读取方式",
         PaletteAspectWord::NoteUtf8 => "多数工具的标准",
         PaletteAspectWord::NoteUtf8Bom => "Excel 可打开的 UTF-8",
-        PaletteAspectWord::NoteShiftJis => "Windows、Excel 的日文",
-        PaletteAspectWord::NoteEucJp => "旧式 Unix 的日文",
-        PaletteAspectWord::NoteWindows1252 => "西欧语言的 Windows",
+        PaletteAspectWord::NoteShiftJis => "Windows 和 Excel 的日文编码",
+        PaletteAspectWord::NoteEucJp => "旧式 Unix 的日文编码",
+        PaletteAspectWord::NoteWindows1252 => "Windows 的西欧语言编码",
         PaletteAspectWord::NoteUtf16 => "Excel 的 Unicode 文本",
     }
 }
@@ -202,7 +202,7 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Describe => "{0} · {1} · {2} · 引号 {3}",
         PaletteExportWord::Encoding => "字符编码",
         PaletteExportWord::Delimiter => "分隔符",
-        PaletteExportWord::LineBreak => "换行",
+        PaletteExportWord::LineBreak => "换行符",
         PaletteExportWord::Quotes => "引号",
         PaletteExportWord::Write => "以此格式导出…",
     }
@@ -214,20 +214,20 @@ const fn key(word: PaletteKeyWord) -> &'static str {
         PaletteKeyWord::MoveCursor => "移动光标",
         PaletteKeyWord::ExtendSelection => "扩展选区",
         PaletteKeyWord::Page => "移动一屏",
-        PaletteKeyWord::RowEnds => "移到行的两端",
-        PaletteKeyWord::ExtendClick => "将选区扩展到点击的单元格",
+        PaletteKeyWord::RowEnds => "移到行首或行尾",
+        PaletteKeyWord::ExtendClick => "将选区扩展到单击的单元格",
         PaletteKeyWord::AddRange => "添加不相邻的区域",
         PaletteKeyWord::Sideways => "横向滚动",
         PaletteKeyWord::WheelZoom => "更改文字大小",
-        PaletteKeyWord::NextTheme => "试用下一个配色",
-        PaletteKeyWord::PreviousTheme => "试用上一个配色",
+        PaletteKeyWord::NextTheme => "预览下一个配色",
+        PaletteKeyWord::PreviousTheme => "预览上一个配色",
         PaletteKeyWord::Palette => "打开命令面板",
-        PaletteKeyWord::Cancel => "取消・返回",
+        PaletteKeyWord::Cancel => "取消 / 还原",
         PaletteKeyWord::EditCell => "从末尾继续编辑单元格（切换输入与编辑）",
-        PaletteKeyWord::SwitchTyping => "在单元格与详细窗格之间切换输入位置",
+        PaletteKeyWord::SwitchTyping => "在单元格与详情窗格之间切换输入位置",
         PaletteKeyWord::ClearCell => "清空单元格",
         PaletteKeyWord::BreakLine => "在单元格内换行",
-        PaletteKeyWord::FillSelection => "写入选区内的所有单元格",
+        PaletteKeyWord::FillSelection => "填入所选区域的所有单元格",
         PaletteKeyWord::Advance => "确认并向右、左、上移动",
     }
 }
@@ -235,9 +235,10 @@ const fn key(word: PaletteKeyWord) -> &'static str {
 /// 「このアプリについて」の行。
 const fn about(word: PaletteAboutWord) -> &'static str {
     match word {
-        PaletteAboutWord::License => "可自由使用・修改须注明出处・分发须免费・禁止销售",
+        PaletteAboutWord::License => "可自由使用；修改须保留署名",
+        PaletteAboutWord::Distribution => "分发须免费；禁止销售",
         PaletteAboutWord::Warranty => {
-            "无担保（NeNe Ledger License 1.0・LicenseRef-NeNe-Ledger-1.0）"
+            "无担保（NeNe Ledger License 1.0 · LicenseRef-NeNe-Ledger-1.0）"
         }
         PaletteAboutWord::Notices => "全文见 LICENSE，组件的版权声明见 THIRD-PARTY-NOTICES.txt",
     }
@@ -253,10 +254,10 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
         PaletteEncodingWord::PageSummary => "{0}–{1} / {2} 个单元格 · 无法写入 {3} · 字符会变 {4}",
         PaletteEncodingWord::IssueUnrepresentable => "第 {0} 行 · 第 {1} 列 · 无法写入“{2}”U+{3}",
         PaletteEncodingWord::IssueRoundtrip => "第 {0} 行 · 第 {1} 列 · 字符会变“{2}”U+{3}",
-        PaletteEncodingWord::FirstPage => "到最前 100 项",
-        PaletteEncodingWord::PreviousPage => "到上 100 项",
-        PaletteEncodingWord::NextPage => "到下 100 项",
-        PaletteEncodingWord::LastPage => "到最后 100 项",
+        PaletteEncodingWord::FirstPage => "最前 100 项",
+        PaletteEncodingWord::PreviousPage => "上 100 项",
+        PaletteEncodingWord::NextPage => "下 100 项",
+        PaletteEncodingWord::LastPage => "最后 100 项",
         PaletteEncodingWord::ContinueSave => "要继续以 {0} 保存吗？（↑ ↓ · Enter 确定）",
         PaletteEncodingWord::ContinueExport => "要继续以 {0} 导出吗？（↑ ↓ · Enter 确定）",
         PaletteEncodingWord::InHeader => "{0} · 表头 第 {1} 行、第 {2} 列",
@@ -271,7 +272,7 @@ const fn repair(word: PaletteRepairWord) -> &'static str {
         PaletteRepairWord::Mapping => "替换候选“{0}”U+{1} · 映射差异",
         PaletteRepairWord::NoCandidate => "无替换候选",
         PaletteRepairWord::DifferentCharacter => "这是另一个字符。请确认含义是否相同",
-        PaletteRepairWord::KeepWithUtf8 => "要保留原字符，请以 UTF-8 导出为其他格式",
+        PaletteRepairWord::KeepWithUtf8 => "要保留原字符，请以其他格式导出为 UTF-8",
         PaletteRepairWord::ReceiverDiffers => "请注意，字符可能因接收方而不同",
         PaletteRepairWord::FirstOnly => "仅显示第一个问题字符。修正后保存前请再次检查",
         PaletteRepairWord::CopyCandidate => "Ctrl+C 复制候选 · 编辑、查找替换请先按 Esc",
@@ -285,15 +286,15 @@ const fn structure(word: PaletteStructureWord) -> &'static str {
         PaletteStructureWord::Columns => "列数与表头不同",
         PaletteStructureWord::UnclosedQuote => "引号未闭合",
         PaletteStructureWord::InvalidEncoding => "无法按字符编码读取的字节",
-        PaletteStructureWord::TrailingQuote => "闭合引号后面有文字",
-        PaletteStructureWord::Unasked => "索引完成后将检查结构",
+        PaletteStructureWord::TrailingQuote => "闭合的引号后面还有字符",
+        PaletteStructureWord::Unasked => "索引建立完成后将检查结构",
         PaletteStructureWord::Counting => "正在检查结构…",
-        PaletteStructureWord::Stale => "文件已被外部修改。请按 F5 重新读取",
+        PaletteStructureWord::Stale => "文件已在外部更改。请按 F5 重新读取",
         PaletteStructureWord::Failed => "无法检查结构。请重新读取后再试",
         PaletteStructureWord::Edited => "有未保存的更改。保存后将重新检查结构",
-        PaletteStructureWord::PartialUnknown => "仅检查了一部分 · 表头列数不明，未比较",
+        PaletteStructureWord::PartialUnknown => "仅检查了一部分 · 表头列数未知，未比较",
         PaletteStructureWord::PartialUnknownSkipped => {
-            "仅检查了一部分 · 表头列数不明，未比较 · 未读 {0} 行"
+            "仅检查了一部分 · 表头列数未知，未比较 · 未读 {0} 行"
         }
         PaletteStructureWord::PartialLong => "仅检查了一部分 · 有 {0} 个长行未能完整读取",
         PaletteStructureWord::NoProblems => "未发现结构问题",

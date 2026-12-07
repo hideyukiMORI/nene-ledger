@@ -19,7 +19,7 @@ use crate::palette_word::PaletteWord;
 /// 語 `word` の한국어の型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
     match word {
-        PaletteWord::Theme => "색 구성",
+        PaletteWord::Theme => "색 테마",
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
         PaletteWord::Columns(word) => columns(word),
@@ -47,7 +47,7 @@ const fn heading(word: PaletteHeadingWord) -> &'static str {
         PaletteHeadingWord::Edit => "편집",
         PaletteHeadingWord::RowsColumns => "행과 열",
         PaletteHeadingWord::MoveSelect => "이동 및 선택",
-        PaletteHeadingWord::Reading => "읽는 방식·문자 인코딩(글자가 깨질 때)",
+        PaletteHeadingWord::Reading => "읽는 방식·인코딩(글자가 깨질 때)",
         PaletteHeadingWord::View => "보기",
         PaletteHeadingWord::Help => "도움말",
     }
@@ -56,38 +56,38 @@ const fn heading(word: PaletteHeadingWord) -> &'static str {
 /// 欄が空のときの案内。
 const fn field(word: PaletteFieldWord) -> &'static str {
     match word {
-        PaletteFieldWord::Commands => "하려는 일을 입력해 찾기(예: save, replace, encoding)",
-        PaletteFieldWord::GoTo => "행 번호(예: 1200, 열도 고르려면 1200,3)",
-        PaletteFieldWord::Find => "찾을 문자(Enter 다음, Shift+Enter 이전)",
-        PaletteFieldWord::SavePath => "저장할 파일의 경로(예: /srv/data/table.csv)",
-        PaletteFieldWord::ExportPath => "내보낼 파일의 경로(예: /srv/data/table-export.csv)",
-        PaletteFieldWord::RoundtripSave => "저장을 계속할까요? (↑ ↓ 선택, Enter 확정)",
-        PaletteFieldWord::RoundtripExport => "내보내기를 계속할까요? (↑ ↓ 선택, Enter 확정)",
+        PaletteFieldWord::Commands => "하려는 일을 입력해 찾기(예: 저장, 바꾸기, 인코딩)",
+        PaletteFieldWord::GoTo => "행 번호(예: 1200, 열도 지정하려면 1200,3)",
+        PaletteFieldWord::Find => "찾을 내용(Enter 다음, Shift+Enter 이전)",
+        PaletteFieldWord::SavePath => "저장할 파일 경로(예: /srv/data/table.csv)",
+        PaletteFieldWord::ExportPath => "내보낼 파일 경로(예: /srv/data/table-export.csv)",
+        PaletteFieldWord::RoundtripSave => "저장을 계속할까요? (↑ ↓ 선택, Enter 확인)",
+        PaletteFieldWord::RoundtripExport => "내보내기를 계속할까요? (↑ ↓ 선택, Enter 확인)",
         PaletteFieldWord::Export => "내보낼 형식 선택(↑ ↓ 항목 · ← → 값)",
-        PaletteFieldWord::Keys => "키나 작업 이름으로 좁히기(예: ctrl, shift, copy)",
+        PaletteFieldWord::Keys => "키나 작업 이름으로 좁히기(예: ctrl, shift, 복사)",
         PaletteFieldWord::About => "이 앱 정보(Esc로 닫기)",
-        PaletteFieldWord::Problems => "문제 목록(Enter로 첫 행으로)",
-        PaletteFieldWord::EncodingIssues => "문자 인코딩 문제(Enter 이동, Esc 중지)",
-        PaletteFieldWord::Themes => "색 구성 이름을 영문자로(예: solarized)",
-        PaletteFieldWord::Candidates => "영문자로 좁히기(예: tab, comma). 판별 점수가 높은 순",
+        PaletteFieldWord::Problems => "문제 목록(Enter로 첫 행으로 이동)",
+        PaletteFieldWord::EncodingIssues => "인코딩 문제(Enter 이동, Esc 중지)",
+        PaletteFieldWord::Themes => "색 테마 이름을 영문자로 입력(예: solarized)",
+        PaletteFieldWord::Candidates => "영문자로 좁히기(예: tab, comma). 감지 점수가 높은 순",
     }
 }
 
 /// 列の分割と結合の段の文。
 const fn columns(word: PaletteColumnsWord) -> &'static str {
     match word {
-        PaletteColumnsWord::SplitLiteral => "나눌 구분 문자(예: - 또는 공백)",
-        PaletteColumnsWord::SplitPattern => "나눌 곳의 정규식(예: [-/년월])",
-        PaletteColumnsWord::SplitWidths => "글자 수를 쉼표로 나열(예: 3,5,2)",
-        PaletteColumnsWord::Join => "이을 구분 문자(비워 두어도 됨)",
+        PaletteColumnsWord::SplitLiteral => "나눌 기준이 될 구분 기호(예: - 또는 공백)",
+        PaletteColumnsWord::SplitPattern => "나눌 위치의 정규식(예: [-/년월])",
+        PaletteColumnsWord::SplitWidths => "글자 수를 쉼표로 구분해 입력(예: 3,5,2)",
+        PaletteColumnsWord::Join => "사이에 넣을 구분 기호(비워 두어도 됨)",
         PaletteColumnsWord::SplitHint => {
-            "Enter로 오른쪽에 열 추가(원래 열은 남음) · Tab으로 나누는 방식: {0}"
+            "Enter로 오른쪽에 열 추가(원래 열은 남음) · Tab으로 나누는 방식 전환: {0}"
         }
         PaletteColumnsWord::JoinHint => {
-            "Enter로 선택한 열을 이은 열 하나를 오른쪽에 추가(원래 열은 남음)"
+            "Enter로 선택한 열을 합친 열 하나를 오른쪽에 추가(원래 열은 남음)"
         }
-        PaletteColumnsWord::SplitEmpty => "입력하면 보이는 행이 어떻게 나뉘는지 여기에 보여 줍니다",
-        PaletteColumnsWord::JoinEmpty => "구분 문자를 입력하지 않으면 그대로 잇습니다",
+        PaletteColumnsWord::SplitEmpty => "입력하면 보이는 행이 어떻게 나뉘는지 여기에 표시됩니다",
+        PaletteColumnsWord::JoinEmpty => "구분 기호를 입력하지 않으면 그대로 이어 붙입니다",
     }
 }
 
@@ -98,36 +98,36 @@ const fn find(word: PaletteFindWord) -> &'static str {
         PaletteFindWord::WholeCell => "셀 전체",
         PaletteFindWord::Regex => "정규식",
         PaletteFindWord::MatchWidth => "전각/반각 구분",
-        PaletteFindWord::MatchKana => "히라/가타 구분",
+        PaletteFindWord::MatchKana => "히라가나/가타카나 구분",
         PaletteFindWord::FindLabel => "찾기",
-        PaletteFindWord::ReplaceLabel => "바꿀 내용",
-        PaletteFindWord::FindText => "찾을 문자",
-        PaletteFindWord::ReplaceText => "바꿀 문자(비워 두면 찾은 곳을 지움)",
-        PaletteFindWord::BrokenRegex => "읽을 수 없는 정규식",
-        PaletteFindWord::ReplaceScoped => "{0} · Enter 바꾸고 다음으로 · Alt+A 모두",
-        PaletteFindWord::ReplaceKeys => "Enter 바꾸고 다음으로 · Alt+A 모두 · Tab 입력란 전환",
+        PaletteFindWord::ReplaceLabel => "바꾸기",
+        PaletteFindWord::FindText => "찾을 내용",
+        PaletteFindWord::ReplaceText => "바꿀 내용(비워 두면 찾은 부분을 지움)",
+        PaletteFindWord::BrokenRegex => "잘못된 정규식",
+        PaletteFindWord::ReplaceScoped => "{0} · Enter 바꾸고 다음으로 · Alt+A 모두 바꾸기",
+        PaletteFindWord::ReplaceKeys => {
+            "Enter 바꾸고 다음으로 · Alt+A 모두 바꾸기 · Tab 입력란 전환"
+        }
     }
 }
 
 /// 欄の下の案内と、候補の所に出す 1 行。
 const fn hint(word: PaletteHintWord) -> &'static str {
     match word {
-        PaletteHintWord::TryTheme => "Enter로 결정 · Esc로 되돌리기 · 써 보는 중: {0}",
-        PaletteHintWord::TryReopen => "Enter로 다시 열기 · Esc로 되돌리기 · 써 보는 중: {0}",
-        PaletteHintWord::ExportTurn => "Enter 또는 ← →로 값 바꾸기 · 지금 파일은 바꾸지 않습니다",
-        PaletteHintWord::ExportChoose => "Enter로 내보낼 곳 선택 · 지금 파일은 바꾸지 않습니다",
+        PaletteHintWord::TryTheme => "Enter로 적용 · Esc로 취소 · 미리 보기: {0}",
+        PaletteHintWord::TryReopen => "Enter로 다시 열기 · Esc로 취소 · 미리 보기: {0}",
+        PaletteHintWord::ExportTurn => "Enter 또는 ← →로 값 바꾸기 · 현재 파일은 바뀌지 않습니다",
+        PaletteHintWord::ExportChoose => "Enter로 내보낼 위치 선택 · 현재 파일은 바뀌지 않습니다",
         PaletteHintWord::RoundtripCells => {
-            "다시 읽으면 글자가 바뀔 수 있음: 셀 {0}개(엔 기호, 윗줄 등)"
+            "다시 읽으면 글자가 바뀔 수 있음: 셀 {0}개(엔화 기호, 윗줄 등)"
         }
-        PaletteHintWord::GoToHelp => "숫자로 행 번호를 입력(열도 고르려면 1200,3)",
-        PaletteHintWord::GoToRow => "Enter로 {0}행으로",
-        PaletteHintWord::GoToCell => "Enter로 {0}행 · {1}열로",
+        PaletteHintWord::GoToHelp => "행 번호를 숫자로 입력(열도 지정하려면 1200,3)",
+        PaletteHintWord::GoToRow => "Enter로 {0}행으로 이동",
+        PaletteHintWord::GoToCell => "Enter로 {0}행 · {1}열로 이동",
         PaletteHintWord::Overwrite => {
-            "이 파일은 이미 있습니다. Enter를 한 번 더 누르면 덮어쓰기, Esc로 취소"
+            "이 파일은 이미 있습니다. Enter를 한 번 더 누르면 덮어씁니다 · Esc로 취소"
         }
-        PaletteHintWord::SaveHere => {
-            "Enter로 이 경로에 다른 이름으로 저장(방언과 문자 인코딩은 그대로)"
-        }
+        PaletteHintWord::SaveHere => "Enter로 이 경로에 다른 이름으로 저장(형식과 인코딩은 그대로)",
         PaletteHintWord::ExportHere => "Enter로 내보내기({0})",
         PaletteHintWord::NoMatch => "“{0}”에 맞는 {1} 없음",
         PaletteHintWord::Planned => "“{0}” 기능은 아직 없습니다(이후 버전에 추가할 예정입니다)",
@@ -146,7 +146,7 @@ const fn row(word: PaletteRowWord) -> &'static str {
         PaletteRowWord::Candidate => "후보",
         PaletteRowWord::Light => "라이트",
         PaletteRowWord::Dark => "다크",
-        PaletteRowWord::CurrentTheme => "현재 색 구성 · {0}",
+        PaletteRowWord::CurrentTheme => "현재 색 테마 · {0}",
         PaletteRowWord::Count => "{0}건",
         PaletteRowWord::InspectEncoding => "취소하고 문제 목록 열기",
         PaletteRowWord::EnterToGo => "Enter로 이동",
@@ -161,9 +161,9 @@ const fn row(word: PaletteRowWord) -> &'static str {
 /// 読み方の候補の名前。
 const fn reading(word: PaletteReadingWord) -> &'static str {
     match word {
-        PaletteReadingWord::UnclosedToEnd => "끝까지를 하나의 셀로 읽기(기본값, RFC 4180)",
+        PaletteReadingWord::UnclosedToEnd => "파일 끝까지 하나의 셀로 읽기(기본값, RFC 4180)",
         PaletteReadingWord::UnclosedLiteral => {
-            "닫히지 않은 따옴표를 문자로 읽기(그 뒤는 평소대로 나눔)"
+            "닫히지 않은 따옴표를 일반 문자로 읽기(그 뒤는 평소대로 나눔)"
         }
         PaletteReadingWord::NoHeader => "머리글 없음",
         PaletteReadingWord::HeaderOne => "{0}행이 머리글",
@@ -192,7 +192,7 @@ const fn aspect(word: PaletteAspectWord) -> &'static str {
         PaletteAspectWord::FilterQuoting => "영문자로 좁히기(예: single)",
         PaletteAspectWord::FilterHeader => "행 번호로 좁히기(예: 2, 2-3)",
         PaletteAspectWord::FilterUnclosed => "영문자로 좁히기(예: literal)",
-        PaletteAspectWord::Encoding => "문자 인코딩",
+        PaletteAspectWord::Encoding => "인코딩",
         PaletteAspectWord::Delimiter => "구분 기호",
         PaletteAspectWord::Quoting => "따옴표 처리 방식",
         PaletteAspectWord::HeaderRow => "머리글 행",
@@ -200,7 +200,7 @@ const fn aspect(word: PaletteAspectWord) -> &'static str {
         PaletteAspectWord::NoteUtf8 => "대부분의 도구에서 표준",
         PaletteAspectWord::NoteUtf8Bom => "Excel에서 열 수 있는 UTF-8",
         PaletteAspectWord::NoteShiftJis => "Windows·Excel의 일본어",
-        PaletteAspectWord::NoteEucJp => "옛 Unix의 일본어",
+        PaletteAspectWord::NoteEucJp => "예전 Unix의 일본어",
         PaletteAspectWord::NoteWindows1252 => "서유럽어 Windows",
         PaletteAspectWord::NoteUtf16 => "Excel의 유니코드 텍스트",
     }
@@ -211,12 +211,12 @@ const fn export(word: PaletteExportWord) -> &'static str {
     match word {
         PaletteExportWord::Tab => "탭",
         PaletteExportWord::Semicolon => "세미콜론",
-        PaletteExportWord::Pipe => "세로선",
+        PaletteExportWord::Pipe => "세로 막대",
         PaletteExportWord::Comma => "쉼표",
         PaletteExportWord::AsNeeded => "필요할 때만",
         PaletteExportWord::AllCells => "모든 셀",
         PaletteExportWord::Describe => "{0} · {1} · {2} · 따옴표 {3}",
-        PaletteExportWord::Encoding => "문자 인코딩",
+        PaletteExportWord::Encoding => "인코딩",
         PaletteExportWord::Delimiter => "구분 기호",
         PaletteExportWord::LineBreak => "줄 바꿈",
         PaletteExportWord::Quotes => "따옴표",
@@ -228,32 +228,31 @@ const fn export(word: PaletteExportWord) -> &'static str {
 const fn key(word: PaletteKeyWord) -> &'static str {
     match word {
         PaletteKeyWord::MoveCursor => "커서 이동",
-        PaletteKeyWord::ExtendSelection => "선택 범위 넓히기",
-        PaletteKeyWord::Page => "한 화면만큼 이동",
-        PaletteKeyWord::RowEnds => "행의 끝으로 이동",
-        PaletteKeyWord::ExtendClick => "클릭한 셀까지 선택 범위 넓히기",
+        PaletteKeyWord::ExtendSelection => "선택 범위 확장",
+        PaletteKeyWord::Page => "한 화면씩 이동",
+        PaletteKeyWord::RowEnds => "행의 양 끝으로 이동",
+        PaletteKeyWord::ExtendClick => "클릭한 셀까지 선택 범위 확장",
         PaletteKeyWord::AddRange => "떨어진 범위 추가",
         PaletteKeyWord::Sideways => "가로로 이동",
         PaletteKeyWord::WheelZoom => "글자 크기 바꾸기",
-        PaletteKeyWord::NextTheme => "다음 색 구성 써 보기",
-        PaletteKeyWord::PreviousTheme => "이전 색 구성 써 보기",
+        PaletteKeyWord::NextTheme => "다음 색 테마 미리 보기",
+        PaletteKeyWord::PreviousTheme => "이전 색 테마 미리 보기",
         PaletteKeyWord::Palette => "명령 팔레트 열기",
-        PaletteKeyWord::Cancel => "취소·되돌리기",
-        PaletteKeyWord::EditCell => "셀을 이어서 고치기(입력과 편집 전환)",
-        PaletteKeyWord::SwitchTyping => "입력할 곳을 셀과 상세 창 사이에서 전환",
+        PaletteKeyWord::Cancel => "취소·원래대로",
+        PaletteKeyWord::EditCell => "셀 내용을 이어서 편집(입력/편집 모드 전환)",
+        PaletteKeyWord::SwitchTyping => "입력 위치를 셀과 세부 정보 창 사이에서 전환",
         PaletteKeyWord::ClearCell => "셀 비우기",
         PaletteKeyWord::BreakLine => "셀 안에서 줄 바꿈",
-        PaletteKeyWord::FillSelection => "선택한 범위의 모든 셀에 쓰기",
-        PaletteKeyWord::Advance => "확정하고 오른쪽·왼쪽·위로 이동",
+        PaletteKeyWord::FillSelection => "선택한 범위의 모든 셀에 입력",
+        PaletteKeyWord::Advance => "입력을 마치고 오른쪽·왼쪽·위로 이동",
     }
 }
 
 /// 「このアプリについて」の行。
 const fn about(word: PaletteAboutWord) -> &'static str {
     match word {
-        PaletteAboutWord::License => {
-            "사용은 자유 · 수정 시 출처 표시 필수 · 배포는 무상 · 판매 금지"
-        }
+        PaletteAboutWord::License => "사용은 자유 · 수정 시 저작자 표시 필수",
+        PaletteAboutWord::Distribution => "배포는 무상 · 판매 금지",
         PaletteAboutWord::Warranty => {
             "무보증(NeNe Ledger License 1.0 · LicenseRef-NeNe-Ledger-1.0)"
         }
@@ -266,10 +265,10 @@ const fn about(word: PaletteAboutWord) -> &'static str {
 /// 文字コードの問題の一覧の文。
 const fn encoding(word: PaletteEncodingWord) -> &'static str {
     match word {
-        PaletteEncodingWord::ScopeSave => "저장할 편집 셀",
+        PaletteEncodingWord::ScopeSave => "저장할 편집된 셀",
         PaletteEncodingWord::ScopeExport => "내보낼 표 전체",
         PaletteEncodingWord::Counting => "검사 중 · 셀 {0}개 확인 · Esc로 중지",
-        PaletteEncodingWord::NoIssues => "문자 인코딩 문제를 찾지 못했습니다",
+        PaletteEncodingWord::NoIssues => "인코딩 문제를 찾지 못했습니다",
         PaletteEncodingWord::PageSummary => "{0}–{1} / 셀 {2}개 · 쓸 수 없음 {3} · 글자 바뀜 {4}",
         PaletteEncodingWord::IssueUnrepresentable => "{0}행 · {1}열 · 쓸 수 없음 “{2}” U+{3}",
         PaletteEncodingWord::IssueRoundtrip => "{0}행 · {1}열 · 글자 바뀜 “{2}” U+{3}",
@@ -277,8 +276,8 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
         PaletteEncodingWord::PreviousPage => "이전 100건으로",
         PaletteEncodingWord::NextPage => "다음 100건으로",
         PaletteEncodingWord::LastPage => "마지막 100건으로",
-        PaletteEncodingWord::ContinueSave => "{0} 저장을 계속할까요? (↑ ↓ · Enter 확정)",
-        PaletteEncodingWord::ContinueExport => "{0} 내보내기를 계속할까요? (↑ ↓ · Enter 확정)",
+        PaletteEncodingWord::ContinueSave => "{0} 저장을 계속할까요? (↑ ↓ · Enter 확인)",
+        PaletteEncodingWord::ContinueExport => "{0} 내보내기를 계속할까요? (↑ ↓ · Enter 확인)",
         PaletteEncodingWord::InHeader => "{0} · 머리글 {1}행, {2}열",
         PaletteEncodingWord::InTable => "{0} · 표 {1}행, {2}열",
     }
@@ -287,12 +286,14 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
 /// 文字コードの問題の字の、置き換えの候補の案内。
 const fn repair(word: PaletteRepairWord) -> &'static str {
     match word {
-        PaletteRepairWord::Readback => "바꾸기 후보 “{0}” U+{1} · 다시 읽기",
-        PaletteRepairWord::Mapping => "바꾸기 후보 “{0}” U+{1} · 매핑 차이",
-        PaletteRepairWord::NoCandidate => "바꾸기 후보 없음",
+        PaletteRepairWord::Readback => "대체 후보 “{0}” U+{1} · 다시 읽은 값",
+        PaletteRepairWord::Mapping => "대체 후보 “{0}” U+{1} · 매핑 차이",
+        PaletteRepairWord::NoCandidate => "대체 후보 없음",
         PaletteRepairWord::DifferentCharacter => "다른 문자입니다. 같은 뜻인지 확인하세요",
-        PaletteRepairWord::KeepWithUtf8 => "원래 글자를 지키려면 UTF-8로 다른 형식 내보내기",
-        PaletteRepairWord::ReceiverDiffers => "받는 쪽에 따라 글자가 달라질 수 있으니 주의하세요",
+        PaletteRepairWord::KeepWithUtf8 => "원래 글자를 유지하려면 UTF-8로 다른 형식 내보내기",
+        PaletteRepairWord::ReceiverDiffers => {
+            "받는 쪽 환경에 따라 글자가 달라질 수 있으니 주의하세요"
+        }
         PaletteRepairWord::FirstOnly => "첫 번째 문제 문자만 표시. 고친 뒤에도 저장 전에 다시 검사",
         PaletteRepairWord::CopyCandidate => "Ctrl+C로 후보 복사 · 편집·찾아 바꾸기는 Esc 후",
         PaletteRepairWord::MoveOnly => "Enter는 이동만 합니다. 편집·찾아 바꾸기는 Esc 후에",
@@ -304,11 +305,11 @@ const fn structure(word: PaletteStructureWord) -> &'static str {
     match word {
         PaletteStructureWord::Columns => "열 수가 머리글과 다름",
         PaletteStructureWord::UnclosedQuote => "따옴표가 닫히지 않음",
-        PaletteStructureWord::InvalidEncoding => "문자 인코딩으로 읽을 수 없는 바이트",
+        PaletteStructureWord::InvalidEncoding => "인코딩에 맞지 않는 바이트",
         PaletteStructureWord::TrailingQuote => "닫는 따옴표 뒤에 문자가 있음",
         PaletteStructureWord::Unasked => "색인이 만들어지면 구조를 검사합니다",
         PaletteStructureWord::Counting => "구조를 검사하는 중…",
-        PaletteStructureWord::Stale => "파일이 외부에서 바뀌었습니다. F5로 다시 읽으세요",
+        PaletteStructureWord::Stale => "파일이 외부에서 변경되었습니다. F5로 다시 읽으세요",
         PaletteStructureWord::Failed => "구조를 검사하지 못했습니다. 다시 읽은 뒤 다시 시도하세요",
         PaletteStructureWord::Edited => {
             "저장하지 않은 변경이 있습니다. 저장한 뒤 구조를 다시 검사합니다"
@@ -322,7 +323,7 @@ const fn structure(word: PaletteStructureWord) -> &'static str {
         PaletteStructureWord::PartialLong => "일부만 검사 · 긴 행 {0}개는 전체를 읽지 못했습니다",
         PaletteStructureWord::NoProblems => "구조 문제를 찾지 못했습니다",
         PaletteStructureWord::Keys => {
-            "Enter로 첫 행으로 · F8 / Shift+F8로 같은 종류의 다음 / 이전으로"
+            "Enter로 첫 행으로 이동 · F8 / Shift+F8로 같은 종류의 다음 / 이전 문제로"
         }
     }
 }

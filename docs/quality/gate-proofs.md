@@ -2500,3 +2500,11 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 画面：Xvfb でスペイン語の画面に「guardar」と打ち、「Guardar cambios」「Guardar como」の 2 件が出た。
 - `cargo test --locked` は core 330・application 672・app 132 件成功。`make test-windows` は core 330・application 672・app 133 件ほか、失敗 0。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
 - 確かめていないこと：中国語・韓国語の IME で打った字での当たり（試験は名前の文字列を直に渡している）・Windows の実機。機能の状態は変えていない。
+
+## 207. 5 言語の文言を専門家の人物設定で見直す（2026-12-07・GitHub Issue #804）
+
+- LANG-01・FR-034・ARC-001・RS-002・QLT-012/013・ADR0011（実装補足）。英語 128・簡体字 約 140・繁体字 114・韓国語 約 280（うち約 100 は括弧の前の空白）・スペイン語 約 175 個を直した（数は各席の報告による。差分は 5 言語で 約 890 行）。core に `PaletteAboutWord::Distribution`、application に `AboutLine::Distribution` を足した（語は 528 個）。
+- 各席は自分の言語の表だけを触り、試験は触らない決まりにした。**試験が訳の文字列を固定していて席が直せなかった文**（英語 5・繁体字 2・簡体字 2・スペイン語 4・韓国語 2）は、統合のときに表と試験を一緒に直した。韓国語の 1 つは文法の誤りだった（型紙 `{0}로` は `UTF-16` のとき誤り。`{0} 인코딩으로` にした）。
+- 画面（Xvfb 1024×640・6 言語）：「このアプリについて」を開くと、直す前から英語とスペイン語と繁体字で行の右が切れていた（無保証の行の末尾・ライセンスの要旨）。要旨を 2 行に分け、3 つの行を短くして、**6 言語とも全部の行が切れずに出る**ことを見た。行の幅を機械で確かめる試験は置いていない（字体で幅が変わるため）。
+- `cargo test --locked` は core 330・application 672・app 132 件成功。`make test-windows`・`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` の結果は下の PR。抑制・ゲートの緩和は無い。
+- 確かめていないこと：母語の人による確認・Windows の実機の画面・長くなった文が狭い窓で切れないか（幅の試験が通ることだけ）・パレットで各言語の語を IME で打って当たるか。機能の状態は変えていない。

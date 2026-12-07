@@ -46,24 +46,24 @@ const fn find(word: NoticeFindWord) -> &'static str {
             "Hay un problema en la fila {0} del encabezado (F8 para el siguiente)"
         }
         NoticeFindWord::Wrapped => {
-            "Se llegó al final de la tabla y se encontró una coincidencia continuando desde el otro extremo"
+            "Se llegó al final de la tabla y se encontró una coincidencia al continuar desde el otro extremo"
         }
-        NoticeFindWord::NotFound => "No se encontró",
+        NoticeFindWord::NotFound => "No se encontraron coincidencias",
         NoticeFindWord::Stopped => "Se detuvo la búsqueda",
-        NoticeFindWord::Failed => "No se pudo leer el archivo, así que se detuvo la búsqueda",
+        NoticeFindWord::Failed => "No se pudo leer el archivo; se detuvo la búsqueda",
         NoticeFindWord::NothingToRepeat => "No hay nada que seguir buscando (Ctrl+F para buscar)",
         NoticeFindWord::BrokenPattern => {
-            "No se pudo leer la expresión regular, así que no se buscó (Alt+R para texto literal)"
+            "La expresión regular no es válida; no se buscó (Alt+R para buscar como texto literal)"
         }
         NoticeFindWord::EditedStructure => {
             "Hay cambios sin guardar. Se volverá a comprobar después de guardar"
         }
         NoticeFindWord::NoRagged => "No se encontraron filas que coincidan",
         NoticeFindWord::NoShape => {
-            "No se puede determinar el número de columnas del encabezado, así que no se pueden comparar"
+            "No se puede comparar el número de columnas porque se desconoce el del encabezado"
         }
         NoticeFindWord::NoUnclosedQuote => {
-            "No se ha encontrado ninguna comilla sin cerrar (se sabrá cuando termine el índice)"
+            "No se han encontrado comillas sin cerrar (se sabrá con certeza cuando termine la indexación)"
         }
     }
 }
@@ -74,15 +74,15 @@ const fn replace(word: NoticeReplaceWord) -> &'static str {
         NoticeReplaceWord::Replaced => "Celdas reemplazadas: {0}{1} (Ctrl+Z para deshacer)",
         NoticeReplaceWord::NothingToReplace => "No había celdas que reemplazar{0}",
         NoticeReplaceWord::TooMany => {
-            "Cambiarían más de 1.000.000 de celdas, así que no se reemplazó nada (reduzca el rango o la condición)"
+            "Cambiaría más de un millón de celdas; no se reemplazó nada (reduzca el rango o las condiciones)"
         }
         NoticeReplaceWord::Changed => {
-            "La tabla cambió durante el recuento, así que no se reemplazó nada (vuelva a contar)"
+            "La tabla cambió durante el recuento; no se reemplazó nada (vuelva a contar)"
         }
         NoticeReplaceWord::Stopped => "Se detuvo el reemplazo",
-        NoticeReplaceWord::Failed => "No se pudo leer el archivo, así que se detuvo el reemplazo",
+        NoticeReplaceWord::Failed => "No se pudo leer el archivo; se detuvo el reemplazo",
         NoticeReplaceWord::SkippedNote => {
-            "; se omitieron las filas cortadas en 1 MiB, cuyos valores completos no se ven: {0}"
+            "; se omitieron las filas truncadas en 1 MiB, cuyos valores no se ven completos: {0}"
         }
     }
 }
@@ -91,36 +91,36 @@ const fn replace(word: NoticeReplaceWord) -> &'static str {
 const fn paste(word: NoticePasteWord) -> &'static str {
     match word {
         NoticePasteWord::Cut => {
-            "Cortado, filas × columnas: {0} × {1} (el original permanece hasta que pegue · Esc para cancelar)"
+            "Cortado: {0}F × {1}C (el original se conserva hasta pegar · Esc para cancelar)"
         }
         NoticePasteWord::Unread => {
-            "No se pudieron leer del archivo las filas del lugar de pegado, así que no se pegó nada"
+            "No se pegó nada porque no se pudieron leer del archivo las filas de destino"
         }
         NoticePasteWord::CutManyRanges => {
             "No se pueden cortar rangos separados (seleccione un solo rango)"
         }
         NoticePasteWord::TooLarge => {
-            "El contenido es demasiado grande, así que no se pegó nada (hasta 1.000.000 de celdas · 64 MiB)"
+            "El contenido es demasiado grande; no se pegó nada (máximo: un millón de celdas · 64 MiB)"
         }
         NoticePasteWord::AwaitIndex => {
-            "El pegado podría pasar del final de la tabla; pegue cuando se hayan contado las filas (por ahora solo se ha contado la parte visible)"
+            "El pegado podría sobrepasar el final de la tabla; pegue cuando se hayan contado las filas (por ahora solo se ha contado la parte visible)"
         }
-        NoticePasteWord::Pasted => "Pegado, filas × columnas: {0} × {1}",
-        NoticePasteWord::Moved => "Movido, filas × columnas: {0} × {1}",
-        NoticePasteWord::AddedColumns => "{0} (columnas añadidas: {1})",
-        NoticePasteWord::AddedRows => "{0} (filas añadidas: {1})",
-        NoticePasteWord::AddedBoth => "{0} (filas añadidas: {1} · columnas añadidas: {2})",
+        NoticePasteWord::Pasted => "Pegado: {0}F × {1}C",
+        NoticePasteWord::Moved => "Movido: {0}F × {1}C",
+        NoticePasteWord::AddedColumns => "{0} (columnas agregadas: {1})",
+        NoticePasteWord::AddedRows => "{0} (filas agregadas: {1})",
+        NoticePasteWord::AddedBoth => "{0} (filas agregadas: {1} · columnas agregadas: {2})",
     }
 }
 
 /// コピーの知らせ。
 const fn copy(word: NoticeCopyWord) -> &'static str {
     match word {
-        NoticeCopyWord::Copied => "Copiado, filas × columnas: {0} × {1}",
+        NoticeCopyWord::Copied => "Copiado: {0}F × {1}C",
         NoticeCopyWord::CopiedCut => {
-            "Copiado, filas × columnas: {0} × {1} (filas con valores cortados en 1 MiB: {2})"
+            "Copiado: {0}F × {1}C (filas con valores truncados en 1 MiB: {2})"
         }
-        NoticeCopyWord::TooLarge => "La selección es demasiado grande, así que no se copió nada",
+        NoticeCopyWord::TooLarge => "La selección es demasiado grande; no se copió nada",
         NoticeCopyWord::LooksBinary => "No parece un archivo de texto (contiene bytes NUL)",
         NoticeCopyWord::RangesNotAligned => {
             "Los rangos separados solo se pueden copiar si sus filas o columnas están alineadas"
@@ -136,15 +136,15 @@ const fn copy(word: NoticeCopyWord) -> &'static str {
 /// 表示と窓の知らせ。
 const fn view(word: NoticeViewWord) -> &'static str {
     match word {
-        NoticeViewWord::Zoom => "Tamaño del texto {0}%",
-        NoticeViewWord::Theme => "Tema {0} ({1} / {2})",
-        NoticeViewWord::FrozenOff => "Se dejaron de inmovilizar las columnas",
+        NoticeViewWord::Zoom => "Tamaño del texto: {0}%",
+        NoticeViewWord::Theme => "Tema: {0} ({1} / {2})",
+        NoticeViewWord::FrozenOff => "Las columnas ya no están inmovilizadas",
         NoticeViewWord::Frozen => {
             "Columnas inmovilizadas a la izquierda: {0} (permanecen al desplazarse en horizontal)"
         }
         NoticeViewWord::NewWindowFailed => "No se pudo abrir la ventana de la tabla nueva",
         NoticeViewWord::NoFileChooser => {
-            "Aquí no se puede mostrar el selector de archivos. Suelte el archivo en la ventana o indíquelo al iniciar"
+            "Aquí no se puede mostrar el cuadro para elegir archivos. Arrastre el archivo a la ventana o indíquelo al iniciar la aplicación"
         }
     }
 }
@@ -157,31 +157,31 @@ const fn edit(word: NoticeEditWord) -> &'static str {
         NoticeEditWord::NothingToUndo => "No hay nada que deshacer",
         NoticeEditWord::NothingToRedo => "No hay nada que rehacer",
         NoticeEditWord::CutRecord => {
-            "No se pueden editar las celdas de una fila cortada en 1 MiB (no se puede leer la fila entera, así que al guardar no se podría restaurar)"
+            "No se pueden editar las celdas de una fila truncada en 1 MiB (la fila no se puede leer entera, por lo que no se podría reconstruir al guardar)"
         }
         NoticeEditWord::MissingCell => "Esta fila no tiene celda en esta columna",
         NoticeEditWord::NoHeaderToRename => {
-            "No hay fila de encabezado, así que no se pueden editar los nombres de las columnas (elíjala con «Elegir las filas de encabezado…» en la paleta)"
+            "No hay fila de encabezado, por lo que no se pueden editar los nombres de las columnas (defínala con «Elegir las filas de encabezado…» en la paleta)"
         }
         NoticeEditWord::TrimNoShape => {
-            "No se puede determinar el número de columnas del encabezado, así que no se pueden comparar las celdas sobrantes"
+            "No se pueden determinar las celdas sobrantes porque se desconoce el número de columnas del encabezado"
         }
-        NoticeEditWord::TrimNone => "Esta fila no tiene celdas más allá del encabezado",
+        NoticeEditWord::TrimNone => "Esta fila no tiene celdas sobrantes más allá del encabezado",
         NoticeEditWord::Trimmed => {
-            "Celdas eliminadas más allá del encabezado: {0} (Ctrl+Z para deshacer · al guardar la fila será más corta)"
+            "Celdas sobrantes eliminadas: {0} (Ctrl+Z para deshacer · al guardar, la fila será más corta)"
         }
         NoticeEditWord::ReadOnlyOn => {
-            "Solo lectura activado (no se realizan operaciones que cambien la tabla)"
+            "Solo lectura activado (no se permiten operaciones que modifiquen la tabla)"
         }
         NoticeEditWord::ReadOnlyOff => "Solo lectura desactivado",
         NoticeEditWord::ReadOnlyRefused => {
-            "Solo lectura. Para editar, desactívelo con «Alternar solo lectura» en Ctrl+Shift+P"
+            "La tabla está en solo lectura. Para editar, desactívelo con «Alternar solo lectura» (Ctrl+Shift+P)"
         }
         NoticeEditWord::OpenedLocked => {
-            "Otra aplicación (como Excel) tiene abierto el archivo, así que se abrió en solo lectura"
+            "El archivo se abrió en solo lectura porque otra aplicación (como Excel) lo tiene abierto"
         }
         NoticeEditWord::OpenedDenied => {
-            "No hay permiso de escritura, así que el archivo se abrió en solo lectura"
+            "El archivo se abrió en solo lectura porque no hay permiso de escritura"
         }
     }
 }
@@ -189,10 +189,10 @@ const fn edit(word: NoticeEditWord) -> &'static str {
 /// 保存の知らせ。
 const fn save(word: NoticeSaveWord) -> &'static str {
     match word {
-        NoticeSaveWord::NothingToSave => "No hay cambios, así que no se guardó nada",
+        NoticeSaveWord::NothingToSave => "No hay cambios que guardar",
         NoticeSaveWord::StillSaving => "Guardando. No se puede editar hasta que termine",
         NoticeSaveWord::ReopenFailed => {
-            "Guardado. No se pudo volver a abrir el archivo, así que la vista sigue siendo la anterior al guardado"
+            "Guardado. No se pudo volver a abrir el archivo; la vista sigue siendo la anterior al guardado"
         }
         NoticeSaveWord::Saved => "Guardado (celdas: {0} · se mantiene {1})",
         NoticeSaveWord::SavedArranged => {
@@ -200,10 +200,10 @@ const fn save(word: NoticeSaveWord) -> &'static str {
         }
         NoticeSaveWord::SavedPlain => "Guardado",
         NoticeSaveWord::Unrepresentable => {
-            "«{1}» U+{2} en {0} no se puede representar en {3}, así que no se pudo guardar (corríjalo y pulse Ctrl+S · sus cambios se conservan)"
+            "No se pudo guardar: «{1}» U+{2} en {0} no se puede representar en {3} (corríjalo y presione Ctrl+S · sus cambios se conservan)"
         }
         NoticeSaveWord::UnrepresentableMany => {
-            "«{1}» U+{2} en {0} no se puede representar en {3}, así que no se pudo guardar (celdas con este carácter: {4} · corríjalas y pulse Ctrl+S · sus cambios se conservan)"
+            "No se pudo guardar: «{1}» U+{2} en {0} no se puede representar en {3} (celdas con este carácter: {4} · corríjalas y presione Ctrl+S · sus cambios se conservan)"
         }
     }
 }
@@ -212,32 +212,34 @@ const fn save(word: NoticeSaveWord) -> &'static str {
 const fn save_problem(word: NoticeSaveProblemWord) -> &'static str {
     match word {
         NoticeSaveProblemWord::ChangedOutside => {
-            "Otra aplicación cambió el archivo después de abrirlo, así que no se sobrescribió"
+            "No se sobrescribió el archivo porque otra aplicación lo modificó después de abrirlo"
         }
         NoticeSaveProblemWord::Locked => {
-            "Otra aplicación tiene abierto el archivo, así que no se pudo guardar"
+            "No se pudo guardar porque otra aplicación tiene abierto el archivo"
         }
         NoticeSaveProblemWord::Unrepresentable => {
-            "«{0}» no se puede representar en la codificación del archivo, así que no se pudo guardar"
+            "No se pudo guardar porque «{0}» no se puede representar en la codificación del archivo"
         }
-        NoticeSaveProblemWord::HardLinked => "El archivo tiene enlaces duros, así que no se guardó",
+        NoticeSaveProblemWord::HardLinked => {
+            "No se guardó porque el archivo tiene vínculos físicos (hard links)"
+        }
         NoticeSaveProblemWord::NoSpace => {
-            "No hay espacio libre suficiente en el destino, así que no se guardó (necesario {0} · libre {1})"
+            "No se guardó porque no hay espacio libre suficiente en el destino (necesario: {0} · libre: {1})"
         }
         NoticeSaveProblemWord::Interrupted => {
-            "La sustitución del archivo se detuvo a medias. El contenido nuevo quedó en .nene-ledger-*.tmp, en la misma carpeta"
+            "La sustitución del archivo se interrumpió. El contenido nuevo quedó en .nene-ledger-*.tmp, en la misma carpeta"
         }
         NoticeSaveProblemWord::Unplannable => {
-            "No se pudieron leer las filas editadas, así que no se pudo guardar"
+            "No se pudo guardar porque no se pudieron leer las filas editadas"
         }
         NoticeSaveProblemWord::Cancelled => "Se canceló el guardado. El archivo no ha cambiado",
         NoticeSaveProblemWord::Untitled => {
-            "La tabla nueva aún no tiene archivo. Pulse Ctrl+Shift+S para guardarla con un nombre"
+            "La tabla nueva aún no tiene archivo. Presione Ctrl+Shift+S para guardarla con un nombre"
         }
         NoticeSaveProblemWord::Other => "No se pudo guardar",
         NoticeSaveProblemWord::Kept => "{0} (sus cambios se conservan)",
         NoticeSaveProblemWord::KeptLocked => {
-            "{0} (sus cambios se conservan · ciérrelo y pulse Ctrl+S · Ctrl+Shift+S para guardar con otro nombre)"
+            "{0} (sus cambios se conservan · ciérrelo y presione Ctrl+S · Ctrl+Shift+S para guardar con otro nombre)"
         }
         NoticeSaveProblemWord::Bytes => "{0} B",
     }
@@ -247,34 +249,34 @@ const fn save_problem(word: NoticeSaveProblemWord) -> &'static str {
 const fn reading(word: NoticeReadingWord) -> &'static str {
     match word {
         NoticeReadingWord::NeedsFile => {
-            "No se puede cambiar la lectura de una tabla nueva (guárdela antes con un nombre)"
+            "No se pueden cambiar las opciones de lectura de una tabla nueva (guárdela antes con un nombre)"
         }
         NoticeReadingWord::NeedsSave => {
-            "No se puede cambiar la lectura mientras haya cambios (guarde antes con Ctrl+S)"
+            "No se pueden cambiar las opciones de lectura mientras haya cambios sin guardar (guarde antes con Ctrl+S)"
         }
         NoticeReadingWord::MemoryChanged => {
-            "El archivo original ha cambiado, así que no se usó la lectura recordada y se detectó automáticamente"
+            "El archivo original cambió; no se usaron las opciones de lectura recordadas y se detectaron automáticamente"
         }
         NoticeReadingWord::MemoryUnavailable => {
-            "No se pudieron leer las lecturas recordadas, así que se detectó automáticamente (la configuración no se cambia)"
+            "No se pudieron leer las opciones de lectura recordadas; se detectaron automáticamente (la configuración no se modifica)"
         }
         NoticeReadingWord::MemoryUnsaved => {
-            "No se pudo recordar la lectura (la operación sobre la tabla se completó)"
+            "No se pudieron recordar las opciones de lectura (la operación sobre la tabla se completó)"
         }
         NoticeReadingWord::BothUnsure => {
-            "Codificación y formato dudosos (abierto como {0}) · Ctrl+Shift+P → «encoding» / «detect»"
+            "Codificación y formato dudosos (abierto como {0}) · Ctrl+Shift+P → «codificación» / «detectado»"
         }
         NoticeReadingWord::EncodingUnsure => {
-            "Codificación dudosa (abierto como {0}) · Ctrl+Shift+P → «encoding» para volver a elegir"
+            "Codificación dudosa (abierto como {0}) · Ctrl+Shift+P → «codificación» para volver a elegir"
         }
         NoticeReadingWord::QuotingUnsure => {
-            "{0}: seguro. La lectura de las comillas no está decidida (abierto como {1} · también puede ser {2}) · Ctrl+Shift+P → «detect» para volver a elegir"
+            "{0}: seguro. No se pudo determinar la lectura de las comillas (abierto como {1} · también puede ser {2}) · Ctrl+Shift+P → «detectado» para volver a elegir"
         }
         NoticeReadingWord::DialectUnsureRival => {
-            "Formato dudoso (abierto como {0} · también puede ser {1}) · Ctrl+Shift+P → «detect» para volver a elegir"
+            "Formato dudoso (abierto como {0} · también puede ser {1}) · Ctrl+Shift+P → «detectado» para volver a elegir"
         }
         NoticeReadingWord::DialectUnsure => {
-            "Formato dudoso (abierto como {0}) · Ctrl+Shift+P → «detect» para volver a elegir"
+            "Formato dudoso (abierto como {0}) · Ctrl+Shift+P → «detectado» para volver a elegir"
         }
         NoticeReadingWord::DialectName => "{0}, {1}",
     }
@@ -283,18 +285,18 @@ const fn reading(word: NoticeReadingWord) -> &'static str {
 /// 行の足し消しの知らせ。
 const fn rows(word: NoticeRowsWord) -> &'static str {
     match word {
-        NoticeRowsWord::Inserted => "Filas añadidas: {0}",
+        NoticeRowsWord::Inserted => "Filas insertadas: {0}",
         NoticeRowsWord::Duplicated => "Filas duplicadas: {0} (Ctrl+Z para deshacer)",
         NoticeRowsWord::Moved => "Filas movidas: {0} (Ctrl+Z para deshacer)",
         NoticeRowsWord::Removed => "Filas eliminadas: {0} (Ctrl+Z para deshacer)",
         NoticeRowsWord::Undone => "Deshecho (filas: {0})",
         NoticeRowsWord::Redone => "Rehecho (filas: {0})",
-        NoticeRowsWord::Unread => "No se pudieron leer las filas, así que se canceló la operación",
+        NoticeRowsWord::Unread => "No se pudieron leer las filas; se canceló la operación",
         NoticeRowsWord::TooMany => {
             "Hay demasiadas filas para esta operación (máximo de filas: {0})"
         }
         NoticeRowsWord::AwaitIndex => {
-            "El final de la tabla se puede usar cuando se conozca el número de filas (se está creando el índice)"
+            "El final de la tabla se podrá usar cuando se conozca el número de filas (se está creando el índice)"
         }
     }
 }
@@ -302,24 +304,24 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
-        NoticeColumnsWord::Inserted => "Columnas añadidas: {0}",
+        NoticeColumnsWord::Inserted => "Columnas insertadas: {0}",
         NoticeColumnsWord::Removed => "Columnas eliminadas: {0} (Ctrl+Z para deshacer)",
         NoticeColumnsWord::Undone => "Deshecho (columnas: {0})",
         NoticeColumnsWord::Redone => "Rehecho (columnas: {0})",
         NoticeColumnsWord::Reordered => {
-            "Las columnas reordenadas están separadas, así que no se pueden añadir ni eliminar columnas (use antes «Restablecer el orden de las columnas»)"
+            "No se pueden insertar ni eliminar columnas porque las columnas reordenadas no son contiguas (use antes «Restablecer el orden de las columnas»)"
         }
         NoticeColumnsWord::KeepOne => "No se pueden eliminar todas las columnas",
         NoticeColumnsWord::Moved => "Columnas movidas: {0} (Ctrl+Z para deshacer)",
         NoticeColumnsWord::Duplicated => "Columnas duplicadas: {0} (Ctrl+Z para deshacer)",
         NoticeColumnsWord::AwaitIndex => {
-            "Las columnas se pueden duplicar, dividir o unir cuando se conozca el número de filas (se está creando el índice)"
+            "Las columnas se podrán duplicar, dividir o unir cuando se conozca el número de filas (se está creando el índice)"
         }
         NoticeColumnsWord::Split => {
-            "Columna dividida; columnas añadidas a la derecha: {0} (la columna original se conserva · Ctrl+Z para deshacer)"
+            "Columna dividida; columnas agregadas a la derecha: {0} (la columna original se conserva · Ctrl+Z para deshacer)"
         }
         NoticeColumnsWord::Joined => {
-            "Columnas unidas: {0}; se añadió una columna a la derecha (las columnas originales se conservan · Ctrl+Z para deshacer)"
+            "Columnas unidas: {0}; se agregó una columna a la derecha (las columnas originales se conservan · Ctrl+Z para deshacer)"
         }
         NoticeColumnsWord::SplitNeedsOne => {
             "Solo se puede dividir una columna a la vez (seleccione una sola columna)"
@@ -328,10 +330,10 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
             "Seleccione dos o más columnas contiguas para unir (haga clic en un encabezado de columna y luego Shift+clic en la contigua)"
         }
         NoticeColumnsWord::UnreadableSplit => {
-            "No se pudo leer la forma de dividir (escriba los caracteres delimitadores · la expresión regular debe poder dividir · anchos fijos como 3,5)"
+            "No se entiende la forma de dividir (escriba los caracteres delimitadores · la expresión regular debe coincidir con el punto de división · anchos fijos, p. ej. 3,5)"
         }
         NoticeColumnsWord::NothingSplits => {
-            "Con esa forma de dividir no se divide el valor de ninguna fila (no se añadieron columnas)"
+            "Con esa forma de dividir no se divide el valor de ninguna fila (no se agregaron columnas)"
         }
     }
 }
@@ -340,25 +342,25 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
 const fn outside(word: NoticeOutsideWord) -> &'static str {
     match word {
         NoticeOutsideWord::Changed => {
-            "El archivo cambió fuera de la aplicación · F5 para volver a leerlo"
+            "El archivo cambió fuera de la aplicación · F5 para recargarlo"
         }
         NoticeOutsideWord::ChangedEdited => {
-            "El archivo cambió fuera de la aplicación · sus cambios se conservan · F5 para descartarlos y volver a leerlo"
+            "El archivo cambió fuera de la aplicación · sus cambios se conservan · F5 para descartarlos y recargarlo"
         }
         NoticeOutsideWord::Missing => {
-            "No se encuentra el archivo (se eliminó o se movió) · devuélvalo a su sitio y pulse F5 para volver a leerlo"
+            "No se encuentra el archivo (se eliminó o se movió) · devuélvalo a su ubicación y presione F5 para recargarlo"
         }
         NoticeOutsideWord::MissingEdited => {
             "No se encuentra el archivo (se eliminó o se movió) · sus cambios se conservan"
         }
         NoticeOutsideWord::DiscardToReload => {
-            "Pulse F5 otra vez para descartar sus cambios y volver a leer (cualquier otra tecla cancela)"
+            "Presione F5 otra vez para descartar sus cambios y recargar el archivo (cualquier otra tecla cancela)"
         }
-        NoticeOutsideWord::Reloaded => "Se volvió a leer (misma lectura)",
+        NoticeOutsideWord::Reloaded => "Archivo recargado (mismas opciones de lectura)",
         NoticeOutsideWord::ReloadFailed => {
-            "No se pudo volver a leer (no se puede abrir el archivo). La tabla sigue como estaba"
+            "No se pudo recargar (no se puede abrir el archivo). La tabla sigue como estaba"
         }
-        NoticeOutsideWord::NothingToReload => "Una tabla nueva no tiene archivo que volver a leer",
+        NoticeOutsideWord::NothingToReload => "Una tabla nueva no tiene archivo que recargar",
     }
 }
 
@@ -377,16 +379,16 @@ const fn export(word: NoticeExportWord) -> &'static str {
             "Se canceló la exportación. No se creó el archivo de destino"
         }
         NoticeExportWord::NoSpace => {
-            "No hay espacio libre suficiente en el destino, así que no se exportó nada (necesario {0} · libre {1})"
+            "No se exportó nada porque no hay espacio libre suficiente en el destino (necesario: {0} · libre: {1})"
         }
         NoticeExportWord::Locked => {
-            "Otra aplicación tiene abierto el destino, así que no se pudo exportar (ciérrelo e inténtelo de nuevo)"
+            "No se pudo exportar porque otra aplicación tiene abierto el archivo de destino (ciérrelo e inténtelo de nuevo)"
         }
         NoticeExportWord::ChangedOutside => {
-            "El archivo cambió fuera de la aplicación durante la exportación, así que se detuvo"
+            "Se detuvo la exportación porque el archivo cambió fuera de la aplicación mientras se exportaba"
         }
         NoticeExportWord::Unplannable => {
-            "Hay filas que no se pueden leer o que son demasiado largas, así que no se pudo exportar"
+            "No se pudo exportar porque hay filas que no se pueden leer o que son demasiado largas"
         }
         NoticeExportWord::Failed => "No se pudo exportar",
     }
@@ -399,17 +401,17 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Stopped => "Se detuvo el cálculo de los totales",
         NoticeTotalsWord::Failed => "No se pudieron calcular los totales",
         NoticeTotalsWord::Truncated => {
-            "No se puede leer entera una fila larga, así que no se pueden calcular los totales"
+            "No se pueden calcular los totales porque una fila larga no se puede leer entera"
         }
         NoticeTotalsWord::RaggedHead => "Filas con otro número de columnas",
         NoticeTotalsWord::RaggedRows => "Filas con otro número de columnas: {0}",
-        NoticeTotalsWord::Count => "Recuento {0}",
-        NoticeTotalsWord::Sum => "Suma {0}",
+        NoticeTotalsWord::Count => "Recuento: {0}",
+        NoticeTotalsWord::Sum => "Suma: {0}",
         NoticeTotalsWord::Overflow => "desbordamiento",
-        NoticeTotalsWord::Average => "Promedio {0}",
-        NoticeTotalsWord::Range => "Rango {0} a {1}",
-        NoticeTotalsWord::Rewritten => "Leídos con símbolos o exponentes {0}",
-        NoticeTotalsWord::NotNumbers => "No numéricos {0}",
-        NoticeTotalsWord::Empties => "Vacías {0}",
+        NoticeTotalsWord::Average => "Promedio: {0}",
+        NoticeTotalsWord::Range => "Mín. a máx.: {0} a {1}",
+        NoticeTotalsWord::Rewritten => "Leídas con símbolos o exponentes: {0}",
+        NoticeTotalsWord::NotNumbers => "No numéricas: {0}",
+        NoticeTotalsWord::Empties => "Vacías: {0}",
     }
 }

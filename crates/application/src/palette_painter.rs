@@ -2099,7 +2099,7 @@ mod tests {
         typed_into(&mut keys, "f6");
         assert!(shows(
             &keys,
-            "Alternar la escritura entre la celda y el panel de detalle"
+            "Alternar la escritura entre la celda y el panel de detalles"
         ));
     }
 

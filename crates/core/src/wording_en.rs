@@ -12,12 +12,12 @@ use crate::wording_en_table;
 /// 語 `word` のEnglishの文字列。
 pub(crate) const fn text(word: Word) -> &'static str {
     match word {
-        Word::FollowSystem => "Follow system",
+        Word::FollowSystem => "Use system setting",
         Word::TryHint => "Enter to apply · Esc to go back",
         Word::DisplayLanguage => "Display language",
-        Word::Close(CloseWord::Unsaved) => "Your changes are not saved. Save before closing?",
+        Word::Close(CloseWord::Unsaved) => "You have unsaved changes. Save before closing?",
         Word::Close(CloseWord::ChangedOutside) => {
-            "The file was changed by another program. Save your edited table under a new name?"
+            "Another app changed the file. Save your edited table under a new name?"
         }
         Word::Close(CloseWord::UnreadableSource) => {
             "The original file can no longer be read. Discard your edits and reload?"

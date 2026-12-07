@@ -19,8 +19,10 @@ pub enum AboutLine {
     Version,
     /// 著作権。
     Copyright,
-    /// ライセンスの要旨（ADR 0009）。
+    /// ライセンスの要旨の前半（ADR 0009・使うことと改変）。
     License,
+    /// ライセンスの要旨の後半（配布と販売）。
+    Distribution,
     /// 保証が無いこと。
     Warranty,
     /// ライセンスの全文と、外部クレートの著作権表示のありか。
@@ -31,10 +33,11 @@ pub enum AboutLine {
 
 impl AboutLine {
     /// 出す順の全部。
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Version,
         Self::Copyright,
         Self::License,
+        Self::Distribution,
         Self::Warranty,
         Self::Notices,
         Self::Repository,
@@ -47,6 +50,7 @@ impl AboutLine {
             Self::Version => return format!("NeNe Ledger {VERSION}"),
             Self::Copyright => return String::from("Copyright (c) 2026 Hideyuki Mori"),
             Self::License => PaletteAboutWord::License,
+            Self::Distribution => PaletteAboutWord::Distribution,
             Self::Warranty => PaletteAboutWord::Warranty,
             Self::Notices => PaletteAboutWord::Notices,
             Self::Repository => {
