@@ -1633,7 +1633,7 @@ mod tests {
         );
         assert_eq!(
             notice_status(Language::English, Notice::SettingsUnsaved),
-            "Could not save the settings (they apply to this session only)"
+            "Couldn't save the settings (they apply to this session only)"
         );
     }
 
@@ -1669,7 +1669,7 @@ mod tests {
         );
         assert_eq!(
             notice_status(Language::English, replaced),
-            "Cells replaced: 1,200; skipped rows cut off at 1 MiB, whose full values cannot be seen: 2 (Ctrl+Z to undo)"
+            "Cells replaced: 1,200; skipped rows cut off at 1 MiB, whose full values can't be seen: 2 (Ctrl+Z to undo)"
         );
         assert_eq!(
             notice_status(Language::Spanish, Notice::Rows(RowsNotice::Removed(3))),
@@ -1690,7 +1690,7 @@ mod tests {
     fn the_file_notices_follow_the_language() {
         assert_eq!(
             notice_status(Language::English, Notice::SaveFailed(SaveProblem::Locked)),
-            "Another app has the file open, so it could not be saved (your edits are kept · close it, then Ctrl+S · Ctrl+Shift+S to save under another name)"
+            "Another app has the file open, so it couldn't be saved (your edits are kept · close it, then Ctrl+S · Ctrl+Shift+S to save under another name)"
         );
         let no_space = SaveProblem::NoSpace {
             needed: 900,
@@ -1722,7 +1722,7 @@ mod tests {
         });
         assert_eq!(
             notice_status(Language::English, unsure),
-            "Tab-separated is certain, but the quoting is not (opened as \"\" quotes (RFC 4180) · \\ escapes is also possible) · Ctrl+Shift+P → “detect” to choose again"
+            "Tab-separated is certain, but the quoting isn't (opened as \"\" quotes (RFC 4180) · \\ escapes is also possible) · Ctrl+Shift+P → “detect” to choose again"
         );
         assert_eq!(
             notice_status(

@@ -133,6 +133,6 @@ const fn view(word: ViewCommandWord) -> &'static str {
 const fn help(word: HelpCommandWord) -> &'static str {
     match word {
         HelpCommandWord::ShowKeys => "Keyboard shortcuts…",
-        HelpCommandWord::ShowAbout => "About this app…",
+        HelpCommandWord::ShowAbout => "About NeNe Ledger…",
     }
 }

@@ -63,9 +63,9 @@ const fn find(word: TableFindWord) -> &'static str {
         TableFindWord::NotFound => "Not found",
         TableFindWord::Wrapped => "Found after wrapping around the table",
         TableFindWord::Stopped => "Search stopped",
-        TableFindWord::Failed => "Could not read the file, so the search stopped",
+        TableFindWord::Failed => "Couldn't read the file, so the search stopped",
         TableFindWord::NothingToRepeat => "No previous search to repeat",
-        TableFindWord::BrokenPattern => "The regular expression is not valid",
+        TableFindWord::BrokenPattern => "The regular expression isn't valid",
         TableFindWord::HeaderProblem => "There is a problem in header row {0}",
         TableFindWord::EditedStructure => {
             "There are unsaved changes. The check will run again after you save"
@@ -98,7 +98,7 @@ const fn replace(word: TableReplaceWord) -> &'static str {
         }
         TableReplaceWord::Changed => "The table changed while counting (press Alt+A again)",
         TableReplaceWord::Stopped => "Replacing stopped",
-        TableReplaceWord::Failed => "Could not read the file, so replacing stopped",
+        TableReplaceWord::Failed => "Couldn't read the file, so replacing stopped",
         TableReplaceWord::StatusReady => {
             "Cells to replace: {0}{1} (Enter to replace · Esc to cancel)"
         }
@@ -133,7 +133,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::RowWidthDiffers => "{0} (column count differs: {1} · header: {2})",
         TableDetailWord::Characters => "Characters: {0}",
         TableDetailWord::BytesIn => "Bytes in {0}: {1}",
-        TableDetailWord::Unrepresentable => "Contains “{1}” U+{2}, which {0} cannot represent",
+        TableDetailWord::Unrepresentable => "Contains “{1}” U+{2}, which {0} can't represent",
         TableDetailWord::JsonPretty => "JSON (shown formatted)",
     }
 }
@@ -163,12 +163,12 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::NeedsSave => {
             "This row or the column order has changes. Save first, then edit the original row"
         }
-        TableRecordWord::Unread => "Could not read the original row",
+        TableRecordWord::Unread => "Couldn't read the original row",
         TableRecordWord::TooLong => {
             "This row is too long to edit as a whole. If a quote is unclosed, reopen with unclosed quotes read as text"
         }
         TableRecordWord::Malformed => {
-            "Some bytes cannot be read. Choose a different encoding, then edit"
+            "Some bytes can't be read. Choose a different encoding, then edit"
         }
         TableRecordWord::Applied => "Re-read the original row (rows: {0}) · Ctrl+Z to undo",
     }

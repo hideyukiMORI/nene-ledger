@@ -235,7 +235,8 @@ const fn key(word: PaletteKeyWord) -> &'static str {
 /// 「このアプリについて」の行。
 const fn about(word: PaletteAboutWord) -> &'static str {
     match word {
-        PaletteAboutWord::License => "可自由使用；修改须注明出处；分发须免费；禁止销售",
+        PaletteAboutWord::License => "可自由使用；修改须保留署名",
+        PaletteAboutWord::Distribution => "分发须免费；禁止销售",
         PaletteAboutWord::Warranty => {
             "无担保（NeNe Ledger License 1.0 · LicenseRef-NeNe-Ledger-1.0）"
         }

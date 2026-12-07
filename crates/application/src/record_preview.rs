@@ -81,6 +81,6 @@ mod tests {
         );
         let split = RecordPreview::new("a,b\nc,d,e", Dialect::rfc4180(), None);
         assert_eq!(split.text(Language::Japanese), "2 行に分割 · 2〜3 セル");
-        assert_eq!(split.text(Language::Korean), "2행으로 나뉨 · 셀 2〜3개");
+        assert_eq!(split.text(Language::Korean), "2행으로 나뉨 · 셀 2~3개");
     }
 }

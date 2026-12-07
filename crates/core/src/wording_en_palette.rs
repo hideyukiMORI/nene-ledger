@@ -69,7 +69,7 @@ const fn field(word: PaletteFieldWord) -> &'static str {
         }
         PaletteFieldWord::Export => "Choose the export format (↑ ↓ line · ← → value)",
         PaletteFieldWord::Keys => "Filter by key or command name (e.g. ctrl, shift, copy)",
-        PaletteFieldWord::About => "About this app (Esc to close)",
+        PaletteFieldWord::About => "About NeNe Ledger (Esc to close)",
         PaletteFieldWord::Problems => "Problems (Enter to go to the first row)",
         PaletteFieldWord::EncodingIssues => "Encoding problems (Enter to go, Esc to stop)",
         PaletteFieldWord::Themes => "Type a theme name (e.g. solarized)",
@@ -123,10 +123,10 @@ const fn hint(word: PaletteHintWord) -> &'static str {
         PaletteHintWord::TryTheme => "Enter to apply · Esc to go back · Trying: {0}",
         PaletteHintWord::TryReopen => "Enter to reopen · Esc to go back · Trying: {0}",
         PaletteHintWord::ExportTurn => {
-            "Enter or ← → changes the value · The current file is not changed"
+            "Enter or ← → changes the value · The current file isn't changed"
         }
         PaletteHintWord::ExportChoose => {
-            "Enter chooses where to export · The current file is not changed"
+            "Enter chooses where to export · The current file isn't changed"
         }
         PaletteHintWord::RoundtripCells => {
             "Cells that may change when read back: {0} (yen sign, overline, etc.)"
@@ -142,7 +142,7 @@ const fn hint(word: PaletteHintWord) -> &'static str {
         }
         PaletteHintWord::ExportHere => "Enter to export ({0})",
         PaletteHintWord::NoMatch => "No {1} matches “{0}”",
-        PaletteHintWord::Planned => "“{0}” is not available yet (planned for a future version)",
+        PaletteHintWord::Planned => "“{0}” isn't available yet (planned for a future version)",
     }
 }
 
@@ -263,12 +263,9 @@ const fn key(word: PaletteKeyWord) -> &'static str {
 /// 「このアプリについて」の行。
 const fn about(word: PaletteAboutWord) -> &'static str {
     match word {
-        PaletteAboutWord::License => {
-            "Free to use · Changes need credit · Distribution free of charge · No selling"
-        }
-        PaletteAboutWord::Warranty => {
-            "No warranty (NeNe Ledger License 1.0 · LicenseRef-NeNe-Ledger-1.0)"
-        }
+        PaletteAboutWord::License => "Free to use · Modified versions must give credit",
+        PaletteAboutWord::Distribution => "Redistribution must be free of charge · No selling",
+        PaletteAboutWord::Warranty => "No warranty · NeNe Ledger License 1.0",
         PaletteAboutWord::Notices => {
             "Full text: LICENSE · Third-party notices: THIRD-PARTY-NOTICES.txt"
         }
@@ -283,10 +280,10 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
         PaletteEncodingWord::Counting => "Checking · Cells checked: {0} · Esc to stop",
         PaletteEncodingWord::NoIssues => "No encoding problems found",
         PaletteEncodingWord::PageSummary => {
-            "Cells {0}–{1} / {2} · Cannot be written: {3} · Changes: {4}"
+            "Cells {0}–{1} / {2} · Can't be written: {3} · Changes: {4}"
         }
         PaletteEncodingWord::IssueUnrepresentable => {
-            "Row {0} · Column {1} · Cannot be written: “{2}” U+{3}"
+            "Row {0} · Column {1} · Can't be written: “{2}” U+{3}"
         }
         PaletteEncodingWord::IssueRoundtrip => {
             "Row {0} · Column {1} · Character changes: “{2}” U+{3}"
@@ -341,7 +338,7 @@ const fn structure(word: PaletteStructureWord) -> &'static str {
         PaletteStructureWord::Unasked => "The structure will be checked once the index is ready",
         PaletteStructureWord::Counting => "Checking the structure…",
         PaletteStructureWord::Stale => "Another app changed the file. Press F5 to reload",
-        PaletteStructureWord::Failed => "The structure could not be checked. Reload and try again",
+        PaletteStructureWord::Failed => "The structure couldn't be checked. Reload and try again",
         PaletteStructureWord::Edited => {
             "Unsaved changes. The structure will be checked again after saving"
         }

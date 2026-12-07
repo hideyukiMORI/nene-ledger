@@ -792,7 +792,7 @@ mod tests {
         );
         assert_eq!(
             value_text(Language::Korean, "😀", TextEncoding::ShiftJis),
-            "1자　Shift_JIS로 나타낼 수 없는 문자 ‘😀’ U+1F600 있음"
+            "1자　Shift_JIS 인코딩으로 나타낼 수 없는 문자 ‘😀’ U+1F600 있음"
         );
     }
 }

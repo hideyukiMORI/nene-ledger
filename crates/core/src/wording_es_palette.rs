@@ -289,15 +289,10 @@ const fn key(word: PaletteKeyWord) -> &'static str {
 /// 「このアプリについて」の行。
 const fn about(word: PaletteAboutWord) -> &'static str {
     match word {
-        PaletteAboutWord::License => {
-            "Uso libre · Cambios con crédito · Distribución gratuita · Venta prohibida"
-        }
-        PaletteAboutWord::Warranty => {
-            "Sin garantía (NeNe Ledger License 1.0 · LicenseRef-NeNe-Ledger-1.0)"
-        }
-        PaletteAboutWord::Notices => {
-            "Texto completo: LICENSE · Avisos de terceros: THIRD-PARTY-NOTICES.txt"
-        }
+        PaletteAboutWord::License => "Uso libre · Modificaciones con atribución obligatoria",
+        PaletteAboutWord::Distribution => "Distribución solo gratuita · Venta prohibida",
+        PaletteAboutWord::Warranty => "Sin garantía · NeNe Ledger License 1.0",
+        PaletteAboutWord::Notices => "Licencia: LICENSE · Terceros: THIRD-PARTY-NOTICES.txt",
     }
 }
 

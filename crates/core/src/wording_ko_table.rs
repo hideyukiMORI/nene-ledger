@@ -123,7 +123,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::RowWidthDiffers => "{0}(열 수가 다름: {1}열 · 머리글은 {2}열)",
         TableDetailWord::Characters => "{0}자",
         TableDetailWord::BytesIn => "{0} 기준 {1}바이트",
-        TableDetailWord::Unrepresentable => "{0}로 나타낼 수 없는 문자 ‘{1}’ U+{2} 있음",
+        TableDetailWord::Unrepresentable => "{0} 인코딩으로 나타낼 수 없는 문자 ‘{1}’ U+{2} 있음",
         TableDetailWord::JsonPretty => "JSON(보기 좋게 정리)",
     }
 }
@@ -146,7 +146,7 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::PreviewOne => "이 행은 셀 {0}개",
         TableRecordWord::PreviewSplit => "{0}행으로 나뉨 · 셀 {1}개",
         TableRecordWord::PreviewExpected => "{0}(머리글 셀 {1}개)",
-        TableRecordWord::CellRange => "{0}〜{1}",
+        TableRecordWord::CellRange => "{0}~{1}",
         TableRecordWord::CutWithTotal => "1 MiB에서 잘림(행 전체 {0})",
         TableRecordWord::CutUnknown => "1 MiB에서 잘림(행이 1 MiB를 넘음)",
         TableRecordWord::NoSource => {
