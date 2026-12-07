@@ -2,10 +2,15 @@
 
 use nene_ledger_core::display_width::display_columns;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
+use nene_ledger_core::language::Language;
+use nene_ledger_core::palette_find_word::PaletteFindWord;
+use nene_ledger_core::palette_word::PaletteWord;
 use nene_ledger_core::pixel_point::PixelPoint;
 use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
 use nene_ledger_core::table_layout::TableLayout;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 use crate::command_palette::CommandPalette;
 use crate::find_toggle::FindToggle;
@@ -31,15 +36,21 @@ const CHIP_GAP: u32 = 6;
 /// 条件の札の上下の空き（行の高さから引く）。
 const CHIP_INSET: u32 = 3;
 
-/// 検索と置換の段の条件の札（名前・キー・切り替え）。名前は「区別する」側にそろえて固定し、オンとオフは札の塗りと印で
-/// 見せる（GitHub Issue #288）。上の行に 3 つ、下の行に 2 つ。
-pub const FIND_CHIPS: [(&str, &str, FindToggle); 5] = [
-    ("大小を区別", "Alt+C", FindToggle::Case),
-    ("セル全体", "Alt+W", FindToggle::WholeCell),
-    ("正規表現", "Alt+R", FindToggle::Regex),
-    ("全角半角を区別", "Alt+Z", FindToggle::Width),
-    ("ひら/カタを区別", "Alt+K", FindToggle::Kana),
+/// 検索と置換の段の条件の札（名前の語・キー・切り替え）。名前は「区別する」側にそろえて固定し、オンとオフは札の塗りと印で
+/// 見せる（GitHub Issue #288）。上の行に 3 つ、下の行に 2 つ。名前は [`chip_name`] で表示言語の文言にする。
+pub const FIND_CHIPS: [(PaletteFindWord, &str, FindToggle); 5] = [
+    (PaletteFindWord::MatchCase, "Alt+C", FindToggle::Case),
+    (PaletteFindWord::WholeCell, "Alt+W", FindToggle::WholeCell),
+    (PaletteFindWord::Regex, "Alt+R", FindToggle::Regex),
+    (PaletteFindWord::MatchWidth, "Alt+Z", FindToggle::Width),
+    (PaletteFindWord::MatchKana, "Alt+K", FindToggle::Kana),
 ];
+
+/// 言語 `language` での、条件の札の名前。札の幅（当たり判定）と描く字が、同じこの文言から決まる（ADR 0011）。
+#[must_use]
+pub const fn chip_name(language: Language, word: PaletteFindWord) -> &'static str {
+    wording::text(language, Word::Palette(PaletteWord::Find(word)))
+}
 /// 上の行に置く札の数。
 const FIRST_ROW_CHIPS: usize = 3;
 /// 札の名前の前に空ける、オンの印（✓）の桁。
@@ -172,13 +183,18 @@ impl PaletteLayout {
             first,
             visible,
         };
-        layout.chips = layout.place_chips(palette.mode(), metrics);
+        layout.chips = layout.place_chips(palette, metrics);
         layout
     }
 
     /// 検索と置換の段の条件の札の矩形（[`FIND_CHIPS`] の順）。置換の段はキーの案内の行の下から。行が足りなければ `None`。
-    fn place_chips(&self, mode: PaletteMode, metrics: GlyphMetrics) -> Option<[PixelRect; 5]> {
-        let first_row = match mode {
+    /// 札の幅は、パレット `palette` の表示言語の名前で決める。
+    fn place_chips(
+        &self,
+        palette: &CommandPalette,
+        metrics: GlyphMetrics,
+    ) -> Option<[PixelRect; 5]> {
+        let first_row = match palette.mode() {
             PaletteMode::Find => 0,
             PaletteMode::Replace { .. } => 1,
             PaletteMode::Commands
@@ -207,7 +223,8 @@ impl PaletteLayout {
         );
         let mut chips = [PixelRect::new(PixelPoint::new(0, 0), PixelSize::new(0, 0)); 5];
         let mut left = self.field.origin().x();
-        for (index, &(name, key, _)) in FIND_CHIPS.iter().enumerate() {
+        for (index, &(word, key, _)) in FIND_CHIPS.iter().enumerate() {
+            let name = chip_name(palette.language(), word);
             let slot = if index < FIRST_ROW_CHIPS {
                 first_row
             } else {
@@ -580,5 +597,29 @@ mod tests {
         // 上へ出るまで戻ると、そこで送る。いちばん上の候補なら見出し（0 番目）まで見せる。
         palette.handle(moving(CursorStep::Top), 0);
         assert_eq!(first(&palette), 0);
+    }
+
+    /// どの表示言語の名前でも、条件の札はいちばん狭いパレットの欄の幅に収まり、押した札の切り替えが分かる
+    /// （札の幅は文言で決まる・ADR 0011・GitHub Issue #795）。
+    #[test]
+    fn the_condition_chips_fit_in_every_language() {
+        use nene_ledger_core::find_options::FindOptions;
+        for language in Language::ALL {
+            let mut palette = CommandPalette::open_replace("x", "", FindOptions::standard());
+            palette.set_language(language);
+            let layout = PaletteLayout::new(view(600, 640), &palette);
+            assert_eq!(layout.panel().size().width(), 480, "{language:?}");
+            assert_chips_inside(&layout, layout.chips().unwrap());
+        }
+        // 名前の長さが違えば、札の幅も違う。
+        let width_in = |language| {
+            let mut palette = CommandPalette::open_find("x", FindOptions::standard());
+            palette.set_language(language);
+            let chips = PaletteLayout::new(view(600, 640), &palette)
+                .chips()
+                .unwrap();
+            chips[2].size().width()
+        };
+        assert!(width_in(Language::English) < width_in(Language::Japanese));
     }
 }

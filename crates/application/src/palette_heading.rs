@@ -1,5 +1,11 @@
 //! 何も打っていない操作の一覧の見出し（GitHub Issue #420）。
 
+use nene_ledger_core::language::Language;
+use nene_ledger_core::palette_heading_word::PaletteHeadingWord;
+use nene_ledger_core::palette_word::PaletteWord;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
+
 /// 何も打っていない操作の一覧の見出し。選べない行で、↑↓ は飛ばす。打って絞っている間は出さない。
 /// 初めて使う人が「何ができるアプリか」を、分類の見出しで一目に分かるように（業界のペルソナと専門家の相談・2026-11-09）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,20 +45,21 @@ impl PaletteHeading {
         Self::Help,
     ];
 
-    /// 見出しの言葉。🔴 表示言語の文言の表（ADR 0011）を入れるまでの仮の日本語。
+    /// 言語 `language` での見出しの言葉（ADR 0011）。
     #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Recent => "最近使った操作",
-            Self::Frequent => "よく使う",
-            Self::File => "ファイル",
-            Self::Find => "探す・置き換える",
-            Self::Edit => "編集",
-            Self::RowsColumns => "行と列",
-            Self::MoveSelect => "移動と選択",
-            Self::Reading => "読み方・文字コード（文字化けしたとき）",
-            Self::View => "表示",
-            Self::Help => "ヘルプ",
-        }
+    pub const fn name(self, language: Language) -> &'static str {
+        let word = match self {
+            Self::Recent => PaletteHeadingWord::Recent,
+            Self::Frequent => PaletteHeadingWord::Frequent,
+            Self::File => PaletteHeadingWord::File,
+            Self::Find => PaletteHeadingWord::Find,
+            Self::Edit => PaletteHeadingWord::Edit,
+            Self::RowsColumns => PaletteHeadingWord::RowsColumns,
+            Self::MoveSelect => PaletteHeadingWord::MoveSelect,
+            Self::Reading => PaletteHeadingWord::Reading,
+            Self::View => PaletteHeadingWord::View,
+            Self::Help => PaletteHeadingWord::Help,
+        };
+        wording::text(language, Word::Palette(PaletteWord::Heading(word)))
     }
 }

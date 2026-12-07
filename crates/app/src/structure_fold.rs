@@ -96,6 +96,7 @@ mod tests {
         assert_eq!(counts.count(StructureProblem::Columns), 0);
         assert_eq!(counts.count(StructureProblem::TrailingQuote), 1);
         let message = nene_ledger_application::structure_wording::check_message(
+            nene_ledger_core::language::Language::Japanese,
             nene_ledger_application::structure_check::StructureCheck::Counted(counts),
         );
         assert!(message.contains("列数が不明で未比較"));
@@ -103,6 +104,7 @@ mod tests {
         let mut partial = counts;
         partial.skip();
         let partial_message = nene_ledger_application::structure_wording::check_message(
+            nene_ledger_core::language::Language::Japanese,
             nene_ledger_application::structure_check::StructureCheck::Counted(partial),
         );
         assert!(partial_message.contains("未読 1 行"));

@@ -6,6 +6,7 @@ use alloc::vec::Vec;
 
 use nene_ledger_core::dialect_candidate::DialectCandidate;
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::theme_catalog::SEEDS;
 
@@ -265,7 +266,7 @@ pub fn readings(aspect: ReadingAspect, query: &str) -> Vec<PaletteItem> {
         .filter(|choice| {
             wanted.is_empty()
                 || compact(choice.keyword()).contains(&wanted)
-                || compact(&choice.name()).contains(&wanted)
+                || compact(&choice.name(Language::Japanese)).contains(&wanted)
         })
         .map(PaletteItem::Reading)
         .collect()
@@ -317,7 +318,7 @@ pub fn candidates(list: &[DialectCandidate], query: &str) -> Vec<PaletteItem> {
             let choice = ReadingChoice::dialect(candidate.dialect());
             wanted.is_empty()
                 || compact(choice.keyword()).contains(&wanted)
-                || compact(&choice.name()).contains(&wanted)
+                || compact(&choice.name(Language::Japanese)).contains(&wanted)
         })
         .map(PaletteItem::Candidate)
         .collect()
@@ -572,7 +573,7 @@ mod tests {
             readings(ReadingAspect::Header, query)
                 .into_iter()
                 .filter_map(|item| match item {
-                    PaletteItem::Reading(choice) => Some(choice.name()),
+                    PaletteItem::Reading(choice) => Some(choice.name(Language::Japanese)),
                     PaletteItem::Command(_)
                     | PaletteItem::Theme(_)
                     | PaletteItem::Language(_)

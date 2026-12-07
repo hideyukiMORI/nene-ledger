@@ -8,6 +8,10 @@ use nene_ledger_core::dialect_candidate::DialectCandidate;
 use nene_ledger_core::draw_command::DrawCommand;
 use nene_ledger_core::language::Language;
 use nene_ledger_core::palette::Palette;
+use nene_ledger_core::palette_encoding_word::PaletteEncodingWord;
+use nene_ledger_core::palette_word::PaletteWord;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 use crate::about_line::AboutLine;
 use crate::column_task::ColumnTask;
@@ -360,22 +364,25 @@ impl CommandPalette {
         }
     }
 
-    /// 往復文字の確認を開く。初めは「やめる」を選ぶ。
+    /// 往復文字の確認を、表示言語 `language` で開く。初めは「やめる」を選ぶ。
     #[must_use]
     pub fn open_roundtrip_warning(
+        language: Language,
         cells: u64,
         kind: crate::write_kind::WriteKind,
         encoding: nene_ledger_core::text_encoding::TextEncoding,
     ) -> Self {
         let mut palette = Self::open();
         palette.mode = PaletteMode::RoundtripWarning { cells, kind };
-        let action = match kind {
-            crate::write_kind::WriteKind::Save => "保存",
-            crate::write_kind::WriteKind::Export => "書き出し",
+        palette.language = language;
+        let question = match kind {
+            crate::write_kind::WriteKind::Save => PaletteEncodingWord::ContinueSave,
+            crate::write_kind::WriteKind::Export => PaletteEncodingWord::ContinueExport,
         };
-        palette.scope = Some(alloc::format!(
-            "{}の{action}を続けますか（↑ ↓ · Enter 確定）",
-            crate::status_line::encoding_name(encoding)
+        palette.scope = Some(wording::fill(
+            language,
+            Word::Palette(PaletteWord::Encoding(question)),
+            &[crate::status_line::encoding_name(encoding)],
         ));
         palette
     }
@@ -639,7 +646,10 @@ impl CommandPalette {
     pub fn enter_encoding(&mut self, listing: crate::encoding_listing::EncodingListing) {
         self.mode = PaletteMode::EncodingIssues;
         self.query.clear();
-        self.scope = Some(crate::encoding_wording::target_name(&listing));
+        self.scope = Some(crate::encoding_wording::target_name(
+            self.language,
+            &listing,
+        ));
         self.selected = 0;
         self.top.set(0);
         self.encoding = Some(listing);
@@ -694,12 +704,19 @@ impl CommandPalette {
     /// 見出しへの移動は本体の選択と区別して表示する。
     pub fn encoding_location(&mut self, issue: crate::encoding_issue::EncodingIssue, header: bool) {
         if let Some(listing) = self.encoding() {
-            let kind = if header { "見出し" } else { "表" };
-            self.scope = Some(alloc::format!(
-                "{} · {kind} {} 行・{} 列",
-                crate::encoding_wording::target_name(listing),
-                issue.position().0.saturating_add(1),
-                issue.position().1.saturating_add(1)
+            let place = if header {
+                PaletteEncodingWord::InHeader
+            } else {
+                PaletteEncodingWord::InTable
+            };
+            self.scope = Some(wording::fill(
+                self.language,
+                Word::Palette(PaletteWord::Encoding(place)),
+                &[
+                    &crate::encoding_wording::target_name(self.language, listing),
+                    &alloc::format!("{}", issue.position().0.saturating_add(1)),
+                    &alloc::format!("{}", issue.position().1.saturating_add(1)),
+                ],
             ));
         }
     }
@@ -2270,6 +2287,7 @@ mod tests {
     #[test]
     fn encoding_palette_opens_from_warning_without_authorizing_a_write() {
         let mut palette = CommandPalette::open_roundtrip_warning(
+            Language::Japanese,
             2,
             crate::write_kind::WriteKind::Save,
             nene_ledger_core::text_encoding::TextEncoding::ShiftJis,
@@ -2319,7 +2337,8 @@ mod tests {
         use nene_ledger_core::text_encoding::TextEncoding;
         for (kind, action) in [(WriteKind::Save, "保存"), (WriteKind::Export, "書き出し")] {
             for encoding in [TextEncoding::ShiftJis, TextEncoding::EucJp] {
-                let mut palette = CommandPalette::open_roundtrip_warning(1, kind, encoding);
+                let mut palette =
+                    CommandPalette::open_roundtrip_warning(Language::Japanese, 1, kind, encoding);
                 assert!(
                     palette
                         .field_text()
@@ -2337,6 +2356,7 @@ mod tests {
     #[test]
     fn roundtrip_warning_defaults_to_cancel_and_requires_selecting_continue() {
         let mut palette = CommandPalette::open_roundtrip_warning(
+            Language::Japanese,
             7,
             crate::write_kind::WriteKind::Export,
             nene_ledger_core::text_encoding::TextEncoding::ShiftJis,

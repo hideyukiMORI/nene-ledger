@@ -335,6 +335,7 @@ impl Viewer {
         self.pending_save = Some(request);
         self.palette = Some(self.opened(
             CommandPalette::open_roundtrip_warning(
+                self.preferences.language(),
                 count,
                 nene_ledger_application::write_kind::WriteKind::Save,
                 self.reader.format().encoding(),
@@ -510,6 +511,8 @@ impl Viewer {
         };
         self.inspection_number = number;
         let mut state = CommandPalette::open();
+        // 検査の範囲の名札は入るときに作るので、先に表示言語を渡す（ADR 0011）。
+        state.set_language(self.preferences.language());
         state.enter_encoding(EncodingListing::new(target, (number, 0)));
         self.palette = Some(self.opened(state, self.preferences.theme().palette()));
         let inspection = EncodingInspection::new(
@@ -724,6 +727,7 @@ impl Viewer {
         self.pending_export = Some((format, destination));
         self.palette = Some(self.opened(
             CommandPalette::open_roundtrip_warning(
+                self.preferences.language(),
                 count,
                 nene_ledger_application::write_kind::WriteKind::Export,
                 format.encoding(),

@@ -3,9 +3,14 @@
 use alloc::vec::Vec;
 
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::language::Language;
+use nene_ledger_core::palette_aspect_word::PaletteAspectWord;
+use nene_ledger_core::palette_word::PaletteWord;
 use nene_ledger_core::quoting::Quoting;
 use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::unclosed_quote::UnclosedQuote;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 use crate::reading_choice::ReadingChoice;
 
@@ -76,15 +81,16 @@ impl ReadingAspect {
         }
     }
 
-    /// 段の名前（候補が無いときの知らせ・件数）。
+    /// 言語 `language` での段の名前（候補が無いときの知らせ・件数）。
     #[must_use]
-    pub fn noun(self) -> &'static str {
-        match self {
-            Self::Encoding => "文字コード",
-            Self::Delimiter => "区切り",
-            Self::Quoting => "引用符の扱い",
-            Self::Header => "見出しの行",
-            Self::UnclosedQuote => "閉じない引用符の読み方",
-        }
+    pub const fn noun(self, language: Language) -> &'static str {
+        let word = match self {
+            Self::Encoding => PaletteAspectWord::Encoding,
+            Self::Delimiter => PaletteAspectWord::Delimiter,
+            Self::Quoting => PaletteAspectWord::Quoting,
+            Self::Header => PaletteAspectWord::HeaderRow,
+            Self::UnclosedQuote => PaletteAspectWord::UnclosedQuote,
+        };
+        wording::text(language, Word::Palette(PaletteWord::Aspect(word)))
     }
 }
