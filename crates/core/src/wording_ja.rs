@@ -4,7 +4,10 @@ use crate::close_word::CloseWord;
 use crate::split_kind::SplitKind;
 use crate::word::Word;
 use crate::wording_ja_commands;
+use crate::wording_ja_notice;
+use crate::wording_ja_palette;
 use crate::wording_ja_status;
+use crate::wording_ja_table;
 
 /// 語 `word` の日本語の文字列。
 pub(crate) const fn text(word: Word) -> &'static str {
@@ -29,5 +32,8 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Split(SplitKind::Widths) => "固定幅",
         Word::Command(word) => wording_ja_commands::text(word),
         Word::Status(word) => wording_ja_status::text(word),
+        Word::Notice(word) => wording_ja_notice::text(word),
+        Word::Table(word) => wording_ja_table::text(word),
+        Word::Palette(word) => wording_ja_palette::text(word),
     }
 }

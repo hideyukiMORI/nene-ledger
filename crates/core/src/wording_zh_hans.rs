@@ -4,7 +4,10 @@ use crate::close_word::CloseWord;
 use crate::split_kind::SplitKind;
 use crate::word::Word;
 use crate::wording_zh_hans_commands;
+use crate::wording_zh_hans_notice;
+use crate::wording_zh_hans_palette;
 use crate::wording_zh_hans_status;
+use crate::wording_zh_hans_table;
 
 /// 語 `word` の简体中文の文字列。
 pub(crate) const fn text(word: Word) -> &'static str {
@@ -27,5 +30,8 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Split(SplitKind::Widths) => "固定宽度",
         Word::Command(word) => wording_zh_hans_commands::text(word),
         Word::Status(word) => wording_zh_hans_status::text(word),
+        Word::Notice(word) => wording_zh_hans_notice::text(word),
+        Word::Table(word) => wording_zh_hans_table::text(word),
+        Word::Palette(word) => wording_zh_hans_palette::text(word),
     }
 }

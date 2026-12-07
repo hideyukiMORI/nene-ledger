@@ -2,8 +2,11 @@
 
 use crate::close_word::CloseWord;
 use crate::command_word::CommandWord;
+use crate::notice_word::NoticeWord;
+use crate::palette_word::PaletteWord;
 use crate::split_kind::SplitKind;
 use crate::status_word::StatusWord;
+use crate::table_word::TableWord;
 
 /// 画面の語。閉じた集合（RS-002）。まとまりごとの語は、それぞれの `enum` に分けて持つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -22,4 +25,10 @@ pub enum Word {
     Command(CommandWord),
     /// 状態の行の文。
     Status(StatusWord),
+    /// 知らせ（操作の結果・状態の行の右側）。
+    Notice(NoticeWord),
+    /// 表・詳細ペイン・セルの編集。
+    Table(TableWord),
+    /// パレット（見出し・欄の案内・段の文）。
+    Palette(PaletteWord),
 }
