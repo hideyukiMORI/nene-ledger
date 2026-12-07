@@ -32,7 +32,7 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 4. **WACK を走らせる**：管理者の PowerShell で
    ```powershell
    cd <リポジトリのフォルダ>   # WSL のリポジトリなら \\wsl.localhost\<distro>\…
-   powershell -ExecutionPolicy Bypass -File tools\wack.ps1 -Package out\msix\NeNeLedger_0.1.3.0_x64.msix
+   powershell -ExecutionPolicy Bypass -File tools\wack.ps1 -Package out\msix\NeNeLedger_1.0.99.0_x64.msix
    ```
    10〜20 分。結果（総合と落ちた検査）をリナに渡せば gate-proofs に記録する
 5. **提出の項目を埋める**（ADR 0035 の「施主に決めてもらうこと」の推しのとおりなら）：
@@ -113,3 +113,14 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 実行ファイルはgate-proofs第179・180節で使ったものと同じSHA-256 `737fa67cbc97cb5a638062098847c3e2447c250f101cd7bd8b4b17a69f1aa5f1`。現行main `e274931`までの間にRust/Cargoの変更がないことを確認して再利用した。4枚を目視し、寸法を検査。CSVのSHA-256 `3b601661b6ee49626031c37215fc841ec6a488dce21f5072929028b0b7ec517d`は前後不変、専用設定へ隔離し、撮影用プロセスの終了を確認した（QLT-013）。
 
 これは掲載用の画面確認であり、手動IME/全倍率/Store認定の検証ではない。提出版が変わった場合は画面との整合を再確認する。正式Identityと提出版は未確定で、Storeへはまだ送っていない。
+
+## 2026-12-07 の施主の決定と、1.0.0 の準備（GitHub Issue #801）
+
+施主が申請を進めると決めた。Partner Center でアプリの名前は予約済み。
+
+- **製品の版を 1.0.0 にする**（上の「提出版の番号」の問いへの答え）。MSIX の版は既存の写像（ADR 0035 の決定 3）で `1.0.99.0` になる。先頭が非 0・最後が 0・各成分が 65535 以下、を満たす（`make msix-check` に例を足した）
+- **6 言語とも出す**。宣言の `Resources` に `zh-CN`・`zh-TW`・`ko-KR`・`es-ES` を足した。掲載の文は日本語と英語のまま（ほかの言語の掲載は足していない）
+- 掲載の文から「プレビュー版」の断りを外し、画面の言語と新機能を今の main に合わせた。**日本語以外の文言は母語の人による確認がまだ**であることを、現在の制限に書いた
+- リリースノートは [docs/release/1.0.0.md](../release/1.0.0.md)
+- **まだのこと**: Identity は仮の値のまま（施主から 3 つの値を受け取って写す）。1.0.0 の包みの構築・包みの中での起動・WACK は、Identity を写してから行う。GitHub の Release（v1.0.0）は出していない（`release.yml` は「プレリリース」の印で出す作りのままなので、出すなら直す）。掲載のスクリーンショット 4 枚は日本語の画面で、2026-12-03 の版のもの
+- M2 の実機確認が残ったまま 1.0.0 を名乗る。機能の状態（FEATURES）は変えていない

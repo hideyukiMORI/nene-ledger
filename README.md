@@ -2,7 +2,7 @@
 
 A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files, and it never changes your data on its own.
 
-> **Status (2026-11-15):** **[0.1.0-preview.3](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v0.1.0-preview.3)** is out — the third preview for Windows, to be tried before the first release (0.1.0). Viewing (M1) and most of editing and saving (M2) work; sorting, filtering, transforms and validation (M3–M4) are not started. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
+> **Status (2026-12-07):** **1.0.0** is being prepared for the Microsoft Store (not published yet; [docs/store/README.md](docs/store/README.md)). The interface now comes in six languages. The latest download is still the third preview, **[0.1.0-preview.3](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v0.1.0-preview.3)** (2026-11-15), described below. Viewing (M1) and most of editing and saving (M2) work; sorting, filtering, transforms and validation (M3–M4) are not started. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
 
 ## Download (Windows)
 

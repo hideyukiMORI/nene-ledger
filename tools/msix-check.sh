@@ -17,6 +17,7 @@ expect 0.1.0-preview.1 0.1.1.0
 expect 0.1.0-preview.2 0.1.2.0
 expect 0.1.0 0.1.99.0
 expect 0.1.1 0.1.199.0
+expect 1.0.0 1.0.99.0
 expect 1.2.3-preview.98 1.2.398.0
 expect 0.1.0-beta.1 REFUSED
 expect 0.1.0-preview.99 REFUSED
