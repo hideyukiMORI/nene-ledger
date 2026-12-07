@@ -1,5 +1,11 @@
 //! 書き出しの段の 1 行（ADR 0036 の決定 1）。
 
+use nene_ledger_core::language::Language;
+use nene_ledger_core::palette_export_word::PaletteExportWord;
+use nene_ledger_core::palette_word::PaletteWord;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
+
 use crate::export_aspect::ExportAspect;
 
 /// 書き出しの段の 1 行。形式の面（Enter か左右で値を替える）か、書き出す行（Enter で書き出す先を選ぶ）。
@@ -21,12 +27,15 @@ impl ExportLine {
         Self::Write,
     ];
 
-    /// 行の名前。
+    /// 言語 `language` での行の名前。
     #[must_use]
-    pub const fn name(self) -> &'static str {
+    pub const fn name(self, language: Language) -> &'static str {
         match self {
-            Self::Aspect(aspect) => aspect.name(),
-            Self::Write => "この形式で書き出す…",
+            Self::Aspect(aspect) => aspect.name(language),
+            Self::Write => wording::text(
+                language,
+                Word::Palette(PaletteWord::Export(PaletteExportWord::Write)),
+            ),
         }
     }
 }

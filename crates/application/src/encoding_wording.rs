@@ -11,6 +11,22 @@ use crate::write_kind::WriteKind;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use nene_ledger_core::language::Language;
+use nene_ledger_core::palette_encoding_word::PaletteEncodingWord;
+use nene_ledger_core::palette_repair_word::PaletteRepairWord;
+use nene_ledger_core::palette_word::PaletteWord;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
+
+/// 文字コードの問題の一覧の語 `word` を、文言の表の語にする。
+const fn word(word: PaletteEncodingWord) -> Word {
+    Word::Palette(PaletteWord::Encoding(word))
+}
+
+/// 置き換えの候補の案内の語 `word` を、文言の表の語にする。
+const fn repair(word: PaletteRepairWord) -> Word {
+    Word::Palette(PaletteWord::Repair(word))
+}
 
 pub(crate) fn items(listing: &EncodingListing) -> Vec<PaletteItem> {
     let EncodingListState::Ready(page) = listing.state() else {
@@ -29,99 +45,125 @@ pub(crate) fn items(listing: &EncodingListing) -> Vec<PaletteItem> {
         .collect()
 }
 
-pub(crate) fn target_name(listing: &EncodingListing) -> String {
-    let scope = match listing.target().kind() {
-        WriteKind::Save => "保存する編集セル",
-        WriteKind::Export => "書き出す表全体",
-    };
+pub(crate) fn target_name(language: Language, listing: &EncodingListing) -> String {
+    let scope = wording::text(
+        language,
+        word(match listing.target().kind() {
+            WriteKind::Save => PaletteEncodingWord::ScopeSave,
+            WriteKind::Export => PaletteEncodingWord::ScopeExport,
+        }),
+    );
     let encoding = encoding_name(listing.target().encoding());
     format!("{scope} · {encoding}")
 }
 
-pub(crate) fn message(listing: &EncodingListing) -> String {
+pub(crate) fn message(language: Language, listing: &EncodingListing) -> String {
     match listing.state() {
-        EncodingListState::Counting(checked) => {
-            format!("検査中 · {} セル確認 · Esc で中止", group_digits(*checked))
-        }
+        EncodingListState::Counting(checked) => wording::fill(
+            language,
+            word(PaletteEncodingWord::Counting),
+            &[&group_digits(*checked)],
+        ),
         EncodingListState::Failed(reason) => reason.clone(),
-        EncodingListState::Ready(page) => page_message(page),
+        EncodingListState::Ready(page) => page_message(language, page),
     }
 }
 
-fn page_message(page: &crate::encoding_page::EncodingPage) -> String {
+fn page_message(language: Language, page: &crate::encoding_page::EncodingPage) -> String {
     if page.total() == 0 {
-        return String::from("文字コードの問題は見つかりませんでした");
+        return String::from(wording::text(language, word(PaletteEncodingWord::NoIssues)));
     }
     let shown = page
         .issues()
         .iter()
         .fold(0_u64, |count, _| count.saturating_add(1));
-    format!(
-        "{}–{} / {} セル · 書けない {} · 字が変わる {}",
-        group_digits(page.before().saturating_add(1)),
-        group_digits(page.before().saturating_add(shown)),
-        group_digits(page.total()),
-        group_digits(page.findings().count()),
-        group_digits(page.findings().roundtrip_count())
+    wording::fill(
+        language,
+        word(PaletteEncodingWord::PageSummary),
+        &[
+            &group_digits(page.before().saturating_add(1)),
+            &group_digits(page.before().saturating_add(shown)),
+            &group_digits(page.total()),
+            &group_digits(page.findings().count()),
+            &group_digits(page.findings().roundtrip_count()),
+        ],
     )
 }
 
-pub(crate) fn issue_name(issue: EncodingIssue) -> String {
+pub(crate) fn issue_name(language: Language, issue: EncodingIssue) -> String {
     let (kind, character) = match issue.kind() {
-        EncodingIssueKind::Unrepresentable(character) => ("書けない", character),
-        EncodingIssueKind::Roundtrip(character) => ("字が変わる", character),
+        EncodingIssueKind::Unrepresentable(character) => {
+            (PaletteEncodingWord::IssueUnrepresentable, character)
+        }
+        EncodingIssueKind::Roundtrip(character) => (PaletteEncodingWord::IssueRoundtrip, character),
     };
     let (row, column) = issue.position();
-    format!(
-        "{} 行 · {} 列 · {kind}「{character}」U+{:04X}",
-        u128::from(row) + 1,
-        column.saturating_add(1),
-        u32::from(character)
+    wording::fill(
+        language,
+        word(kind),
+        &[
+            &format!("{}", u128::from(row) + 1),
+            &format!("{}", column.saturating_add(1)),
+            &format!("{character}"),
+            &format!("{:04X}", u32::from(character)),
+        ],
     )
 }
 
 /// 選択した最初の問題文字の参考情報。候補の閲覧を編集と混同しない。
-pub(crate) fn candidate_lines(issue: EncodingIssue) -> [String; 4] {
+pub(crate) fn candidate_lines(language: Language, issue: EncodingIssue) -> [String; 4] {
     use crate::encoding_candidate::EncodingCandidate;
-    let (candidate, reason) = match issue.candidate() {
-        Some(EncodingCandidate::Readback(character)) => (Some(character), "読み戻し"),
-        Some(EncodingCandidate::Mapping(character)) => (Some(character), "写像差"),
-        None => (None, ""),
+    let candidate = match issue.candidate() {
+        Some(EncodingCandidate::Readback(character)) => {
+            Some((PaletteRepairWord::Readback, character))
+        }
+        Some(EncodingCandidate::Mapping(character)) => {
+            Some((PaletteRepairWord::Mapping, character))
+        }
+        None => None,
     };
+    let fixed = |shown| String::from(wording::text(language, repair(shown)));
     let first = candidate.map_or_else(
-        || String::from("置換候補なし"),
-        |character| {
-            format!(
-                "置換候補「{character}」U+{:04X} · {reason}",
-                u32::from(character)
+        || fixed(PaletteRepairWord::NoCandidate),
+        |(shown, character)| {
+            wording::fill(
+                language,
+                repair(shown),
+                &[
+                    &format!("{character}"),
+                    &format!("{:04X}", u32::from(character)),
+                ],
             )
         },
     );
     let second = if candidate.is_some() {
-        "別の文字です。同じ意味かは確認してください"
+        PaletteRepairWord::DifferentCharacter
     } else {
         match issue.kind() {
-            EncodingIssueKind::Unrepresentable(_) => "元の字を保つには UTF-8 で別形式書き出し",
-            EncodingIssueKind::Roundtrip(_) => "受け取り側による文字の違いに注意してください",
+            EncodingIssueKind::Unrepresentable(_) => PaletteRepairWord::KeepWithUtf8,
+            EncodingIssueKind::Roundtrip(_) => PaletteRepairWord::ReceiverDiffers,
         }
     };
     [
         first,
-        String::from(second),
-        String::from("最初の問題文字のみ。直した後も保存前に再検査"),
-        String::from(if candidate.is_some() {
-            "Ctrl+C は候補コピー · 編集・検索置換は Esc 後"
+        fixed(second),
+        fixed(PaletteRepairWord::FirstOnly),
+        fixed(if candidate.is_some() {
+            PaletteRepairWord::CopyCandidate
         } else {
-            "Enter は移動のみ。編集・検索置換は Esc 後に"
+            PaletteRepairWord::MoveOnly
         }),
     ]
 }
 
-pub(crate) const fn page_name(request: EncodingPageRequest) -> &'static str {
-    match request {
-        EncodingPageRequest::First => "最初の100件へ",
-        EncodingPageRequest::Before(_) => "前の100件へ",
-        EncodingPageRequest::After(_) => "次の100件へ",
-        EncodingPageRequest::Last => "最後の100件へ",
-    }
+pub(crate) const fn page_name(language: Language, request: EncodingPageRequest) -> &'static str {
+    wording::text(
+        language,
+        word(match request {
+            EncodingPageRequest::First => PaletteEncodingWord::FirstPage,
+            EncodingPageRequest::Before(_) => PaletteEncodingWord::PreviousPage,
+            EncodingPageRequest::After(_) => PaletteEncodingWord::NextPage,
+            EncodingPageRequest::Last => PaletteEncodingWord::LastPage,
+        }),
+    )
 }

@@ -119,7 +119,9 @@ fn version_command() -> ExitCode {
     #[cfg(windows)]
     nene_ledger_ui_win32::desktop::attach_console();
     let mut out = std::io::stdout().lock();
-    match writeln!(out, "{}", AboutLine::Version.text()) {
+    // 名前と版の行は、どの表示言語でも同じ。
+    let line = AboutLine::Version.text(nene_ledger_core::language::Language::English);
+    match writeln!(out, "{line}") {
         Ok(()) => ExitCode::SUCCESS,
         Err(_failure) => ExitCode::FAILURE,
     }

@@ -1,6 +1,13 @@
 //! 列の分割と結合の段の仕事（ADR 0037）。
 
+use alloc::string::String;
+
+use nene_ledger_core::language::Language;
+use nene_ledger_core::palette_columns_word::PaletteColumnsWord;
+use nene_ledger_core::palette_word::PaletteWord;
 use nene_ledger_core::split_kind::SplitKind;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 /// 列の分割と結合の段の仕事。欄に打った文字列を、分割なら分け方（種類は `SplitKind`）、結合ならつなぐ区切りとして読む。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -21,40 +28,47 @@ impl ColumnTask {
         }
     }
 
-    /// 欄が空のときの案内。
+    /// 言語 `language` での、欄が空のときの案内。
     #[must_use]
-    pub const fn placeholder(self) -> &'static str {
+    pub const fn placeholder(self, language: Language) -> &'static str {
+        wording::text(
+            language,
+            word(match self {
+                Self::Split(SplitKind::Literal) => PaletteColumnsWord::SplitLiteral,
+                Self::Split(SplitKind::Pattern) => PaletteColumnsWord::SplitPattern,
+                Self::Split(SplitKind::Widths) => PaletteColumnsWord::SplitWidths,
+                Self::Join => PaletteColumnsWord::Join,
+            }),
+        )
+    }
+
+    /// 言語 `language` での、欄の下の案内の行。分割は、今の分け方の名前を添える。
+    #[must_use]
+    pub fn hint(self, language: Language) -> String {
         match self {
-            Self::Split(SplitKind::Literal) => "分ける区切りの字（例: - や空白）",
-            Self::Split(SplitKind::Pattern) => "分ける所の正規表現（例: [-/年月]）",
-            Self::Split(SplitKind::Widths) => "字の数をカンマで並べる（例: 3,5,2）",
-            Self::Join => "つなぐ区切りの字（空のままでもよい）",
+            Self::Split(kind) => wording::fill(
+                language,
+                word(PaletteColumnsWord::SplitHint),
+                &[wording::text(language, Word::Split(kind))],
+            ),
+            Self::Join => String::from(wording::text(language, word(PaletteColumnsWord::JoinHint))),
         }
     }
 
-    /// 欄の下の案内の行。
+    /// 言語 `language` での、見本の行が無いときに候補の所に出す 1 行。
     #[must_use]
-    pub const fn hint(self) -> &'static str {
-        match self {
-            Self::Split(SplitKind::Literal) => {
-                "Enter で右に列を足す（元の列は残る）· Tab で分け方：文字どおり"
-            }
-            Self::Split(SplitKind::Pattern) => {
-                "Enter で右に列を足す（元の列は残る）· Tab で分け方：正規表現"
-            }
-            Self::Split(SplitKind::Widths) => {
-                "Enter で右に列を足す（元の列は残る）· Tab で分け方：固定幅"
-            }
-            Self::Join => "Enter で、選んだ列をつないだ 1 列を右に足す（元の列は残る）",
-        }
+    pub const fn empty_note(self, language: Language) -> &'static str {
+        wording::text(
+            language,
+            word(match self {
+                Self::Split(_) => PaletteColumnsWord::SplitEmpty,
+                Self::Join => PaletteColumnsWord::JoinEmpty,
+            }),
+        )
     }
+}
 
-    /// 見本の行が無いときに、候補の所に出す 1 行。
-    #[must_use]
-    pub const fn empty_note(self) -> &'static str {
-        match self {
-            Self::Split(_) => "打つと、見えている行の分け方をここに見せます",
-            Self::Join => "区切りを打たなければ、そのままつなぎます",
-        }
-    }
+/// 列の分割と結合の段の語 `word` を、文言の表の語にする。
+const fn word(word: PaletteColumnsWord) -> Word {
+    Word::Palette(PaletteWord::Columns(word))
 }

@@ -7,10 +7,14 @@ use nene_ledger_core::language::Language;
 use nene_ledger_core::delimiter::Delimiter;
 use nene_ledger_core::dialect::Dialect;
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::palette_reading_word::PaletteReadingWord;
+use nene_ledger_core::palette_word::PaletteWord;
 use nene_ledger_core::quoting::Quoting;
 use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_core::unclosed_quote::UnclosedQuote;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 use crate::reading_aspect::ReadingAspect;
 use crate::status_line::{delimiter_name, encoding_name, quoting_short_name};
@@ -77,37 +81,44 @@ impl ReadingChoice {
         }
     }
 
-    /// 表示名。
+    /// 言語 `language` での表示名。文字コードの名前は訳さない。
     #[must_use]
-    pub fn name(self) -> String {
+    pub fn name(self, language: Language) -> String {
+        let fixed = |shown| String::from(wording::text(language, word(shown)));
         match self {
             Self::Encoding(encoding) => String::from(encoding_name(encoding)),
-            Self::Delimiter(byte) => delimiter_name(Language::Japanese, byte),
-            Self::Quoting { quoting, quote } => quoting_name(quoting, quote),
-            Self::UnclosedQuote(UnclosedQuote::ToEnd) => {
-                String::from("終わりまでを 1 つのセルにする（既定・RFC 4180）")
-            }
+            Self::Delimiter(byte) => delimiter_name(language, byte),
+            Self::Quoting { quoting, quote } => quoting_name(language, quoting, quote),
+            Self::UnclosedQuote(UnclosedQuote::ToEnd) => fixed(PaletteReadingWord::UnclosedToEnd),
             Self::UnclosedQuote(UnclosedQuote::Literal) => {
-                String::from("閉じない引用符を文字として読む（その先はふつうに切る）")
+                fixed(PaletteReadingWord::UnclosedLiteral)
             }
-            Self::Header(None) => String::from("見出しなし"),
-            Self::Header(Some(header)) if header.count() == 1 => {
-                format!("{} 行目が見出し", header.first().saturating_add(1))
-            }
-            Self::Header(Some(header)) => format!(
-                "{}〜{} 行目が見出し",
-                header.first().saturating_add(1),
-                header.end()
+            Self::Header(None) => fixed(PaletteReadingWord::NoHeader),
+            Self::Header(Some(header)) if header.count() == 1 => wording::fill(
+                language,
+                word(PaletteReadingWord::HeaderOne),
+                &[&format!("{}", header.first().saturating_add(1))],
+            ),
+            Self::Header(Some(header)) => wording::fill(
+                language,
+                word(PaletteReadingWord::HeaderRange),
+                &[
+                    &format!("{}", header.first().saturating_add(1)),
+                    &format!("{}", header.end()),
+                ],
             ),
             // 候補の一覧は短く（状態の行と同じ名前）。点数と列の数が右に並ぶ。
             Self::Dialect {
                 delimiter,
                 quoting,
                 quote,
-            } => format!(
-                "{}・{}",
-                delimiter_name(Language::Japanese, delimiter),
-                quoting_short_name(Language::Japanese, quoting, quote)
+            } => wording::fill(
+                language,
+                word(PaletteReadingWord::Dialect),
+                &[
+                    &delimiter_name(language, delimiter),
+                    &quoting_short_name(language, quoting, quote),
+                ],
             ),
         }
     }
@@ -184,19 +195,24 @@ fn aligned_quote(quoting: Quoting, quote: u8) -> u8 {
     }
 }
 
-/// 引用符の扱いの名前。
-fn quoting_name(quoting: Quoting, quote: u8) -> String {
-    match (quoting, quote) {
-        (Quoting::Doubled, b'"') => String::from("引用符の中の \"\" で引用符（RFC 4180）"),
-        (Quoting::Doubled, b'\'') => String::from("シングルクォート（'）で囲む"),
-        (Quoting::Doubled, other) => format!("{0} で囲み、{0}{0} で {0} を書く", char::from(other)),
-        (Quoting::QuotedBackslash, b'"') => String::from("引用符の中の \\ で逃がす"),
-        (Quoting::QuotedBackslash, other) => {
-            format!("{} で囲み、中は \\ で逃がす", char::from(other))
-        }
-        (Quoting::Backslash, _) => String::from("引用符なし・\\ で逃がす"),
-        (Quoting::Plain, _) => String::from("引用もエスケープもしない"),
-    }
+/// 読み方の候補の語 `word` を、文言の表の語にする。
+const fn word(word: PaletteReadingWord) -> Word {
+    Word::Palette(PaletteWord::Reading(word))
+}
+
+/// 言語 `language` での、引用符の扱いの名前。
+fn quoting_name(language: Language, quoting: Quoting, quote: u8) -> String {
+    let with = String::from(char::from(quote));
+    let (shown, arguments): (PaletteReadingWord, &[&str]) = match (quoting, quote) {
+        (Quoting::Doubled, b'"') => (PaletteReadingWord::QuoteRfc, &[]),
+        (Quoting::Doubled, b'\'') => (PaletteReadingWord::QuoteSingle, &[]),
+        (Quoting::Doubled, _) => (PaletteReadingWord::QuoteOther, &[&with]),
+        (Quoting::QuotedBackslash, b'"') => (PaletteReadingWord::QuoteBackslash, &[]),
+        (Quoting::QuotedBackslash, _) => (PaletteReadingWord::QuoteOtherBackslash, &[&with]),
+        (Quoting::Backslash, _) => (PaletteReadingWord::NoQuoteBackslash, &[]),
+        (Quoting::Plain, _) => (PaletteReadingWord::Plain, &[]),
+    };
+    wording::fill(language, word(shown), arguments)
 }
 
 #[cfg(test)]
@@ -217,7 +233,7 @@ mod tests {
         ] {
             let current = ReadingChoice::current(aspect, utf8(), Some(HeaderRows::single(0)));
             assert!(aspect.options().contains(&current), "{aspect:?}");
-            assert!(!current.name().is_empty());
+            assert!(!current.name(Language::Japanese).is_empty());
         }
         assert_eq!(ReadingAspect::Encoding.options().len(), 9);
         // 「見出しなし」と、1〜10 行目 × 1〜3 行（ADR 0034 の決定 4）。
@@ -243,11 +259,11 @@ mod tests {
             Some((utf8(), None))
         );
         assert_eq!(
-            ReadingChoice::Header(Some(HeaderRows::single(2))).name(),
+            ReadingChoice::Header(Some(HeaderRows::single(2))).name(Language::Japanese),
             "3 行目が見出し"
         );
         assert_eq!(
-            ReadingChoice::Header(HeaderRows::new(1, 3)).name(),
+            ReadingChoice::Header(HeaderRows::new(1, 3)).name(Language::Japanese),
             "2〜4 行目が見出し"
         );
         // 区切りが引用符と同じ組は切れない。
@@ -263,7 +279,10 @@ mod tests {
             (format.dialect().quoting(), format.dialect().quote()),
             (Quoting::Doubled, b'\'')
         );
-        assert_eq!(single.name(), "シングルクォート（'）で囲む");
+        assert_eq!(
+            single.name(Language::Japanese),
+            "シングルクォート（'）で囲む"
+        );
         // 区切りを替えても引用符の字は残る。
         let (tab, _) = ReadingChoice::Delimiter(b'\t').apply(format, None).unwrap();
         assert_eq!(tab.dialect().quote(), b'\'');
@@ -290,7 +309,7 @@ mod tests {
                 quote: b'"'
             }
         );
-        assert_eq!(choice.name(), "タブ区切り・引用なし");
+        assert_eq!(choice.name(Language::Japanese), "タブ区切り・引用なし");
         assert_eq!(choice.keyword(), "tab tsv");
         let (format, header) = choice.apply(utf8(), Some(HeaderRows::single(0))).unwrap();
         assert_eq!(format.dialect().delimiter().byte(), b'\t');
@@ -300,7 +319,7 @@ mod tests {
             (TextEncoding::Utf8, Some(HeaderRows::single(0)))
         );
         assert_eq!(
-            ReadingChoice::dialect(Dialect::rfc4180()).name(),
+            ReadingChoice::dialect(Dialect::rfc4180()).name(Language::Japanese),
             "カンマ区切り・\"\" で引用符（RFC 4180）"
         );
         // 区切りと引用符が同じ組は切れない。
@@ -338,6 +357,59 @@ mod tests {
             .apply(literal, None)
             .unwrap();
         assert_eq!(tabbed.dialect().unclosed_quote(), UnclosedQuote::Literal);
-        assert!(options.iter().all(|choice| !choice.name().is_empty()));
+        assert!(
+            options
+                .iter()
+                .all(|choice| !choice.name(Language::Japanese).is_empty())
+        );
+    }
+
+    /// 候補の名前は表示言語で替わる。文字コードの名前は訳さない（ADR 0011・GitHub Issue #795）。
+    #[test]
+    fn names_follow_the_display_language() {
+        let header = ReadingChoice::Header(HeaderRows::new(1, 3));
+        assert_eq!(header.name(Language::English), "Rows 2–4 are the header");
+        assert_eq!(
+            header.name(Language::TraditionalChinese),
+            "第 2～4 列為標題"
+        );
+        let single = ReadingChoice::quoting(Quoting::Doubled, b'\'');
+        assert_eq!(
+            single.name(Language::English),
+            "Enclose in single quotes (')"
+        );
+        let other = ReadingChoice::quoting(Quoting::Doubled, b'|');
+        assert_eq!(other.name(Language::Japanese), "| で囲み、|| で | を書く");
+        assert_eq!(
+            other.name(Language::Spanish),
+            "Encerrar entre |; || escribe |"
+        );
+        let encoding = ReadingChoice::Encoding(TextEncoding::Utf8);
+        assert_eq!(
+            encoding.name(Language::Korean),
+            encoding.name(Language::Japanese)
+        );
+    }
+
+    /// どの面のどの候補にも、どの表示言語でも名前がある。
+    #[test]
+    fn every_choice_has_a_name_in_every_language() {
+        let aspects = [
+            ReadingAspect::Encoding,
+            ReadingAspect::Delimiter,
+            ReadingAspect::Quoting,
+            ReadingAspect::Header,
+            ReadingAspect::UnclosedQuote,
+        ];
+        let named = |language| {
+            aspects.iter().all(|aspect| {
+                !aspect.noun(language).is_empty()
+                    && aspect
+                        .options()
+                        .iter()
+                        .all(|choice| !choice.name(language).is_empty())
+            })
+        };
+        assert!(Language::ALL.into_iter().all(named));
     }
 }

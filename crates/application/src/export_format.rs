@@ -4,11 +4,16 @@ use alloc::string::String;
 
 use nene_ledger_core::delimiter::Delimiter;
 use nene_ledger_core::dialect::Dialect;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::line_ending::LineEnding;
+use nene_ledger_core::palette_export_word::PaletteExportWord;
+use nene_ledger_core::palette_word::PaletteWord;
 use nene_ledger_core::quote_policy::QuotePolicy;
 use nene_ledger_core::quoting::Quoting;
 use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::text_format::TextFormat;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 
 use crate::export_aspect::ExportAspect;
 use crate::export_shape::ExportShape;
@@ -116,37 +121,43 @@ impl ExportFormat {
         }
     }
 
-    /// 面 `aspect` の今の値の名前。
+    /// 言語 `language` での、面 `aspect` の今の値の名前。文字コードと改行の名前は訳さない。
     #[must_use]
-    pub fn value_name(&self, aspect: ExportAspect) -> &'static str {
-        match aspect {
-            ExportAspect::Encoding => encoding_name(self.encoding),
+    pub fn value_name(&self, language: Language, aspect: ExportAspect) -> &'static str {
+        let word = match aspect {
+            ExportAspect::Encoding => return encoding_name(self.encoding),
             ExportAspect::Delimiter => match self.delimiter {
-                b'\t' => "タブ",
-                b';' => "セミコロン",
-                b'|' => "縦棒",
-                _other => "カンマ",
+                b'\t' => PaletteExportWord::Tab,
+                b';' => PaletteExportWord::Semicolon,
+                b'|' => PaletteExportWord::Pipe,
+                _other => PaletteExportWord::Comma,
             },
-            ExportAspect::LineBreak => match self.line_break {
-                LineEnding::Lf => "LF",
-                LineEnding::CrLf | LineEnding::Cr | LineEnding::EndOfInput => "CRLF",
-            },
+            ExportAspect::LineBreak => {
+                return match self.line_break {
+                    LineEnding::Lf => "LF",
+                    LineEnding::CrLf | LineEnding::Cr | LineEnding::EndOfInput => "CRLF",
+                };
+            }
             ExportAspect::Quotes => match self.policy {
-                QuotePolicy::AsNeeded => "要るときだけ",
-                QuotePolicy::All => "すべてのセル",
+                QuotePolicy::AsNeeded => PaletteExportWord::AsNeeded,
+                QuotePolicy::All => PaletteExportWord::AllCells,
             },
-        }
+        };
+        wording::text(language, Word::Palette(PaletteWord::Export(word)))
     }
 
-    /// 形式の全部の面を並べた文言（「UTF-8 · タブ · LF · 引用符 すべてのセル」）。
+    /// 言語 `language` で、形式の全部の面を並べた文言。
     #[must_use]
-    pub fn describe(&self) -> String {
-        alloc::format!(
-            "{} · {} · {} · 引用符 {}",
-            self.value_name(ExportAspect::Encoding),
-            self.value_name(ExportAspect::Delimiter),
-            self.value_name(ExportAspect::LineBreak),
-            self.value_name(ExportAspect::Quotes)
+    pub fn describe_in(&self, language: Language) -> String {
+        wording::fill(
+            language,
+            Word::Palette(PaletteWord::Export(PaletteExportWord::Describe)),
+            &[
+                self.value_name(language, ExportAspect::Encoding),
+                self.value_name(language, ExportAspect::Delimiter),
+                self.value_name(language, ExportAspect::LineBreak),
+                self.value_name(language, ExportAspect::Quotes),
+            ],
         )
     }
 }
@@ -180,13 +191,13 @@ mod tests {
             Some(LineEnding::Lf),
         );
         assert_eq!(
-            kept.describe(),
+            kept.describe_in(Language::Japanese),
             "Shift_JIS（CP932） · タブ · LF · 引用符 要るときだけ"
         );
         assert_eq!(kept.extension(), "tsv");
         let other = ExportFormat::starting(format_of(TextEncoding::Windows1252, b'#'), None);
         assert_eq!(
-            other.describe(),
+            other.describe_in(Language::Japanese),
             "UTF-8 · カンマ · CRLF · 引用符 要るときだけ"
         );
         assert_eq!(other.extension(), "csv");
@@ -212,8 +223,27 @@ mod tests {
             .turned(ExportAspect::Delimiter, false)
             .turned(ExportAspect::LineBreak, true)
             .turned(ExportAspect::Quotes, true);
-        assert_eq!(all.describe(), "UTF-8 · 縦棒 · LF · 引用符 すべてのセル");
+        assert_eq!(
+            all.describe_in(Language::Japanese),
+            "UTF-8 · 縦棒 · LF · 引用符 すべてのセル"
+        );
         assert_eq!(all.shape().policy(), QuotePolicy::All);
         assert_eq!(all.shape().dialect().delimiter().byte(), b'|');
+    }
+
+    /// 形式の文言は表示言語で替わる。文字コードと改行の名前は訳さない（ADR 0011・GitHub Issue #795）。
+    #[test]
+    fn the_description_follows_the_display_language() {
+        let all = ExportFormat::starting(format_of(TextEncoding::Utf8, b','), Some(LineEnding::Lf))
+            .turned(ExportAspect::Delimiter, false)
+            .turned(ExportAspect::Quotes, true);
+        assert_eq!(
+            all.describe_in(Language::English),
+            "UTF-8 · Pipe · LF · Quotes: Every cell"
+        );
+        assert_eq!(
+            all.describe_in(Language::SimplifiedChinese),
+            "UTF-8 · 竖线 · LF · 引号 所有单元格"
+        );
     }
 }

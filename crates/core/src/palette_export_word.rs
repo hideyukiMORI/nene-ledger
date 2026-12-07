@@ -1,0 +1,48 @@
+//! パレットの語：書き出しの段の文（FR-034・ADR 0011 の決定 2）。`{0}`・`{1}` は `wording::fill` が引数で埋める穴。
+
+/// 書き出しの段の文。閉じた集合。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PaletteExportWord {
+    /// `タブ`。
+    Tab,
+    /// `セミコロン`。
+    Semicolon,
+    /// `縦棒`。
+    Pipe,
+    /// `カンマ`。
+    Comma,
+    /// `要るときだけ`。
+    AsNeeded,
+    /// `すべてのセル`。
+    AllCells,
+    /// `{0} · {1} · {2} · 引用符 {3}`（{0} は文字コード・{1} は区切り・{2} は改行・{3} は引用符の付け方）。
+    Describe,
+    /// `文字コード`。
+    Encoding,
+    /// `区切り`。
+    Delimiter,
+    /// `改行`。
+    LineBreak,
+    /// `引用符`。
+    Quotes,
+    /// `この形式で書き出す…`。
+    Write,
+}
+
+impl PaletteExportWord {
+    /// 全部の語。
+    pub const ALL: [Self; 12] = [
+        Self::Tab,
+        Self::Semicolon,
+        Self::Pipe,
+        Self::Comma,
+        Self::AsNeeded,
+        Self::AllCells,
+        Self::Describe,
+        Self::Encoding,
+        Self::Delimiter,
+        Self::LineBreak,
+        Self::Quotes,
+        Self::Write,
+    ];
+}

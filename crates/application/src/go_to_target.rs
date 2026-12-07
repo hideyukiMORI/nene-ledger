@@ -72,13 +72,6 @@ impl GoToTarget {
         self.column
     }
 
-    /// 飛ぶ先の文言（日本語・「1,200 行目 · 3 列目」）。パレットの案内の文を文言の表へ移したら、呼ぶ側を
-    /// [`Self::describe_in`] に替えてこの関数を消す（GitHub Issue #794）。
-    #[must_use]
-    pub fn describe(self) -> String {
-        self.describe_in(Language::Japanese)
-    }
-
     /// 飛ぶ先の、言語 `language` での文言。
     #[must_use]
     pub fn describe_in(self, language: Language) -> String {
@@ -101,11 +94,11 @@ mod tests {
     fn rows_and_columns_are_read_from_one_based_numbers() {
         let target = GoToTarget::parse(" 1200 ").unwrap();
         assert_eq!((target.record(), target.column()), (1_199, None));
-        assert_eq!(target.describe(), "1,200 行目");
+        assert_eq!(target.describe_in(Language::Japanese), "1,200 行目");
         assert_eq!(target.describe_in(Language::English), "Row 1,200");
         let cell = GoToTarget::parse("1200, 3").unwrap();
         assert_eq!((cell.record(), cell.column()), (1_199, Some(2)));
-        assert_eq!(cell.describe(), "1,200 行目 · 3 列目");
+        assert_eq!(cell.describe_in(Language::Japanese), "1,200 行目 · 3 列目");
         assert_eq!(
             cell.describe_in(Language::TraditionalChinese),
             "第 1,200 列 · 第 3 欄"

@@ -3,6 +3,12 @@
 use alloc::format;
 use alloc::string::String;
 
+use nene_ledger_core::language::Language;
+use nene_ledger_core::palette_about_word::PaletteAboutWord;
+use nene_ledger_core::palette_word::PaletteWord;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
+
 /// 製品の版。`Cargo.toml` の `[workspace.package] version` から導く（版の入力はそこだけ・`DEVELOPMENT_WORKFLOW` 第 10 節）。
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -34,23 +40,23 @@ impl AboutLine {
         Self::Repository,
     ];
 
-    /// 行の文。
+    /// 言語 `language` での行の文。名前・版・著作権の表示・URL は訳さない。
     #[must_use]
-    pub fn text(self) -> String {
-        match self {
-            Self::Version => format!("NeNe Ledger {VERSION}"),
-            Self::Copyright => String::from("Copyright (c) 2026 Hideyuki Mori"),
-            Self::License => {
-                String::from("使うのは自由・改変はクレジット必須・配布は無償・販売は禁止")
+    pub fn text(self, language: Language) -> String {
+        let word = match self {
+            Self::Version => return format!("NeNe Ledger {VERSION}"),
+            Self::Copyright => return String::from("Copyright (c) 2026 Hideyuki Mori"),
+            Self::License => PaletteAboutWord::License,
+            Self::Warranty => PaletteAboutWord::Warranty,
+            Self::Notices => PaletteAboutWord::Notices,
+            Self::Repository => {
+                return String::from("https://github.com/hideyukiMORI/nene-ledger");
             }
-            Self::Warranty => {
-                String::from("無保証（NeNe Ledger License 1.0・LicenseRef-NeNe-Ledger-1.0）")
-            }
-            Self::Notices => {
-                String::from("全文は LICENSE、部品の著作権表示は THIRD-PARTY-NOTICES.txt")
-            }
-            Self::Repository => String::from("https://github.com/hideyukiMORI/nene-ledger"),
-        }
+        };
+        String::from(wording::text(
+            language,
+            Word::Palette(PaletteWord::About(word)),
+        ))
     }
 }
 
@@ -63,7 +69,7 @@ mod tests {
     fn the_version_line_carries_the_package_version() {
         assert!(!VERSION.is_empty());
         assert_eq!(
-            AboutLine::Version.text(),
+            AboutLine::Version.text(Language::Japanese),
             format!("NeNe Ledger {}", env!("CARGO_PKG_VERSION"))
         );
     }

@@ -1,5 +1,11 @@
 //! 書き出しの形式のうち、選ぶ面（ADR 0036 の決定 1）。
 
+use nene_ledger_core::language::Language;
+use nene_ledger_core::palette_export_word::PaletteExportWord;
+use nene_ledger_core::palette_word::PaletteWord;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
+
 /// 書き出しの形式のうち、選ぶ面。閉じた集合。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExportAspect {
@@ -22,14 +28,15 @@ impl ExportAspect {
         Self::Quotes,
     ];
 
-    /// 面の名前。
+    /// 言語 `language` での面の名前。
     #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Encoding => "文字コード",
-            Self::Delimiter => "区切り",
-            Self::LineBreak => "改行",
-            Self::Quotes => "引用符",
-        }
+    pub const fn name(self, language: Language) -> &'static str {
+        let word = match self {
+            Self::Encoding => PaletteExportWord::Encoding,
+            Self::Delimiter => PaletteExportWord::Delimiter,
+            Self::LineBreak => PaletteExportWord::LineBreak,
+            Self::Quotes => PaletteExportWord::Quotes,
+        };
+        wording::text(language, Word::Palette(PaletteWord::Export(word)))
     }
 }

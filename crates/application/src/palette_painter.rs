@@ -11,8 +11,16 @@ use nene_ledger_core::draw_command::DrawCommand;
 use nene_ledger_core::find_options::FindOptions;
 use nene_ledger_core::find_query::FindQuery;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::palette::Palette;
+use nene_ledger_core::palette_aspect_word::PaletteAspectWord;
+use nene_ledger_core::palette_field_word::PaletteFieldWord;
+use nene_ledger_core::palette_find_word::PaletteFindWord;
+use nene_ledger_core::palette_hint_word::PaletteHintWord;
+use nene_ledger_core::palette_reading_word::PaletteReadingWord;
+use nene_ledger_core::palette_row_word::PaletteRowWord;
+use nene_ledger_core::palette_word::PaletteWord;
 use nene_ledger_core::pixel_point::PixelPoint;
 use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
@@ -45,11 +53,12 @@ use crate::guide_note::GuideNote;
 use crate::note_tone::NoteTone;
 use crate::palette_heading::PaletteHeading;
 use crate::palette_item::PaletteItem;
-use crate::palette_layout::{CHIP_MARK_COLUMNS, CHIP_PAD, FIND_CHIPS, PaletteLayout};
+use crate::palette_layout::{CHIP_MARK_COLUMNS, CHIP_PAD, FIND_CHIPS, PaletteLayout, chip_name};
 use crate::palette_mode::PaletteMode;
 use crate::palette_search::{key_list, planned_feature};
 use crate::reading_aspect::ReadingAspect;
 use crate::reading_choice::ReadingChoice;
+use crate::status_line::group_digits;
 
 /// 選んでいる候補の左の帯の太さ（詳細ペインの帯と同じ）。
 const BAR: u32 = 3;
@@ -106,6 +115,16 @@ impl<'state> PalettePainter<'state> {
     }
 
     /// 知らせの種類の色：確かめは強調、済んだは緑、注意は赤。
+    /// 表示言語での、パレットの語 `word` の文言。
+    const fn word(&self, word: PaletteWord) -> &'static str {
+        wording::text(self.palette.language(), Word::Palette(word))
+    }
+
+    /// 表示言語での、パレットの語 `word` の型紙の穴を `arguments` で埋めた文。
+    fn filled(&self, word: PaletteWord, arguments: &[&str]) -> String {
+        wording::fill(self.palette.language(), Word::Palette(word), arguments)
+    }
+
     fn tone_color(&self, tone: NoteTone) -> Color {
         match tone {
             NoteTone::Prompt => self.colors.cursor(),
@@ -212,7 +231,7 @@ impl<'state> PalettePainter<'state> {
             let query = self.palette.field_text();
             self.input(
                 self.layout.field(),
-                (None, query, placeholder(mode)),
+                (None, query, placeholder(self.palette.language(), mode)),
                 (
                     mode != PaletteMode::EncodingIssues,
                     self.palette.whole_selected(),
@@ -238,18 +257,28 @@ impl<'state> PalettePainter<'state> {
         self.input(
             self.layout.field(),
             (
-                label.map(|width| ("探す", width)),
+                label.map(|width| {
+                    (
+                        self.word(PaletteWord::Find(PaletteFindWord::FindLabel)),
+                        width,
+                    )
+                }),
                 self.palette.query(),
-                "探す文字",
+                self.word(PaletteWord::Find(PaletteFindWord::FindText)),
             ),
             (!with, self.palette.whole_selected()),
         );
         self.input(
             second,
             (
-                label.map(|width| ("置換後", width)),
+                label.map(|width| {
+                    (
+                        self.word(PaletteWord::Find(PaletteFindWord::ReplaceLabel)),
+                        width,
+                    )
+                }),
                 self.palette.replacement(),
-                "置き換える文字（空なら当たった所を消す）",
+                self.word(PaletteWord::Find(PaletteFindWord::ReplaceText)),
             ),
             (with, false),
         );
@@ -257,8 +286,8 @@ impl<'state> PalettePainter<'state> {
 
     /// 名札の列の幅（長いほうの名札と、字との空き）。
     fn label_width(&self) -> u32 {
-        self.width_of("置換後")
-            .max(self.width_of("探す"))
+        self.width_of(self.word(PaletteWord::Find(PaletteFindWord::ReplaceLabel)))
+            .max(self.width_of(self.word(PaletteWord::Find(PaletteFindWord::FindLabel))))
             .saturating_add(self.px(TEXT_INSET).saturating_mul(2))
     }
 
@@ -375,27 +404,22 @@ impl<'state> PalettePainter<'state> {
             return;
         }
         let text = match self.palette.items().get(self.palette.selected()) {
-            Some(&PaletteItem::Theme(position)) => {
-                format!(
-                    "Enter で決める · Esc で戻す · 試し中: {}",
-                    at(position).name()
-                )
-            }
+            Some(&PaletteItem::Theme(position)) => self.filled(
+                PaletteWord::Hint(PaletteHintWord::TryTheme),
+                &[at(position).name()],
+            ),
             Some(&PaletteItem::Language(_)) => {
                 String::from(wording::text(self.palette.language(), Word::TryHint))
             }
-            Some(&PaletteItem::Reading(choice)) => {
-                format!("Enter で開き直す · Esc で戻す · 試し中: {}", choice.name())
+            Some(&PaletteItem::Reading(choice)) => self.trying(choice),
+            Some(&PaletteItem::Candidate(candidate)) => {
+                self.trying(ReadingChoice::dialect(candidate.dialect()))
             }
-            Some(&PaletteItem::Candidate(candidate)) => format!(
-                "Enter で開き直す · Esc で戻す · 試し中: {}",
-                ReadingChoice::dialect(candidate.dialect()).name()
-            ),
             Some(&PaletteItem::Export(ExportLine::Aspect(_))) => {
-                String::from("Enter か ← → で値を替える · 今のファイルは変えません")
+                String::from(self.word(PaletteWord::Hint(PaletteHintWord::ExportTurn)))
             }
             Some(&PaletteItem::Export(ExportLine::Write)) => {
-                String::from("Enter で書き出す先を選ぶ · 今のファイルは変えません")
+                String::from(self.word(PaletteWord::Hint(PaletteHintWord::ExportChoose)))
             }
             // 列の分割と結合の段は、見本の行が無くても案内を出す。ほかの段では空。
             Some(
@@ -417,6 +441,14 @@ impl<'state> PalettePainter<'state> {
         self.text_at(from_left(hint, left), text, self.colors.gutter_text());
     }
 
+    /// 読み方 `choice` を試している間の案内（開き直す・戻すのキーと、試している読み方の名前）。
+    fn trying(&self, choice: ReadingChoice) -> String {
+        self.filled(
+            PaletteWord::Hint(PaletteHintWord::TryReopen),
+            &[&choice.name(self.palette.language())],
+        )
+    }
+
     /// 候補が無いときの知らせ（Backspace で戻れる）。
     fn no_match(&mut self) {
         if self.palette.mode() == PaletteMode::GoTo {
@@ -432,23 +464,49 @@ impl<'state> PalettePainter<'state> {
             return;
         }
         if let PaletteMode::Columns { task } = self.palette.mode() {
-            self.note_line(task.empty_note());
+            self.note_line(task.empty_note(self.palette.language()));
             return;
         }
         if self.palette.mode() == PaletteMode::EncodingIssues {
-            self.note_line(
-                &self
-                    .palette
-                    .encoding()
-                    .map_or_else(String::new, crate::encoding_wording::message),
-            );
+            self.note_line(&self.encoding_message());
             return;
         }
         if let PaletteMode::Problems { check } = self.palette.mode() {
-            self.note_line(&crate::structure_wording::check_message(check));
+            self.note_line(&crate::structure_wording::check_message(
+                self.palette.language(),
+                check,
+            ));
             return;
         }
-        let kind = match self.palette.mode() {
+        // まだ無いが予定のある機能の言葉なら、そう言う（Excel の言葉で探す人に・GitHub Issue #426）。
+        let planned = (self.palette.mode() == PaletteMode::Commands)
+            .then(|| planned_feature(self.palette.query()))
+            .flatten();
+        let text = planned.map_or_else(
+            || {
+                self.filled(
+                    PaletteWord::Hint(PaletteHintWord::NoMatch),
+                    &[self.palette.query(), self.kind()],
+                )
+            },
+            |name| self.filled(PaletteWord::Hint(PaletteHintWord::Planned), &[name]),
+        );
+        let row = self.layout.row(0);
+        let left = row.origin().x().saturating_add(self.px(TEXT_INSET));
+        self.text_at(from_left(row, left), text, self.colors.gutter_text());
+    }
+
+    /// 文字コードの問題の一覧の案内（一覧が無ければ空）。
+    fn encoding_message(&self) -> String {
+        self.palette.encoding().map_or_else(String::new, |listing| {
+            crate::encoding_wording::message(self.palette.language(), listing)
+        })
+    }
+
+    /// 候補が無いときの知らせに入れる、段の候補の呼び名。
+    fn kind(&self) -> &'static str {
+        let row = |word| self.word(PaletteWord::Row(word));
+        match self.palette.mode() {
             PaletteMode::GoTo
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
@@ -456,27 +514,16 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
-            | PaletteMode::SaveAs { .. } => "操作",
-            PaletteMode::Keys => "キー",
-            PaletteMode::About => "行",
-            PaletteMode::Problems { .. } => "種類",
-            PaletteMode::EncodingIssues => "問題",
-            PaletteMode::Themes { .. } => "配色",
-            PaletteMode::Languages { .. } => "言語",
-            PaletteMode::Reading { aspect, .. } => aspect.noun(),
-            PaletteMode::Candidates { .. } => "候補",
-        };
-        // まだ無いが予定のある機能の言葉なら、そう言う（Excel の言葉で探す人に・GitHub Issue #426）。
-        let planned = (self.palette.mode() == PaletteMode::Commands)
-            .then(|| planned_feature(self.palette.query()))
-            .flatten();
-        let text = planned.map_or_else(
-            || format!("“{}” に合う{kind}は無い", self.palette.query()),
-            |name| format!("「{name}」はまだありません（今後の版で足す予定です）"),
-        );
-        let row = self.layout.row(0);
-        let left = row.origin().x().saturating_add(self.px(TEXT_INSET));
-        self.text_at(from_left(row, left), text, self.colors.gutter_text());
+            | PaletteMode::SaveAs { .. } => row(PaletteRowWord::Command),
+            PaletteMode::Keys => row(PaletteRowWord::Key),
+            PaletteMode::About => row(PaletteRowWord::Line),
+            PaletteMode::Problems { .. } => row(PaletteRowWord::Kind),
+            PaletteMode::EncodingIssues => row(PaletteRowWord::Problem),
+            PaletteMode::Themes { .. } => self.word(PaletteWord::Theme),
+            PaletteMode::Languages { .. } => row(PaletteRowWord::Language),
+            PaletteMode::Reading { aspect, .. } => aspect.noun(self.palette.language()),
+            PaletteMode::Candidates { .. } => row(PaletteRowWord::Candidate),
+        }
     }
 
     /// 飛ぶ先の段の 1 行。打った番号が読めれば飛ぶ先、読めなければ書き方の案内（空なら何も出さない）。
@@ -497,12 +544,24 @@ impl<'state> PalettePainter<'state> {
             return;
         }
         let text = GoToTarget::parse(query).map_or_else(
-            || String::from("数字で行の番号を（列も選ぶなら 1200,3）"),
-            |target| format!("Enter で {} へ", target.describe()),
+            || String::from(self.word(PaletteWord::Hint(PaletteHintWord::GoToHelp))),
+            |target| self.go_to_text(target),
         );
         let row = self.layout.row(0);
         let left = row.origin().x().saturating_add(self.px(TEXT_INSET));
         self.text_at(from_left(row, left), text, self.colors.gutter_text());
+    }
+
+    /// 読めた飛ぶ先 `target` への案内（行だけか、行と列）。
+    fn go_to_text(&self, target: GoToTarget) -> String {
+        let row = group_digits(target.record().saturating_add(1));
+        match target.column() {
+            Some(column) => self.filled(
+                PaletteWord::Hint(PaletteHintWord::GoToCell),
+                &[&row, &format!("{}", column.saturating_add(1))],
+            ),
+            None => self.filled(PaletteWord::Hint(PaletteHintWord::GoToRow), &[&row]),
+        }
     }
 
     /// 探す段と置換の段の案内。置換の段は 1 行目に置き換え方のキー（全部の置換の件数と確かめの間はその 1 行・ADR 0030 の
@@ -511,7 +570,10 @@ impl<'state> PalettePainter<'state> {
     fn find_line(&mut self) {
         let options = self.palette.find_options();
         if options.regex() && FindQuery::new(self.palette.query(), options).is_broken() {
-            self.field_right(String::from("読めない正規表現"), self.colors.cursor());
+            self.field_right(
+                String::from(self.word(PaletteWord::Find(PaletteFindWord::BrokenRegex))),
+                self.colors.cursor(),
+            );
         }
         // 探す段の知らせ（見つからない・端から続けた）は欄の右端に、その場で（GitHub Issue #291）。列に限って探すなら、
         // 知らせが無い間は欄の右端に名札（GitHub Issue #411）。
@@ -528,11 +590,11 @@ impl<'state> PalettePainter<'state> {
                 || match &scope {
                     // 列に限って置き換えるなら、案内の頭に名札を強調の色で（GitHub Issue #411）。
                     Some(scope) => (
-                        format!("{scope} · Enter 置き換えて次へ · Alt+A 全部"),
+                        self.filled(PaletteWord::Find(PaletteFindWord::ReplaceScoped), &[scope]),
                         self.colors.cursor(),
                     ),
                     None => (
-                        String::from("Enter 置き換えて次へ · Alt+A 全部 · Tab 欄を替える"),
+                        String::from(self.word(PaletteWord::Find(PaletteFindWord::ReplaceKeys))),
                         self.colors.gutter_text(),
                     ),
                 },
@@ -550,7 +612,9 @@ impl<'state> PalettePainter<'state> {
         let Some(chips) = self.layout.chips() else {
             return;
         };
-        for (chip, (name, key, toggle)) in chips.into_iter().zip(FIND_CHIPS) {
+        for (chip, (word, key, toggle)) in chips.into_iter().zip(FIND_CHIPS) {
+            // 札の幅を決めた配置と同じ言語の名前を描く（ADR 0011）。
+            let name = chip_name(self.palette.language(), word);
             self.chip(chip, (name, key), toggle_is_on(options, toggle));
         }
     }
@@ -625,13 +689,12 @@ impl<'state> PalettePainter<'state> {
     /// 決定 5・ADR 0036 の決定 2）。
     fn save_as_line(&mut self, overwrite: bool, export: Option<ExportFormat>) {
         let text = match (overwrite, export) {
-            (true, _) => {
-                String::from("このファイルは既にあります。Enter をもう一度で上書き・Esc でやめる")
-            }
-            (false, None) => String::from(
-                "Enter で、この道筋に名前を付けて保存する（方言と文字コードは今のまま）",
+            (true, _) => String::from(self.word(PaletteWord::Hint(PaletteHintWord::Overwrite))),
+            (false, None) => String::from(self.word(PaletteWord::Hint(PaletteHintWord::SaveHere))),
+            (false, Some(format)) => self.filled(
+                PaletteWord::Hint(PaletteHintWord::ExportHere),
+                &[&format.describe_in(self.palette.language())],
             ),
-            (false, Some(format)) => format!("Enter で書き出す（{}）", format.describe()),
         };
         let row = self.layout.row(0);
         let left = row.origin().x().saturating_add(self.px(TEXT_INSET));
@@ -643,11 +706,15 @@ impl<'state> PalettePainter<'state> {
         self.text_at(from_left(row, left), text, color);
     }
 
-    /// 読み方の候補の右の字：今の読み方の印と、文字コードの日本語の注（事務の利用者が選べるように・GitHub Issue #312）。
+    /// 読み方の候補の右の字：今の読み方の印と、文字コードの注（事務の利用者が選べるように・GitHub Issue #312）。
     fn reading_aside(&self, choice: ReadingChoice) -> String {
-        let current = self.is_current(choice).then_some("今の読み方");
+        let current = self
+            .is_current(choice)
+            .then_some(self.word(PaletteWord::Reading(PaletteReadingWord::Current)));
         let note = match choice {
-            ReadingChoice::Encoding(encoding) => Some(encoding_note(encoding)),
+            ReadingChoice::Encoding(encoding) => {
+                Some(encoding_note(self.palette.language(), encoding))
+            }
             ReadingChoice::Delimiter(_)
             | ReadingChoice::Quoting { .. }
             | ReadingChoice::UnclosedQuote(_)
@@ -699,7 +766,10 @@ impl<'state> PalettePainter<'state> {
         if let Some(&PaletteItem::EncodingIssue(issue)) =
             self.palette.items().get(self.palette.selected())
         {
-            lines.extend(crate::encoding_wording::candidate_lines(issue));
+            lines.extend(crate::encoding_wording::candidate_lines(
+                self.palette.language(),
+                issue,
+            ));
         }
         let height = self.layout.row(0).size().height().max(1);
         let room = usize::try_from(hint.size().height() / height).unwrap_or(1);
@@ -728,15 +798,15 @@ impl<'state> PalettePainter<'state> {
     /// 列の分割と結合の段の案内の行（ほかの段では空）。
     fn columns_hint(&self) -> String {
         match self.palette.mode() {
-            PaletteMode::RoundtripWarning { cells, .. } => {
-                format!("読み戻すと字が変わる可能性：{cells} セル（円記号・上線など）")
+            PaletteMode::RoundtripWarning { cells, .. } => self.filled(
+                PaletteWord::Hint(PaletteHintWord::RoundtripCells),
+                &[&format!("{cells}")],
+            ),
+            PaletteMode::Columns { task } => task.hint(self.palette.language()),
+            PaletteMode::Problems { check } => {
+                crate::structure_wording::check_message(self.palette.language(), check)
             }
-            PaletteMode::Columns { task } => String::from(task.hint()),
-            PaletteMode::Problems { check } => crate::structure_wording::check_message(check),
-            PaletteMode::EncodingIssues => self
-                .palette
-                .encoding()
-                .map_or_else(String::new, crate::encoding_wording::message),
+            PaletteMode::EncodingIssues => self.encoding_message(),
             PaletteMode::Commands
             | PaletteMode::GoTo
             | PaletteMode::Find
@@ -774,7 +844,7 @@ impl<'state> PalettePainter<'state> {
         }
         let selected = self.layout.first().saturating_add(slot) == self.palette.selected();
         (
-            String::from(line.name()),
+            String::from(line.name(self.palette.language())),
             Self::export_aside(line, selected),
         )
     }
@@ -787,7 +857,7 @@ impl<'state> PalettePainter<'state> {
         let at = left.saturating_add(self.px(EXPORT_VALUE));
         self.text_at(
             from_left(row, at),
-            String::from(format.value_name(aspect)),
+            String::from(format.value_name(self.palette.language(), aspect)),
             self.colors.cursor(),
         );
     }
@@ -826,13 +896,15 @@ impl<'state> PalettePainter<'state> {
     /// 配色の右の字：明暗と、開いたときの配色の印（GitHub Issue #312）。
     fn theme_aside(&self, position: usize) -> String {
         let appearance = match at(position).appearance() {
-            nene_ledger_core::appearance::Appearance::Light => "ライト",
-            nene_ledger_core::appearance::Appearance::Dark => "ダーク",
+            nene_ledger_core::appearance::Appearance::Light => PaletteRowWord::Light,
+            nene_ledger_core::appearance::Appearance::Dark => PaletteRowWord::Dark,
         };
+        let appearance = self.word(PaletteWord::Row(appearance));
         match self.palette.mode() {
-            PaletteMode::Themes { original } if original == position => {
-                format!("今の配色 · {appearance}")
-            }
+            PaletteMode::Themes { original } if original == position => self.filled(
+                PaletteWord::Row(PaletteRowWord::CurrentTheme),
+                &[appearance],
+            ),
             PaletteMode::Themes { .. }
             | PaletteMode::Languages { .. }
             | PaletteMode::Commands
@@ -857,7 +929,7 @@ impl<'state> PalettePainter<'state> {
         let left = row.origin().x().saturating_add(self.px(TEXT_INSET));
         self.text_at(
             from_left(row, left),
-            String::from(heading.name()),
+            String::from(heading.name(self.palette.language())),
             self.colors.cursor(),
         );
     }
@@ -877,42 +949,7 @@ impl<'state> PalettePainter<'state> {
         }
         let mut left = row.origin().x().saturating_add(self.px(TEXT_INSET));
         let (name, aside) = match item {
-            PaletteItem::Command(command) => (
-                String::from(command.name_in(detail, self.palette.language())),
-                command_aside(command),
-            ),
-            PaletteItem::Reading(choice) => (choice.name(), self.reading_aside(choice)),
-            PaletteItem::Candidate(candidate) => {
-                let choice = ReadingChoice::dialect(candidate.dialect());
-                let aside = candidate_aside(candidate, self.is_current(choice));
-                (choice.name(), aside)
-            }
-            PaletteItem::Key(guide) => (String::from(guide.name()), String::from(guide.keys())),
-            PaletteItem::About(line) => (line.text(), String::new()),
-            PaletteItem::Problem(kind, count) => (
-                String::from(crate::structure_wording::problem_name(kind)),
-                format!("{count} 件"),
-            ),
-            PaletteItem::InspectEncoding => {
-                (String::from("取り消して問題の一覧を開く"), String::new())
-            }
-            PaletteItem::EncodingIssue(issue) => (
-                crate::encoding_wording::issue_name(issue),
-                String::from("Enter で移動"),
-            ),
-            PaletteItem::EncodingPage(request) => (
-                String::from(crate::encoding_wording::page_name(request)),
-                String::new(),
-            ),
-            PaletteItem::Preview(index) => (self.preview_text(index), String::new()),
-            PaletteItem::RoundtripDecision(proceed) => (
-                String::from(roundtrip_decision_name(proceed, self.palette.mode())),
-                String::new(),
-            ),
             PaletteItem::Export(line) => self.export_row((row, left), slot, line),
-            // 上で描いて戻っている。
-            PaletteItem::Heading(heading) => (String::from(heading.name()), String::new()),
-            PaletteItem::Language(position) => self.language_row(position),
             PaletteItem::Theme(position) => {
                 left = self.swatches(row, left, position);
                 (
@@ -920,8 +957,73 @@ impl<'state> PalettePainter<'state> {
                     self.theme_aside(position),
                 )
             }
+            PaletteItem::Command(_)
+            | PaletteItem::Reading(_)
+            | PaletteItem::Candidate(_)
+            | PaletteItem::Key(_)
+            | PaletteItem::About(_)
+            | PaletteItem::Problem(_, _)
+            | PaletteItem::InspectEncoding
+            | PaletteItem::EncodingIssue(_)
+            | PaletteItem::EncodingPage(_)
+            | PaletteItem::Preview(_)
+            | PaletteItem::RoundtripDecision(_)
+            | PaletteItem::Heading(_)
+            | PaletteItem::Language(_) => self.row_words(item, detail),
         };
         self.row_label(row, left, (name, aside));
+    }
+
+    /// 行 `item` の名前と右の字（行の中に別の物を描かない行）。
+    fn row_words(&self, item: PaletteItem, detail: DetailPane) -> (String, String) {
+        let language = self.palette.language();
+        let row = |word| String::from(self.word(PaletteWord::Row(word)));
+        match item {
+            PaletteItem::Command(command) => (
+                String::from(command.name_in(detail, language)),
+                command_aside(command),
+            ),
+            PaletteItem::Reading(choice) => (choice.name(language), self.reading_aside(choice)),
+            PaletteItem::Candidate(candidate) => {
+                let choice = ReadingChoice::dialect(candidate.dialect());
+                let aside = candidate_aside(language, candidate, self.is_current(choice));
+                (choice.name(language), aside)
+            }
+            PaletteItem::Key(guide) => (
+                String::from(guide.name(language)),
+                String::from(guide.keys()),
+            ),
+            PaletteItem::About(line) => (line.text(language), String::new()),
+            PaletteItem::Problem(kind, count) => (
+                String::from(crate::structure_wording::problem_name(language, kind)),
+                self.filled(
+                    PaletteWord::Row(PaletteRowWord::Count),
+                    &[&format!("{count}")],
+                ),
+            ),
+            PaletteItem::InspectEncoding => (row(PaletteRowWord::InspectEncoding), String::new()),
+            PaletteItem::EncodingIssue(issue) => (
+                crate::encoding_wording::issue_name(language, issue),
+                row(PaletteRowWord::EnterToGo),
+            ),
+            PaletteItem::EncodingPage(request) => (
+                String::from(crate::encoding_wording::page_name(language, request)),
+                String::new(),
+            ),
+            PaletteItem::Preview(index) => (self.preview_text(index), String::new()),
+            PaletteItem::RoundtripDecision(proceed) => (
+                String::from(roundtrip_decision_name(
+                    language,
+                    proceed,
+                    self.palette.mode(),
+                )),
+                String::new(),
+            ),
+            PaletteItem::Heading(heading) => (String::from(heading.name(language)), String::new()),
+            PaletteItem::Language(position) => self.language_row(position),
+            // 見本や値の列を行の中に描く行は、`row` が先に受ける。
+            PaletteItem::Export(_) | PaletteItem::Theme(_) => (String::new(), String::new()),
+        }
     }
 
     fn row_label(&mut self, row: PixelRect, left: u32, (name, aside): (String, String)) {
@@ -1065,26 +1167,38 @@ impl<'state> PalettePainter<'state> {
     }
 }
 
-/// 文字コードの日本語の注（どんなファイルで使われるか・GitHub Issue #312）。
-fn encoding_note(encoding: TextEncoding) -> &'static str {
-    match encoding {
-        TextEncoding::Utf8 => "多くの道具の標準",
-        TextEncoding::Utf8WithBom => "Excel で開ける UTF-8",
-        TextEncoding::ShiftJis => "Windows・Excel の日本語",
-        TextEncoding::EucJp => "古い Unix の日本語",
-        TextEncoding::Windows1252 => "欧文の Windows",
+/// 言語 `language` での、文字コードの注（どんなファイルで使われるか・GitHub Issue #312）。
+const fn encoding_note(language: Language, encoding: TextEncoding) -> &'static str {
+    let word = match encoding {
+        TextEncoding::Utf8 => PaletteAspectWord::NoteUtf8,
+        TextEncoding::Utf8WithBom => PaletteAspectWord::NoteUtf8Bom,
+        TextEncoding::ShiftJis => PaletteAspectWord::NoteShiftJis,
+        TextEncoding::EucJp => PaletteAspectWord::NoteEucJp,
+        TextEncoding::Windows1252 => PaletteAspectWord::NoteWindows1252,
         TextEncoding::Utf16LeWithBom
         | TextEncoding::Utf16BeWithBom
         | TextEncoding::Utf16Le
-        | TextEncoding::Utf16Be => "Excel の Unicode テキスト",
-    }
+        | TextEncoding::Utf16Be => PaletteAspectWord::NoteUtf16,
+    };
+    wording::text(language, Word::Palette(PaletteWord::Aspect(word)))
 }
 
 /// 判別の候補の右に添える字。今の読み方の印・点数（千分率を百分率に）・いちばん多い列の数（OPEN-02）。
-fn candidate_aside(candidate: DialectCandidate, current: bool) -> String {
-    let score = format!("{}% · {} 列", candidate.score() / 10, candidate.columns());
+fn candidate_aside(language: Language, candidate: DialectCandidate, current: bool) -> String {
+    let score = wording::fill(
+        language,
+        Word::Palette(PaletteWord::Row(PaletteRowWord::Score)),
+        &[
+            &format!("{}", candidate.score() / 10),
+            &format!("{}", candidate.columns()),
+        ],
+    );
     if current {
-        format!("今の読み方 · {score}")
+        let mark = wording::text(
+            language,
+            Word::Palette(PaletteWord::Reading(PaletteReadingWord::Current)),
+        );
+        format!("{mark} · {score}")
     } else {
         score
     }
@@ -1142,77 +1256,75 @@ fn bottom(rect: PixelRect) -> u32 {
     rect.origin().y().saturating_add(rect.size().height())
 }
 
-/// 往復文字の確認の答え。
-const fn roundtrip_decision_name(proceed: bool, mode: PaletteMode) -> &'static str {
-    if matches!(
+/// 言語 `language` での、往復文字の確認の答え。
+const fn roundtrip_decision_name(
+    language: Language,
+    proceed: bool,
+    mode: PaletteMode,
+) -> &'static str {
+    let saving = matches!(
         mode,
         PaletteMode::RoundtripWarning {
             kind: crate::write_kind::WriteKind::Save,
             ..
         }
-    ) {
-        if proceed {
-            "字が変わる可能性を確認して保存する"
-        } else {
-            "保存をやめる"
-        }
-    } else if proceed {
-        "字が変わる可能性を確認して書き出す"
-    } else {
-        "書き出しをやめる"
-    }
+    );
+    let word = match (saving, proceed) {
+        (true, true) => PaletteRowWord::RoundtripSave,
+        (true, false) => PaletteRowWord::RoundtripSaveStop,
+        (false, true) => PaletteRowWord::RoundtripExport,
+        (false, false) => PaletteRowWord::RoundtripExportStop,
+    };
+    wording::text(language, Word::Palette(PaletteWord::Row(word)))
 }
 
-/// 段 `mode` の欄が空のときの案内。
-fn placeholder(mode: PaletteMode) -> &'static str {
-    match mode {
-        PaletteMode::Commands => "したいことを打って探す（例: 保存・置換・文字化け）",
-        PaletteMode::GoTo => "行の番号（例: 1200、列も選ぶなら 1200,3）",
-        PaletteMode::Find => "探す文字（Enter で次・Shift+Enter で前）",
-        PaletteMode::Replace { .. } => "探す文字",
-        PaletteMode::SaveAs { export: None, .. } => {
-            "保存先のファイルの道筋（例: /srv/data/表.csv）"
+/// 言語 `language` での、段 `mode` の欄が空のときの案内。
+const fn placeholder(language: Language, mode: PaletteMode) -> &'static str {
+    let field = match mode {
+        PaletteMode::Commands => PaletteFieldWord::Commands,
+        PaletteMode::GoTo => PaletteFieldWord::GoTo,
+        PaletteMode::Find => PaletteFieldWord::Find,
+        PaletteMode::Replace { .. } => {
+            return wording::text(
+                language,
+                Word::Palette(PaletteWord::Find(PaletteFindWord::FindText)),
+            );
         }
+        PaletteMode::SaveAs { export: None, .. } => PaletteFieldWord::SavePath,
         PaletteMode::SaveAs {
             export: Some(_), ..
-        } => "書き出す先のファイルの道筋（例: /srv/data/表-書き出し.csv）",
+        } => PaletteFieldWord::ExportPath,
         PaletteMode::RoundtripWarning { kind, .. } => match kind {
-            crate::write_kind::WriteKind::Save => "保存を続けますか（↑ ↓ で選ぶ・Enter 確定）",
-            crate::write_kind::WriteKind::Export => {
-                "書き出しを続けますか（↑ ↓ で選ぶ・Enter 確定）"
-            }
+            crate::write_kind::WriteKind::Save => PaletteFieldWord::RoundtripSave,
+            crate::write_kind::WriteKind::Export => PaletteFieldWord::RoundtripExport,
         },
-        PaletteMode::Export { .. } => "書き出す形式を選ぶ（↑ ↓ で行 · ← → で値）",
-        PaletteMode::Columns { task } => task.placeholder(),
-        PaletteMode::Keys => "キーか操作の名前で絞る（例: ctrl, shift, kopi-）",
-        PaletteMode::About => "このアプリについて（Esc で閉じる）",
-        PaletteMode::Problems { .. } => "問題の一覧（Enter で最初の行へ）",
-        PaletteMode::EncodingIssues => "文字コードの問題（Enter で移動・Esc で中止）",
-        PaletteMode::Themes { .. } => "配色の名前を英字で（例: solarized）",
-        // どの表示言語でも読めるよう、言語の語だけを並べる。
-        PaletteMode::Languages { .. } => "Language: ja · en · zh-hans · zh-hant · ko · es · system",
-        PaletteMode::Reading {
-            aspect: ReadingAspect::Delimiter,
-            ..
-        } => "英字で絞るか、区切りの字を 1 つ打つ（例: tab, #）",
-        PaletteMode::Reading {
-            aspect: ReadingAspect::Encoding,
-            ..
-        } => "英字で絞る（例: sjis, utf8）",
-        PaletteMode::Reading {
-            aspect: ReadingAspect::Quoting,
-            ..
-        } => "英字で絞る（例: single）",
-        PaletteMode::Reading {
-            aspect: ReadingAspect::Header,
-            ..
-        } => "行の番号で絞る（例: 2・2-3）",
-        PaletteMode::Reading {
-            aspect: ReadingAspect::UnclosedQuote,
-            ..
-        } => "英字で絞る（例: literal）",
-        PaletteMode::Candidates { .. } => "英字で絞る（例: tab, comma）。上から判別の点数の順",
-    }
+        PaletteMode::Export { .. } => PaletteFieldWord::Export,
+        PaletteMode::Columns { task } => return task.placeholder(language),
+        PaletteMode::Keys => PaletteFieldWord::Keys,
+        PaletteMode::About => PaletteFieldWord::About,
+        PaletteMode::Problems { .. } => PaletteFieldWord::Problems,
+        PaletteMode::EncodingIssues => PaletteFieldWord::EncodingIssues,
+        PaletteMode::Themes { .. } => PaletteFieldWord::Themes,
+        // どの表示言語でも読めるよう、言語の語だけを並べる（訳さない）。
+        PaletteMode::Languages { .. } => {
+            return "Language: ja · en · zh-hans · zh-hant · ko · es · system";
+        }
+        PaletteMode::Reading { aspect, .. } => return reading_placeholder(language, aspect),
+        PaletteMode::Candidates { .. } => PaletteFieldWord::Candidates,
+    };
+    wording::text(language, Word::Palette(PaletteWord::Field(field)))
+}
+
+/// 言語 `language` での、読み方の面 `aspect` の段の欄が空のときの案内。
+const fn reading_placeholder(language: Language, aspect: ReadingAspect) -> &'static str {
+    let word = match aspect {
+        ReadingAspect::Delimiter => PaletteAspectWord::FilterDelimiter,
+        ReadingAspect::Encoding => PaletteAspectWord::FilterEncoding,
+        ReadingAspect::Quoting => PaletteAspectWord::FilterQuoting,
+        ReadingAspect::Header => PaletteAspectWord::FilterHeader,
+        ReadingAspect::UnclosedQuote => PaletteAspectWord::FilterUnclosed,
+    };
+    wording::text(language, Word::Palette(PaletteWord::Aspect(word)))
 }
 
 #[cfg(test)]
@@ -1574,7 +1686,8 @@ mod tests {
     /// 札ごとに、名前とキーがあり、オンの札だけ ✓ と選択の色の塗りがある。
     fn assert_marks(palette: &CommandPalette, commands: &[DrawCommand], options: FindOptions) {
         let chips = PaletteLayout::new(view(), palette).chips().unwrap();
-        for (chip, (name, key, toggle)) in chips.into_iter().zip(FIND_CHIPS) {
+        for (chip, (word, key, toggle)) in chips.into_iter().zip(FIND_CHIPS) {
+            let name = chip_name(palette.language(), word);
             let inside = texts_in(commands, chip);
             assert!(inside.contains(&name) && inside.contains(&key));
             let on = toggle_is_on(options, toggle);
@@ -1688,7 +1801,7 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let shown = texts(&commands);
         for line in AboutLine::ALL {
-            let text = line.text();
+            let text = line.text(Language::Japanese);
             assert!(shown.contains(&text.as_str()), "{text:?} が無い: {shown:?}");
             assert!(display_columns(&text) <= GUIDE_COLUMNS, "{text:?}");
         }
@@ -1923,15 +2036,16 @@ mod tests {
             let mut palette = CommandPalette::open();
             palette.enter_problems(check);
             let commands = palette.paint(view(), colors(), DetailPane::Closed);
-            assert!(
-                texts(&commands).contains(&crate::structure_wording::check_message(check).as_str())
-            );
+            assert!(texts(&commands).contains(
+                &crate::structure_wording::check_message(Language::Japanese, check).as_str()
+            ));
             assert!(palette.items().is_empty());
         }
     }
     #[test]
     fn roundtrip_warning_shows_count_and_both_choices() {
         let palette = CommandPalette::open_roundtrip_warning(
+            Language::Japanese,
             12,
             crate::write_kind::WriteKind::Export,
             nene_ledger_core::text_encoding::TextEncoding::ShiftJis,
@@ -1945,6 +2059,7 @@ mod tests {
     #[test]
     fn save_roundtrip_warning_names_saving_and_both_choices() {
         let palette = CommandPalette::open_roundtrip_warning(
+            Language::Japanese,
             2,
             crate::write_kind::WriteKind::Save,
             nene_ledger_core::text_encoding::TextEncoding::EucJp,
@@ -1956,5 +2071,64 @@ mod tests {
         assert!(labels.contains(&"保存をやめる"));
         assert!(labels.contains(&"字が変わる可能性を確認して保存する"));
         assert!(!labels.iter().any(|text| text.contains("書き出し")));
+    }
+
+    /// 表示言語を替えると、欄の案内・見出し・候補が無いときの知らせ・右の字がその言語になる（ADR 0011・GitHub Issue #795）。
+    #[test]
+    fn the_palette_speaks_the_display_language() {
+        let shows = |palette: &CommandPalette, wanted: &str| {
+            texts(&palette.paint(view(), colors(), DetailPane::Open)).contains(&wanted)
+        };
+        let mut palette = CommandPalette::open();
+        palette.set_language(Language::English);
+        assert!(shows(
+            &palette,
+            "Type what you want to do (e.g. save, replace, encoding)"
+        ));
+        assert!(shows(&palette, "Frequently used") && shows(&palette, "File"));
+        assert!(!shows(&palette, "よく使う"));
+        typed_into(&mut palette, "zzzz");
+        assert!(shows(&palette, "No command matches “zzzz”"));
+        palette.set_language(Language::Korean);
+        assert!(shows(&palette, "“zzzz”에 맞는 작업 없음"));
+        // キーの一覧と「このアプリについて」も同じ言語で。
+        let mut keys = CommandPalette::open();
+        keys.set_language(Language::Spanish);
+        typed_into(&mut keys, "keys");
+        keys.handle(Intent::Confirm, 0);
+        typed_into(&mut keys, "f6");
+        assert!(shows(
+            &keys,
+            "Alternar la escritura entre la celda y el panel de detalle"
+        ));
+    }
+
+    /// どの表示言語でも、条件の札は名前を配置と同じ言語で描き、探す段と置換の段の案内はいちばん狭いパレットに収まる
+    /// 長さ（札の幅と当たり判定が文言で決まるので・ADR 0011）。
+    #[test]
+    fn the_find_steps_fit_and_mark_their_chips_in_every_language() {
+        let options = FindOptions::standard();
+        for language in Language::ALL {
+            for mut palette in [
+                CommandPalette::open_find("b", options),
+                CommandPalette::open_replace("b", "", options),
+            ] {
+                palette.set_language(language);
+                let commands = palette.paint(view(), colors(), DetailPane::Closed);
+                assert_marks(&palette, &commands, options);
+                let widest = texts(&commands)
+                    .into_iter()
+                    .map(display_columns)
+                    .max()
+                    .unwrap_or(0);
+                assert!(widest <= GUIDE_COLUMNS, "{language:?} {widest} 桁");
+            }
+        }
+        let mut replace = CommandPalette::open_replace("b", "", options);
+        replace.set_language(Language::TraditionalChinese);
+        let commands = replace.paint(view(), colors(), DetailPane::Closed);
+        let shown = texts(&commands);
+        assert!(shown.contains(&"尋找") && shown.contains(&"取代為"));
+        assert!(shown.contains(&"Enter 取代並到下一個 · Alt+A 全部 · Tab 切換輸入欄"));
     }
 }
