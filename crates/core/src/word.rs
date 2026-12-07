@@ -3,6 +3,7 @@
 use crate::close_word::CloseWord;
 use crate::command_word::CommandWord;
 use crate::split_kind::SplitKind;
+use crate::status_word::StatusWord;
 
 /// 画面の語。閉じた集合（RS-002）。まとまりごとの語は、それぞれの `enum` に分けて持つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -19,4 +20,6 @@ pub enum Word {
     Split(SplitKind),
     /// 操作の名前（パレットの操作の一覧）。
     Command(CommandWord),
+    /// 状態の行の文。
+    Status(StatusWord),
 }

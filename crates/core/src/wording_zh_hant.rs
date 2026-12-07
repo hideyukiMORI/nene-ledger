@@ -4,6 +4,7 @@ use crate::close_word::CloseWord;
 use crate::split_kind::SplitKind;
 use crate::word::Word;
 use crate::wording_zh_hant_commands;
+use crate::wording_zh_hant_status;
 
 /// 語 `word` の繁體中文の文字列。
 pub(crate) const fn text(word: Word) -> &'static str {
@@ -25,5 +26,6 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Split(SplitKind::Pattern) => "規則運算式",
         Word::Split(SplitKind::Widths) => "固定寬度",
         Word::Command(word) => wording_zh_hant_commands::text(word),
+        Word::Status(word) => wording_zh_hant_status::text(word),
     }
 }

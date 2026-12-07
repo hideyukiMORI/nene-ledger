@@ -4,6 +4,7 @@ use crate::close_word::CloseWord;
 use crate::split_kind::SplitKind;
 use crate::word::Word;
 use crate::wording_es_commands;
+use crate::wording_es_status;
 
 /// 語 `word` のEspañolの文字列。
 pub(crate) const fn text(word: Word) -> &'static str {
@@ -29,5 +30,6 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Split(SplitKind::Pattern) => "Expresión regular",
         Word::Split(SplitKind::Widths) => "Ancho fijo",
         Word::Command(word) => wording_es_commands::text(word),
+        Word::Status(word) => wording_es_status::text(word),
     }
 }

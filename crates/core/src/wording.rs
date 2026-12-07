@@ -3,6 +3,8 @@
 //! 言語ごとに 1 関数（`Word` の `match`）。語か言語を足して表に抜けがあれば、コンパイルが落ちる。
 //! 利用者のデータ（セル・見出し・ファイル名）は訳さない（決定 7）。
 
+use alloc::string::String;
+
 use crate::language::Language;
 use crate::word::Word;
 use crate::{wording_en, wording_es, wording_ja, wording_ko, wording_zh_hans, wording_zh_hant};
@@ -20,6 +22,31 @@ pub const fn text(language: Language, word: Word) -> &'static str {
     }
 }
 
+/// 言語 `language` での語 `word` の型紙の穴（`{0}`・`{1}` …）を、引数 `arguments` で埋めた文。語順は型紙が決める
+/// （ADR 0011 の決定 2）。足りない引数の穴は空になる。穴の形でない `{` はそのまま出す。
+#[must_use]
+pub fn fill(language: Language, word: Word, arguments: &[&str]) -> String {
+    let mut rest = text(language, word);
+    let mut out = String::with_capacity(rest.len());
+    while let Some(start) = rest.find('{') {
+        let (before, after) = rest.split_at(start);
+        out.push_str(before);
+        let hole = after.as_bytes().get(1..3).and_then(|pair| match pair {
+            [digit @ b'0'..=b'9', b'}'] => Some(usize::from(digit.saturating_sub(b'0'))),
+            [..] => None,
+        });
+        if let Some(index) = hole {
+            out.push_str(arguments.get(index).copied().unwrap_or(""));
+            rest = after.get(3..).unwrap_or("");
+        } else {
+            out.push('{');
+            rest = after.get(1..).unwrap_or("");
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use alloc::vec::Vec;
@@ -35,6 +62,7 @@ mod tests {
     use crate::reading_command_word::ReadingCommandWord;
     use crate::rows_columns_command_word::RowsColumnsCommandWord;
     use crate::split_kind::SplitKind;
+    use crate::status_word::StatusWord;
     use crate::view_command_word::ViewCommandWord;
 
     /// 全部の語（まとまりごとの `ALL` をつなぐ。まとまりを足したら、ここにも足す）。
@@ -42,6 +70,7 @@ mod tests {
         let mut all = Vec::from([Word::FollowSystem, Word::TryHint, Word::DisplayLanguage]);
         all.extend(CloseWord::ALL.map(Word::Close));
         all.extend(SplitKind::ALL.map(Word::Split));
+        all.extend(StatusWord::ALL.map(Word::Status));
         all.extend(FileCommandWord::ALL.map(|word| Word::Command(CommandWord::File(word))));
         all.extend(FindCommandWord::ALL.map(|word| Word::Command(CommandWord::Find(word))));
         all.extend(EditCommandWord::ALL.map(|word| Word::Command(CommandWord::Edit(word))));
@@ -124,5 +153,49 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// 型紙の穴の番号（出てくる順ではなく、小さい順の集まり）。
+    fn holes(template: &str) -> Vec<usize> {
+        let mut found: Vec<usize> = (0_usize..10)
+            .filter(|index| template.contains(&alloc::format!("{{{index}}}")))
+            .collect();
+        found.dedup();
+        found
+    }
+
+    #[test]
+    fn every_language_has_the_same_holes_as_japanese() {
+        // 訳で穴を落としたり、番号を取り違えたりしていない。穴は 0 から詰まっている。
+        for word in words() {
+            let wanted = holes(text(Language::Japanese, word));
+            assert_eq!(wanted, (0..wanted.len()).collect::<Vec<_>>(), "{word:?}");
+            for language in Language::ALL {
+                assert_eq!(holes(text(language, word)), wanted, "{language:?} {word:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn fill_puts_the_arguments_where_each_language_wants_them() {
+        let cursor = Word::Status(StatusWord::Cursor);
+        assert_eq!(
+            fill(Language::Japanese, cursor, &["12", "3"]),
+            "12 行目 · 3 列目"
+        );
+        assert_eq!(
+            fill(Language::English, cursor, &["12", "3"]),
+            "Row 12 · Column 3"
+        );
+        assert_eq!(fill(Language::Korean, cursor, &["12", "3"]), "12행 · 3열");
+        // 穴の無い語はそのまま。足りない引数の穴は空。
+        assert_eq!(
+            fill(Language::Japanese, Word::FollowSystem, &["x"]),
+            "OS に従う"
+        );
+        assert_eq!(fill(Language::Japanese, cursor, &["12"]), "12 行目 ·  列目");
+        // 引数の中の `{0}` は、もう 1 度は埋めない。
+        let other = Word::Status(StatusWord::OtherDelimiter);
+        assert_eq!(fill(Language::Japanese, other, &["{0}"]), "「{0}」区切り");
     }
 }

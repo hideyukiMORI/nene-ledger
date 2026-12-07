@@ -4,6 +4,7 @@ use crate::close_word::CloseWord;
 use crate::split_kind::SplitKind;
 use crate::word::Word;
 use crate::wording_ko_commands;
+use crate::wording_ko_status;
 
 /// 語 `word` の한국어の文字列。
 pub(crate) const fn text(word: Word) -> &'static str {
@@ -29,5 +30,6 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Split(SplitKind::Pattern) => "정규식",
         Word::Split(SplitKind::Widths) => "고정 너비",
         Word::Command(word) => wording_ko_commands::text(word),
+        Word::Status(word) => wording_ko_status::text(word),
     }
 }
