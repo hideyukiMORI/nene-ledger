@@ -5,14 +5,14 @@ use crate::status_word::StatusWord;
 /// 状態の行の語 `word` のEnglishの型紙。
 pub(crate) const fn text(word: StatusWord) -> &'static str {
     match word {
-        StatusWord::IndexWaiting => "Preparing to build the index",
+        StatusWord::IndexWaiting => "Preparing to index",
         StatusWord::IndexRunning => "Indexing {0}%",
         StatusWord::IndexRunningQuote => "Indexing {0}% · the quote at byte {1} may be unclosed",
-        StatusWord::IndexStopping => "Stopping the index (at {0}%)",
+        StatusWord::IndexStopping => "Stopping indexing (at {0}%)",
         StatusWord::IndexFailed => "Could not build the index",
-        StatusWord::IndexCancelled => "Indexing was cancelled",
-        StatusWord::UnclosedRow => "The quote on row {0} is not closed (byte {1})",
-        StatusWord::UnclosedRowLiteral => "Reading the unclosed quote on row {0} as text",
+        StatusWord::IndexCancelled => "Indexing canceled",
+        StatusWord::UnclosedRow => "The quote in row {0} is not closed (byte {1})",
+        StatusWord::UnclosedRowLiteral => "Reading the unclosed quote in row {0} as text",
         StatusWord::UnclosedByte => "The quote at byte {0} is not closed (last row)",
         StatusWord::UnclosedByteLiteral => "Reading the unclosed quote at byte {0} as text",
         StatusWord::Records => "Rows: {0}",

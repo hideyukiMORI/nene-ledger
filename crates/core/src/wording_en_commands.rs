@@ -39,7 +39,7 @@ const fn file(word: FileCommandWord) -> &'static str {
 /// 「探す・置き換える」の区分の操作の名前。
 const fn find(word: FindCommandWord) -> &'static str {
     match word {
-        FindCommandWord::Find => "Find (in shown values)",
+        FindCommandWord::Find => "Find (in displayed values)",
         FindCommandWord::FindNext => "Find next",
         FindCommandWord::FindPrevious => "Find previous",
         FindCommandWord::Replace => "Find and replace",
@@ -47,7 +47,7 @@ const fn find(word: FindCommandWord) -> &'static str {
         FindCommandWord::PreviousRaggedRow => "Go to previous problem row",
         FindCommandWord::EncodingIssues => "Encoding problems…",
         FindCommandWord::Problems => "Problems…",
-        FindCommandWord::GoToUnclosedQuote => "Go to the row with an unclosed quote",
+        FindCommandWord::GoToUnclosedQuote => "Go to row with unclosed quote",
     }
 }
 
@@ -67,7 +67,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
     match word {
         RowsColumnsCommandWord::InsertRowsAbove => "Insert row above",
         RowsColumnsCommandWord::InsertRowsBelow => "Insert row below",
-        RowsColumnsCommandWord::AppendRow => "Add row at the end",
+        RowsColumnsCommandWord::AppendRow => "Add row at end",
         RowsColumnsCommandWord::DuplicateRows => "Duplicate rows (adds copies just below)",
         RowsColumnsCommandWord::DuplicateColumns => {
             "Duplicate columns (adds copies just to the right)"
@@ -76,11 +76,13 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::SplitColumn => "Split column…",
         RowsColumnsCommandWord::JoinColumns => "Join columns…",
         RowsColumnsCommandWord::RemoveRows => "Delete rows",
-        RowsColumnsCommandWord::InsertColumnsLeft => "Insert column left",
-        RowsColumnsCommandWord::InsertColumnsRight => "Insert column right",
+        RowsColumnsCommandWord::InsertColumnsLeft => "Insert column to the left",
+        RowsColumnsCommandWord::InsertColumnsRight => "Insert column to the right",
         RowsColumnsCommandWord::RemoveColumns => "Delete columns",
         RowsColumnsCommandWord::EditRecord => "Edit this row as raw text",
-        RowsColumnsCommandWord::TrimExtraCells => "Delete this row's cells beyond the header",
+        RowsColumnsCommandWord::TrimExtraCells => {
+            "Delete this row's extra cells (beyond the header)"
+        }
         RowsColumnsCommandWord::MoveColumnsLeft => "Move selected columns left",
         RowsColumnsCommandWord::MoveColumnsRight => "Move selected columns right",
         RowsColumnsCommandWord::ResetColumns => "Reset column order",
@@ -93,8 +95,8 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
 /// 「移動と選択」の区分の操作の名前。
 const fn moving(word: MoveCommandWord) -> &'static str {
     match word {
-        MoveCommandWord::Top => "Go to the top of the table",
-        MoveCommandWord::Bottom => "Go to the end of the table",
+        MoveCommandWord::Top => "Go to top of table",
+        MoveCommandWord::Bottom => "Go to end of table",
         MoveCommandWord::GoTo => "Go to row…",
         MoveCommandWord::SelectAll => "Select all cells",
         MoveCommandWord::SelectRows => "Select entire rows",
@@ -106,12 +108,10 @@ const fn moving(word: MoveCommandWord) -> &'static str {
 const fn reading(word: ReadingCommandWord) -> &'static str {
     match word {
         ReadingCommandWord::ChooseDialect => "Reopen with a detected format…",
-        ReadingCommandWord::ChooseEncoding => "Reopen with another encoding…",
-        ReadingCommandWord::ChooseDelimiter => "Reopen with another delimiter…",
-        ReadingCommandWord::ChooseQuoting => "Reopen with another quoting rule…",
-        ReadingCommandWord::ChooseUnclosedQuote => {
-            "Reopen with another reading of unclosed quotes…"
-        }
+        ReadingCommandWord::ChooseEncoding => "Reopen with a different encoding…",
+        ReadingCommandWord::ChooseDelimiter => "Reopen with a different delimiter…",
+        ReadingCommandWord::ChooseQuoting => "Reopen with a different quoting rule…",
+        ReadingCommandWord::ChooseUnclosedQuote => "Reopen with different unclosed-quote handling…",
         ReadingCommandWord::ChooseHeader => "Choose header rows…",
     }
 }
