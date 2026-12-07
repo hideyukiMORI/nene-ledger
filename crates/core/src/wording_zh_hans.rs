@@ -3,6 +3,7 @@
 use crate::close_word::CloseWord;
 use crate::split_kind::SplitKind;
 use crate::word::Word;
+use crate::wording_zh_hans_commands;
 
 /// 語 `word` の简体中文の文字列。
 pub(crate) const fn text(word: Word) -> &'static str {
@@ -23,5 +24,6 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Split(SplitKind::Literal) => "按字面",
         Word::Split(SplitKind::Pattern) => "正则表达式",
         Word::Split(SplitKind::Widths) => "固定宽度",
+        Word::Command(word) => wording_zh_hans_commands::text(word),
     }
 }

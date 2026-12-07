@@ -2448,3 +2448,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - clippy の行数の上限（操作の表の 5 つの関数が 61 行）に当たったので、既存の流儀（`problem_name` と同じ小分けの関数）で配色と表示言語の名前・読み・検索語・別名と、文字の大きさの向きを分けた。試験の複雑さの上限には、試験を 3 つに分けて合わせた。
 - `cargo test --locked` は core 327・application 648・app 132 件成功。`make test-windows` の結果は下の PR。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
 - 確かめていないこと：Windows の実機の画面での操作・訳の質。機能の状態は変えていない（LANG-03 は「全部の語に効く」まで `未着手` のまま）。
+
+## 201. 操作の名前を文言の表へ移す（2026-12-07・GitHub Issue #786）
+
+- LANG-01・FR-034・ARC-001/011・RS-002・CNF-012・QLT-012/013・ADR0011（決定 2 と実装補足）。core に `command_word` と区分ごとの 8 つの `enum`・言語ごとの `wording_<言語>_commands` を足し、application の `CommandId` に `word`・`name_in` と対応の表を足して、名前のリテラル（`name` の 60 行・`detail_toggle_name`・`problem_name`・`look_name`）を消した。app はパレットを開く 9 か所で表示言語を渡す。
+- 試験：core は「6 言語 × 75 語が空でない」に操作の語が入り、「次に選ぶものがある操作は、どの言語でも『…』で終わる」を足した（327 → 328）。application は「どの操作も語の表に 1 度だけ・同じ語を 2 度使わない」「日本語の名前が移す前の 59 個と同じ」「言語で名前が替わる（英語・繁体字・簡体字・韓国語・スペイン語）」を足した（648 → 651）。
+- 画面：Xvfb で `en_US.UTF-8`・`es_ES.UTF-8`・`zh_TW.UTF-8` で起動してパレットを開いた。**1 回目は、英語で開いた直後の一覧が日本語のままだった**（字を打ったスペイン語は正しく出た）。開くときに言語を渡すよう直して撮り直し、英語と繁体字で名前が出るのを見た。見出し（「よく使う」「ファイル」）・欄の案内・状態の行はまだ日本語。スペイン語の長い名前 2 つがキーの表示に触れたので、短く言い直した。
+- 作業中の誤り 2 つ：古い関数を消すスクリプトが隣の関数（`moving`）を巻き込んだ（コンパイルで気づき、差分を見て戻した）。この節を書くシェルの書き方を誤り、文中のコマンドの名前が実行された（走ったのは試験・lint・規約検査・rustdoc だけ。文書が壊れたので 2 つの文書を戻して書き直した）。
+- `cargo test --locked` は core 328・application 651・app 132 件成功。`make test-windows` の結果は下の PR。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
+- 確かめていないこと：Windows の実機の画面・訳の質・表示言語の名前での検索（GitHub Issue #787）。機能の状態は変えていない。

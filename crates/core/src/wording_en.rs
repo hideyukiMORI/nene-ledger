@@ -3,6 +3,7 @@
 use crate::close_word::CloseWord;
 use crate::split_kind::SplitKind;
 use crate::word::Word;
+use crate::wording_en_commands;
 
 /// 語 `word` のEnglishの文字列。
 pub(crate) const fn text(word: Word) -> &'static str {
@@ -25,5 +26,6 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Split(SplitKind::Literal) => "Literal text",
         Word::Split(SplitKind::Pattern) => "Regular expression",
         Word::Split(SplitKind::Widths) => "Fixed width",
+        Word::Command(word) => wording_en_commands::text(word),
     }
 }

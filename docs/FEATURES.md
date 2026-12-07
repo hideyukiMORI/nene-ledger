@@ -367,7 +367,7 @@
 
 | 番号 | 機能 | フェーズ | 状態 | FR | 競合 | 根拠 |
 | --- | --- | --- | --- | --- | --- | --- |
-| LANG-01 | 6 言語の画面（日本語・English・简体中文・繁體中文・한국어・Español）。文言は core の 1 表 | 1 | 未着手 | FR-034 | 少 | ADR 0011・文言は仮の日本語を各所に直に書いている（Issue #21・#41 など）。core の文言の表と 6 言語はまだ。GitHub Issue #776 で core に土台（`Language`・`LanguageChoice`・`Word`・`wording` の 6 言語の表・最初の 10 語）を置いた（gate-proofs 第 196 節）。GitHub Issue #782 で表示言語を画面の状態に通し、閉じるときの確認を 6 言語にした（gate-proofs 第 199 節）。ほかの文言はまだ日本語のまま |
+| LANG-01 | 6 言語の画面（日本語・English・简体中文・繁體中文・한국어・Español）。文言は core の 1 表 | 1 | 未着手 | FR-034 | 少 | ADR 0011・文言は仮の日本語を各所に直に書いている（Issue #21・#41 など）。core の文言の表と 6 言語はまだ。GitHub Issue #776 で core に土台（`Language`・`LanguageChoice`・`Word`・`wording` の 6 言語の表・最初の 10 語）を置いた（gate-proofs 第 196 節）。GitHub Issue #782 で表示言語を画面の状態に通し、閉じるときの確認を 6 言語にした（gate-proofs 第 199 節）。操作の名前 60 個は GitHub Issue #786 で移した（第 201 節・語は 75 個）。状態の行・見出し・案内・詳細ペインなどはまだ日本語のまま |
 | LANG-02 | 既定は OS の言語に従う（起動時に観測・分からなければ English） | 1 | 未着手 | FR-034 | 少 | ADR 0011・OS の言語を読む口は GitHub Issue #778 で両方のアダプタに置いた（X11 は `LC_ALL` → `LC_MESSAGES` → `LANG`、Windows は `GetUserDefaultLocaleName`・gate-proofs 第 197 節）。画面にはまだつないでいない |
 | LANG-03 | 切り替えがその場で全部の語に効き、版付きの設定に残る | 1 | 未着手 | FR-034 | 少 | ADR 0011・設定の版 4 に希望（`language = system|<語>`）を残す形は GitHub Issue #778 で置いた（gate-proofs 第 197 節）。切り替える入口（パレットの「表示言語を選ぶ」・その場で試す・決めて残す）は GitHub Issue #784 で置いた（gate-proofs 第 200 節）。全部の語に効く所はまだ（文言を移していないので） |
 | LANG-04 | 言語ごとの字形の選び直し（X11）・地域名の受け渡し（DirectWrite） | 1 | 未着手 | FR-034 | 無 | ADR 0011・基本字体は Noto Sans CJK JP（Issue #20）。GitHub Issue #665で、単純配置を確認した欠落字だけgeneric sans-serifで補完する（gate-proofs第148節）。言語ごとの字形の選び直しと DirectWrite はまだ |
