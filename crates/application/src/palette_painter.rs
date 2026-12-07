@@ -386,7 +386,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => None,
             PaletteMode::Commands => Some(CommandId::ALL.len()),
-            PaletteMode::Keys => Some(key_list("").len()),
+            PaletteMode::Keys => Some(key_list(self.palette.language(), "").len()),
             PaletteMode::Themes { .. } => Some(COUNT),
             PaletteMode::Languages { .. } => Some(LanguageChoice::ALL.len()),
             PaletteMode::Reading { aspect, .. } => Some(aspect.options().len()),
@@ -1495,7 +1495,7 @@ mod tests {
             palette.handle(Intent::Type(character), 0);
         }
         palette.handle(Intent::Confirm, 0);
-        let total = crate::palette_search::key_list("").len();
+        let total = crate::palette_search::key_list(Language::Japanese, "").len();
         let everything = palette.paint(view(), colors(), DetailPane::Closed);
         let listed = texts(&everything);
         assert!(listed.contains(&format!("{total} / {total}").as_str()));

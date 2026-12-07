@@ -2491,3 +2491,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 画面：Xvfb（1024×640）で、英語（開いた直後）・スペイン語（「repl」）・韓国語（「export」）・繁体字（当たらない語）のパレットを見た。パレット・詳細ペインの帯・状態の行・「≡ 操作」が表示言語で出た。**英語とスペイン語は、この幅で状態の行の末尾（カーソルの位置）が「…」に畳まれる**（日本語・韓国語・繁体字は全部入る）。畳む仕組みが働いた結果で、重なりや切れは無い。
 - `cargo test --locked` は core 330・application 668・app 132 件成功。`make test-windows` は core 330・application 668・app 133 件ほか、失敗 0。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
 - 確かめていないこと：パレットの各段（書き出し・読み方・列の操作・問題の一覧）の画面での幅・Windows の実機・訳の質。app の失敗の文と Windows のファイルを選ぶ画面はまだ日本語。機能の状態は変えていない。
+
+## 206. 検索を表示言語の名前で当てる（2026-12-07・GitHub Issue #787）
+
+- LANG-01・FR-034・ARC-001/011・RS-002・QLT-012/013・ADR0011（実装補足）。application の `palette_search` の `commands`・`commands_with_recent`・`key_list`・`readings`・`candidates` が表示言語を受ける。日本語でない画面は、出ている名前と英語の検索語で当てる（`shown_rank`）。
+- 試験：5 言語 × 60 操作で、**出ている名前（詳細ペインを開いたときと閉じたときの両方）をそのまま打てば、その操作が必ず候補に入る**。英語の「sa」の 1 番目が「Save changes」・英語の画面で「sagasu」は当たらない・日本語の画面では今までどおり当たる。スペイン語は大文字でも、名前の途中の語でも当たる。キーの一覧は英語の名前の一部で当たる。application は 668 → 672。既存の試験は日本語を渡すだけでそのまま通った。
+- 途中の失敗：「英語の sa で『探す』が出ない」と書いた試験が落ちた。探すの英語の検索語に `kensaku` があり「sa」を含むため（検索語は言語に依らず当てる決まり）。試験を「sagasu では当たらない」に直した。
+- 画面：Xvfb でスペイン語の画面に「guardar」と打ち、「Guardar cambios」「Guardar como」の 2 件が出た。
+- `cargo test --locked` は core 330・application 672・app 132 件成功。`make test-windows` は core 330・application 672・app 133 件ほか、失敗 0。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
+- 確かめていないこと：中国語・韓国語の IME で打った字での当たり（試験は名前の文字列を直に渡している）・Windows の実機。機能の状態は変えていない。

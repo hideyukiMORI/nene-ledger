@@ -21,14 +21,14 @@ use crate::romaji::{fold, romanize};
 
 /// 操作の候補。何も打たなければ固定の順で全部。打てば合う度合い（名前の読みの頭・英語の検索語の頭・どこかに含む）の順。
 #[must_use]
-pub fn commands(query: &str) -> Vec<PaletteItem> {
+pub fn commands(language: Language, query: &str) -> Vec<PaletteItem> {
     let raw = query.trim().to_ascii_lowercase();
     let folded = fold(query);
     let mut ranked: Vec<(u8, usize, CommandId)> = CommandId::ALL
         .iter()
         .enumerate()
         .filter_map(|(order, &command)| {
-            command_rank(command, &raw, &folded).map(|rank| (rank, order, command))
+            command_rank(language, command, &raw, &folded).map(|rank| (rank, order, command))
         })
         .collect();
     ranked.sort_by_key(|&(rank, order, _)| (rank, order));
@@ -42,9 +42,13 @@ pub fn commands(query: &str) -> Vec<PaletteItem> {
 /// 除く）→ 分類ごとの全部の操作（分類の中は決まった順）と並べる。初めての人が何ができるかを一目で分かり、最初の数行に
 /// 開く・保存・探す・置換が入る（GitHub Issue #309・#420）。打てば [`commands`] のまま（合う度合いの順・見出し無し）。
 #[must_use]
-pub fn commands_with_recent(query: &str, recent: &[CommandId]) -> Vec<PaletteItem> {
+pub fn commands_with_recent(
+    language: Language,
+    query: &str,
+    recent: &[CommandId],
+) -> Vec<PaletteItem> {
     if !query.trim().is_empty() {
-        return commands(query);
+        return commands(language, query);
     }
     let mut items = Vec::new();
     if !recent.is_empty() {
@@ -119,9 +123,16 @@ pub fn planned_feature(query: &str) -> Option<&'static str> {
 }
 
 /// 操作 `command` が検索 `raw`（小文字）・`folded`（寄せた形）に合う度合い（小さいほど上）。合わなければ `None`。
-fn command_rank(command: CommandId, raw: &str, folded: &str) -> Option<u8> {
+///
+/// 日本語の画面は、読みのローマ字・英語の検索語・日本語の名前と言い換えで照らす。ほかの言語の画面は、**出ている名前**と
+/// 英語の検索語で照らす（日本語の読みのローマ字では当てない。「sa」で「さがす」が「Save」より上に来ないように・
+/// GitHub Issue #787）。
+fn command_rank(language: Language, command: CommandId, raw: &str, folded: &str) -> Option<u8> {
     if raw.is_empty() {
         return Some(0);
+    }
+    if language != Language::Japanese {
+        return shown_rank(language, command, raw);
     }
     // 英字の無い問い（IME で打った漢字とかな）は、名前・読み・日本語の言い換えで照らす（GitHub Issue #303）。
     if !raw.is_ascii() && folded.is_empty() {
@@ -140,6 +151,54 @@ fn command_rank(command: CommandId, raw: &str, folded: &str) -> Option<u8> {
     } else {
         None
     }
+}
+
+/// 日本語でない画面で、問い `raw` に操作 `command` が合う度合い（小さいほど上）。出ている名前の頭なら 0、名前の中の語の頭か
+/// 英語の検索語の頭なら 1、どこかに含めば 2。大文字と小文字・スペイン語の揚音符は寄せて比べる。
+fn shown_rank(language: Language, command: CommandId, raw: &str) -> Option<u8> {
+    let query = plain(raw);
+    if query.is_empty() {
+        return None;
+    }
+    let names = [
+        plain(command.name_in(DetailPane::Open, language)),
+        plain(command.name_in(DetailPane::Closed, language)),
+    ];
+    let keywords = command.keywords();
+    if names.iter().any(|name| name.starts_with(&query)) {
+        Some(0)
+    } else if names.iter().any(|name| word_starts(name, &query))
+        || keywords.iter().any(|keyword| keyword.starts_with(&*query))
+    {
+        Some(1)
+    } else if names.iter().any(|name| name.contains(&query))
+        || keywords.iter().any(|keyword| keyword.contains(&*query))
+    {
+        Some(2)
+    } else {
+        None
+    }
+}
+
+/// `name` の中のどれかの語（空白で区切る）が `query` で始まるか。
+fn word_starts(name: &str, query: &str) -> bool {
+    name.split_whitespace().any(|word| word.starts_with(query))
+}
+
+/// 出ている名前と比べるために寄せた形。前後の空白を除き、小文字にし、スペイン語の揚音符を外す（「menu」で「Menú」に当たる）。
+fn plain(text: &str) -> String {
+    text.trim()
+        .to_lowercase()
+        .chars()
+        .map(|character| match character {
+            'á' => 'a',
+            'é' => 'e',
+            'í' => 'i',
+            'ó' => 'o',
+            'ú' | 'ü' => 'u',
+            other => other,
+        })
+        .collect()
 }
 
 /// 漢字とかなの問い `raw` に操作 `command` が合う度合い（小さいほど上）。名前か読みか言い換えの頭なら 0、どこかに含めば 2。
@@ -185,7 +244,7 @@ fn hiragana(text: &str) -> String {
 /// キーの一覧の候補（Issue #63）。キーのあるパレットの操作（固定の順）の後に、パレットに無いキーの操作。打てば、キーの
 /// 表記に含むか、名前の読み（ローマ字）か操作の検索語に合うものを、一覧の順のまま。
 #[must_use]
-pub fn key_list(query: &str) -> Vec<PaletteItem> {
+pub fn key_list(language: Language, query: &str) -> Vec<PaletteItem> {
     let raw = query.trim().to_ascii_lowercase();
     let folded = fold(query);
     let in_keys = |keys: &str| keys.to_ascii_lowercase().contains(&raw);
@@ -193,18 +252,24 @@ pub fn key_list(query: &str) -> Vec<PaletteItem> {
         .iter()
         .filter(|command| {
             command.keys().is_some_and(|keys| {
-                in_keys(keys) || command_rank(**command, &raw, &folded).is_some()
+                in_keys(keys) || command_rank(language, **command, &raw, &folded).is_some()
             })
         })
         .map(|&command| PaletteItem::Command(command));
     let guides = KeyGuide::ALL
         .iter()
-        .filter(|guide| {
-            in_keys(guide.keys())
-                || (!folded.is_empty() && fold(&romanize(guide.reading())).contains(&folded))
-        })
+        .filter(|guide| in_keys(guide.keys()) || guide_matches(language, **guide, &raw, &folded))
         .map(|&guide| PaletteItem::Key(guide));
     commands.chain(guides).collect()
+}
+
+/// パレットに無いキーの操作 `guide` が問いに合うか。日本語の画面は名前の読み（ローマ字）、ほかの言語の画面は出ている名前。
+fn guide_matches(language: Language, guide: KeyGuide, raw: &str, folded: &str) -> bool {
+    if language == Language::Japanese {
+        return !folded.is_empty() && fold(&romanize(guide.reading())).contains(folded);
+    }
+    let query = plain(raw);
+    !query.is_empty() && plain(guide.name(language)).contains(&query)
 }
 
 /// 配色の候補。何も打たなければ表の順で全部。打てば名前に含むもの（頭から合うものが先）。
@@ -248,7 +313,7 @@ pub fn languages(query: &str) -> Vec<PaletteItem> {
 /// 読み方の面 `aspect` の候補。何も打たなければ決まった順で全部。打てば英字の検索語か名前に含むもの。
 /// 区切りの面で英数字でない半角の字を 1 つだけ打てば、その字で区切る候補 1 つ（Issue #67）。
 #[must_use]
-pub fn readings(aspect: ReadingAspect, query: &str) -> Vec<PaletteItem> {
+pub fn readings(language: Language, aspect: ReadingAspect, query: &str) -> Vec<PaletteItem> {
     if aspect == ReadingAspect::Delimiter
         && let Some(byte) = typed_delimiter(query)
     {
@@ -267,6 +332,7 @@ pub fn readings(aspect: ReadingAspect, query: &str) -> Vec<PaletteItem> {
             wanted.is_empty()
                 || compact(choice.keyword()).contains(&wanted)
                 || compact(&choice.name(Language::Japanese)).contains(&wanted)
+                || named(&choice.name(language), query)
         })
         .map(PaletteItem::Reading)
         .collect()
@@ -310,7 +376,7 @@ fn header_range(query: &str) -> Option<Vec<ReadingChoice>> {
 
 /// 判別の候補 `list`（点数の順）。何も打たなければ全部をその順で。打てば区切りの英字の検索語か名前に含むもの（Issue #3）。
 #[must_use]
-pub fn candidates(list: &[DialectCandidate], query: &str) -> Vec<PaletteItem> {
+pub fn candidates(language: Language, list: &[DialectCandidate], query: &str) -> Vec<PaletteItem> {
     let wanted = compact(query);
     list.iter()
         .copied()
@@ -319,9 +385,16 @@ pub fn candidates(list: &[DialectCandidate], query: &str) -> Vec<PaletteItem> {
             wanted.is_empty()
                 || compact(choice.keyword()).contains(&wanted)
                 || compact(&choice.name(Language::Japanese)).contains(&wanted)
+                || named(&choice.name(language), query)
         })
         .map(PaletteItem::Candidate)
         .collect()
+}
+
+/// 選択肢の出ている名前 `name` が、打った `query` を含むか（大文字と小文字・揚音符を寄せる）。
+fn named(name: &str, query: &str) -> bool {
+    let query = plain(query);
+    !query.is_empty() && plain(name).contains(&query)
 }
 
 /// 区切りとして打った字。英数字でない半角の字（空白を含む）がちょうど 1 つなら、そのバイト。
@@ -375,7 +448,7 @@ mod tests {
 
     #[test]
     fn the_key_list_has_keyed_commands_then_the_other_keys_and_filters() {
-        let all = key_list("");
+        let all = key_list(Language::Japanese, "");
         let keyed = CommandId::ALL
             .iter()
             .filter(|command| command.keys().is_some())
@@ -391,46 +464,76 @@ mod tests {
             Some(KeyGuide::ALL.map(PaletteItem::Key).as_slice())
         );
         // キーの表記で（大文字と小文字は問わない）。
-        let shift = key_list("Shift+");
+        let shift = key_list(Language::Japanese, "Shift+");
         assert!(shift.contains(&PaletteItem::Command(CommandId::ToggleDetail)));
         assert!(shift.contains(&PaletteItem::Key(KeyGuide::ExtendClick)));
         assert!(!shift.contains(&PaletteItem::Command(CommandId::Copy)));
         // 名前の読み（ローマ字）と、操作の検索語で。
-        assert_eq!(ids(&key_list("kopi")), vec![CommandId::Copy]);
         assert_eq!(
-            key_list("haisyoku"),
+            ids(&key_list(Language::Japanese, "kopi")),
+            vec![CommandId::Copy]
+        );
+        assert_eq!(
+            key_list(Language::Japanese, "haisyoku"),
             vec![
                 PaletteItem::Key(KeyGuide::NextTheme),
                 PaletteItem::Key(KeyGuide::PreviousTheme)
             ]
         );
-        assert!(key_list("xyz").is_empty());
+        assert!(key_list(Language::Japanese, "xyz").is_empty());
     }
 
     #[test]
     fn nothing_typed_lists_every_command_in_the_fixed_order() {
-        assert_eq!(ids(&commands("")), CommandId::ALL.to_vec());
-        assert_eq!(ids(&commands("  ")), CommandId::ALL.to_vec());
+        assert_eq!(
+            ids(&commands(Language::Japanese, "")),
+            CommandId::ALL.to_vec()
+        );
+        assert_eq!(
+            ids(&commands(Language::Japanese, "  ")),
+            CommandId::ALL.to_vec()
+        );
     }
 
     #[test]
     fn english_and_romaji_find_the_same_commands() {
-        assert_eq!(ids(&commands("theme")), vec![CommandId::ChooseTheme]);
-        assert_eq!(ids(&commands("haishoku")), vec![CommandId::ChooseTheme]);
-        assert_eq!(ids(&commands("haisyoku")), vec![CommandId::ChooseTheme]);
-        assert_eq!(ids(&commands("Copy")), vec![CommandId::Copy]);
-        assert_eq!(ids(&commands("kopi")), vec![CommandId::Copy]);
+        assert_eq!(
+            ids(&commands(Language::Japanese, "theme")),
+            vec![CommandId::ChooseTheme]
+        );
+        assert_eq!(
+            ids(&commands(Language::Japanese, "haishoku")),
+            vec![CommandId::ChooseTheme]
+        );
+        assert_eq!(
+            ids(&commands(Language::Japanese, "haisyoku")),
+            vec![CommandId::ChooseTheme]
+        );
+        assert_eq!(
+            ids(&commands(Language::Japanese, "Copy")),
+            vec![CommandId::Copy]
+        );
+        assert_eq!(
+            ids(&commands(Language::Japanese, "kopi")),
+            vec![CommandId::Copy]
+        );
         // 「しょうさい」は shousai でも syosai でも。
-        assert_eq!(ids(&commands("shousai")), vec![CommandId::ToggleDetail]);
-        assert_eq!(ids(&commands("syosai")), vec![CommandId::ToggleDetail]);
-        assert!(commands("xyz").is_empty());
+        assert_eq!(
+            ids(&commands(Language::Japanese, "shousai")),
+            vec![CommandId::ToggleDetail]
+        );
+        assert_eq!(
+            ids(&commands(Language::Japanese, "syosai")),
+            vec![CommandId::ToggleDetail]
+        );
+        assert!(commands(Language::Japanese, "xyz").is_empty());
     }
 
     #[test]
     fn closer_matches_come_first() {
         // 「もじ」で始まる読みが先、途中に含む元の行の編集が後。英語の font は 3 つ。
         assert_eq!(
-            ids(&commands("moji")),
+            ids(&commands(Language::Japanese, "moji")),
             vec![
                 CommandId::ZoomIn,
                 CommandId::ZoomOut,
@@ -440,9 +543,12 @@ mod tests {
                 CommandId::EditRecord
             ]
         );
-        assert_eq!(ids(&commands("zoom")).len(), 3);
+        assert_eq!(ids(&commands(Language::Japanese, "zoom")).len(), 3);
         // 「ookiku」は読みの途中（もじを・おおきく）に含む。
-        assert_eq!(ids(&commands("okiku")), vec![CommandId::ZoomIn]);
+        assert_eq!(
+            ids(&commands(Language::Japanese, "okiku")),
+            vec![CommandId::ZoomIn]
+        );
     }
 
     #[test]
@@ -478,15 +584,18 @@ mod tests {
         );
         let list = [comma, tab];
         assert_eq!(
-            candidates(&list, ""),
+            candidates(Language::Japanese, &list, ""),
             vec![PaletteItem::Candidate(comma), PaletteItem::Candidate(tab)]
         );
-        assert_eq!(candidates(&list, "tab"), vec![PaletteItem::Candidate(tab)]);
         assert_eq!(
-            candidates(&list, "RFC"),
+            candidates(Language::Japanese, &list, "tab"),
+            vec![PaletteItem::Candidate(tab)]
+        );
+        assert_eq!(
+            candidates(Language::Japanese, &list, "RFC"),
             vec![PaletteItem::Candidate(comma)]
         );
-        assert!(candidates(&list, "xyz").is_empty());
+        assert!(candidates(Language::Japanese, &list, "xyz").is_empty());
     }
 
     /// 何も打っていない一覧は「最近使った操作」→「よく使う」（最近と重ねない）→ 分類ごとの全部（どの操作も 1 度ずつ）。
@@ -494,7 +603,7 @@ mod tests {
     #[test]
     fn an_empty_list_is_a_catalogue_with_headings() {
         let recent = [CommandId::Replace, CommandId::ChooseTheme];
-        let listed = commands_with_recent("", &recent);
+        let listed = commands_with_recent(Language::Japanese, "", &recent);
         assert_eq!(listed[0], PaletteItem::Heading(PaletteHeading::Recent));
         assert_eq!(&ids(&listed[1..3]), &recent);
         assert_eq!(listed[3], PaletteItem::Heading(PaletteHeading::Frequent));
@@ -523,7 +632,7 @@ mod tests {
         assert_eq!(every, CommandId::ALL.to_vec());
         // 最近の履歴が無くても、最初の行は「よく使う」。
         assert_eq!(
-            commands_with_recent("", &[])[0],
+            commands_with_recent(Language::Japanese, "", &[])[0],
             PaletteItem::Heading(PaletteHeading::Frequent)
         );
     }
@@ -542,9 +651,9 @@ mod tests {
         ] {
             assert_eq!(planned_feature(query), Some(name), "{query}");
             assert!(
-                commands(query).is_empty(),
+                commands(Language::Japanese, query).is_empty(),
                 "{query}: {:?}",
-                ids(&commands(query))
+                ids(&commands(Language::Japanese, query))
             );
         }
         assert_eq!(planned_feature(""), None);
@@ -556,11 +665,11 @@ mod tests {
     fn typed_lists_have_no_headings() {
         let recent = [CommandId::Replace, CommandId::ChooseTheme];
         assert_eq!(
-            commands_with_recent("kensaku", &recent),
-            commands("kensaku")
+            commands_with_recent(Language::Japanese, "kensaku", &recent),
+            commands(Language::Japanese, "kensaku")
         );
         assert!(
-            !commands("kensaku")
+            !commands(Language::Japanese, "kensaku")
                 .iter()
                 .any(|item| matches!(item, PaletteItem::Heading(_)))
         );
@@ -570,7 +679,7 @@ mod tests {
     #[test]
     fn header_rows_are_picked_by_their_line_numbers() {
         let names = |query: &str| -> Vec<String> {
-            readings(ReadingAspect::Header, query)
+            readings(Language::Japanese, ReadingAspect::Header, query)
                 .into_iter()
                 .filter_map(|item| match item {
                     PaletteItem::Reading(choice) => Some(choice.name(Language::Japanese)),
@@ -606,7 +715,7 @@ mod tests {
     /// （GitHub Issue #303・専門家ペルソナの指摘 #285）。
     #[test]
     fn japanese_queries_find_commands_by_name_reading_and_alias() {
-        let first = |query: &str| ids(&commands(query)).first().copied();
+        let first = |query: &str| ids(&commands(Language::Japanese, query)).first().copied();
         for (query, wanted) in [
             ("置換", CommandId::Replace),
             ("検索", CommandId::Find),
@@ -620,8 +729,8 @@ mod tests {
         ] {
             assert_eq!(first(query), Some(wanted), "{query}");
         }
-        assert!(ids(&commands("検索")).contains(&CommandId::Replace));
-        assert!(commands("ほげ").is_empty());
+        assert!(ids(&commands(Language::Japanese, "検索")).contains(&CommandId::Replace));
+        assert!(commands(Language::Japanese, "ほげ").is_empty());
     }
 
     /// 言い換えは名前と重ならず、ひらがなに寄せても空でない。
@@ -636,5 +745,68 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// 日本語でない画面で、出ている名前をそのまま打てば、その操作が必ず当たる（GitHub Issue #787）。
+    #[test]
+    fn every_shown_name_finds_its_command() {
+        let shown = Language::ALL
+            .into_iter()
+            .filter(|&language| language != Language::Japanese)
+            .flat_map(|language| CommandId::ALL.map(|command| (language, command)));
+        for (language, command) in shown {
+            let wanted = PaletteItem::Command(command);
+            let open = command.name_in(DetailPane::Open, language);
+            let closed = command.name_in(DetailPane::Closed, language);
+            assert!(
+                commands(language, open).contains(&wanted),
+                "{language:?} {open}"
+            );
+            assert!(
+                commands(language, closed).contains(&wanted),
+                "{language:?} {closed}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_shown_name_ranks_above_a_japanese_reading() {
+        // 英語の画面で「sa」は「Save changes」。日本語の読み「さがす」（探す）では当てない。
+        let found = commands(Language::English, "sa");
+        assert_eq!(
+            found.first(),
+            Some(&PaletteItem::Command(CommandId::Save)),
+            "{found:?}"
+        );
+        assert!(commands(Language::English, "sagasu").is_empty());
+        // 日本語の画面は今までどおり読みのローマ字で当たる。
+        assert!(
+            commands(Language::Japanese, "sagasu").contains(&PaletteItem::Command(CommandId::Find))
+        );
+    }
+
+    #[test]
+    fn shown_names_match_without_case_or_accents() {
+        let spanish = commands(Language::Spanish, "GUARDAR");
+        assert!(spanish.contains(&PaletteItem::Command(CommandId::Save)));
+        // 名前の途中の語の頭でも当たる。英語の検索語は、どの言語の画面でも当たる。
+        assert!(
+            commands(Language::Spanish, "cambios").contains(&PaletteItem::Command(CommandId::Save))
+        );
+        assert!(
+            commands(Language::Korean, "save").contains(&PaletteItem::Command(CommandId::Save))
+        );
+        assert_eq!(plain("  Menú "), "menu");
+        assert!(commands(Language::Korean, "zzzz").is_empty());
+    }
+
+    #[test]
+    fn the_key_list_matches_shown_names() {
+        let found = key_list(Language::English, "one screen");
+        assert_eq!(found, [PaletteItem::Key(KeyGuide::Page)]);
+        assert_eq!(
+            key_list(Language::English, "").len(),
+            key_list(Language::Japanese, "").len()
+        );
     }
 }
