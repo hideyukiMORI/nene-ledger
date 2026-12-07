@@ -2482,3 +2482,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 試験：application は 656 → 662。状態の行の右の案内の当たり判定（英語）・「≡ 操作」の文言が全言語で幅に収まること・言語で文が替わること、を足した。既存の試験の日本語の期待値は変えていない。
 - `cargo test --locked` は core 330・application 662・app 132 件成功。`make test-windows` は core 330・application 662・app 133 件ほか、失敗 0。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
 - 確かめていないこと：画面（起動の入口の箱・詳細ペインの見出しの行・置換の欄の案内で、長い訳がはみ出すか）・Windows の実機・訳の質。内訳の行が 64 桁に収まることの試験は日本語だけを見ている。機能の状態は変えていない。
+
+## 205. パレットの文を文言の表へ移す（2026-12-07・GitHub Issue #795）
+
+- LANG-01・FR-034・ARC-001/003/011・RS-002・CNF-012・QLT-012/013・ADR0011（実装補足）。core に `palette_<まとまり>_word`（14 個・176 語）を足し、application の `palette_painter`・`palette_heading`・`palette_layout`・`command_palette`・`column_task`・`reading_choice`・`reading_aspect`・`export_format`・`export_aspect`・`export_line`・`key_guide`（表示する名前）・`about_line`・`encoding_wording`・`structure_wording` から本番の側の日本語の文字列を消した。
+- サブエージェント 1 席が別の作業木で作り、統合する側が main（第 204 節の後）へ載せ直した（衝突なし）。席どうしの担当の境目に残っていた日本語の口 2 つ（書き出しの知らせに埋める形式の文・行へ飛ぶ先の文）は、統合のときに表示言語を通して消した。検証は載せ直した後に全部走らせ直した。残りの文字列は別のスクリプトで数え、application は検索の手がかりだけであることを確かめた。
+- 試験：application は 662 → 668。条件の札が 6 言語で欄に収まり当たり判定が合うこと・探す段と置換の段の案内が 6 言語で 64 桁以内・言語で文が替わること、を足した。
+- 画面：Xvfb（1024×640）で、英語（開いた直後）・スペイン語（「repl」）・韓国語（「export」）・繁体字（当たらない語）のパレットを見た。パレット・詳細ペインの帯・状態の行・「≡ 操作」が表示言語で出た。**英語とスペイン語は、この幅で状態の行の末尾（カーソルの位置）が「…」に畳まれる**（日本語・韓国語・繁体字は全部入る）。畳む仕組みが働いた結果で、重なりや切れは無い。
+- `cargo test --locked` は core 330・application 668・app 132 件成功。`make test-windows` は core 330・application 668・app 133 件ほか、失敗 0。`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` 成功。抑制・ゲートの緩和は無い。
+- 確かめていないこと：パレットの各段（書き出し・読み方・列の操作・問題の一覧）の画面での幅・Windows の実機・訳の質。app の失敗の文と Windows のファイルを選ぶ画面はまだ日本語。機能の状態は変えていない。
