@@ -2557,3 +2557,10 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - WARNING（必須の検査）「DPIAwarenessValidation」：「バイナリ nene-ledger.exe を処理できませんでした」「DPI 対応ではありません」。exe にマニフェストの埋め込みが無い（`build.rs` もリソースの定義も無い）。実行時は `SetProcessDpiAwarenessContext` を呼んでいる（`crates/ui-win32/src/ui.rs`）。
 - `tools/wack.ps1`：合格でない検査だけを出すように直した。`tools/wack-test.ps1` に警告のある報告の例（`warning-report`）を足し、Windows で 6 例とも成功（合格した検査と `System.Xml` が出ないこと・合格でない検査と文が出ることを見る）。直した出し方を今回の本物の報告に当てて、上の 2 つだけが出た。appcert そのものは走らせ直していない。
 - 確かめていないこと：ストアの認定がこの 2 つをどう扱うか。署名された包みからの導入。ADR 0035 の状態と機能の状態は変えていない。
+
+## 214. 英語の掲載画像（2026-12-08・GitHub Issue #818）
+
+- STORE-01・QLT-013・ADR0035。提出する包みの中と同じ exe（`c88a8ce8…1f89`）を、専用の設定（`language = en`・`neutral-light`・100%・詳細ペインを開く）と英語の架空の見本（`docs/store/screenshots/en/products.csv`）で開き、`tools/winui.ps1` で 1366×768 の 4 枚を撮った。4 枚を目視。見本は前後でバイト列が同じ。撮影用のプロセスは通常の終了。
+- 最初は日本語の見本のまま撮り、施主の指摘（データも英語に）で見本を作って撮り直した。1 回目の 03 は、前の撮影のかなの区別が設定に残っていたので、外して撮り直した。
+- 撮影で見つけたこと：検索の欄の英字の末尾にカーソルが重なる（GitHub Issue #819。日本語の語では出ない）。直していない。
+- 確かめていないこと：ほかの 4 言語の画面の掲載画像（足していない）。機能の状態は変えていない。
