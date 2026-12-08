@@ -451,7 +451,7 @@ fn row_pieces<F>(
             }
             return Err(SavePlanFailure::Unsupported);
         };
-        // 原本の行に無いセルは足す（間は空のセル・ADR 0024 の施主の判断 4・5）。引用は要るときだけ。
+        // 原本の行に無いセルは足す（間は空のセル・ADR 0024 の施主の判断 4・5）。引用は必要なときだけ。
         let was_quoted = record
             .fields()
             .get(column)

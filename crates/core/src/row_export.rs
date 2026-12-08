@@ -15,7 +15,7 @@ use crate::quote_policy::QuotePolicy;
 ///
 /// # Errors
 ///
-/// 引用もエスケープもしない方言で、値が区切りか改行を含むとき [`CellWriteFailure::NeedsQuoting`]。
+/// 引用符も \\ も特別に扱わない方言で、値が区切りか改行を含むとき [`CellWriteFailure::NeedsQuoting`]。
 pub fn exported_row<S: AsRef<str>>(
     cells: &[S],
     (dialect, policy): (&Dialect, QuotePolicy),

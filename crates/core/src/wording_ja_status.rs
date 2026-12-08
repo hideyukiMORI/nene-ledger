@@ -10,24 +10,26 @@ pub(crate) const fn text(word: StatusWord) -> &'static str {
         StatusWord::IndexRunningQuote => {
             "索引を作っています {0}% · {1} バイト目の引用符が閉じていないかもしれません"
         }
-        StatusWord::IndexStopping => "索引を止めています（{0}% まで）",
+        StatusWord::IndexStopping => "索引を作るのをやめています（{0}% まで）",
         StatusWord::IndexFailed => "索引を作れませんでした",
-        StatusWord::IndexCancelled => "索引を中止しました",
+        StatusWord::IndexCancelled => "索引を作るのをやめました",
         StatusWord::UnclosedRow => "{0} 行目の引用符が閉じていません（{1} バイト目）",
-        StatusWord::UnclosedRowLiteral => "{0} 行目の閉じない引用符を文字として読んでいます",
+        StatusWord::UnclosedRowLiteral => "{0} 行目の閉じていない引用符を文字として読んでいます",
         StatusWord::UnclosedByte => "{0} バイト目の引用符が閉じていません（最後の行）",
-        StatusWord::UnclosedByteLiteral => "{0} バイト目の閉じない引用符を文字として読んでいます",
+        StatusWord::UnclosedByteLiteral => {
+            "{0} バイト目の閉じていない引用符を文字として読んでいます"
+        }
         StatusWord::Records => "{0} 行",
         StatusWord::DataRecords => "データ {0} 行（見出し {1} 行）",
         StatusWord::DataRecordsPreamble => "データ {0} 行（見出し {1} 行・前書き {2} 行）",
         StatusWord::Columns => "{0} 列",
         StatusWord::ColumnsMax => "{0} 列（最大 {1}）",
-        StatusWord::UnclosedIsLiteral => "閉じない引用符は文字",
+        StatusWord::UnclosedIsLiteral => "閉じていない引用符は文字",
         StatusWord::QuoteRfc => "\"\" で引用符（RFC 4180）",
         StatusWord::QuoteWith => "{0} で引用",
         StatusWord::QuoteBackslashInside => "{0} で引用・中は \\ で逃がす",
         StatusWord::BackslashEscape => "\\ で逃がす",
-        StatusWord::NoQuote => "引用なし",
+        StatusWord::NoQuote => "引用符なし",
         StatusWord::Cursor => "{0} 行目 · {1} 列目",
         StatusWord::Comma => "カンマ区切り",
         StatusWord::Tab => "タブ区切り",

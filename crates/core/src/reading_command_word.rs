@@ -11,7 +11,7 @@ pub enum ReadingCommandWord {
     ChooseDelimiter,
     /// 「引用符の扱いを選んで開き直す…」。
     ChooseQuoting,
-    /// 「閉じない引用符の読み方を選んで開き直す…」。
+    /// 「閉じていない引用符の読み方を選んで開き直す…」。
     ChooseUnclosedQuote,
     /// 「見出しの行を選ぶ…」。
     ChooseHeader,

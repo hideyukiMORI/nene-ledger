@@ -99,7 +99,7 @@ mod tests {
             nene_ledger_core::language::Language::Japanese,
             nene_ledger_application::structure_check::StructureCheck::Counted(counts),
         );
-        assert!(message.contains("列数が不明で未比較"));
+        assert!(message.contains("列の数が分からないので比べていません"));
         assert!(!message.contains("問題は見つかりません"));
         let mut partial = counts;
         partial.skip();
@@ -107,7 +107,7 @@ mod tests {
             nene_ledger_core::language::Language::Japanese,
             nene_ledger_application::structure_check::StructureCheck::Counted(partial),
         );
-        assert!(partial_message.contains("未読 1 行"));
+        assert!(partial_message.contains("まだ読んでいない 1 行"));
         assert!(
             !StructureFold::new(format, None, None)
                 .counts()

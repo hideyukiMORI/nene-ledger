@@ -291,7 +291,7 @@ mod tests {
                 "どちらで始めますか",
                 "新しい表を作る",
                 "ファイルを開く…",
-                "Tab 選択 · Enter 決定 · Esc 新しい表"
+                "Tab 選択 · Enter 確定 · Esc 新しい表"
             ]
         );
         assert_eq!(

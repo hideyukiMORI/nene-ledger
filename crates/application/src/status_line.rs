@@ -175,7 +175,7 @@ pub fn index_status(language: Language, state: JobState, header: Option<HeaderRo
     reading_index_status(language, state, header, UnclosedQuote::ToEnd)
 }
 
-/// [`index_status`] を、閉じない引用符の読み方 `unclosed` で。規則の正本（終わりまでが 1 つのセル）で読んでいれば、閉じない
+/// [`index_status`] を、閉じていない引用符の読み方 `unclosed` で。規則の正本（終わりまでが 1 つのセル）で読んでいれば、閉じない
 /// 引用符は最後の行にあるのでそう言い、利用者が選んで文字として読んでいれば、そう読んだと言う（ADR 0018 の決定 2・3・
 /// GitHub Issue #511）。文言は、1024 幅の窓の状態の行に行の数と並べて収まる長さにする。
 #[must_use]
@@ -1014,7 +1014,7 @@ mod tests {
             )
             .as_deref(),
             Some(
-                "件数 4 · 合計 1,516 · 平均 379 · 範囲 1〜1,500 · 記号や指数を読んだ 2 · 数でない 0"
+                "件数 4 · 合計 1,516 · 平均 379 · 範囲 1〜1,500 · 記号や指数を数として読んだ 2 · 数でない 0"
             )
         );
         assert_eq!(
@@ -1074,7 +1074,7 @@ mod tests {
         use crate::save_problem::SaveProblem;
         assert_eq!(
             notice_status(Language::Japanese, Notice::SaveFailed(SaveProblem::Locked)),
-            "ほかのアプリがファイルを開いているので保存できませんでした（直した値は残っています · 閉じてから Ctrl+S · 別名は Ctrl+Shift+S）"
+            "ほかのアプリがファイルを開いているので保存できませんでした（直した値は残っています · そのアプリを閉じてから Ctrl+S · 名前を付けて保存は Ctrl+Shift+S）"
         );
         assert_eq!(
             notice_status(
@@ -1084,7 +1084,7 @@ mod tests {
                     free: 314_572_800
                 })
             ),
-            "保存先の空きが足りないので保存しませんでした（要る 1.2 GB・空き 300.0 MB）（直した値は残っています）"
+            "保存先の空きが足りないので保存しませんでした（必要 1.2 GB・空き 300.0 MB）（直した値は残っています）"
         );
         assert_eq!(size_status(Language::Japanese, 900), "900 バイト");
         assert_eq!(size_status(Language::Japanese, 2_048), "2.0 KB");
@@ -1128,11 +1128,11 @@ mod tests {
         let counting = SelectionTotals::Counting(JobProgress::new(37, 100, None));
         assert_eq!(
             totals_status(Language::Japanese, counting).as_deref(),
-            Some("合計を計算しています 37%（Esc で止める）")
+            Some("合計を計算しています 37%（Esc でやめる）")
         );
         assert_eq!(
             totals_status(Language::Japanese, SelectionTotals::Stopped).as_deref(),
-            Some("合計を止めました")
+            Some("合計の計算をやめました")
         );
         assert_eq!(
             totals_status(Language::Japanese, SelectionTotals::Failed).as_deref(),
@@ -1159,7 +1159,7 @@ mod tests {
         let stopping = JobState::CancelRequested(JobProgress::new(30, 100, None));
         assert_eq!(
             index_status(Language::Japanese, stopping, None),
-            "索引を止めています（30% まで）"
+            "索引を作るのをやめています（30% まで）"
         );
         let finished = JobState::Finished(IndexSummary::new(1_234_567, None));
         assert_eq!(
@@ -1177,7 +1177,7 @@ mod tests {
         );
         assert_eq!(
             index_status(Language::Japanese, JobState::Cancelled, None),
-            "索引を中止しました"
+            "索引を作るのをやめました"
         );
     }
 
@@ -1253,7 +1253,7 @@ mod tests {
             ),
         );
         assert!(
-            line.contains("カンマ区切り · 閉じない引用符は文字 · "),
+            line.contains("カンマ区切り · 閉じていない引用符は文字 · "),
             "{line}"
         );
     }
@@ -1269,7 +1269,7 @@ mod tests {
         );
         assert_eq!(
             reading_index_status(Language::Japanese, unclosed, None, UnclosedQuote::Literal),
-            "4 行 · 3 行目の閉じない引用符を文字として読んでいます"
+            "4 行 · 3 行目の閉じていない引用符を文字として読んでいます"
         );
     }
 
@@ -1278,7 +1278,7 @@ mod tests {
         let unclosed = JobState::Finished(IndexSummary::new(4, Some(27)));
         assert_eq!(
             reading_index_status(Language::Japanese, unclosed, None, UnclosedQuote::Literal),
-            "4 行 · 27 バイト目の閉じない引用符を文字として読んでいます"
+            "4 行 · 27 バイト目の閉じていない引用符を文字として読んでいます"
         );
         assert_eq!(
             reading_index_status(Language::Japanese, unclosed, None, UnclosedQuote::ToEnd),
@@ -1313,7 +1313,7 @@ mod tests {
         );
         assert_eq!(
             with(Quoting::Plain, b'"'),
-            "UTF-8 · タブ区切り · 引用なし · LF"
+            "UTF-8 · タブ区切り · 引用符なし · LF"
         );
     }
 
@@ -1432,7 +1432,7 @@ mod tests {
         );
         assert_eq!(
             notice_status(Language::Japanese, Notice::SettingsUnsaved),
-            "設定を保存できませんでした（この起動の間だけ有効）"
+            "設定を保存できませんでした（この起動の間だけ有効です）"
         );
         assert_eq!(
             notice_status(Language::Japanese, Notice::TooLargeToCopy),
@@ -1465,7 +1465,7 @@ mod tests {
         };
         assert_eq!(
             notice(3),
-            "5 行目 · 2 列目 の「𠮷」U+20BB7 は Shift_JIS（CP932） で表せないので保存できませんでした（この字のセル 3 · 直してから Ctrl+S · 直した値は残っています）"
+            "5 行目 · 2 列目 の「𠮷」U+20BB7 は Shift_JIS（CP932） で表せないので保存できませんでした（この字のセル 3 · 字を替えてから Ctrl+S · 直した値は残っています）"
         );
         assert!(!notice(1).contains("この字のセル"));
     }
@@ -1477,7 +1477,7 @@ mod tests {
                 Language::Japanese,
                 Notice::ReadingUnsure(ReadingDoubt::Encoding(TextEncoding::ShiftJis))
             ),
-            "文字コードに確信なし（Shift_JIS（CP932） で開いた）· Ctrl+Shift+P →「文字コード」で選び直す"
+            "文字コードの判別が確かではありません（Shift_JIS（CP932） で開きました）· 選び直すのは Ctrl+Shift+P →「文字コード」"
         );
         let message = notice_status(
             Language::Japanese,
@@ -1487,10 +1487,10 @@ mod tests {
                 encoding: Some(TextEncoding::EucJp),
             }),
         );
-        assert!(message.contains("EUC-JP で開いた"));
+        assert!(message.contains("EUC-JP で開きました"));
         assert!(message.contains("→「文字コード」"));
         assert!(message.contains("/「判別」"));
-        assert!(message.starts_with("文字コード・方言に確信なし"));
+        assert!(message.starts_with("文字コードと区切りの判別が確かではありません"));
     }
 
     /// 判別に確信が無い知らせは、迷った 2 つの読み方の名前を出す（GitHub Issue #381）。
@@ -1508,7 +1508,7 @@ mod tests {
                     ),
                 })
             ),
-            "判別に確信なし（カンマ区切り・\"\" で引用符（RFC 4180） で開いた・セミコロン区切り・\"\" で引用符（RFC 4180） もありうる）· 選び直すのは Ctrl+Shift+P →「判別」"
+            "区切りと引用符の判別が確かではありません（カンマ区切り・\"\" で引用符（RFC 4180） で開きました・セミコロン区切り・\"\" で引用符（RFC 4180） もありえます）· 選び直すのは Ctrl+Shift+P →「判別」"
         );
         // 区切りが同じなら区切りは疑わせない（GitHub Issue #381）。
         assert_eq!(
@@ -1520,7 +1520,7 @@ mod tests {
                     rival: Some(Dialect::new(Delimiter::TAB, Quoting::Backslash, b'"').unwrap()),
                 })
             ),
-            "タブ区切りは確か。引用の読み方が決まらない（\"\" で引用符（RFC 4180） で開いた・\\ で逃がす もありうる）· 選び直すのは Ctrl+Shift+P →「判別」"
+            "タブ区切りは確かです。引用符の扱いが決まりません（\"\" で引用符（RFC 4180） で開きました・\\ で逃がす もありえます）· 選び直すのは Ctrl+Shift+P →「判別」"
         );
         assert_eq!(
             notice_status(
@@ -1531,7 +1531,7 @@ mod tests {
                     rival: None,
                 })
             ),
-            "判別に確信なし（タブ区切り・\"\" で引用符（RFC 4180） で開いた）· 選び直すのは Ctrl+Shift+P →「判別」"
+            "区切りと引用符の判別が確かではありません（タブ区切り・\"\" で引用符（RFC 4180） で開きました）· 選び直すのは Ctrl+Shift+P →「判別」"
         );
     }
 

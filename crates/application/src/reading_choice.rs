@@ -35,7 +35,7 @@ pub enum ReadingChoice {
     },
     /// 見出しのレコードの範囲（`None` は見出しなし・ADR 0034）。
     Header(Option<HeaderRows>),
-    /// 閉じない引用符の読み方（ADR 0018 の決定 3・GitHub Issue #511）。
+    /// 閉じていない引用符の読み方（ADR 0018 の決定 3・GitHub Issue #511）。
     UnclosedQuote(UnclosedQuote),
     /// 判別の候補の方言（区切り・引用の流儀・引用符の字を一度に当てる・Issue #3）。
     Dialect {
@@ -309,7 +309,7 @@ mod tests {
                 quote: b'"'
             }
         );
-        assert_eq!(choice.name(Language::Japanese), "タブ区切り・引用なし");
+        assert_eq!(choice.name(Language::Japanese), "タブ区切り・引用符なし");
         assert_eq!(choice.keyword(), "tab tsv");
         let (format, header) = choice.apply(utf8(), Some(HeaderRows::single(0))).unwrap();
         assert_eq!(format.dialect().delimiter().byte(), b'\t');
@@ -331,7 +331,7 @@ mod tests {
         assert_eq!(same.apply(utf8(), None), None);
     }
 
-    /// 閉じない引用符の読み方は、ほかの読み方（区切り・引用の流儀）を変えずに当たり、区切りを選び直しても残る
+    /// 閉じていない引用符の読み方は、ほかの読み方（区切り・引用の流儀）を変えずに当たり、区切りを選び直しても残る
     /// （ADR 0018 の決定 3・GitHub Issue #511）。
     #[test]
     fn the_unclosed_quote_reading_is_applied_and_kept_by_other_choices() {

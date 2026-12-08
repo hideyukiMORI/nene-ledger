@@ -25,7 +25,7 @@ pub enum PaletteRowWord {
     CurrentTheme,
     /// `{0} 件`（{0} は件数）。
     Count,
-    /// `取り消して問題の一覧を開く`。
+    /// `やめて問題の一覧を開く`。
     InspectEncoding,
     /// `Enter で移動`。
     EnterToGo,

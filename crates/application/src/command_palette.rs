@@ -61,7 +61,7 @@ pub struct CommandPalette {
     recent: Vec<CommandId>,
     /// 表示言語（ADR 0011）。文言と、文言の幅で決まる当たり判定に使う。作ったばかりのパレットは日本語。
     language: Language,
-    /// 検索と置換で照らす列の名札（「範囲：販売価格」・列を選んで開いたとき・GitHub Issue #411）。
+    /// 検索と置換で照らす列の名札（「範囲: 販売価格」・列を選んで開いたとき・GitHub Issue #411）。
     scope: Option<String>,
     /// 列の分割の段で、候補の所に出す見本の行（見えている行の分け方・合成ルートが打つたびに渡す・ADR 0037 の決定 2）。
     preview: Vec<String>,

@@ -15,7 +15,7 @@ pub enum FindCommandWord {
     NextRaggedRow,
     /// 「前の問題の行へ」。
     PreviousRaggedRow,
-    /// 「文字コードの問題一覧…」。
+    /// 「文字コードの問題の一覧…」。
     EncodingIssues,
     /// 「問題の一覧…」。
     Problems,

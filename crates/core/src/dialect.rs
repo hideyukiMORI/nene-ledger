@@ -6,7 +6,7 @@ use crate::quoting::Quoting;
 use crate::text_units::TextUnits;
 use crate::unclosed_quote::UnclosedQuote;
 
-/// 切り出しの方言。区切り・引用の流儀・引用符・閉じない引用符の読み方・文字の単位。文字コードそのものと見出しの有無は別に持つ。
+/// 切り出しの方言。区切り・引用の流儀・引用符・閉じていない引用符の読み方・文字の単位。文字コードそのものと見出しの有無は別に持つ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Dialect {
     delimiter: Delimiter,
@@ -57,7 +57,7 @@ impl Dialect {
         })
     }
 
-    /// 閉じない引用符の読み方を替えた方言（ADR 0018）。作った直後は `UnclosedQuote::ToEnd`。
+    /// 閉じていない引用符の読み方を替えた方言（ADR 0018）。作った直後は `UnclosedQuote::ToEnd`。
     #[must_use]
     pub fn with_unclosed_quote(self, unclosed: UnclosedQuote) -> Self {
         Self { unclosed, ..self }
@@ -93,7 +93,7 @@ impl Dialect {
         self.quote
     }
 
-    /// 閉じない引用符の読み方。
+    /// 閉じていない引用符の読み方。
     #[must_use]
     pub fn unclosed_quote(&self) -> UnclosedQuote {
         self.unclosed

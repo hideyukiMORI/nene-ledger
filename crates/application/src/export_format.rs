@@ -51,7 +51,7 @@ pub struct ExportFormat {
 
 impl ExportFormat {
     /// 今の読み方 `format` と、今のファイルでいちばん多い行の終わり方 `line_break` から始める。選べる集合に無い値は、
-    /// UTF-8・カンマ・CRLF にする。引用符は「要るときだけ」。
+    /// UTF-8・カンマ・CRLF にする。引用符は「必要なときだけ」。
     #[must_use]
     pub fn starting(format: TextFormat, line_break: Option<LineEnding>) -> Self {
         let kept = |wanted: TextEncoding| ENCODINGS.contains(&wanted).then_some(wanted);
@@ -192,13 +192,13 @@ mod tests {
         );
         assert_eq!(
             kept.describe_in(Language::Japanese),
-            "Shift_JIS（CP932） · タブ · LF · 引用符 要るときだけ"
+            "Shift_JIS（CP932） · タブ · LF · 引用符 必要なときだけ"
         );
         assert_eq!(kept.extension(), "tsv");
         let other = ExportFormat::starting(format_of(TextEncoding::Windows1252, b'#'), None);
         assert_eq!(
             other.describe_in(Language::Japanese),
-            "UTF-8 · カンマ · CRLF · 引用符 要るときだけ"
+            "UTF-8 · カンマ · CRLF · 引用符 必要なときだけ"
         );
         assert_eq!(other.extension(), "csv");
         assert_eq!(other.shape().line_break(), "\r\n");

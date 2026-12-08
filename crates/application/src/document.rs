@@ -2628,9 +2628,9 @@ impl Document {
             .rows(rows)
     }
 
-    /// 検索か置換の欄を開くとき：列全体を選んでいれば、照らす列をその列に限り、欄に出す名札（「範囲：販売価格」）を返す
+    /// 検索か置換の欄を開くとき：列全体を選んでいれば、照らす列をその列に限り、欄に出す名札（「範囲: 販売価格」）を返す
     /// （EC のペルソナの相談「説明文を巻き込まない」・GitHub Issue #411）。1 つの範囲で 2 つ以上のセルを選んでいれば、
-    /// 照らす行と列をその範囲に限る（「範囲：3〜12 行目 × name〜住所」・Excel と同じ・FIND-01・GitHub Issue #513）。
+    /// 照らす行と列をその範囲に限る（「範囲: 3〜12 行目 × name〜住所」・Excel と同じ・FIND-01・GitHub Issue #513）。
     /// 1 つのセルだけか、離れた範囲なら、全部に戻して `None`。
     pub fn scope_find_to_selection(&mut self) -> Option<String> {
         let (top, bottom) = (self.selection.top_left(), self.selection.bottom_right());
@@ -9635,7 +9635,7 @@ mod tests {
         document.apply(extending(CursorStep::Right), normal());
         assert_eq!(
             document.scope_find_to_selection().as_deref(),
-            Some("範囲：3〜4 行目 × name〜note（2 列）")
+            Some("範囲: 3〜4 行目 × name〜note（2 列）")
         );
         let scope = document.find_scope(FindQuery::new("free", FindOptions::standard()));
         let table_rows = &rows;
@@ -9683,7 +9683,7 @@ mod tests {
         document.apply(Intent::SelectColumns, normal());
         assert_eq!(
             document.scope_find_to_selection().as_deref(),
-            Some("範囲：name")
+            Some("範囲: name")
         );
         let scope = document.find_scope(FindQuery::new("free", FindOptions::standard()));
         let source = |index: usize| ["1", "free", "free"].get(index).map(|v| String::from(*v));
@@ -9692,7 +9692,7 @@ mod tests {
         document.apply(extending(CursorStep::Right), normal());
         assert_eq!(
             document.scope_find_to_selection().as_deref(),
-            Some("範囲：name〜note（2 列）")
+            Some("範囲: name〜note（2 列）")
         );
         document.apply(moving(CursorStep::Down), normal());
         assert_eq!(document.scope_find_to_selection(), None);
@@ -10049,7 +10049,7 @@ mod tests {
         assert_eq!(document.totals, SelectionTotals::Truncated);
         assert_eq!(
             document.right_status(),
-            "長い行の全体を読めないため、合計を出せません"
+            "長い行の全体を読めないので、合計を出せません"
         );
         document.count_totals(
             0,
@@ -10169,7 +10169,7 @@ mod tests {
         );
         assert_eq!(
             document.right_status(),
-            "合計を計算しています 0%（Esc で止める）"
+            "合計を計算しています 0%（Esc でやめる）"
         );
         let total = MAX_TOTAL_ROWS + 1;
         document.totals_report(SelectionTotals::Counting(JobProgress::new(
@@ -10179,7 +10179,7 @@ mod tests {
         )));
         assert_eq!(
             document.right_status(),
-            "合計を計算しています 49%（Esc で止める）"
+            "合計を計算しています 49%（Esc でやめる）"
         );
         // 数えている間の Esc は止めさせる。
         assert_eq!(
@@ -10187,14 +10187,14 @@ mod tests {
             DocumentEffect::StopTotals
         );
         document.totals_report(SelectionTotals::Stopped);
-        assert_eq!(document.right_status(), "合計を止めました");
+        assert_eq!(document.right_status(), "合計の計算をやめました");
         // 止めた後の Esc と、遅れて来た知らせは何もしない。
         assert_eq!(
             document.apply(Intent::Cancel, normal()),
             DocumentEffect::Stay
         );
         document.totals_report(SelectionTotals::Counted(SelectionStats::empty()));
-        assert_eq!(document.right_status(), "合計を止めました");
+        assert_eq!(document.right_status(), "合計の計算をやめました");
     }
 
     /// 見出しと 99 行の本体（索引を作り終えた）。
@@ -10560,9 +10560,7 @@ mod tests {
         assert_eq!(document.editor().unwrap().surface(), EditSurface::Pane);
         assert_eq!(caret_fills(&document), 1);
         let frame = document.frame(window, palette());
-        assert!(
-            all_texts(&frame).contains(&"直している · Enter 確定 · Alt+Enter 改行 · Esc やめる")
-        );
+        assert!(all_texts(&frame).contains(&"編集中 · Enter 確定 · Alt+Enter 改行 · Esc やめる"));
         document.apply(Intent::Type('9'), window);
         document.apply(Intent::BreakLine, window);
         document.apply(Intent::Type('x'), window);
@@ -11263,7 +11261,7 @@ mod tests {
         assert_eq!(document.apply(Intent::Copy, window), DocumentEffect::Stay);
         assert_eq!(
             document.right_status(),
-            "離れた範囲は、行か列が揃っていないとコピーできません"
+            "離れた範囲は、行か列がそろっていないとコピーできません"
         );
     }
 
@@ -13122,7 +13120,7 @@ mod tests {
         document.apply(Intent::RemoveColumns, normal());
         text_at(
             &document.frame(normal(), palette()),
-            "すべての列は消せません",
+            "列を全部は消せません（1 列は残してください）",
         );
         document.apply(Intent::Undo, normal());
         reread(&mut document, &three_rows());
@@ -13887,7 +13885,7 @@ mod tests {
         let frame = document.frame(normal(), palette());
         text_at(
             &frame,
-            "書き出しました（UTF-8 · カンマ · CRLF · 引用符 要るときだけ） · 今のファイルはそのままです",
+            "書き出しました（UTF-8 · カンマ · CRLF · 引用符 必要なときだけ）· 今のファイルはそのままです",
         );
         text_at(&frame, "● e.csv — NeNe Ledger");
     }
@@ -14018,7 +14016,7 @@ mod tests {
         let frame = document.frame(normal(), palette());
         text_at(
             &frame,
-            "2 行目 · 1 列目 の「𠮷」U+20BB7 は UTF-8 で表せないので保存できませんでした（この字のセル 2 · 直してから Ctrl+S · 直した値は残っています）",
+            "2 行目 · 1 列目 の「𠮷」U+20BB7 は UTF-8 で表せないので保存できませんでした（この字のセル 2 · 字を替えてから Ctrl+S · 直した値は残っています）",
         );
     }
 
@@ -14791,7 +14789,7 @@ mod tests {
         assert!(document.editing_cell().is_some(), "読めなければ欄を戻す");
         assert!(document.edits().is_empty());
 
-        // 離れた範囲：先に (0,0)〜(1,0)、次に Ctrl+クリックで (0,1)〜(1,1) を選んで打つと、書くのは後の範囲。
+        // 離れた範囲: 先に (0,0)〜(1,0)、次に Ctrl+クリックで (0,1)〜(1,1) を選んで打つと、書くのは後の範囲。
         let mut ranges = indexed_editable();
         ranges.apply(
             Intent::Move {
@@ -15375,7 +15373,7 @@ mod tests {
         assert!(document.live_cut().is_none());
         text_at(
             &document.frame(normal(), palette()),
-            "1 行 × 2 列を動かしました",
+            "1 行 × 2 列を移しました",
         );
         document.apply(Intent::Undo, normal());
         assert!(document.edits().is_empty());
@@ -15674,8 +15672,9 @@ mod tests {
         ));
         let says = |frame: &Frame| {
             frame.commands().iter().any(|command| match command {
-                DrawCommand::Text { text, .. } => text
-                    .contains("3 行目（3 列・見出しは 2 列 · Ctrl+Shift+P「余計なセル」で消せる）"),
+                DrawCommand::Text { text, .. } => text.contains(
+                    "3 行目（3 列・見出しは 2 列 · Ctrl+Shift+P「余計なセル」で消せます）",
+                ),
                 DrawCommand::Fill { .. }
                 | DrawCommand::Line { .. }
                 | DrawCommand::TextSpan { .. } => false,
@@ -15806,14 +15805,14 @@ mod tests {
         }
         assert_eq!(
             document.replace_guide().as_deref(),
-            Some("該当する行は見つかりませんでした")
+            Some("列の数が違う行は見つかりませんでした")
         );
         // 見出しが無ければ比べられない。
         let mut plain = indexed_editable();
         assert_eq!(plain.find_ragged(true), DocumentEffect::Stay);
         assert_eq!(
             plain.replace_guide().as_deref(),
-            Some("見出しの列数が不明です")
+            Some("見出しの列の数が分かりません")
         );
     }
 
@@ -16335,7 +16334,7 @@ mod tests {
         many.replace_counted(prepared);
         text_at(
             &many.frame(normal(), palette()),
-            "100 万セルを越えるので置き換えませんでした（範囲や条件を狭めてください）",
+            "100 万セルを超えるので置き換えませんでした（範囲や条件を狭めてください）",
         );
     }
 
@@ -16411,7 +16410,7 @@ mod tests {
         assert_eq!(document.find(broken.clone(), true), DocumentEffect::Stay);
         text_at(
             &document.frame(normal(), palette()),
-            "正規表現の式が読めないので探しませんでした（Alt+R で文字どおりに）",
+            "正規表現の式を読めないので探しませんでした（Alt+R で文字どおりに）",
         );
         assert_eq!(
             document.replace_one(broken.clone(), "x"),

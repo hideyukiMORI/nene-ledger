@@ -18,15 +18,15 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::DisplayLanguage => "表示言語",
         Word::Close(CloseWord::Unsaved) => "変えた所が保存されていません。閉じる前に保存しますか？",
         Word::Close(CloseWord::ChangedOutside) => {
-            "ファイルが外から変わりました。編集した表を別名で保存しますか？"
+            "ファイルが外で変わりました。編集した表を、名前を付けて保存しますか？"
         }
         Word::Close(CloseWord::UnreadableSource) => {
-            "古い原本を読めません。編集を捨てて読み直しますか？"
+            "ファイルが外で変わり、開いたときの内容を読めなくなりました。編集を捨てて読み直しますか？"
         }
         Word::Close(CloseWord::Save) => "保存して閉じる (S)",
         Word::Close(CloseWord::Discard) => "保存しないで閉じる (D)",
         Word::Close(CloseWord::Cancel) => "やめる (Esc)",
-        Word::Close(CloseWord::SaveAs) => "別名で保存 (S)",
+        Word::Close(CloseWord::SaveAs) => "名前を付けて保存 (S)",
         Word::Close(CloseWord::Reload) => "捨てて読み直す (D)",
         Word::Split(SplitKind::Literal) => "文字どおり",
         Word::Split(SplitKind::Pattern) => "正規表現",

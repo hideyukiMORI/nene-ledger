@@ -21,9 +21,9 @@ pub enum PaletteAspectWord {
     Quoting,
     /// `見出しの行`（候補の呼び名）。
     HeaderRow,
-    /// `閉じない引用符の読み方`（候補の呼び名）。
+    /// `閉じていない引用符の読み方`（候補の呼び名）。
     UnclosedQuote,
-    /// `多くの道具の標準`。
+    /// `多くのソフトの標準`。
     NoteUtf8,
     /// `Excel で開ける UTF-8`。
     NoteUtf8Bom,

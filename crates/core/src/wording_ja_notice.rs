@@ -19,7 +19,7 @@ use crate::notice_word::NoticeWord;
 /// 語 `word` の日本語の型紙。
 pub(crate) const fn text(word: NoticeWord) -> &'static str {
     match word {
-        NoticeWord::SettingsUnsaved => "設定を保存できませんでした（この起動の間だけ有効）",
+        NoticeWord::SettingsUnsaved => "設定を保存できませんでした（この起動の間だけ有効です）",
         NoticeWord::Find(word) => find(word),
         NoticeWord::Replace(word) => replace(word),
         NoticeWord::Paste(word) => paste(word),
@@ -47,11 +47,11 @@ const fn find(word: NoticeFindWord) -> &'static str {
         NoticeFindWord::Failed => "ファイルを読めなかったので、探すのをやめました",
         NoticeFindWord::NothingToRepeat => "続けて探すものがありません（Ctrl+F で探す）",
         NoticeFindWord::BrokenPattern => {
-            "正規表現の式が読めないので探しませんでした（Alt+R で文字どおりに）"
+            "正規表現の式を読めないので探しませんでした（Alt+R で文字どおりに）"
         }
-        NoticeFindWord::EditedStructure => "未保存の変更があります。保存後に検査し直します",
-        NoticeFindWord::NoRagged => "該当する行は見つかりませんでした",
-        NoticeFindWord::NoShape => "見出しの列数を確定できないため、列の数を比べられません",
+        NoticeFindWord::EditedStructure => "変えた所があります。保存した後に検査し直します",
+        NoticeFindWord::NoRagged => "列の数が違う行は見つかりませんでした",
+        NoticeFindWord::NoShape => "見出しの列の数が決まらないので、列の数を比べられません",
         NoticeFindWord::NoUnclosedQuote => {
             "閉じていない引用符は見つかっていません（索引を作り終えると分かります）"
         }
@@ -64,7 +64,7 @@ const fn replace(word: NoticeReplaceWord) -> &'static str {
         NoticeReplaceWord::Replaced => "{0} セルを置き換えました{1}（Ctrl+Z で戻す）",
         NoticeReplaceWord::NothingToReplace => "置き換えるセルがありませんでした{0}",
         NoticeReplaceWord::TooMany => {
-            "100 万セルを越えるので置き換えませんでした（範囲や条件を狭めてください）"
+            "100 万セルを超えるので置き換えませんでした（範囲や条件を狭めてください）"
         }
         NoticeReplaceWord::Changed => {
             "数えている間に表が変わったので置き換えませんでした（もう一度数えてください）"
@@ -94,7 +94,7 @@ const fn paste(word: NoticePasteWord) -> &'static str {
             "表の終わりを越えるかもしれないので、行を数え終えてから貼ってください（今は見えている所までしか数えていません）"
         }
         NoticePasteWord::Pasted => "{0} 行 × {1} 列を貼りました",
-        NoticePasteWord::Moved => "{0} 行 × {1} 列を動かしました",
+        NoticePasteWord::Moved => "{0} 行 × {1} 列を移しました",
         NoticePasteWord::AddedColumns => "{0}（{1} 列を足しました）",
         NoticePasteWord::AddedRows => "{0}（{1} 行を足しました）",
         NoticePasteWord::AddedBoth => "{0}（{1} 行と {2} 列を足しました）",
@@ -109,8 +109,10 @@ const fn copy(word: NoticeCopyWord) -> &'static str {
             "{0} 行 × {1} 列をコピーしました（うち {2} 行は 1 MiB で切り詰めた値）"
         }
         NoticeCopyWord::TooLarge => "選択が大きすぎるのでコピーしませんでした",
-        NoticeCopyWord::LooksBinary => "文字のファイルではないようです（NUL のバイトがある）",
-        NoticeCopyWord::RangesNotAligned => "離れた範囲は、行か列が揃っていないとコピーできません",
+        NoticeCopyWord::LooksBinary => "文字のファイルではないようです（NUL のバイトがあります）",
+        NoticeCopyWord::RangesNotAligned => {
+            "離れた範囲は、行か列がそろっていないとコピーできません"
+        }
         NoticeCopyWord::AwaitsIndex => {
             "ファイルの終わりまでの行を数え終えてからコピーしてください（索引を作っています）"
         }
@@ -128,7 +130,7 @@ const fn view(word: NoticeViewWord) -> &'static str {
         NoticeViewWord::Frozen => "左の {0} 列を固定しました（横に動いても残ります）",
         NoticeViewWord::NewWindowFailed => "新しい表の窓を開けませんでした",
         NoticeViewWord::NoFileChooser => {
-            "ここではファイルを選ぶ画面が出せません。開くファイルは窓に落とすか、起動のときに渡してください"
+            "ここではファイルを選ぶ画面を出せません。開くファイルは窓に落とすか、起動のときに渡してください"
         }
     }
 }
@@ -141,21 +143,21 @@ const fn edit(word: NoticeEditWord) -> &'static str {
         NoticeEditWord::NothingToUndo => "元に戻すものがありません",
         NoticeEditWord::NothingToRedo => "やり直すものがありません",
         NoticeEditWord::CutRecord => {
-            "1 MiB で切り詰めた行のセルは直せません（行の全体を読めないので、保存で元に戻せない）"
+            "1 MiB で切り詰めた行のセルは直せません（行の全体を読めないので、正しく保存できません）"
         }
         NoticeEditWord::MissingCell => "この行には、この列のセルがありません",
         NoticeEditWord::NoHeaderToRename => {
             "見出しの行が無いので、列の名前を直せません（パレットの「見出しの行を選ぶ…」で決められます）"
         }
-        NoticeEditWord::TrimNoShape => "見出しの列数を確定できないため、余計なセルを比べられません",
-        NoticeEditWord::TrimNone => "この行に見出しより後ろのセルはありません",
+        NoticeEditWord::TrimNoShape => "見出しの列の数が決まらないので、余計なセルを比べられません",
+        NoticeEditWord::TrimNone => "この行に、見出しの列より右へはみ出したセルはありません",
         NoticeEditWord::Trimmed => {
-            "見出しより後ろのセル {0} 個を消しました（Ctrl+Z で戻す · 保存で行が短くなります）"
+            "見出しの列より右のセル {0} 個を消しました（Ctrl+Z で戻す · 保存で行が短くなります）"
         }
         NoticeEditWord::ReadOnlyOn => "読み取り専用にしました（表を変える操作はしません）",
         NoticeEditWord::ReadOnlyOff => "読み取り専用を外しました",
         NoticeEditWord::ReadOnlyRefused => {
-            "読み取り専用です。直すには Ctrl+Shift+P の「読み取り専用を切り替える」で外します"
+            "読み取り専用です。直すには Ctrl+Shift+P の「読み取り専用を切り替える」で外してください"
         }
         NoticeEditWord::OpenedLocked => {
             "ほかのアプリ（Excel など）が開いているので、読み取り専用で開きました"
@@ -176,10 +178,10 @@ const fn save(word: NoticeSaveWord) -> &'static str {
         NoticeSaveWord::SavedArranged => "保存しました（{0} セル · 行と列の並びも · {1} のまま）",
         NoticeSaveWord::SavedPlain => "保存しました",
         NoticeSaveWord::Unrepresentable => {
-            "{0} の「{1}」U+{2} は {3} で表せないので保存できませんでした（直してから Ctrl+S · 直した値は残っています）"
+            "{0} の「{1}」U+{2} は {3} で表せないので保存できませんでした（字を替えてから Ctrl+S · 直した値は残っています）"
         }
         NoticeSaveWord::UnrepresentableMany => {
-            "{0} の「{1}」U+{2} は {3} で表せないので保存できませんでした（この字のセル {4} · 直してから Ctrl+S · 直した値は残っています）"
+            "{0} の「{1}」U+{2} は {3} で表せないので保存できませんでした（この字のセル {4} · 字を替えてから Ctrl+S · 直した値は残っています）"
         }
     }
 }
@@ -198,20 +200,20 @@ const fn save_problem(word: NoticeSaveProblemWord) -> &'static str {
         }
         NoticeSaveProblemWord::HardLinked => "ハードリンクのあるファイルなので保存しませんでした",
         NoticeSaveProblemWord::NoSpace => {
-            "保存先の空きが足りないので保存しませんでした（要る {0}・空き {1}）"
+            "保存先の空きが足りないので保存しませんでした（必要 {0}・空き {1}）"
         }
         NoticeSaveProblemWord::Interrupted => {
-            "置き換えが途中で止まりました。新しい内容は同じフォルダの .nene-ledger-*.tmp に残しました"
+            "保存の途中で、ファイルの入れ替えが止まりました。新しい内容は同じフォルダの .nene-ledger-*.tmp に残っています"
         }
         NoticeSaveProblemWord::Unplannable => "書き換えた行を読めないので保存できませんでした",
         NoticeSaveProblemWord::Cancelled => "保存をやめました。ファイルは元のままです",
         NoticeSaveProblemWord::Untitled => {
-            "新しい表にはまだファイルがありません。Ctrl+Shift+S で名前を付けて保存します"
+            "新しい表にはまだファイルがありません。Ctrl+Shift+S で名前を付けて保存してください"
         }
         NoticeSaveProblemWord::Other => "保存できませんでした",
         NoticeSaveProblemWord::Kept => "{0}（直した値は残っています）",
         NoticeSaveProblemWord::KeptLocked => {
-            "{0}（直した値は残っています · 閉じてから Ctrl+S · 別名は Ctrl+Shift+S）"
+            "{0}（直した値は残っています · そのアプリを閉じてから Ctrl+S · 名前を付けて保存は Ctrl+Shift+S）"
         }
         NoticeSaveProblemWord::Bytes => "{0} バイト",
     }
@@ -221,34 +223,34 @@ const fn save_problem(word: NoticeSaveProblemWord) -> &'static str {
 const fn reading(word: NoticeReadingWord) -> &'static str {
     match word {
         NoticeReadingWord::NeedsFile => {
-            "新しい表は読み方を変えられません（名前を付けて保存してから）"
+            "新しい表は読み方を変えられません（名前を付けて保存してからにしてください）"
         }
         NoticeReadingWord::NeedsSave => {
-            "変えた所がある間は読み方を変えられません（先に Ctrl+S で保存）"
+            "変えた所がある間は読み方を変えられません（先に Ctrl+S で保存してください）"
         }
         NoticeReadingWord::MemoryChanged => {
-            "原本が変わったため、記憶した読み方を使わず自動判別しました"
+            "ファイルが変わっていたので、覚えていた読み方を使わず、自動で判別しました"
         }
         NoticeReadingWord::MemoryUnavailable => {
-            "読み方の記憶を読めなかったため、自動判別しました（設定は変更しません）"
+            "覚えていた読み方を読めなかったので、自動で判別しました（設定は変えていません）"
         }
         NoticeReadingWord::MemoryUnsaved => {
-            "読み方を記憶できませんでした（表の操作は完了しています）"
+            "読み方を覚えられませんでした（表の操作は済んでいます）"
         }
         NoticeReadingWord::BothUnsure => {
-            "文字コード・方言に確信なし（{0} で開いた）· Ctrl+Shift+P →「文字コード」/「判別」"
+            "文字コードと区切りの判別が確かではありません（{0} で開きました）· 選び直すのは Ctrl+Shift+P →「文字コード」/「判別」"
         }
         NoticeReadingWord::EncodingUnsure => {
-            "文字コードに確信なし（{0} で開いた）· Ctrl+Shift+P →「文字コード」で選び直す"
+            "文字コードの判別が確かではありません（{0} で開きました）· 選び直すのは Ctrl+Shift+P →「文字コード」"
         }
         NoticeReadingWord::QuotingUnsure => {
-            "{0}は確か。引用の読み方が決まらない（{1} で開いた・{2} もありうる）· 選び直すのは Ctrl+Shift+P →「判別」"
+            "{0}は確かです。引用符の扱いが決まりません（{1} で開きました・{2} もありえます）· 選び直すのは Ctrl+Shift+P →「判別」"
         }
         NoticeReadingWord::DialectUnsureRival => {
-            "判別に確信なし（{0} で開いた・{1} もありうる）· 選び直すのは Ctrl+Shift+P →「判別」"
+            "区切りと引用符の判別が確かではありません（{0} で開きました・{1} もありえます）· 選び直すのは Ctrl+Shift+P →「判別」"
         }
         NoticeReadingWord::DialectUnsure => {
-            "判別に確信なし（{0} で開いた）· 選び直すのは Ctrl+Shift+P →「判別」"
+            "区切りと引用符の判別が確かではありません（{0} で開きました）· 選び直すのは Ctrl+Shift+P →「判別」"
         }
         NoticeReadingWord::DialectName => "{0}・{1}",
     }
@@ -263,8 +265,8 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
         NoticeRowsWord::Removed => "{0} 行を消しました（Ctrl+Z で戻す）",
         NoticeRowsWord::Undone => "元に戻しました（{0} 行）",
         NoticeRowsWord::Redone => "やり直しました（{0} 行）",
-        NoticeRowsWord::Unread => "行を読めなかったので、操作を中止しました",
-        NoticeRowsWord::TooMany => "行が多すぎるため、この操作はできません（{0} 行まで）",
+        NoticeRowsWord::Unread => "行を読めなかったので、操作をやめました",
+        NoticeRowsWord::TooMany => "行が多すぎるので、この操作はできません（{0} 行まで）",
         NoticeRowsWord::AwaitIndex => {
             "表の末尾は、行の数が分かってから扱えます（索引を作っています）"
         }
@@ -281,7 +283,7 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
         NoticeColumnsWord::Reordered => {
             "入れ替えた列が離れているので足し消しできません（先に「列の並びを元に戻す」）"
         }
-        NoticeColumnsWord::KeepOne => "すべての列は消せません",
+        NoticeColumnsWord::KeepOne => "列を全部は消せません（1 列は残してください）",
         NoticeColumnsWord::Moved => "{0} 列を移しました（Ctrl+Z で戻す）",
         NoticeColumnsWord::Duplicated => "{0} 列を複製しました（Ctrl+Z で戻す）",
         NoticeColumnsWord::AwaitIndex => {
@@ -298,7 +300,7 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
             "つなぐ列を、続けて 2 列以上選んでください（列の見出しを押してから Shift を押しながら隣を押す）"
         }
         NoticeColumnsWord::UnreadableSplit => {
-            "分け方を読めません（区切りの字を打つ · 正規表現は切れる式 · 固定幅は 3,5 のように）"
+            "分け方を読めません（文字どおりなら区切りの字 · 正規表現なら分ける所に当たる式 · 固定幅なら 3,5 のように打ってください）"
         }
         NoticeColumnsWord::NothingSplits => {
             "その分け方では、どの行の値も分かれません（列は足していません）"
@@ -333,7 +335,7 @@ const fn outside(word: NoticeOutsideWord) -> &'static str {
 /// 書き出しの知らせ。
 const fn export(word: NoticeExportWord) -> &'static str {
     match word {
-        NoticeExportWord::Written => "書き出しました（{0}） · 今のファイルはそのままです",
+        NoticeExportWord::Written => "書き出しました（{0}）· 今のファイルはそのままです",
         NoticeExportWord::Busy => "書き出しています。終わるまで直せません",
         NoticeExportWord::Unrepresentable => {
             "{0} で表せない字のセルが {1} 個あるので、書き出しませんでした（最初のセルへ移りました）"
@@ -343,10 +345,10 @@ const fn export(word: NoticeExportWord) -> &'static str {
         }
         NoticeExportWord::Cancelled => "書き出しをやめました。書き出す先は作っていません",
         NoticeExportWord::NoSpace => {
-            "書き出す先の空きが足りないので、書き出しませんでした（要る {0}・空き {1}）"
+            "書き出す先の空きが足りないので、書き出しませんでした（必要 {0}・空き {1}）"
         }
         NoticeExportWord::Locked => {
-            "書き出す先をほかのアプリが開いているので、書き出せませんでした（閉じてからもう一度）"
+            "書き出す先をほかのアプリが開いているので、書き出せませんでした（そのアプリを閉じてから、もう一度書き出してください）"
         }
         NoticeExportWord::ChangedOutside => {
             "書き出しの間にファイルが外で変わったので、書き出しをやめました"
@@ -359,10 +361,10 @@ const fn export(word: NoticeExportWord) -> &'static str {
 /// 選んだ範囲の集計の文。
 const fn totals(word: NoticeTotalsWord) -> &'static str {
     match word {
-        NoticeTotalsWord::Counting => "合計を計算しています {0}%（Esc で止める）",
-        NoticeTotalsWord::Stopped => "合計を止めました",
+        NoticeTotalsWord::Counting => "合計を計算しています {0}%（Esc でやめる）",
+        NoticeTotalsWord::Stopped => "合計の計算をやめました",
         NoticeTotalsWord::Failed => "合計を出せませんでした",
-        NoticeTotalsWord::Truncated => "長い行の全体を読めないため、合計を出せません",
+        NoticeTotalsWord::Truncated => "長い行の全体を読めないので、合計を出せません",
         NoticeTotalsWord::RaggedHead => "列の数が違う行",
         NoticeTotalsWord::RaggedRows => "列の数が違う行 {0} を含む",
         NoticeTotalsWord::Count => "件数 {0}",
@@ -370,7 +372,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Overflow => "桁あふれ",
         NoticeTotalsWord::Average => "平均 {0}",
         NoticeTotalsWord::Range => "範囲 {0}〜{1}",
-        NoticeTotalsWord::Rewritten => "記号や指数を読んだ {0}",
+        NoticeTotalsWord::Rewritten => "記号や指数を数として読んだ {0}",
         NoticeTotalsWord::NotNumbers => "数でない {0}",
         NoticeTotalsWord::Empties => "空 {0}",
     }

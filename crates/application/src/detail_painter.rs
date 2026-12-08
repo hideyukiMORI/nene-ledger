@@ -776,7 +776,7 @@ mod tests {
         };
         assert_eq!(
             aux(Language::Japanese, "3 列目"),
-            "1,200 行目（4 列・見出しは 3 列 · Ctrl+Shift+P「余計なセル」で消せる）　3 列目　3 文字　UTF-8 で 5 バイト　→ タブ 1"
+            "1,200 行目（4 列・見出しは 3 列 · Ctrl+Shift+P「余計なセル」で消せます）　3 列目　3 文字　UTF-8 で 5 バイト　→ タブ 1"
         );
         assert_eq!(
             aux(Language::English, "Column 3"),

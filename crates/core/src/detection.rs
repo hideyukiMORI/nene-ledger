@@ -61,7 +61,7 @@ impl Detection {
             |candidate| candidate.dialect(),
         );
         // 前書き・見出し・改行は、ファイルを実際に読む方言（`best`・厳格）で切ったレコードで数える。🔴 点を付ける試し切り
-        // （`trial_dialect`・閉じない引用符を文字として読むことがある）で数えると、レコードの番号が実際の読みとずれ、
+        // （`trial_dialect`・閉じていない引用符を文字として読むことがある）で数えると、レコードの番号が実際の読みとずれ、
         // 迷子の引用符の後ろで前書きの数が表のレコードの数を超えて、表が空になる（GitHub Issue #12）。
         let records = sample_records(sample, best, complete);
         let preamble = preamble_rows(sample, &records, &best);
@@ -380,7 +380,7 @@ mod tests {
 
     #[test]
     fn tsv_with_stray_quotes_is_read_without_quoting() {
-        // 同じ切り方の候補はまとめて優先の順の代表を返す（`'` の引用は、`'` の無いこのファイルでは引用なしと同じ）。
+        // 同じ切り方の候補はまとめて優先の順の代表を返す（`'` の引用は、`'` の無いこのファイルでは引用符なしと同じ）。
         // 名前ではなく、どのセルも `"` を字のまま読むことを確かめる。
         let input = "id\tname\tnote\n1\t\"quoted start\tok\n2\t5\" disk\tok\n3\tsay \"hi\"\tok\n4\t\"x\tok\n";
         let dialect = Detection::of(input.as_bytes()).best();

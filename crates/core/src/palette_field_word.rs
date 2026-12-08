@@ -9,9 +9,9 @@ pub enum PaletteFieldWord {
     GoTo,
     /// `探す文字（Enter で次・Shift+Enter で前）`。
     Find,
-    /// `保存先のファイルの道筋（例: /srv/data/表.csv）`。
+    /// `保存先のファイルの場所と名前（例: /srv/data/表.csv）`。
     SavePath,
-    /// `書き出す先のファイルの道筋（例: /srv/data/表-書き出し.csv）`。
+    /// `書き出す先のファイルの場所と名前（例: /srv/data/表-書き出し.csv）`。
     ExportPath,
     /// `保存を続けますか（↑ ↓ で選ぶ・Enter 確定）`。
     RoundtripSave,
@@ -19,17 +19,17 @@ pub enum PaletteFieldWord {
     RoundtripExport,
     /// `書き出す形式を選ぶ（↑ ↓ で行 · ← → で値）`。
     Export,
-    /// `キーか操作の名前で絞る（例: ctrl, shift, kopi-）`。
+    /// `キーか操作の名前で絞る（例: ctrl, shift, コピー）`。
     Keys,
     /// `このアプリについて（Esc で閉じる）`。
     About,
     /// `問題の一覧（Enter で最初の行へ）`。
     Problems,
-    /// `文字コードの問題（Enter で移動・Esc で中止）`。
+    /// `文字コードの問題（Enter で移動・Esc でやめる）`。
     EncodingIssues,
     /// `配色の名前を英字で（例: solarized）`。
     Themes,
-    /// `英字で絞る（例: tab, comma）。上から判別の点数の順`。
+    /// `英字で絞る（例: tab, comma）。上から確からしい順`。
     Candidates,
 }
 

@@ -66,7 +66,7 @@ pub enum CommandId {
     ChooseDelimiter,
     /// 引用符の扱いを選んで開き直す。
     ChooseQuoting,
-    /// 閉じない引用符の読み方を選んで開き直す（ADR 0018 の決定 3・OPEN-15・GitHub Issue #511）。
+    /// 閉じていない引用符の読み方を選んで開き直す（ADR 0018 の決定 3・OPEN-15・GitHub Issue #511）。
     ChooseUnclosedQuote,
     /// 見出しの行を選ぶ。
     ChooseHeader,
@@ -763,7 +763,7 @@ impl CommandId {
             Self::ChooseEncoding => &["エンコード", "文字化け", "シフトJIS", "ユニコード"],
             Self::ChooseDelimiter => &["区切り文字", "カンマ", "タブ", "セパレータ"],
             Self::ChooseQuoting => &["ダブルクォート", "クォート", "エスケープ"],
-            Self::ChooseUnclosedQuote => &["壊れた行", "閉じていない", "引用符が閉じない"],
+            Self::ChooseUnclosedQuote => &["壊れた行", "引用符が閉じない"],
             Self::ChooseHeader => &["ヘッダー", "列名"],
             // 「並べ替え」は行の並べ替え（ソート・まだ無い）と取り違えるので言い換えにしない（GitHub Issue #426）。
             Self::MoveColumnsLeft | Self::MoveColumnsRight | Self::ResetColumns => &["列の移動"],
@@ -1064,7 +1064,7 @@ mod tests {
         (CommandId::Replace, "置き換える（探して）"),
         (CommandId::NextRaggedRow, "次の問題の行へ"),
         (CommandId::PreviousRaggedRow, "前の問題の行へ"),
-        (CommandId::EncodingIssues, "文字コードの問題一覧…"),
+        (CommandId::EncodingIssues, "文字コードの問題の一覧…"),
         (CommandId::Problems, "問題の一覧…"),
         (CommandId::GoToUnclosedQuote, "閉じていない引用符の行へ飛ぶ"),
         (CommandId::Undo, "元に戻す"),
@@ -1119,7 +1119,7 @@ mod tests {
         (CommandId::ChooseQuoting, "引用符の扱いを選んで開き直す…"),
         (
             CommandId::ChooseUnclosedQuote,
-            "閉じない引用符の読み方を選んで開き直す…",
+            "閉じていない引用符の読み方を選んで開き直す…",
         ),
         (CommandId::ChooseHeader, "見出しの行を選ぶ…"),
         (CommandId::ZoomIn, "文字を大きくする"),

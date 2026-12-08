@@ -414,7 +414,7 @@ mod tests {
         );
         assert_eq!(
             mark_legend(Language::Japanese, "\u{a0}\u{200b}\u{7}"),
-            "␣ 詰めない空白 1・¦ 幅の無い字 1・· 制御文字 1"
+            "␣ 改行しない空白 1・¦ 幅の無い字 1・· 制御文字 1"
         );
     }
 

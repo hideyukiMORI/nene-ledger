@@ -11,7 +11,7 @@ pub enum PaletteExportWord {
     Pipe,
     /// `カンマ`。
     Comma,
-    /// `要るときだけ`。
+    /// `必要なときだけ`。
     AsNeeded,
     /// `すべてのセル`。
     AllCells,

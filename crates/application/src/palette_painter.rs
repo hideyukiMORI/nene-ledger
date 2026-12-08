@@ -1416,15 +1416,19 @@ mod tests {
             assert!(layout.panel().origin().y() + layout.panel().size().height() <= size.height());
             let commands = palette.paint(window, colors(), DetailPane::Open);
             let shown = texts(&commands);
-            assert!(shown.contains(&"置換候補「～」U+FF5E · 写像差"));
+            assert!(shown.contains(&"置き換えの候補「～」U+FF5E · 受け取る側で変わりうる字"));
             assert!(shown.iter().any(|text| text.contains("同じ意味か")));
             if size.height() >= 480 {
-                assert!(shown.iter().any(|text| text.contains("保存前に再検査")));
+                assert!(
+                    shown
+                        .iter()
+                        .any(|text| text.contains("保存の前にもう一度検査"))
+                );
             }
             assert!(
                 shown
                     .iter()
-                    .any(|text| text.contains("Ctrl+C は候補コピー"))
+                    .any(|text| text.contains("Ctrl+C で候補をコピー"))
             );
             assert!(shown.contains(&"Enter で移動"));
         }
@@ -1510,7 +1514,7 @@ mod tests {
             palette.handle(Intent::Type(character), 0);
         }
         let nothing = palette.paint(view(), colors(), DetailPane::Closed);
-        assert!(texts(&nothing).contains(&"“esczz” に合うキーは無い"));
+        assert!(texts(&nothing).contains(&"「esczz」に合うキーはありません"));
     }
 
     #[test]
@@ -1521,7 +1525,7 @@ mod tests {
         }
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let shown = texts(&commands);
-        assert!(shown.contains(&"“xyz” に合う操作は無い"));
+        assert!(shown.contains(&"「xyz」に合う操作はありません"));
         assert!(shown.contains(&"0 / 60") && shown.contains(&"xyz"));
         assert!(fills(&commands, colors().selection()).is_empty());
     }
@@ -1535,7 +1539,11 @@ mod tests {
         assert!(second.origin().y() > find.origin().y() + find.size().height() - 1);
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let shown = texts(&commands);
-        assert_eq!(&shown[..4], &["探す", "tok", "置換後", "東京"], "{shown:?}");
+        assert_eq!(
+            &shown[..4],
+            &["探す", "tok", "置き換え後", "東京"],
+            "{shown:?}"
+        );
         assert!(
             shown.contains(&"大小を区別") && shown.contains(&"Alt+C"),
             "{shown:?}"
@@ -1809,7 +1817,7 @@ mod tests {
         assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
     }
 
-    /// 判別の候補の段（カンマ 87%・6 列が今の読み方、タブ・引用なし 12%・1 列）。
+    /// 判別の候補の段（カンマ 87%・6 列が今の読み方、タブ・引用符なし 12%・1 列）。
     fn candidate_palette() -> CommandPalette {
         use nene_ledger_core::delimiter::Delimiter;
         use nene_ledger_core::dialect::Dialect;
@@ -1830,11 +1838,11 @@ mod tests {
         let mut palette = candidate_palette();
         let commands = palette.paint(view(), colors(), DetailPane::Open);
         let shown = texts(&commands);
-        assert!(shown.contains(&"英字で絞る（例: tab, comma）。上から判別の点数の順"));
+        assert!(shown.contains(&"英字で絞る（例: tab, comma）。上から確からしい順"));
         assert!(shown.contains(&"2 / 2"));
         assert!(shown.contains(&"カンマ区切り・\"\" で引用符（RFC 4180）"));
         assert!(shown.contains(&"今の読み方 · 87% · 6 列"));
-        assert!(shown.contains(&"タブ区切り・引用なし"));
+        assert!(shown.contains(&"タブ区切り・引用符なし"));
         assert!(shown.contains(&"12% · 1 列"));
         assert!(shown.contains(
             &"Enter で開き直す · Esc で戻す · 試し中: カンマ区切り・\"\" で引用符（RFC 4180）"
@@ -1843,7 +1851,7 @@ mod tests {
             palette.handle(Intent::Type(character), 0);
         }
         let nothing = palette.paint(view(), colors(), DetailPane::Open);
-        assert!(texts(&nothing).contains(&"“zz” に合う候補は無い"));
+        assert!(texts(&nothing).contains(&"「zz」に合う候補はありません"));
     }
 
     #[test]
@@ -1905,9 +1913,7 @@ mod tests {
         assert!(field.starts_with('…'));
         assert!(field.chars().count() < deep.chars().count());
         assert!(
-            shown.contains(
-                &"Enter で、この道筋に名前を付けて保存する（方言と文字コードは今のまま）"
-            )
+            shown.contains(&"Enter で、この場所と名前で保存する（区切りと文字コードは今のまま）")
         );
         let short = CommandPalette::open_save_as(String::from("/tmp/a.csv"));
         assert!(texts(&short.paint(view(), colors(), DetailPane::Closed)).contains(&"/tmp/a.csv"));
@@ -1924,7 +1930,7 @@ mod tests {
         let empty = palette.paint(view(), colors(), DetailPane::Closed);
         let shown = texts(&empty);
         assert!(shown.contains(&"字の数をカンマで並べる（例: 3,5,2）"));
-        assert!(shown.contains(&"Enter で右に列を足す（元の列は残る）· Tab で分け方：固定幅"));
+        assert!(shown.contains(&"Enter で右に列を足す（元の列は残る）· Tab で分け方: 固定幅"));
         assert!(shown.contains(&"打つと、見えている行の分け方をここに見せます"));
         palette.insert_text("2");
         palette.set_preview(vec![String::from("2026 → 20 ｜ 26")]);
@@ -1963,7 +1969,7 @@ mod tests {
             "改行",
             "LF",
             "引用符",
-            "要るときだけ",
+            "必要なときだけ",
             "この形式で書き出す…",
             "Enter か ← → で値を替える · 今のファイルは変えません",
         ] {
@@ -1972,7 +1978,7 @@ mod tests {
         let target = CommandPalette::open_export_to(String::from("/tmp/a.csv"), format);
         assert!(
             texts(&target.paint(view(), colors(), DetailPane::Closed)).contains(
-                &"Enter で書き出す（Shift_JIS（CP932） · カンマ · LF · 引用符 要るときだけ）"
+                &"Enter で書き出す（Shift_JIS（CP932） · カンマ · LF · 引用符 必要なときだけ）"
             )
         );
     }
@@ -1987,7 +1993,7 @@ mod tests {
         let shown_encodings = encodings.paint(view(), colors(), DetailPane::Closed);
         let texts_now = texts(&shown_encodings);
         assert!(
-            texts_now.contains(&"今の読み方 · 多くの道具の標準"),
+            texts_now.contains(&"今の読み方 · 多くのソフトの標準"),
             "{texts_now:?}"
         );
         assert!(texts_now.contains(&"英字で絞る（例: sjis, utf8）"));
