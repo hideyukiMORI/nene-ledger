@@ -19,10 +19,13 @@ use nene_ledger_application::settings_port::SettingsPort;
 use nene_ledger_application::theme_state::ThemeState;
 use nene_ledger_application::theme_step::ThemeStep;
 use nene_ledger_application::zoom_level::ZoomLevel;
+use nene_ledger_core::failure_start_word::FailureStartWord;
 use nene_ledger_core::find_options::FindOptions;
 use nene_ledger_core::language::Language;
 use nene_ledger_core::language_choice::LanguageChoice;
 use nene_ledger_core::theme_choice::ThemeChoice;
+
+use crate::failure_text;
 
 /// 起動をまたいで残す見た目。設定（application）と、今の配色と、書く先（adapters-x11）を結ぶだけ（ARC-006）。
 ///
@@ -42,23 +45,24 @@ impl Preferences {
     /// 設定を読み、OS の明暗と高コントラストを 1 度観測して配色を決める（ADR 0012 の決定 5・A11Y-02）。`override_theme` は `--theme` の指定で、
     /// この起動の間だけ設定より優先する（設定は変えない）。設定を読めなければ初期値で始め、利用者に知らせる文を返す。
     pub(crate) fn load(override_theme: Option<ThemeState>) -> (Self, Option<String>) {
-        let (settings, store, warning) = match SettingsStore::in_config_directory() {
+        let observed_language = display_language::read();
+        let (settings, store, problem) = match SettingsStore::in_config_directory() {
             Ok(store) => match store.load() {
                 Ok(settings) => (settings, Some(store), None),
                 Err(failure) => (
                     Settings::initial(),
                     None,
-                    Some(format!(
-                        "設定を読めなかったので既定で開く（設定のファイルは書き換えない）: {failure:?}"
-                    )),
+                    Some((FailureStartWord::SettingsUnreadable, format!("{failure:?}"))),
                 ),
             },
             Err(failure) => (
                 Settings::initial(),
                 None,
-                Some(format!("設定の置き場が無いので保存しない: {failure:?}")),
+                Some((FailureStartWord::NoSettingsPlace, format!("{failure:?}"))),
             ),
         };
+        let language = settings.language().resolve(observed_language);
+        let warning = problem.map(|(word, detail)| failure_text::start(language, word, &[&detail]));
         let theme = override_theme.unwrap_or_else(|| {
             ThemeState::of(
                 settings
@@ -66,17 +70,26 @@ impl Preferences {
                     .resolve(appearance::read(), appearance::high_contrast()),
             )
         });
-        let observed_language = display_language::read();
         (
             Self {
                 settings,
                 theme,
-                language: settings.language().resolve(observed_language),
+                language,
                 observed_language,
                 store,
             },
             warning,
         )
+    }
+
+    /// 窓を出す前（設定をまだ結んでいない所）で失敗の文を出すための表示言語。設定の希望を読み、OS の言語で解く
+    /// （[`Self::load`] と同じ解き方）。設定を読めなければ OS の言語。
+    pub(crate) fn startup_language() -> Language {
+        let settings = SettingsStore::in_config_directory()
+            .ok()
+            .and_then(|store| store.load().ok())
+            .unwrap_or_else(Settings::initial);
+        settings.language().resolve(display_language::read())
     }
 
     /// 今の配色。

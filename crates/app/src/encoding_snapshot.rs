@@ -1,5 +1,6 @@
 //! 文字コード検査が借りる現在表。差分の写しはページ間で共有し、原本の印は毎回照合する。
 
+use crate::failure_text;
 use crate::reader::Reader;
 use crate::scan_lookup::ScanLookup;
 use nene_ledger_application::added_row_shape::AddedRowShape;
@@ -16,6 +17,8 @@ use nene_ledger_application::write_kind::WriteKind;
 use nene_ledger_core::cell_edits::CellEdits;
 use nene_ledger_core::cell_value::CellValue;
 use nene_ledger_core::column_order::ColumnOrder;
+use nene_ledger_core::failure_check_word::FailureCheckWord;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::row_order::RowOrder;
 use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_scan::decoding::decode_into;
@@ -40,18 +43,22 @@ pub(crate) struct EncodingSnapshot {
     edits: CellEdits,
     shape: AddedRowShape,
     target: EncodingTarget,
+    /// 検査を始めたときの表示言語（裏の仕事の失敗の文に使う・ADR 0011）。
+    language: Language,
 }
 
 impl EncodingSnapshot {
     pub(crate) fn capture(
         reader: &Reader,
         changes: TableChanges<'_>,
-        target: EncodingTarget,
+        (target, language): (EncodingTarget, Language),
     ) -> Result<Self, EncodingCheckFailure> {
         let snapshot = Self {
             source: reader.source_copy().map_err(|_failure| {
-                EncodingCheckFailure::Read(String::from(
-                    "原本を読み取れませんでした。一覧を開き直してください",
+                EncodingCheckFailure::Read(failure_text::check(
+                    language,
+                    FailureCheckWord::SourceUnreadableReopen,
+                    &[],
                 ))
             })?,
             index: reader.index_copy(),
@@ -63,9 +70,15 @@ impl EncodingSnapshot {
             edits: changes.edits().clone(),
             shape: changes.shape(),
             target,
+            language,
         };
         snapshot.check_source()?;
         Ok(snapshot)
+    }
+
+    /// 検査を始めたときの表示言語。
+    pub(crate) fn language(&self) -> Language {
+        self.language
     }
 
     pub(crate) fn matches(&self, reader: &Reader) -> bool {
@@ -170,7 +183,7 @@ impl EncodingSnapshot {
             ),
             |issue| collector.add(issue),
         )
-        .map_err(|failure| inspection_failure(&failure))?;
+        .map_err(|failure| inspection_failure(&failure, self.language))?;
         Ok(())
     }
 
@@ -196,22 +209,24 @@ fn inspection_failure(
     failure: &nene_ledger_application::save_plan_failure::SavePlanFailure<
         nene_ledger_scan::scan_failure::ScanFailure,
     >,
+    language: Language,
 ) -> EncodingCheckFailure {
     use nene_ledger_application::save_plan_failure::SavePlanFailure;
     let message = match failure {
         SavePlanFailure::Stopped => return EncodingCheckFailure::Cancelled,
-        SavePlanFailure::TooLong(row) => format!(
-            "原本の{}行目が読み取り上限を超えたため、全体を検査できませんでした",
-            row.saturating_add(1)
+        SavePlanFailure::TooLong(row) => failure_text::check(
+            language,
+            FailureCheckWord::RowTooLong,
+            &[&row.saturating_add(1).to_string()],
         ),
         SavePlanFailure::Lookup(_) | SavePlanFailure::Missing(_) => {
-            String::from("原本を読み取れませんでした。読み直して再検査してください")
+            failure_text::check(language, FailureCheckWord::SourceUnreadableReload, &[])
         }
         SavePlanFailure::Unwritable { .. }
         | SavePlanFailure::Unordered { .. }
         | SavePlanFailure::UnwritableAdded { .. }
         | SavePlanFailure::Unsupported => {
-            String::from("表の値を検査できませんでした。一覧を開き直してください")
+            failure_text::check(language, FailureCheckWord::ValuesFailed, &[])
         }
     };
     EncodingCheckFailure::Read(message)
@@ -266,7 +281,10 @@ mod tests {
         EncodingSnapshot::capture(
             &reader,
             changes,
-            EncodingTarget::new(kind, TextEncoding::ShiftJis),
+            (
+                EncodingTarget::new(kind, TextEncoding::ShiftJis),
+                Language::Japanese,
+            ),
         )
         .unwrap()
     }
@@ -354,8 +372,10 @@ mod tests {
         snapshot.edits = CellEdits::empty();
         assert_eq!(
             run(snapshot),
-            Err(EncodingCheckFailure::Read(String::from(
-                "原本の1行目が読み取り上限を超えたため、全体を検査できませんでした"
+            Err(EncodingCheckFailure::Read(failure_text::check(
+                Language::Japanese,
+                FailureCheckWord::RowTooLong,
+                &["1"],
             )))
         );
     }
@@ -385,7 +405,10 @@ mod tests {
         let snapshot = EncodingSnapshot::capture(
             &reader,
             changes,
-            EncodingTarget::new(WriteKind::Export, TextEncoding::ShiftJis),
+            (
+                EncodingTarget::new(WriteKind::Export, TextEncoding::ShiftJis),
+                Language::Japanese,
+            ),
         )
         .unwrap();
         std::fs::write(&path, b"outside,change,has,more,bytes\n").unwrap();

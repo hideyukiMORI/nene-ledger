@@ -4,6 +4,11 @@ use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
+use nene_ledger_core::desktop_word::DesktopWord;
+use nene_ledger_core::language::Language;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
+
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::UI::Controls::Dialogs::{
     GetOpenFileNameW, GetSaveFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR,
@@ -24,20 +29,25 @@ const PATH_LIMIT: usize = 32_768;
     unsafe_code,
     reason = "RS-010: Win32 の GetOpenFileNameW を呼ぶ（ADR 0002 の 4）"
 )]
-pub fn choose_file() -> Option<PathBuf> {
+pub fn choose_file(language: Language) -> Option<PathBuf> {
     let mut buffer = vec![0_u16; PATH_LIMIT];
+    let filter = wide(&format!(
+        "{} (*.csv;*.tsv;*.txt)\0*.csv;*.tsv;*.txt\0{} (*.*)\0*.*\0",
+        word(language, DesktopWord::FilterTables),
+        word(language, DesktopWord::FilterAll),
+    ));
+    let title = wide(word(language, DesktopWord::OpenTitle));
     let mut dialog = OPENFILENAMEW {
         lStructSize: u32::try_from(size_of::<OPENFILENAMEW>()).ok()?,
-        lpstrFilter: w!(
-            "CSV・TSV・テキスト (*.csv;*.tsv;*.txt)\0*.csv;*.tsv;*.txt\0すべてのファイル (*.*)\0*.*\0"
-        ),
+        lpstrFilter: PCWSTR(filter.as_ptr()),
         lpstrFile: PWSTR(buffer.as_mut_ptr()),
         nMaxFile: u32::try_from(buffer.len()).ok()?,
-        lpstrTitle: w!("開くファイルを選ぶ — NeNe Ledger"),
+        lpstrTitle: PCWSTR(title.as_ptr()),
         Flags: OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST,
         ..OPENFILENAMEW::default()
     };
-    // SAFETY: dialog はこの関数の局所で、選んだ道を buffer（長さ nMaxFile）に書く。どちらも呼び出しの間生きている。
+    // SAFETY: dialog はこの関数の局所で、選んだ道を buffer（長さ nMaxFile）に書く。種類の名前 filter（ヌル 2 つで終わる）と
+    // 題 title（ヌルで終わる）も局所。どれも呼び出しの間生きている。
     let chosen = unsafe { GetOpenFileNameW(&raw mut dialog) }.as_bool();
     chosen.then(|| path_in(&buffer)).flatten()
 }
@@ -46,23 +56,37 @@ pub fn choose_file() -> Option<PathBuf> {
 /// 既にあるファイルを選べば、OS の画面が上書きしてよいかを尋ねる（`OFN_OVERWRITEPROMPT`・決定 5）。やめれば `None`。
 /// 拡張子を打たなければ `.csv` を付ける。
 #[must_use]
-pub fn choose_save_file(folder: Option<&Path>, name: &str) -> Option<PathBuf> {
-    save_dialog(folder, name, w!("名前を付けて保存 — NeNe Ledger"))
+pub fn choose_save_file(folder: Option<&Path>, name: &str, language: Language) -> Option<PathBuf> {
+    save_dialog(folder, name, (language, DesktopWord::SaveAsTitle))
 }
 
 /// 「書き出す先」の画面で、書き出す先を選ばせる（ADR 0036 の決定 2）。受け方は [`choose_save_file`] と同じ。
 #[must_use]
-pub fn choose_export_file(folder: Option<&Path>, name: &str) -> Option<PathBuf> {
-    save_dialog(folder, name, w!("書き出す先 — NeNe Ledger"))
+pub fn choose_export_file(
+    folder: Option<&Path>,
+    name: &str,
+    language: Language,
+) -> Option<PathBuf> {
+    save_dialog(folder, name, (language, DesktopWord::ExportTitle))
 }
 
-/// 保存先を選ばせる OS の画面（題名 `title`）。
+/// 保存先を選ばせる OS の画面（題名は言語 `language` の語 `title`）。
 #[expect(
     unsafe_code,
     reason = "RS-010: Win32 の GetSaveFileNameW を呼ぶ（ADR 0002 の 4・ADR 0028 の決定 4）"
 )]
-fn save_dialog(folder: Option<&Path>, name: &str, title: PCWSTR) -> Option<PathBuf> {
+fn save_dialog(
+    folder: Option<&Path>,
+    name: &str,
+    (language, title): (Language, DesktopWord),
+) -> Option<PathBuf> {
     let mut buffer = vec![0_u16; PATH_LIMIT];
+    let filter = wide(&format!(
+        "CSV (*.csv)\0*.csv\0{} (*.tsv;*.txt)\0*.tsv;*.txt\0{} (*.*)\0*.*\0",
+        word(language, DesktopWord::FilterTsvText),
+        word(language, DesktopWord::FilterAll),
+    ));
+    let title = wide(word(language, title));
     for (slot, unit) in buffer.iter_mut().zip(name.encode_utf16()) {
         *slot = unit;
     }
@@ -75,9 +99,7 @@ fn save_dialog(folder: Option<&Path>, name: &str, title: PCWSTR) -> Option<PathB
     });
     let mut dialog = OPENFILENAMEW {
         lStructSize: u32::try_from(size_of::<OPENFILENAMEW>()).ok()?,
-        lpstrFilter: w!(
-            "CSV (*.csv)\0*.csv\0TSV・テキスト (*.tsv;*.txt)\0*.tsv;*.txt\0すべてのファイル (*.*)\0*.*\0"
-        ),
+        lpstrFilter: PCWSTR(filter.as_ptr()),
         lpstrFile: PWSTR(buffer.as_mut_ptr()),
         nMaxFile: u32::try_from(buffer.len()).ok()?,
         lpstrInitialDir: initial
@@ -86,15 +108,25 @@ fn save_dialog(folder: Option<&Path>, name: &str, title: PCWSTR) -> Option<PathB
         // 持ち主は今の窓（画面を出している間は押せなくなる・閉じられない）。
         // SAFETY: 呼んだスレッドの今の窓を尋ねるだけ。
         hwndOwner: unsafe { GetActiveWindow() },
-        lpstrTitle: title,
+        lpstrTitle: PCWSTR(title.as_ptr()),
         lpstrDefExt: w!("csv"),
         Flags: OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
         ..OPENFILENAMEW::default()
     };
     // SAFETY: dialog はこの関数の局所。初めの名前と選んだ道は buffer（長さ nMaxFile・ヌルで終わる）、初めのフォルダは
-    // initial（ヌルで終わる）。どれも呼び出しの間生きている。
+    // initial（ヌルで終わる）、種類の名前は filter（ヌル 2 つで終わる）、題は title（ヌルで終わる）。どれも呼び出しの間生きている。
     let chosen = unsafe { GetSaveFileNameW(&raw mut dialog) }.as_bool();
     chosen.then(|| path_in(&buffer)).flatten()
+}
+
+/// OS の画面に渡す語を、言語 `language` の文言の表から引く（ADR 0011）。
+fn word(language: Language, word: DesktopWord) -> &'static str {
+    wording::text(language, Word::Desktop(word))
+}
+
+/// `text` を、ヌルで終わる UTF-16 にする（種類の名前は中にヌルを含み、終わりのヌルと合わせて 2 つで終わる）。
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(core::iter::once(0_u16)).collect()
 }
 
 /// 画面が `buffer` に書いた道（最初のヌルまで）。

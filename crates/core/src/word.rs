@@ -2,6 +2,8 @@
 
 use crate::close_word::CloseWord;
 use crate::command_word::CommandWord;
+use crate::desktop_word::DesktopWord;
+use crate::failure_word::FailureWord;
 use crate::notice_word::NoticeWord;
 use crate::palette_word::PaletteWord;
 use crate::split_kind::SplitKind;
@@ -31,4 +33,8 @@ pub enum Word {
     Table(TableWord),
     /// パレット（見出し・欄の案内・段の文）。
     Palette(PaletteWord),
+    /// 失敗の文（メッセージの窓・端末・検査の一覧）。
+    Failure(FailureWord),
+    /// OS の画面に渡す語と、まだファイルの無い表の名前。
+    Desktop(DesktopWord),
 }

@@ -4,6 +4,7 @@ use crate::close_word::CloseWord;
 use crate::split_kind::SplitKind;
 use crate::word::Word;
 use crate::wording_es_commands;
+use crate::wording_es_failure;
 use crate::wording_es_notice;
 use crate::wording_es_palette;
 use crate::wording_es_status;
@@ -37,5 +38,7 @@ pub(crate) const fn text(word: Word) -> &'static str {
         Word::Notice(word) => wording_es_notice::text(word),
         Word::Table(word) => wording_es_table::text(word),
         Word::Palette(word) => wording_es_palette::text(word),
+        Word::Failure(word) => wording_es_failure::text(word),
+        Word::Desktop(word) => wording_es_failure::desktop(word),
     }
 }

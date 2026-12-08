@@ -8,14 +8,18 @@ use nene_ledger_application::format_summary::FormatSummary;
 use nene_ledger_application::notice::Notice;
 use nene_ledger_application::reading_doubt::ReadingDoubt;
 use nene_ledger_core::binary_sniff::looks_binary;
+use nene_ledger_core::desktop_word::DesktopWord;
 use nene_ledger_core::detecting::READ_LIMIT;
 use nene_ledger_core::detection::Detection;
 use nene_ledger_core::dialect::Dialect;
 use nene_ledger_core::encoding_guess::EncodingGuess;
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::line_ending_counts::LineEndingCounts;
 use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::text_format::TextFormat;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 use nene_ledger_scan::block_size::BlockSize;
 use nene_ledger_scan::scan_failure::ScanFailure;
 use nene_ledger_scan::source::Source;
@@ -107,8 +111,11 @@ pub(crate) fn title_of(path: &Path) -> String {
     format!("{name} — NeNe Ledger")
 }
 
-/// 新しい表の題名（ADR 0028）。
-pub(crate) const BLANK_TITLE: &str = "無題 — NeNe Ledger";
+/// 新しい表の題名（ADR 0028）。「無題」は言語 `language` の文言の表から引く（ADR 0011）。
+pub(crate) fn blank_title(language: Language) -> String {
+    let untitled = wording::text(language, Word::Desktop(DesktopWord::Untitled));
+    format!("{untitled} — NeNe Ledger")
+}
 
 /// 新しい表の読み方。BOM 付きの UTF-8・カンマ・RFC 4180 の引用（ADR 0028 の決定 3）。改行は、内訳が空なので
 /// 足した行の書き方の既定の CRLF になる（`Document::changes`）。
@@ -202,6 +209,13 @@ fn after_bom<'sample>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_title_of_a_new_table_follows_the_display_language() {
+        assert_eq!(blank_title(Language::Japanese), "無題 — NeNe Ledger");
+        assert_eq!(blank_title(Language::English), "Untitled — NeNe Ledger");
+        assert_eq!(blank_title(Language::Korean), "제목 없음 — NeNe Ledger");
+    }
     use nene_ledger_core::quoting::Quoting;
     use std::path::PathBuf;
 

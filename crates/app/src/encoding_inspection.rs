@@ -1,12 +1,15 @@
 //! 検査セッションとページ要求の所有者。保存先と続行許可は保持しない。
 
 use crate::encoding_snapshot::EncodingSnapshot;
+use crate::failure_text;
 use crate::reader::Reader;
 use nene_ledger_application::encoding_page::EncodingPage;
 use nene_ledger_application::encoding_page_request::EncodingPageRequest;
 use nene_ledger_application::encoding_target::EncodingTarget;
 use nene_ledger_application::table_changes::TableChanges;
 use nene_ledger_application::wakeup::Wakeup;
+use nene_ledger_core::failure_check_word::FailureCheckWord;
+use nene_ledger_core::language::Language;
 use nene_ledger_store::encoding_check_failure::EncodingCheckFailure;
 use nene_ledger_store::encoding_check_job::EncodingCheckJob;
 use std::sync::Arc;
@@ -26,12 +29,17 @@ impl EncodingInspection {
         (number, revision): (u64, u64),
         reader: &Reader,
         (changes, target): (TableChanges<'_>, EncodingTarget),
+        language: Language,
     ) -> Result<Self, EncodingCheckFailure> {
         Ok(Self {
             number,
             revision,
             request: 0,
-            snapshot: Arc::new(EncodingSnapshot::capture(reader, changes, target)?),
+            snapshot: Arc::new(EncodingSnapshot::capture(
+                reader,
+                changes,
+                (target, language),
+            )?),
             job: None,
         })
     }
@@ -51,7 +59,11 @@ impl EncodingInspection {
     ) -> Result<(), EncodingCheckFailure> {
         self.cancel();
         self.request = self.request.checked_add(1).ok_or_else(|| {
-            EncodingCheckFailure::Read(String::from("検査要求の番号が上限に達しました"))
+            EncodingCheckFailure::Read(failure_text::check(
+                self.snapshot.language(),
+                FailureCheckWord::NumberExhausted,
+                &[],
+            ))
         })?;
         let snapshot = Arc::clone(&self.snapshot);
         self.job = Some(EncodingCheckJob::spawn(
@@ -83,16 +95,22 @@ impl EncodingInspection {
 }
 
 /// 読み取り専用の検査を完了できなかった理由。
-pub(crate) fn failure_message(failure: EncodingCheckFailure) -> String {
+pub(crate) fn failure_message(failure: EncodingCheckFailure, language: Language) -> String {
     match failure {
-        EncodingCheckFailure::Cancelled => String::from("検査を中止しました"),
+        EncodingCheckFailure::Cancelled => {
+            failure_text::check(language, FailureCheckWord::Cancelled, &[])
+        }
         EncodingCheckFailure::ChangedOutside => {
-            String::from("原本が変わりました。読み直して再検査してください")
+            failure_text::check(language, FailureCheckWord::SourceChanged, &[])
         }
         EncodingCheckFailure::Read(message) => message,
-        EncodingCheckFailure::Spawn(kind) => format!("検査を始められませんでした: {kind:?}"),
+        EncodingCheckFailure::Spawn(kind) => failure_text::check(
+            language,
+            FailureCheckWord::NotStarted,
+            &[&format!("{kind:?}")],
+        ),
         EncodingCheckFailure::Panicked => {
-            String::from("検査を完了できませんでした。一覧を開き直してください")
+            failure_text::check(language, FailureCheckWord::Incomplete, &[])
         }
     }
 }

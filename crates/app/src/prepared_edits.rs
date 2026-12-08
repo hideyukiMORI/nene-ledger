@@ -132,7 +132,7 @@ fn ending_of(
             .record(number)
             .map_err(|failure| SaveFailure::Unplannable(format!("{failure:?}")))?
             .map(|record| record.record().terminator())
-            .ok_or_else(|| SaveFailure::Unplannable(String::from("保存する行がありません"))),
+            .ok_or_else(|| SaveFailure::Unplannable(String::from("MissingRecord"))),
     }
 }
 

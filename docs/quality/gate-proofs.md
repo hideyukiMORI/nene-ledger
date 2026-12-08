@@ -2525,3 +2525,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 1 回目の試行は、02 で 2 度押しした場所が違い、03 で Alt+K と Enter を打たなかったので、02〜04 が広い範囲で違って見えた。画面の作りの違いではなく操作の違いと目で確かめ、起動し直して同じ操作でやり直した結果が上。
 - 終わりに窓を `CloseMainWindow` で閉じ、この場所の exe のプロセスが 0・見本の SHA-256 が同じであることを見た。Ctrl+F と Alt+K は窓を前面にして送った（施主の画面で一瞬前に出る）。
 - 確かめていないこと：日本語以外の言語の画面を掲載に使うこと、ほかの倍率と配色、Partner Center が画像を受け取るか。
+
+## 210. 失敗の文と Windows のファイルを選ぶ画面を文言の表へ移す（2026-12-08・GitHub Issue #810）
+
+- LANG-01・FR-034・ARC-001・RS-002・QLT-012/013・ADR0011（実装補足）。core に 46 語（語は 574 個）。app の `saving.rs`・`main.rs`・`viewer.rs`・`encoding_inspection.rs`・`encoding_snapshot.rs`・`preferences.rs`・`opening.rs` と ui-win32 の `desktop.rs` から、利用者に出る日本語の文字列が無くなった（残るのは測定用の `--dump` の注意と `--find` の出力）。
+- 試験：core 331（全部の語が 6 言語にあり・穴の番号が日本語と同じ・失敗の文に日本語をそのまま写した行が無い）、app 134（保存の失敗の文が言語で替わり数が穴に入る・無題の題・書き出しの名前）、application 672。`make test-windows` は core 331・application 672・ui-win32 25・app 135 ほか全部成功。`make lint`・`make lint-windows`・`make conformance`（694 ファイル）・`make doc-check` 成功。抑制・ゲートの緩和は無い。
+- 端末（Linux・設定の `language` を 6 通り）：無いファイルを開くと 6 言語の文が出て、末尾に `Open(NotFound)` が括弧で付く。無い配色の名前でも 6 言語の文が出る。
+- Windows の実機（release の exe・専用の設定）：`language = en` で Ctrl+O の画面の題が `Open — NeNe Ledger`、Ctrl+Shift+S が `Save As — NeNe Ledger`。`language = ko` でも題が替わることを字数で見た（WSL の端末が韓国語を `?` に化かすので、字そのものは読めていない）。画面はやめて閉じ、窓は通常の終了。
+- 日本語の文は 3 つの人物設定の監修（読み取りだけの 3 席）の指摘を入れた。ほかの 5 言語の新しい 46 語は、母語の人物設定の目も通していない（このセッションが書いた）。
+- 確かめていないこと：Windows のメッセージの窓に出た文を目で読むこと（文を作る経路は端末と同じ）、ファイルの種類の名前を画面で読むこと、簡体字・繁体字・スペイン語の Windows の画面、包み（MSIX）の中での表示。機能の状態は変えていない。

@@ -54,7 +54,9 @@ mod tests {
     use super::*;
     use crate::close_word::CloseWord;
     use crate::command_word::CommandWord;
+    use crate::desktop_word::DesktopWord;
     use crate::edit_command_word::EditCommandWord;
+    use crate::failure_word::FailureWord;
     use crate::file_command_word::FileCommandWord;
     use crate::find_command_word::FindCommandWord;
     use crate::help_command_word::HelpCommandWord;
@@ -77,6 +79,8 @@ mod tests {
         all.extend(PaletteWord::all().into_iter().map(Word::Palette));
         all.extend(TableWord::all().into_iter().map(Word::Table));
         all.extend(NoticeWord::all().into_iter().map(Word::Notice));
+        all.extend(FailureWord::all().into_iter().map(Word::Failure));
+        all.extend(DesktopWord::ALL.map(Word::Desktop));
         all.extend(FileCommandWord::ALL.map(|word| Word::Command(CommandWord::File(word))));
         all.extend(FindCommandWord::ALL.map(|word| Word::Command(CommandWord::Find(word))));
         all.extend(EditCommandWord::ALL.map(|word| Word::Command(CommandWord::Edit(word))));
@@ -157,6 +161,22 @@ mod tests {
                     opens,
                     "{language:?} {word:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn a_failure_sentence_is_translated_in_every_language() {
+        // 失敗の文と OS の画面の語（GitHub Issue #810）に、日本語の文をそのまま写した行が無い。
+        // 製品の名前だけの語・拡張子の並びのように、どの言語でも同じになる語は無い。
+        let all = FailureWord::all()
+            .into_iter()
+            .map(Word::Failure)
+            .chain(DesktopWord::ALL.map(Word::Desktop));
+        for word in all {
+            let japanese = text(Language::Japanese, word);
+            for language in Language::ALL.into_iter().skip(1) {
+                assert_ne!(text(language, word), japanese, "{language:?} {word:?}");
             }
         }
     }
