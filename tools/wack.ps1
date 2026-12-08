@@ -18,6 +18,12 @@ if ($LASTEXITCODE -ne 0) { throw "appcert test が失敗した（終了コード
 [xml]$xml = Get-Content $report
 $result = $xml.REPORT.OVERALL_RESULT
 "総合: $result"
-$xml.REPORT.REQUIREMENTS.REQUIREMENT.TEST | Where-Object { $_.RESULT -ne 'PASS' } |
-  ForEach-Object { "  $($_.RESULT): $($_.NAME)" }
+# RESULT は CDATA を持つ要素なので、文字列と比べる前に中の文を取り出す（要素のまま比べると全部の検査が出る）。
+foreach ($test in $xml.SelectNodes('/REPORT/REQUIREMENTS/REQUIREMENT/TEST')) {
+  $outcome = $test.SelectSingleNode('RESULT').InnerText.Trim()
+  if ($outcome -eq 'PASS') { continue }
+  $kind = if ($test.GetAttribute('OPTIONAL') -eq 'TRUE') { '任意の検査' } else { '必須の検査' }
+  "  ${outcome}: $($test.GetAttribute('NAME'))（$kind）"
+  foreach ($message in $test.SelectNodes('MESSAGES/MESSAGE')) { "    $($message.GetAttribute('TEXT'))" }
+}
 "報告: $report"

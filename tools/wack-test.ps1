@@ -10,7 +10,8 @@ $cases = @(
     @{ Name = 'test-fails'; Reset = 0; Test = 9; Xml = '<REPORT><OVERALL_RESULT>PASS</OVERALL_RESULT></REPORT>'; Write = $true; Success = $false },
     @{ Name = 'missing-report'; Reset = 0; Test = 0; Xml = ''; Write = $false; Success = $false },
     @{ Name = 'broken-report'; Reset = 0; Test = 0; Xml = '<REPORT'; Write = $true; Success = $false },
-    @{ Name = 'valid-report'; Reset = 0; Test = 0; Xml = '<REPORT><OVERALL_RESULT>PASS</OVERALL_RESULT><REQUIREMENTS/></REPORT>'; Write = $true; Success = $true }
+    @{ Name = 'valid-report'; Reset = 0; Test = 0; Xml = '<REPORT><OVERALL_RESULT>PASS</OVERALL_RESULT><REQUIREMENTS/></REPORT>'; Write = $true; Success = $true },
+    @{ Name = 'warning-report'; Reset = 0; Test = 0; Xml = '<REPORT OVERALL_RESULT="WARNING"><REQUIREMENTS><REQUIREMENT><TEST NAME="GoodCheck" OPTIONAL="FALSE"><MESSAGES /><RESULT><![CDATA[PASS]]></RESULT></TEST><TEST NAME="WarnCheck" OPTIONAL="FALSE"><MESSAGES><MESSAGE TEXT="detail-of-warning" /></MESSAGES><RESULT><![CDATA[WARNING]]></RESULT></TEST></REQUIREMENT></REQUIREMENTS></REPORT>'; Write = $true; Success = $true; Listed = 'WARNING: WarnCheck'; Unlisted = 'GoodCheck' }
 )
 foreach ($case in $cases) {
     $dir = Join-Path $root $case.Name
@@ -35,7 +36,9 @@ foreach ($case in $cases) {
     if ((Get-FileHash -LiteralPath $old).Hash -ne $hash) { throw "$($case.Name): 過去の報告が変わった" }
     $output = Get-Content -Raw $stdout
     if (-not $case.Success -and $output -match 'PASS') { throw "$($case.Name): 失敗時にPASSを表示した" }
-    if ($case.Success -and $output -notmatch 'PASS') { throw "$($case.Name): 正常報告が表示されない" }
+    if ($case.Success -and -not $case.Listed -and $output -notmatch 'PASS') { throw "$($case.Name): 正常報告が表示されない" }
+    if ($case.Listed -and (-not $output.Contains($case.Listed) -or -not $output.Contains('detail-of-warning'))) { throw "$($case.Name): 合格でない検査とその文が表示されない" }
+    if ($case.Unlisted -and ($output.Contains($case.Unlisted) -or $output.Contains('System.Xml'))) { throw "$($case.Name): 合格した検査まで表示した" }
     $reports = @(Get-ChildItem -LiteralPath $dir -Filter 'fixture.*.wack.xml')
     if ($case.Name -eq 'reset-fails' -and $reports.Count -ne 0) { throw 'reset失敗後にtestが実行された' }
     if ($case.Success -and $reports.Count -ne 1) { throw '今回の報告が分離されていない' }

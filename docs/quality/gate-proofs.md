@@ -2549,3 +2549,11 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 包みの中での起動（`Add-AppxPackage -Register` → `Invoke-CommandInDesktopPackage`）：事前の登録 0、版 `1.0.99.0`、発行者 `CN=C37230AA-B52D-403B-9BFD-E7980F088422`、窓の題あり、6 秒後に生存、通常の終了、登録の解除後の登録 0・残ったプロセス 0、見本の SHA-256 が前後で同じ。
 - 掲載の 4 枚を同じ操作で撮り直して画素で比べた：01・04 は差なし、02 は (869,550)–(1261,566) の案内の文だけ、03 は (591,687)–(600,696) の 7 画素（最大 16/255）。02 だけを差し替えた（`d6927c512d0fc105bcfa67f949eeadf36bd2dee4cd0546e9d59e720d351cd94a`）。撮影用のプロセスは通常の終了。
 - 確かめていないこと：WACK、署名された包みからの導入、ストアの認定。機能の状態は変えていない。
+
+## 213. 1.0.0 の包みの WACK の結果と、補助スクリプトの一覧の修正（2026-12-08・GitHub Issue #816）
+
+- STORE-01・QLT-012/013・ADR0035。施主が管理者の PowerShell で `tools/wack.ps1` を、包み SHA-256 `2c673b14f9d640b139e5b87c464d5b05d54f84fca035ae54bd00252ec02cc8be` に走らせた（2026-12-08 22:05・appcert 10.0.26100.7705・`APP_TYPE` Centennial・x64）。**総合 `WARNING`。** 検査 24 のうち PASS 22・FAIL 1・WARNING 1。
+- FAIL（任意の検査）「ブロック済みの実行可能ファイル」：`kernel32.dll!CreateProcessW` への参照と、`cmd.exe` への参照。`cmd.exe` の文字列は exe の中に 2 つあり（`strings` で確認）、このリポジトリのソースには無い（`grep`）。Rust の標準ライブラリ由来。
+- WARNING（必須の検査）「DPIAwarenessValidation」：「バイナリ nene-ledger.exe を処理できませんでした」「DPI 対応ではありません」。exe にマニフェストの埋め込みが無い（`build.rs` もリソースの定義も無い）。実行時は `SetProcessDpiAwarenessContext` を呼んでいる（`crates/ui-win32/src/ui.rs`）。
+- `tools/wack.ps1`：合格でない検査だけを出すように直した。`tools/wack-test.ps1` に警告のある報告の例（`warning-report`）を足し、Windows で 6 例とも成功（合格した検査と `System.Xml` が出ないこと・合格でない検査と文が出ることを見る）。直した出し方を今回の本物の報告に当てて、上の 2 つだけが出た。appcert そのものは走らせ直していない。
+- 確かめていないこと：ストアの認定がこの 2 つをどう扱うか。署名された包みからの導入。ADR 0035 の状態と機能の状態は変えていない。
