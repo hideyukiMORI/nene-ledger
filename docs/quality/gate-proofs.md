@@ -2508,3 +2508,11 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 画面（Xvfb 1024×640・6 言語）：「このアプリについて」を開くと、直す前から英語とスペイン語と繁体字で行の右が切れていた（無保証の行の末尾・ライセンスの要旨）。要旨を 2 行に分け、3 つの行を短くして、**6 言語とも全部の行が切れずに出る**ことを見た。行の幅を機械で確かめる試験は置いていない（字体で幅が変わるため）。
 - `cargo test --locked` は core 330・application 672・app 132 件成功。`make test-windows`・`make lint`・`make lint-windows`・`make conformance`・`make doc-check`・`cargo fmt --check` の結果は下の PR。抑制・ゲートの緩和は無い。
 - 確かめていないこと：母語の人による確認・Windows の実機の画面・長くなった文が狭い窓で切れないか（幅の試験が通ることだけ）・パレットで各言語の語を IME で打って当たるか。機能の状態は変えていない。
+
+## 208. 正式の Identity で 1.0.0 の包みを作り、包みの中で起動する（2026-12-08・GitHub Issue #801）
+
+- QLT-001・QLT-013・ADR0035（決定 5）。`packaging/msix/identity.env` を Partner Center の「製品 ID」の値に替えた。production・仕様・依存・機能の状態・ゲートは変えていない。
+- `make msix`：`notices-check` と `build-windows` の後、`makepri`／`makeappx` が成功。`NeNeLedger_1.0.99.0_x64.msix`（SHA-256 `1d6fad1db2dbd83fbd7677f2b3104286b38de7090c9a6309ba893a64213ed731`・17 個）。同梱の exe は Cargo の出力と同じ（SHA-256 `c9df92a652196c9c4a5ff5e9b7e8770cfc47654e0aa30fa275883b4bf9c7bf7f`・`--version` は `NeNe Ledger 1.0.0`・main `e3dd4f7` から 2026-12-08 01:08 に構築したもの）。包みから取り出した宣言で `Identity` の `Name`・`Publisher`・`Version="1.0.99.0"` と `PublisherDisplayName`・6 つの `Resource` を見た。
+- 開発用の登録（`Add-AppxPackage -Register <layout>/AppxManifest.xml`・事前に同じ名前の登録が無いことを確認）：`PackageFullName` は `HideyukiMori.NeNeLedger_1.0.99.0_x64__3sft4ch5kzywy`。**Package Family Name が Partner Center の表示（`HideyukiMori.NeNeLedger_3sft4ch5kzywy`）と一致**した。
+- `Invoke-CommandInDesktopPackage` で専用の CSV（BOM つき UTF-8・CRLF・日本語 2 行・引用された `a,b`・頭が 0 の `001`）を開いた。窓の題は `sample.csv — NeNe Ledger`、実行の場所は layout の exe。1024×640 を PrintWindow で撮り、日本語の 2 行・`a,b`・詳細ペインの `001`・状態の行（UTF-8（BOM）・カンマ区切り・CRLF）を画像で見た。6 秒後も生きており、`CloseMainWindow` で終了、今回の登録だけを `Remove-AppxPackage` で外した。外した後の登録 0・プロセス 0・CSV の SHA-256 は前後で同じ。
+- 初回で通った。確かめていないこと：WACK（昇格が要る・施主の手番）、署名された包みの通常のインストールと更新、Partner Center が包みを受け取るか、日本語以外の表示言語での包みの中の画面、編集と保存。これは Store の認定の証拠ではない。
