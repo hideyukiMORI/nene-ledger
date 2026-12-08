@@ -1,0 +1,14 @@
+Code,Item,Category,Qty,Unit price,Ship date,Notes
+000001,Notebook A5,Office supplies,3,120,2026-12-04,"Fictional sample data.
+Leading zeros, line breaks and commas, kept exactly as written."
+000002,"Marker pen, black",Office supplies,6,140,2026-12-05,Reorder next time
+000003,Paper clips (50),Office supplies,9,160,2026-12-06,Checked
+000004,"Envelopes, long",Office supplies,12,180,2026-12-07,Reorder next time
+000005,Copy paper A4,Office supplies,15,200,2026-12-08,Reorder next time
+000006,Sticky notes,Office supplies,18,220,2026-12-09,Checked
+000007,Label sheets,Office supplies,21,240,2026-12-10,Reorder next time
+000008,"Ink, blue",Office supplies,24,260,2026-12-11,Reorder next time
+000009,"File folder, white",Office supplies,27,280,2026-12-12,Checked
+000010,Notebook B5,Office supplies,30,300,2026-12-13,Reorder next time
+000011,Clear tape,Office supplies,33,320,2026-12-14,Reorder next time
+000012,Memo pad,Office supplies,36,340,2026-12-15,Checked
