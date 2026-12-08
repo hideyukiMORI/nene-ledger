@@ -36,6 +36,25 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 
 The interface is now available in six languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish). It follows the Windows language; type "language" in the command palette to change it. Commands can be found by their names in the language shown. Added an encoding problem list with limited replacement suggestions, remembered confirmed file readings, export in another format, split and join columns, and HTML copy for spreadsheet apps. Improved value and missing-cell preservation after row/column operations, undo/redo, and cut protection when copying fails.
 
+## Product features (up to 20, 200 characters each)
+
+- Never changes values on its own (leading zeros, dates, long numbers and scientific notation stay as written)
+- On a normal save, rows untouched by edits or row/column changes are kept byte for byte
+- Shows the table right away while rows are still being counted
+- Detects the delimiter, encoding and header rows, and lets you try another reading on the spot
+- Supports Shift_JIS, UTF-8 (with or without BOM), UTF-16 and EUC-JP
+- Edit cells, add and remove rows and columns, undo and redo
+- Paste from Excel; copy as TSV and as HTML marked as text
+- Encoding check before saving, with a problem list and replacement suggestions for some characters
+- Find and replace (regular expressions; full-/half-width and kana options)
+- Before replacing everything, shows the count and conditions, and warns about cells where only part of the value changes
+- Marks rows whose column count differs from the header and jumps to them
+- Count, sum and average of the selected range
+- Command palette (find every command by its name in the language shown)
+- 125 color themes; follows the OS light/dark setting and high contrast
+- Interface in 6 languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish)
+- No network access, no account required
+
 ## Keywords (up to 7)
 
 CSV, TSV, table, editor, Shift_JIS, encoding, large files
