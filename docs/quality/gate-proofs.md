@@ -2516,3 +2516,12 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 開発用の登録（`Add-AppxPackage -Register <layout>/AppxManifest.xml`・事前に同じ名前の登録が無いことを確認）：`PackageFullName` は `HideyukiMori.NeNeLedger_1.0.99.0_x64__3sft4ch5kzywy`。**Package Family Name が Partner Center の表示（`HideyukiMori.NeNeLedger_3sft4ch5kzywy`）と一致**した。
 - `Invoke-CommandInDesktopPackage` で専用の CSV（BOM つき UTF-8・CRLF・日本語 2 行・引用された `a,b`・頭が 0 の `001`）を開いた。窓の題は `sample.csv — NeNe Ledger`、実行の場所は layout の exe。1024×640 を PrintWindow で撮り、日本語の 2 行・`a,b`・詳細ペインの `001`・状態の行（UTF-8（BOM）・カンマ区切り・CRLF）を画像で見た。6 秒後も生きており、`CloseMainWindow` で終了、今回の登録だけを `Remove-AppxPackage` で外した。外した後の登録 0・プロセス 0・CSV の SHA-256 は前後で同じ。
 - 初回で通った。確かめていないこと：WACK（昇格が要る・施主の手番）、署名された包みの通常のインストールと更新、Partner Center が包みを受け取るか、日本語以外の表示言語での包みの中の画面、編集と保存。これは Store の認定の証拠ではない。
+
+## 209. 掲載の 4 枚を 1.0.0 の画面と画素で照らす（2026-12-08・GitHub Issue #801）
+
+- QLT-001・QLT-013・ADR0035。production・仕様・依存・機能の状態・ゲートは変えていない。変えたのは `docs/store/screenshots/04.png` と記録だけ。
+- Windows の一時フォルダに専用の場所を作り、1.0.0 の exe（SHA-256 `c9df92a6…bf7f`・第 208 節と同じ）と見本 `products.csv`（SHA-256 `3b601661…517d`）と専用の設定（`version = 2`・`theme = neutral-light`・`zoom = 100`・`detail = open`）を置き、`APPDATA` をそこへ向けて起動した。施主の設定は読んでいない。操作は `tools/winui.ps1`（1366×768・品番の列の境目を 119 → 164・詳細ペインの境目を 505 → 540・備考を選んで詳細の本文を 2 度押し・Esc・Ctrl+F・「ノート」・Alt+K・Enter・Esc・「≡ 操作」）。
+- 撮った 4 枚と掲載の 4 枚の差（Pillow の `ImageChops.difference().getbbox()`）：01・02・03 は差なし。04 は (932,82)〜(1019,161) の範囲だけ（操作の数 `59 / 59` → `60 / 60` と右の帯）。04 を差し替えた（新しい SHA-256 `41c733fceaf32699560106ddc243e0be05f487bf3bb3da7a5873c6d5ca3db634`）。
+- 1 回目の試行は、02 で 2 度押しした場所が違い、03 で Alt+K と Enter を打たなかったので、02〜04 が広い範囲で違って見えた。画面の作りの違いではなく操作の違いと目で確かめ、起動し直して同じ操作でやり直した結果が上。
+- 終わりに窓を `CloseMainWindow` で閉じ、この場所の exe のプロセスが 0・見本の SHA-256 が同じであることを見た。Ctrl+F と Alt+K は窓を前面にして送った（施主の画面で一瞬前に出る）。
+- 確かめていないこと：日本語以外の言語の画面を掲載に使うこと、ほかの倍率と配色、Partner Center が画像を受け取るか。
