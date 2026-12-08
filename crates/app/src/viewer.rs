@@ -48,6 +48,8 @@ use nene_ledger_application::window_view::WindowView;
 use nene_ledger_application::zoom_level::ZoomLevel;
 use nene_ledger_core::char_advances::CharAdvances;
 use nene_ledger_core::column_split::Splitter;
+use nene_ledger_core::failure_check_word::FailureCheckWord;
+use nene_ledger_core::failure_start_word::FailureStartWord;
 use nene_ledger_core::find_query::FindQuery;
 use nene_ledger_core::header_rows::HeaderRows;
 use nene_ledger_core::language_choice::LanguageChoice;
@@ -72,6 +74,7 @@ use nene_ledger_store::save_job::SaveJob;
 
 use crate::encoding_inspection::EncodingInspection;
 use crate::exporting::start_exporting;
+use crate::failure_text;
 use crate::find_fold::FindFold;
 use crate::open_palette::OpenPalette;
 use crate::preferences::Preferences;
@@ -238,7 +241,7 @@ impl Viewer {
         #[cfg(not(windows))]
         self.document.notify(Notice::NoFileChooser);
         #[cfg(windows)]
-        if let Some(path) = nene_ledger_ui_win32::desktop::choose_file()
+        if let Some(path) = nene_ledger_ui_win32::desktop::choose_file(self.preferences.language())
             && let Err(message) = self.replace_startup_file(&path)
         {
             crate::report(&message);
@@ -248,22 +251,29 @@ impl Viewer {
     /// 入口の空表だけを取り替える。全準備が成功するまで現在の表を変えない。
     #[cfg(windows)]
     fn replace_startup_file(&mut self, path: &Path) -> Result<(), String> {
+        let language = self.preferences.language();
         let Some((start, source)) =
-            crate::prepare_file(path).map_err(|failure| crate::describe(&failure))?
+            crate::prepare_file(path).map_err(|failure| crate::describe(&failure, language))?
         else {
             return Ok(());
         };
         let wakeup = self.reader.wakeup();
         let copy = source
             .try_clone()
-            .map_err(|failure| format!("ファイルを読めなかった: {failure:?}"))?;
+            .map_err(|failure| crate::describe(&crate::OpenFailure::Scan(failure), language))?;
         let job = IndexJob::spawn(
             copy,
             start.format,
             nene_ledger_scan::block_size::BlockSize::MEBIBYTE,
             wakeup.clone(),
         )
-        .map_err(|failure| format!("索引の仕事を始められなかった: {failure:?}"))?;
+        .map_err(|failure| {
+            failure_text::start(
+                language,
+                FailureStartWord::IndexFailed,
+                &[&format!("{failure:?}")],
+            )
+        })?;
         let reader = Reader::new((source, start.path, start.stamp), start.format, wakeup);
         let mut document = start.document;
         document.set_detail(self.preferences.settings().detail());
@@ -345,7 +355,7 @@ impl Viewer {
     }
 
     fn saving_failed(&mut self, failure: &SavingFailure) {
-        warn(&describe(failure));
+        warn(&describe(failure, self.preferences.language()));
         self.document
             .save_failed(problem_of(failure, self.reader.format().encoding()));
         self.check_outside();
@@ -355,7 +365,8 @@ impl Viewer {
     /// 「ファイルを開く」画面、X11 は選ぶ画面が無いので知らせる。
     fn open_chosen_file(&mut self) {
         #[cfg(windows)]
-        if let Some(path) = nene_ledger_ui_win32::desktop::choose_file() {
+        if let Some(path) = nene_ledger_ui_win32::desktop::choose_file(self.preferences.language())
+        {
             Session::open_files(self, &[path.to_string_lossy().into_owned()]);
         }
         #[cfg(not(windows))]
@@ -369,7 +380,11 @@ impl Viewer {
         #[cfg(not(windows))]
         let opened = nene_ledger_adapters_x11::new_window::open_new_window();
         if let Err(failure) = opened {
-            warn(&format!("新しい表の窓を開けなかった: {failure:?}"));
+            warn(&failure_text::start(
+                self.preferences.language(),
+                FailureStartWord::NewWindowFailed,
+                &[&format!("{failure:?}")],
+            ));
             self.document.notify(Notice::NewWindowFailed);
         }
     }
@@ -379,8 +394,9 @@ impl Viewer {
     fn choose_save_target(&mut self) {
         #[cfg(windows)]
         {
-            let (folder, name) = suggested_target(self.reader.path());
-            match nene_ledger_ui_win32::desktop::choose_save_file(folder, &name) {
+            let language = self.preferences.language();
+            let (folder, name) = suggested_target(self.reader.path(), language);
+            match nene_ledger_ui_win32::desktop::choose_save_file(folder, &name, language) {
                 Some(path) => self.start_saving_as(&path),
                 None => self.document.save_as_cancelled(),
             }
@@ -388,7 +404,7 @@ impl Viewer {
         #[cfg(not(windows))]
         {
             let colors = self.preferences.theme().palette();
-            let initial = suggested_entry(self.reader.path());
+            let initial = suggested_entry(self.reader.path(), self.preferences.language());
             self.palette = Some(self.opened(CommandPalette::open_save_as(initial), colors));
         }
     }
@@ -425,8 +441,12 @@ impl Viewer {
     #[cfg(windows)]
     fn choose_export_target(&mut self, format: ExportFormat, view: WindowView) {
         self.palette = None;
-        let (folder, name) = suggested_export_target(self.reader.path(), format.extension());
-        if let Some(path) = nene_ledger_ui_win32::desktop::choose_export_file(folder, &name) {
+        let language = self.preferences.language();
+        let (folder, name) =
+            suggested_export_target(self.reader.path(), format.extension(), language);
+        if let Some(path) =
+            nene_ledger_ui_win32::desktop::choose_export_file(folder, &name, language)
+        {
             self.start_exporting(&path, format, view);
         }
     }
@@ -435,7 +455,11 @@ impl Viewer {
     #[cfg(not(windows))]
     fn choose_export_target(&mut self, format: ExportFormat, _view: WindowView) {
         let colors = self.preferences.theme().palette();
-        let initial = suggested_export_entry(self.reader.path(), format.extension());
+        let initial = suggested_export_entry(
+            self.reader.path(),
+            format.extension(),
+            self.preferences.language(),
+        );
         self.palette = Some(self.opened(CommandPalette::open_export_to(initial, format), colors));
     }
 
@@ -478,7 +502,7 @@ impl Viewer {
 
     /// 書き出せなかった理由を知らせる。表せない字のあるセルがあったなら、最初のセルへ移る（ADR 0036 の決定 5）。
     fn export_failed(&mut self, failure: &SavingFailure, format: ExportFormat, view: WindowView) {
-        warn(&describe(failure));
+        warn(&describe(failure, self.preferences.language()));
         let (notice, first) = export_notice_of(failure, format.encoding());
         let moved = self.document.export_failed(notice, first, view);
         let _clipboard = self.effect(moved);
@@ -519,6 +543,7 @@ impl Viewer {
             (number, self.document.content_revision()),
             &self.reader,
             (self.document.changes(), target),
+            self.preferences.language(),
         );
         match inspection {
             Ok(inspection) => {
@@ -557,8 +582,10 @@ impl Viewer {
         let current = inspection.is_current(key, &self.reader);
         let source = inspection.check_source();
         if !current {
-            self.encoding_failed(EncodingCheckFailure::Read(String::from(
-                "表が変わりました。一覧を開き直してください",
+            self.encoding_failed(EncodingCheckFailure::Read(failure_text::check(
+                self.preferences.language(),
+                FailureCheckWord::TableChanged,
+                &[],
             )));
             return false;
         }
@@ -571,7 +598,8 @@ impl Viewer {
 
     fn encoding_failed(&mut self, failure: EncodingCheckFailure) {
         self.inspection = None;
-        let message = crate::encoding_inspection::failure_message(failure);
+        let message =
+            crate::encoding_inspection::failure_message(failure, self.preferences.language());
         if let Some(listing) = self
             .palette
             .as_mut()
@@ -599,7 +627,12 @@ impl Viewer {
         };
         let key = inspection.key();
         let checked = inspection.checked();
-        let result = inspection.take_result();
+        let language = self.preferences.language();
+        let result = inspection.take_result().map(|(received, page)| {
+            let page = page
+                .map_err(|failure| crate::encoding_inspection::failure_message(failure, language));
+            (received, page)
+        });
         if let Some(open) = self.palette.as_mut() {
             if let Some(checked) = checked
                 && let Some(listing) = open.state_mut().encoding_mut()
@@ -607,10 +640,7 @@ impl Viewer {
                 listing.progress(key, checked);
             }
             if let Some((received, page)) = result {
-                open.state_mut().complete_encoding_page(
-                    received,
-                    page.map_err(crate::encoding_inspection::failure_message),
-                );
+                open.state_mut().complete_encoding_page(received, page);
             }
         }
     }
@@ -628,8 +658,10 @@ impl Viewer {
                     self.document.mark_cut(cuts);
                 }
                 Err(failure) => {
-                    self.encoding_failed(EncodingCheckFailure::Read(format!(
-                        "行を読めませんでした: {failure:?}"
+                    self.encoding_failed(EncodingCheckFailure::Read(failure_text::check(
+                        self.preferences.language(),
+                        FailureCheckWord::RowUnreadable,
+                        &[&format!("{failure:?}")],
                     )));
                     return;
                 }
@@ -777,7 +809,7 @@ impl Viewer {
             Ok(written) => written,
             Err(failure) => {
                 let failure = SavingFailure::Save(failure);
-                warn(&describe(&failure));
+                warn(&describe(&failure, self.preferences.language()));
                 self.document
                     .save_failed(problem_of(&failure, self.reader.format().encoding()));
                 // 外からの変更で保存できなかったのなら、読み直すまで動かさない（ADR 0039）。
@@ -824,13 +856,19 @@ impl Viewer {
             }
             Err(failure) if title.is_some() => {
                 // 保存先には書けたが開けない。窓は前の原本と差分のまま（保存先を指したことにしない）。
-                warn(&format!(
-                    "名前を付けて保存した後に開けなかった: {failure:?}"
+                warn(&failure_text::start(
+                    self.preferences.language(),
+                    FailureStartWord::ReopenAfterSaveAsFailed,
+                    &[&format!("{failure:?}")],
                 ));
                 self.document.reopen_failed_after_save_as();
             }
             Err(failure) => {
-                warn(&format!("保存した後に開き直せなかった: {failure:?}"));
+                warn(&failure_text::start(
+                    self.preferences.language(),
+                    FailureStartWord::ReopenAfterSaveFailed,
+                    &[&format!("{failure:?}")],
+                ));
                 let _reread = self.document.saved(prepared);
                 self.document.notify(Notice::ReopenFailed);
             }
@@ -2191,8 +2229,10 @@ impl Session for Viewer {
             #[cfg(not(windows))]
             let opened = nene_ledger_adapters_x11::new_window::open_file_window(path.as_ref());
             if let Err(failure) = opened {
-                warn(&format!(
-                    "落としたファイルの窓を開けなかった: {path}: {failure:?}"
+                warn(&failure_text::start(
+                    self.preferences.language(),
+                    FailureStartWord::DroppedWindowFailed,
+                    &[path, &format!("{failure:?}")],
                 ));
                 self.document.notify(Notice::NewWindowFailed);
             }

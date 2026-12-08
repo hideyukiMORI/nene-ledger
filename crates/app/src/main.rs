@@ -11,6 +11,7 @@ mod encoding_candidates;
 mod encoding_inspection;
 mod encoding_snapshot;
 mod exporting;
+mod failure_text;
 mod file_locations;
 #[cfg(test)]
 mod find_cancellation_tests;
@@ -48,6 +49,9 @@ use std::process::ExitCode;
 use nene_ledger_application::about_line::AboutLine;
 use nene_ledger_application::file_stamp::FileStamp;
 use nene_ledger_application::theme_state::ThemeState;
+use nene_ledger_core::failure_save_word::FailureSaveWord;
+use nene_ledger_core::failure_start_word::FailureStartWord;
+use nene_ledger_core::language::Language;
 use nene_ledger_scan::source::Source;
 
 use crate::open_failure::OpenFailure;
@@ -81,7 +85,7 @@ fn main() -> ExitCode {
         ) {
             Ok(()) => ExitCode::SUCCESS,
             Err(failure) => {
-                report(&saving::describe(&failure));
+                report(&saving::describe(&failure, startup_language()));
                 ExitCode::FAILURE
             }
         };
@@ -90,9 +94,10 @@ fn main() -> ExitCode {
     let (theme, rest) = match arguments.as_slice() {
         [flag, name, rest @ ..] if flag == "--theme" => {
             let Some(theme) = name.to_str().and_then(ThemeState::named) else {
-                report(&format!(
-                    "配色 {} は無い（組み込みの 125 の名前から選ぶ）",
-                    name.to_string_lossy()
+                report(&failure_text::start(
+                    startup_language(),
+                    FailureStartWord::NoSuchTheme,
+                    &[&name.to_string_lossy()],
                 ));
                 return ExitCode::from(2_u8);
             };
@@ -143,7 +148,7 @@ fn dump_command(path: &Path) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(failure) => {
-            report(&describe(&failure));
+            report(&describe(&failure, startup_language()));
             ExitCode::FAILURE
         }
     }
@@ -164,7 +169,7 @@ fn find_command(text: &str, path: &Path) -> ExitCode {
         }
         Ok(None) => ExitCode::from(1_u8),
         Err(failure) => {
-            report(&describe(&failure));
+            report(&describe(&failure, startup_language()));
             ExitCode::FAILURE
         }
     }
@@ -177,9 +182,9 @@ fn open_and_show(path: &Path, theme: Option<ThemeState>) -> ExitCode {
             let opened = run_window(
                 start,
                 || {
-                    source
-                        .try_clone()
-                        .map_err(|failure| format!("ファイルを読めなかった: {failure:?}"))
+                    source.try_clone().map_err(|failure| {
+                        describe(&OpenFailure::Scan(failure), startup_language())
+                    })
                 },
                 theme,
             );
@@ -193,7 +198,7 @@ fn open_and_show(path: &Path, theme: Option<ThemeState>) -> ExitCode {
         }
         Ok(None) => ExitCode::SUCCESS,
         Err(failure) => {
-            report(&describe(&failure));
+            report(&describe(&failure, startup_language()));
             ExitCode::FAILURE
         }
     }
@@ -231,7 +236,7 @@ fn prepare_file(path: &Path) -> Result<Option<(Start, Source)>, OpenFailure> {
 fn show_blank(theme: Option<ThemeState>, startup: bool) -> ExitCode {
     let summary = opening::blank_summary();
     let document = nene_ledger_application::document::Document::blank(
-        String::from(opening::BLANK_TITLE),
+        opening::blank_title(startup_language()),
         summary,
     );
     let start = Start {
@@ -284,20 +289,22 @@ fn run_window(
         memory,
         startup,
     } = start;
-    let ui =
-        Ui::open(document.title()).map_err(|failure| format!("窓を出せなかった: {failure:?}"))?;
+    let language = startup_language();
+    let failed = |word, detail: String| failure_text::start(language, word, &[&detail]);
+    let ui = Ui::open(document.title())
+        .map_err(|failure| failed(FailureStartWord::WindowFailed, format!("{failure:?}")))?;
     // 入力メソッド（XIM サーバ）に名乗るロケールは、アダプタが環境から読んで渡す（RS-015・GitHub Issue #749）。
     #[cfg(not(windows))]
     let ui = ui.with_input_locale(&nene_ledger_adapters_x11::input_locale::input_locale());
     let job = IndexJob::spawn(open_source()?, format, BlockSize::MEBIBYTE, ui.wakeup())
-        .map_err(|failure| format!("索引の仕事を始められなかった: {failure:?}"))?;
+        .map_err(|failure| failed(FailureStartWord::IndexFailed, format!("{failure:?}")))?;
     // 画面のスレッドが範囲を読むための原本は、索引の仕事とは別に開く（位置を指定して読むので共有しなくてよい）。
     let reader = reader::Reader::new((open_source()?, path, stamp), format, ui.wakeup());
     // 押し続けとドラッグの時計。X11 はアダプタのスレッド、Windows は窓のタイマー（SetTimer）。
     #[cfg(not(windows))]
     let ticker: Box<dyn Ticker> = Box::new(
         nene_ledger_adapters_x11::thread_ticker::ThreadTicker::spawn(ui.wakeup())
-            .map_err(|failure| format!("時計を始められなかった: {failure:?}"))?,
+            .map_err(|failure| failed(FailureStartWord::TickerFailed, format!("{failure:?}")))?,
     );
     #[cfg(windows)]
     let ticker: Box<dyn Ticker> = ui.ticker();
@@ -320,7 +327,7 @@ fn run_window(
     .with_reading_memory(memory)
     .with_startup(startup);
     ui.run(&mut viewer)
-        .map_err(|failure| format!("窓が止まった: {failure:?}"))
+        .map_err(|failure| failed(FailureStartWord::WindowStopped, format!("{failure:?}")))
 }
 
 /// 開いた先頭の行の画面。判別の曖昧さやバイナリらしさを既存の状態の行で知らせる（FR-023）。
@@ -338,20 +345,34 @@ fn first_document(opened: &mut opening::Opened) -> nene_ledger_application::docu
     document
 }
 
-/// 開けなかった理由を、利用者に向けた文にする。🔴 表示言語の文言の表（ADR 0011）を入れるまでの仮の日本語。
-fn describe(failure: &OpenFailure) -> String {
+/// 開けなかった理由を、利用者に向けた文にする。言語 `language` の文言の表から引く（ADR 0011）。
+fn describe(failure: &OpenFailure, language: Language) -> String {
     match failure {
-        OpenFailure::Scan(scan) => format!("ファイルを読めなかった: {scan:?}"),
-        OpenFailure::Write(error) => format!("書き出せなかった: {error}"),
+        OpenFailure::Scan(scan) => failure_text::start(
+            language,
+            FailureStartWord::FileUnreadable,
+            &[&format!("{scan:?}")],
+        ),
+        OpenFailure::Write(error) => failure_text::save(
+            language,
+            FailureSaveWord::WriteFailed,
+            &[&error.to_string()],
+        ),
     }
+}
+
+/// 窓を出す前の失敗の文に使う表示言語（設定の希望と OS の言語から解く）。
+fn startup_language() -> Language {
+    preferences::Preferences::startup_language()
 }
 
 /// 文字のファイルでないようなファイル `path` を開くか。Windows は尋ねる（既定は「いいえ」）。
 #[cfg(windows)]
 fn open_anyway(path: &Path) -> bool {
-    nene_ledger_ui_win32::desktop::confirm(&format!(
-        "{} は文字のファイルではないようです（NUL のバイトがあります）。\n表として開きますか？（ファイルは変えません）",
-        path.display()
+    nene_ledger_ui_win32::desktop::confirm(&failure_text::start(
+        startup_language(),
+        FailureStartWord::LooksBinary,
+        &[&path.display().to_string()],
     ))
 }
 
@@ -379,8 +400,9 @@ pub(crate) fn warn(message: &str) {
     )
 )]
 fn report(message: &str) {
+    // メッセージの窓は題に製品の名前があるので、頭に実行ファイルの名前を付けない。
     #[cfg(windows)]
-    nene_ledger_ui_win32::desktop::show_failure(&format!("nene-ledger: {message}"));
+    nene_ledger_ui_win32::desktop::show_failure(message);
     #[cfg(not(windows))]
     eprintln!("nene-ledger: {message}");
 }

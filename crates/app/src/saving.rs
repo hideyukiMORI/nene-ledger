@@ -17,11 +17,16 @@ use nene_ledger_application::table_changes::TableChanges;
 use nene_ledger_core::cell_edits::CellEdits;
 use nene_ledger_core::cell_value::CellValue;
 use nene_ledger_core::column_order::ColumnOrder;
+use nene_ledger_core::desktop_word::DesktopWord;
+use nene_ledger_core::failure_save_word::FailureSaveWord;
+use nene_ledger_core::language::Language;
 use nene_ledger_core::line_ending::LineEnding;
 use nene_ledger_core::plan_sink::PlanSink;
 use nene_ledger_core::row_order::RowOrder;
 use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::text_format::TextFormat;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
 use nene_ledger_scan::block_size::BlockSize;
 use nene_ledger_scan::index_outcome::IndexOutcome;
 use nene_ledger_scan::indexing::build_index;
@@ -34,6 +39,7 @@ use nene_ledger_store::save_job::SaveJob;
 use nene_ledger_store::saving::{discard, save};
 use nene_ledger_store::stamping::stamp_of;
 
+use crate::failure_text;
 use crate::open_failure::OpenFailure;
 use crate::opening::guess_format;
 use crate::reader::Reader;
@@ -282,12 +288,23 @@ fn inspect_edits(
 }
 
 /// 書き出す先の初めの名前：`元の名前-書き出し.<拡張子>`（ADR 0036 の決定 2）。新しい表は `無題-書き出し.<拡張子>`。
-fn export_name(current: Option<&Path>, extension: &str) -> String {
+fn export_name(current: Option<&Path>, extension: &str, language: Language) -> String {
     let stem = current.and_then(Path::file_stem).map_or_else(
-        || String::from(UNTITLED_STEM),
+        || String::from(desktop(language, DesktopWord::Untitled)),
         |stem| stem.to_string_lossy().into_owned(),
     );
-    format!("{stem}-書き出し.{extension}")
+    let suffix = desktop(language, DesktopWord::ExportSuffix);
+    format!("{stem}-{suffix}.{extension}")
+}
+
+/// OS の画面に渡す語とまだファイルの無い表の名前を、言語 `language` の文言の表から引く。
+fn desktop(language: Language, word: DesktopWord) -> &'static str {
+    wording::text(language, Word::Desktop(word))
+}
+
+/// 新しい表を保存するときの、初めのファイルの名前（`無題.csv`）。
+fn untitled_file(language: Language) -> String {
+    format!("{}.csv", desktop(language, DesktopWord::Untitled))
 }
 
 /// 書き出す先を選ぶ画面の初め（Windows）：今のファイルのフォルダと、書き出しの名前。
@@ -295,18 +312,23 @@ fn export_name(current: Option<&Path>, extension: &str) -> String {
 pub(crate) fn suggested_export_target<'path>(
     current: Option<&'path Path>,
     extension: &str,
+    language: Language,
 ) -> (Option<&'path Path>, String) {
     (
         current.and_then(Path::parent),
-        export_name(current, extension),
+        export_name(current, extension, language),
     )
 }
 
 /// 書き出す先を打つ欄の初め（X11）：今のファイルのフォルダの絶対の道筋と、書き出しの名前。
 #[cfg(not(windows))]
-pub(crate) fn suggested_export_entry(current: Option<&Path>, extension: &str) -> String {
+pub(crate) fn suggested_export_entry(
+    current: Option<&Path>,
+    extension: &str,
+    language: Language,
+) -> String {
     nene_ledger_store::locating::folder_of(current)
-        .join(export_name(current, extension))
+        .join(export_name(current, extension, language))
         .to_string_lossy()
         .into_owned()
 }
@@ -331,10 +353,13 @@ pub(crate) fn export_notice_of(
 
 /// 名前を付けて保存の画面の初め（Windows）：今のファイルのフォルダと名前。新しい表はフォルダ無しと `無題.csv`。
 #[cfg(windows)]
-pub(crate) fn suggested_target(current: Option<&Path>) -> (Option<&Path>, String) {
+pub(crate) fn suggested_target(
+    current: Option<&Path>,
+    language: Language,
+) -> (Option<&Path>, String) {
     let folder = current.and_then(Path::parent);
     let name = current.and_then(Path::file_name).map_or_else(
-        || String::from(UNTITLED_FILE),
+        || untitled_file(language),
         |name| name.to_string_lossy().into_owned(),
     );
     (folder, name)
@@ -342,23 +367,17 @@ pub(crate) fn suggested_target(current: Option<&Path>) -> (Option<&Path>, String
 
 /// 名前を付けて保存の欄の初め（X11）：今のファイルのフォルダの絶対の道筋と区切り。新しい表は今の作業のフォルダ。
 #[cfg(not(windows))]
-pub(crate) fn suggested_entry(current: Option<&Path>) -> String {
+pub(crate) fn suggested_entry(current: Option<&Path>, language: Language) -> String {
     let folder = nene_ledger_store::locating::folder_of(current);
     let mut entry = folder.to_string_lossy().into_owned();
     if !entry.ends_with(std::path::MAIN_SEPARATOR) {
         entry.push(std::path::MAIN_SEPARATOR);
     }
     if current.is_none() {
-        entry.push_str(UNTITLED_FILE);
+        entry.push_str(&untitled_file(language));
     }
     entry
 }
-
-/// 新しい表を保存するときの、初めのファイルの名前。
-const UNTITLED_FILE: &str = "無題.csv";
-
-/// 新しい表から書き出すときの、初めのファイルの名前の頭。
-const UNTITLED_STEM: &str = "無題";
 
 /// 保存できなかった理由のうち、状態の行で示すもの。
 pub(crate) fn problem_of(failure: &SavingFailure, encoding: TextEncoding) -> SaveProblem {
@@ -404,50 +423,69 @@ pub(crate) fn problem_of(failure: &SavingFailure, encoding: TextEncoding) -> Sav
     }
 }
 
-/// 保存できなかった理由の文（端末とメッセージの窓に出す）。
-pub(crate) fn describe(failure: &SavingFailure) -> String {
+/// 保存できなかった理由の文（端末とメッセージの窓に出す）。言語 `language` の文言の表から引く（ADR 0011）。
+pub(crate) fn describe(failure: &SavingFailure, language: Language) -> String {
+    let (word, arguments) = described(failure);
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    failure_text::save(language, word, &arguments)
+}
+
+/// 保存できなかった理由の語と、型紙の穴に入れる中身。
+fn described(failure: &SavingFailure) -> (FailureSaveWord, Vec<String>) {
     match failure {
-        SavingFailure::Open(OpenFailure::Scan(scan)) => format!("原本を読めなかった: {scan:?}"),
-        SavingFailure::Open(OpenFailure::Write(error)) => format!("書き出せなかった: {error}"),
-        SavingFailure::Plan(plan) => format!("保存の中身を作れなかった: {plan:?}"),
-        SavingFailure::Save(SaveFailure::Unplannable(plan)) => {
-            format!("保存の中身を作れなかった: {plan}")
+        SavingFailure::Open(OpenFailure::Scan(scan)) => {
+            (FailureSaveWord::SourceUnreadable, vec![format!("{scan:?}")])
         }
-        SavingFailure::Untitled => String::from("新しい表にはまだファイルが無い"),
-        SavingFailure::Save(SaveFailure::Unrepresentable(text)) => {
-            format!("ファイルの文字コードで表せない字がある: {text}")
+        SavingFailure::Open(OpenFailure::Write(error)) => {
+            (FailureSaveWord::WriteFailed, vec![error.to_string()])
         }
-        SavingFailure::Save(SaveFailure::Replace {
+        SavingFailure::Plan(plan) => (FailureSaveWord::PlanFailed, vec![format!("{plan:?}")]),
+        SavingFailure::Untitled => (FailureSaveWord::NoFileYet, Vec::new()),
+        SavingFailure::Save(save) => described_save(save),
+    }
+}
+
+/// 保存の手順の失敗の語と、型紙の穴に入れる中身。
+fn described_save(failure: &SaveFailure) -> (FailureSaveWord, Vec<String>) {
+    match failure {
+        SaveFailure::Unplannable(plan) => (FailureSaveWord::PlanFailed, vec![plan.clone()]),
+        SaveFailure::Unrepresentable(text) => {
+            (FailureSaveWord::Unrepresentable, vec![text.clone()])
+        }
+        SaveFailure::Replace {
             failure: ReplaceFailure::Interrupted,
             temporary,
-        }) => format!(
-            "置き換えが途中で止まった。新しい内容は {} にある（消していない）",
-            temporary.display()
+        } => (
+            FailureSaveWord::ReplaceInterrupted,
+            vec![temporary.display().to_string()],
         ),
-        SavingFailure::Save(SaveFailure::Replace { failure, .. }) => {
-            format!("置き換えられなかった（{failure:?}）。原本は元のまま")
+        SaveFailure::Replace { failure, .. } => {
+            (FailureSaveWord::ReplaceFailed, vec![format!("{failure:?}")])
         }
-        SavingFailure::Save(SaveFailure::ChangedOutside) => String::from(
-            "開いた後にほかのアプリがファイルを変えたので、保存しなかった（原本は元のまま）",
+        SaveFailure::ChangedOutside => (FailureSaveWord::ChangedOutside, Vec::new()),
+        SaveFailure::Blocked(_) => (FailureSaveWord::Blocked, Vec::new()),
+        SaveFailure::Cancelled => (FailureSaveWord::Cancelled, Vec::new()),
+        SaveFailure::NoSpace { needed, free } => (
+            FailureSaveWord::NoSpace,
+            vec![needed.to_string(), free.to_string()],
         ),
-        SavingFailure::Save(SaveFailure::Blocked(_)) => String::from(
-            "ほかのアプリがファイルを開いているので、保存を始めなかった（原本は元のまま）",
+        SaveFailure::UnrepresentableCells { count, row, column } => (
+            FailureSaveWord::UnrepresentableCells,
+            vec![
+                count.to_string(),
+                row.saturating_add(1).to_string(),
+                column.saturating_add(1).to_string(),
+            ],
         ),
-        SavingFailure::Save(SaveFailure::Cancelled) => {
-            String::from("保存をやめた（一時ファイルは消した・原本は元のまま）")
-        }
-        SavingFailure::Save(SaveFailure::NoSpace { needed, free }) => format!(
-            "保存先の空きが足りないので、保存を始めなかった（要る {needed} バイト・空き {free} バイト・原本は元のまま）"
-        ),
-        SavingFailure::Save(SaveFailure::UnrepresentableCells { count, row, column }) => format!(
-            "選んだ文字コードで表せない字のあるセルが {count} 個あるので、書き出さなかった（最初は {} 行目の {} 列目）",
-            row.saturating_add(1),
-            column.saturating_add(1)
-        ),
-        SavingFailure::Save(SaveFailure::SameAsSource) => {
-            String::from("書き出す先が今のファイルと同じなので、書き出さなかった")
-        }
-        SavingFailure::Save(save) => format!("保存できなかった: {save:?}"),
+        SaveFailure::SameAsSource => (FailureSaveWord::SameAsSource, Vec::new()),
+        SaveFailure::RoundtripCells { .. }
+        | SaveFailure::Target(_)
+        | SaveFailure::HardLinked(_)
+        | SaveFailure::Write(_)
+        | SaveFailure::Read(_)
+        | SaveFailure::SourceShrank
+        | SaveFailure::Spawn(_)
+        | SaveFailure::Panicked => (FailureSaveWord::Other, vec![format!("{failure:?}")]),
     }
 }
 
@@ -533,12 +571,56 @@ mod tests {
 
     /// 書き出す先の初めの名前は `元の名前-書き出し.<拡張子>`。新しい表は `無題-書き出し`（ADR 0036 の決定 2）。
     #[test]
+    fn a_save_failure_is_described_in_the_display_language() {
+        // 失敗の文は文言の表から引く（ADR 0011）。開発者向けの中身は末尾の括弧に入り、数は型紙の穴に入る。
+        let space = SavingFailure::Save(SaveFailure::NoSpace {
+            needed: 1_517_794,
+            free: 577_536,
+        });
+        assert_eq!(
+            describe(&space, Language::Japanese),
+            "保存先の空きが足りないので、保存しませんでした（必要 1517794 バイト・空き 577536 バイト）。ファイルは元のままです"
+        );
+        let english = describe(&space, Language::English);
+        assert!(
+            english.contains("needed 1517794 bytes") && english.contains("free 577536 bytes"),
+            "{english}"
+        );
+        let cells = SavingFailure::Save(SaveFailure::UnrepresentableCells {
+            count: 3,
+            row: 4,
+            column: 1,
+        });
+        assert!(describe(&cells, Language::English).ends_with("(first: row 5, column 2)"));
+        let plan = SavingFailure::Save(SaveFailure::Unplannable(String::from("MissingRecord")));
+        for language in Language::ALL {
+            let shown = describe(&plan, language);
+            assert!(shown.contains("MissingRecord"), "{language:?} {shown}");
+            assert!(!shown.contains('{'), "{language:?} {shown}");
+        }
+        // 日本語でない画面に、日本語の文が出ない。
+        let untitled = describe(&SavingFailure::Untitled, Language::Spanish);
+        assert!(!untitled.contains("ファイル"), "{untitled}");
+    }
+
+    #[test]
     fn the_export_name_keeps_the_stem_and_takes_the_chosen_extension() {
         assert_eq!(
-            export_name(Some(Path::new("/srv/data/売上.2026.csv")), "tsv"),
+            export_name(
+                Some(Path::new("/srv/data/売上.2026.csv")),
+                "tsv",
+                Language::Japanese
+            ),
             "売上.2026-書き出し.tsv"
         );
-        assert_eq!(export_name(None, "csv"), "無題-書き出し.csv");
+        assert_eq!(
+            export_name(None, "csv", Language::Japanese),
+            "無題-書き出し.csv"
+        );
+        assert_eq!(
+            export_name(None, "csv", Language::English),
+            "Untitled-export.csv"
+        );
     }
 
     /// 書き出しだけの失敗は、書き出しの知らせに分ける。表せない字のあるセルは、数と最初の所を渡す。

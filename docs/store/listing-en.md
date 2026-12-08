@@ -30,7 +30,7 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 - Sorting, row filtering and a row-by-row before/after replacement preview table are not implemented yet.
 - Normal cell edits can be undone after saving. Saves that change row or column identities reset undo/redo history.
 - Replacement suggestions are not available for every encoding problem.
-- The interface is available in Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish (it follows the Windows language and can be changed from the command palette). Text other than Japanese has not yet been checked by native speakers. File dialogs follow the Windows language.
+- The interface is available in Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish (it follows the Windows language and can be changed from the command palette). Text other than Japanese has not yet been checked by native speakers. In file dialogs, the title and file type names follow the display language; the rest follows the Windows language.
 
 ## What's new (1.0.0)
 
