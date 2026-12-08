@@ -9,7 +9,7 @@ use crate::quoting::Quoting;
 /// 編集したセルを書けない理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellWriteFailure {
-    /// 引用もエスケープもしない方言（`Quoting::Plain`）で、値が区切りか改行を含む。
+    /// 引用符も \\ も特別に扱わない方言（`Quoting::Plain`）で、値が区切りか改行を含む。
     NeedsQuoting,
     /// 処理の途中で中止を求められた。
     Stopped,

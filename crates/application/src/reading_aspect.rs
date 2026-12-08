@@ -30,7 +30,7 @@ pub enum ReadingAspect {
     Quoting,
     /// 見出しの行。
     Header,
-    /// 閉じない引用符の読み方（ADR 0018 の決定 3・OPEN-15・GitHub Issue #511）。
+    /// 閉じていない引用符の読み方（ADR 0018 の決定 3・OPEN-15・GitHub Issue #511）。
     UnclosedQuote,
 }
 

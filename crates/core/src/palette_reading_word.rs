@@ -5,7 +5,7 @@
 pub enum PaletteReadingWord {
     /// `終わりまでを 1 つのセルにする（既定・RFC 4180）`。
     UnclosedToEnd,
-    /// `閉じない引用符を文字として読む（その先はふつうに切る）`。
+    /// `閉じていない引用符を文字として読む（その先はふつうに切る）`。
     UnclosedLiteral,
     /// `見出しなし`。
     NoHeader,
@@ -25,7 +25,7 @@ pub enum PaletteReadingWord {
     QuoteOtherBackslash,
     /// `引用符なし・\ で逃がす`。
     NoQuoteBackslash,
-    /// `引用もエスケープもしない`。
+    /// `引用符も \\ も特別に扱わない`。
     Plain,
     /// `{0}・{1}`（{0} は区切りの名前・{1} は引用の扱いの短い名前）。
     Dialect,

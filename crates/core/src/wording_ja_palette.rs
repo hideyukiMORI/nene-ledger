@@ -59,19 +59,19 @@ const fn field(word: PaletteFieldWord) -> &'static str {
         PaletteFieldWord::Commands => "したいことを打って探す（例: 保存・置換・文字化け）",
         PaletteFieldWord::GoTo => "行の番号（例: 1200、列も選ぶなら 1200,3）",
         PaletteFieldWord::Find => "探す文字（Enter で次・Shift+Enter で前）",
-        PaletteFieldWord::SavePath => "保存先のファイルの道筋（例: /srv/data/表.csv）",
+        PaletteFieldWord::SavePath => "保存先のファイルの場所と名前（例: /srv/data/表.csv）",
         PaletteFieldWord::ExportPath => {
-            "書き出す先のファイルの道筋（例: /srv/data/表-書き出し.csv）"
+            "書き出す先のファイルの場所と名前（例: /srv/data/表-書き出し.csv）"
         }
         PaletteFieldWord::RoundtripSave => "保存を続けますか（↑ ↓ で選ぶ・Enter 確定）",
         PaletteFieldWord::RoundtripExport => "書き出しを続けますか（↑ ↓ で選ぶ・Enter 確定）",
         PaletteFieldWord::Export => "書き出す形式を選ぶ（↑ ↓ で行 · ← → で値）",
-        PaletteFieldWord::Keys => "キーか操作の名前で絞る（例: ctrl, shift, kopi-）",
+        PaletteFieldWord::Keys => "キーか操作の名前で絞る（例: ctrl, shift, コピー）",
         PaletteFieldWord::About => "このアプリについて（Esc で閉じる）",
         PaletteFieldWord::Problems => "問題の一覧（Enter で最初の行へ）",
-        PaletteFieldWord::EncodingIssues => "文字コードの問題（Enter で移動・Esc で中止）",
+        PaletteFieldWord::EncodingIssues => "文字コードの問題（Enter で移動・Esc でやめる）",
         PaletteFieldWord::Themes => "配色の名前を英字で（例: solarized）",
-        PaletteFieldWord::Candidates => "英字で絞る（例: tab, comma）。上から判別の点数の順",
+        PaletteFieldWord::Candidates => "英字で絞る（例: tab, comma）。上から確からしい順",
     }
 }
 
@@ -82,7 +82,7 @@ const fn columns(word: PaletteColumnsWord) -> &'static str {
         PaletteColumnsWord::SplitPattern => "分ける所の正規表現（例: [-/年月]）",
         PaletteColumnsWord::SplitWidths => "字の数をカンマで並べる（例: 3,5,2）",
         PaletteColumnsWord::Join => "つなぐ区切りの字（空のままでもよい）",
-        PaletteColumnsWord::SplitHint => "Enter で右に列を足す（元の列は残る）· Tab で分け方：{0}",
+        PaletteColumnsWord::SplitHint => "Enter で右に列を足す（元の列は残る）· Tab で分け方: {0}",
         PaletteColumnsWord::JoinHint => {
             "Enter で、選んだ列をつないだ 1 列を右に足す（元の列は残る）"
         }
@@ -100,7 +100,7 @@ const fn find(word: PaletteFindWord) -> &'static str {
         PaletteFindWord::MatchWidth => "全角半角を区別",
         PaletteFindWord::MatchKana => "ひら/カタを区別",
         PaletteFindWord::FindLabel => "探す",
-        PaletteFindWord::ReplaceLabel => "置換後",
+        PaletteFindWord::ReplaceLabel => "置き換え後",
         PaletteFindWord::FindText => "探す文字",
         PaletteFindWord::ReplaceText => "置き換える文字（空なら当たった所を消す）",
         PaletteFindWord::BrokenRegex => "読めない正規表現",
@@ -117,19 +117,19 @@ const fn hint(word: PaletteHintWord) -> &'static str {
         PaletteHintWord::ExportTurn => "Enter か ← → で値を替える · 今のファイルは変えません",
         PaletteHintWord::ExportChoose => "Enter で書き出す先を選ぶ · 今のファイルは変えません",
         PaletteHintWord::RoundtripCells => {
-            "読み戻すと字が変わる可能性：{0} セル（円記号・上線など）"
+            "保存して開き直すと字が変わるかもしれません: {0} セル（円記号・上線など）"
         }
         PaletteHintWord::GoToHelp => "数字で行の番号を（列も選ぶなら 1200,3）",
-        PaletteHintWord::GoToRow => "Enter で {0} 行目 へ",
-        PaletteHintWord::GoToCell => "Enter で {0} 行目 · {1} 列目 へ",
+        PaletteHintWord::GoToRow => "Enter で {0} 行目へ",
+        PaletteHintWord::GoToCell => "Enter で {0} 行目 · {1} 列目へ",
         PaletteHintWord::Overwrite => {
-            "このファイルは既にあります。Enter をもう一度で上書き・Esc でやめる"
+            "このファイルは既にあります。もう一度 Enter で上書き・Esc でやめる"
         }
         PaletteHintWord::SaveHere => {
-            "Enter で、この道筋に名前を付けて保存する（方言と文字コードは今のまま）"
+            "Enter で、この場所と名前で保存する（区切りと文字コードは今のまま）"
         }
         PaletteHintWord::ExportHere => "Enter で書き出す（{0}）",
-        PaletteHintWord::NoMatch => "“{0}” に合う{1}は無い",
+        PaletteHintWord::NoMatch => "「{0}」に合う{1}はありません",
         PaletteHintWord::Planned => "「{0}」はまだありません（今後の版で足す予定です）",
     }
 }
@@ -148,7 +148,7 @@ const fn row(word: PaletteRowWord) -> &'static str {
         PaletteRowWord::Dark => "ダーク",
         PaletteRowWord::CurrentTheme => "今の配色 · {0}",
         PaletteRowWord::Count => "{0} 件",
-        PaletteRowWord::InspectEncoding => "取り消して問題の一覧を開く",
+        PaletteRowWord::InspectEncoding => "やめて問題の一覧を開く",
         PaletteRowWord::EnterToGo => "Enter で移動",
         PaletteRowWord::Score => "{0}% · {1} 列",
         PaletteRowWord::RoundtripSave => "字が変わる可能性を確認して保存する",
@@ -163,7 +163,7 @@ const fn reading(word: PaletteReadingWord) -> &'static str {
     match word {
         PaletteReadingWord::UnclosedToEnd => "終わりまでを 1 つのセルにする（既定・RFC 4180）",
         PaletteReadingWord::UnclosedLiteral => {
-            "閉じない引用符を文字として読む（その先はふつうに切る）"
+            "閉じていない引用符を文字として読む（その先はふつうに切る）"
         }
         PaletteReadingWord::NoHeader => "見出しなし",
         PaletteReadingWord::HeaderOne => "{0} 行目が見出し",
@@ -174,7 +174,7 @@ const fn reading(word: PaletteReadingWord) -> &'static str {
         PaletteReadingWord::QuoteBackslash => "引用符の中の \\ で逃がす",
         PaletteReadingWord::QuoteOtherBackslash => "{0} で囲み、中は \\ で逃がす",
         PaletteReadingWord::NoQuoteBackslash => "引用符なし・\\ で逃がす",
-        PaletteReadingWord::Plain => "引用もエスケープもしない",
+        PaletteReadingWord::Plain => "引用符も \\ も特別に扱わない",
         PaletteReadingWord::Dialect => "{0}・{1}",
         PaletteReadingWord::Current => "今の読み方",
     }
@@ -192,8 +192,8 @@ const fn aspect(word: PaletteAspectWord) -> &'static str {
         PaletteAspectWord::Delimiter => "区切り",
         PaletteAspectWord::Quoting => "引用符の扱い",
         PaletteAspectWord::HeaderRow => "見出しの行",
-        PaletteAspectWord::UnclosedQuote => "閉じない引用符の読み方",
-        PaletteAspectWord::NoteUtf8 => "多くの道具の標準",
+        PaletteAspectWord::UnclosedQuote => "閉じていない引用符の読み方",
+        PaletteAspectWord::NoteUtf8 => "多くのソフトの標準",
         PaletteAspectWord::NoteUtf8Bom => "Excel で開ける UTF-8",
         PaletteAspectWord::NoteShiftJis => "Windows・Excel の日本語",
         PaletteAspectWord::NoteEucJp => "古い Unix の日本語",
@@ -209,7 +209,7 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Semicolon => "セミコロン",
         PaletteExportWord::Pipe => "縦棒",
         PaletteExportWord::Comma => "カンマ",
-        PaletteExportWord::AsNeeded => "要るときだけ",
+        PaletteExportWord::AsNeeded => "必要なときだけ",
         PaletteExportWord::AllCells => "すべてのセル",
         PaletteExportWord::Describe => "{0} · {1} · {2} · 引用符 {3}",
         PaletteExportWord::Encoding => "文字コード",
@@ -261,17 +261,19 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
     match word {
         PaletteEncodingWord::ScopeSave => "保存する編集セル",
         PaletteEncodingWord::ScopeExport => "書き出す表全体",
-        PaletteEncodingWord::Counting => "検査中 · {0} セル確認 · Esc で中止",
+        PaletteEncodingWord::Counting => "検査しています · {0} セルを確認 · Esc でやめる",
         PaletteEncodingWord::NoIssues => "文字コードの問題は見つかりませんでした",
-        PaletteEncodingWord::PageSummary => "{0}–{1} / {2} セル · 書けない {3} · 字が変わる {4}",
+        PaletteEncodingWord::PageSummary => "{0}〜{1} / {2} セル · 書けない {3} · 字が変わる {4}",
         PaletteEncodingWord::IssueUnrepresentable => "{0} 行 · {1} 列 · 書けない「{2}」U+{3}",
         PaletteEncodingWord::IssueRoundtrip => "{0} 行 · {1} 列 · 字が変わる「{2}」U+{3}",
-        PaletteEncodingWord::FirstPage => "最初の100件へ",
-        PaletteEncodingWord::PreviousPage => "前の100件へ",
-        PaletteEncodingWord::NextPage => "次の100件へ",
-        PaletteEncodingWord::LastPage => "最後の100件へ",
-        PaletteEncodingWord::ContinueSave => "{0}の保存を続けますか（↑ ↓ · Enter 確定）",
-        PaletteEncodingWord::ContinueExport => "{0}の書き出しを続けますか（↑ ↓ · Enter 確定）",
+        PaletteEncodingWord::FirstPage => "最初の 100 件へ",
+        PaletteEncodingWord::PreviousPage => "前の 100 件へ",
+        PaletteEncodingWord::NextPage => "次の 100 件へ",
+        PaletteEncodingWord::LastPage => "最後の 100 件へ",
+        PaletteEncodingWord::ContinueSave => "{0}の保存を続けますか（↑ ↓ で選ぶ・Enter 確定）",
+        PaletteEncodingWord::ContinueExport => {
+            "{0}の書き出しを続けますか（↑ ↓ で選ぶ・Enter 確定）"
+        }
         PaletteEncodingWord::InHeader => "{0} · 見出し {1} 行・{2} 列",
         PaletteEncodingWord::InTable => "{0} · 表 {1} 行・{2} 列",
     }
@@ -280,15 +282,23 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
 /// 文字コードの問題の字の、置き換えの候補の案内。
 const fn repair(word: PaletteRepairWord) -> &'static str {
     match word {
-        PaletteRepairWord::Readback => "置換候補「{0}」U+{1} · 読み戻し",
-        PaletteRepairWord::Mapping => "置換候補「{0}」U+{1} · 写像差",
-        PaletteRepairWord::NoCandidate => "置換候補なし",
-        PaletteRepairWord::DifferentCharacter => "別の文字です。同じ意味かは確認してください",
-        PaletteRepairWord::KeepWithUtf8 => "元の字を保つには UTF-8 で別形式書き出し",
-        PaletteRepairWord::ReceiverDiffers => "受け取り側による文字の違いに注意してください",
-        PaletteRepairWord::FirstOnly => "最初の問題文字のみ。直した後も保存前に再検査",
-        PaletteRepairWord::CopyCandidate => "Ctrl+C は候補コピー · 編集・検索置換は Esc 後",
-        PaletteRepairWord::MoveOnly => "Enter は移動のみ。編集・検索置換は Esc 後に",
+        PaletteRepairWord::Readback => "置き換えの候補「{0}」U+{1} · 保存して開き直すと変わる字",
+        PaletteRepairWord::Mapping => "置き換えの候補「{0}」U+{1} · 受け取る側で変わりうる字",
+        PaletteRepairWord::NoCandidate => "置き換えの候補はありません",
+        PaletteRepairWord::DifferentCharacter => "別の字です。同じ意味かは確かめてください",
+        PaletteRepairWord::KeepWithUtf8 => {
+            "元の字を保つには「形式を変えて書き出す」で UTF-8 を選んでください"
+        }
+        PaletteRepairWord::ReceiverDiffers => {
+            "受け取る側のソフトによって、字が変わることがあります"
+        }
+        PaletteRepairWord::FirstOnly => {
+            "セルの最初の問題の字だけです。直した後も、保存の前にもう一度検査してください"
+        }
+        PaletteRepairWord::CopyCandidate => {
+            "Ctrl+C で候補をコピー · 編集と置き換えは Esc で閉じてから"
+        }
+        PaletteRepairWord::MoveOnly => "Enter は移動だけです。編集と置き換えは Esc で閉じてから",
     }
 }
 
@@ -301,15 +311,19 @@ const fn structure(word: PaletteStructureWord) -> &'static str {
         PaletteStructureWord::TrailingQuote => "閉じた引用符の後ろに文字がある",
         PaletteStructureWord::Unasked => "索引ができたら構造を検査します",
         PaletteStructureWord::Counting => "構造を検査しています…",
-        PaletteStructureWord::Stale => "ファイルが外から変わりました。F5 で読み直してください",
-        PaletteStructureWord::Failed => "構造を検査できませんでした。読み直して再試行してください",
-        PaletteStructureWord::Edited => "未保存の変更があります。保存後に構造を検査し直します",
-        PaletteStructureWord::PartialUnknown => "検査は一部のみ · 見出しの列数が不明で未比較",
+        PaletteStructureWord::Stale => "ファイルが外で変わりました。F5 で読み直してください",
+        PaletteStructureWord::Failed => {
+            "構造を検査できませんでした。F5 で読み直してから、もう一度試してください"
+        }
+        PaletteStructureWord::Edited => "変えた所があります。保存した後に構造を検査し直します",
+        PaletteStructureWord::PartialUnknown => {
+            "検査は一部だけです · 見出しの列の数が分からないので比べていません"
+        }
         PaletteStructureWord::PartialUnknownSkipped => {
-            "検査は一部のみ · 見出しの列数が不明で未比較 · 未読 {0} 行"
+            "検査は一部だけです · 見出しの列の数が分からないので比べていません · まだ読んでいない {0} 行"
         }
         PaletteStructureWord::PartialLong => {
-            "検査は一部のみ · 長い行 {0} 件は全体を読み取れていません"
+            "検査は一部だけです · 長い行 {0} 件は全体を読めていません"
         }
         PaletteStructureWord::NoProblems => "構造の問題は見つかりませんでした",
         PaletteStructureWord::Keys => "Enter で最初の行へ · F8 / Shift+F8 で同じ種類の次 / 前へ",

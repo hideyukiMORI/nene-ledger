@@ -9,7 +9,7 @@ pub enum TableMarkWord {
     Tab,
     /// 全角の空白。
     IdeographicSpace,
-    /// 詰めない空白。
+    /// 改行しない空白。
     NoBreakSpace,
     /// 幅の無い字。
     ZeroWidth,

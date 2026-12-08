@@ -466,7 +466,10 @@ mod tests {
         assert!(lines[0].0.starts_with("一部だけ変わる 1 セル"));
         assert_eq!(
             lines[1],
-            (String::from("置換後が空なので、当たった所を消します"), true)
+            (
+                String::from("置き換え後が空なので、当たった所を消します"),
+                true
+            )
         );
         let mut reversed = changes;
         reversed.reverse();

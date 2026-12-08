@@ -875,7 +875,7 @@ impl Viewer {
         }
     }
 
-    /// 画面の状態が時計の刻みを要るときだけ刻ませる（溝を押し続けている間）。
+    /// 画面の状態が時計の刻みを必要なときだけ刻ませる（溝を押し続けている間）。
     fn sync_ticker(&self) {
         if self.document.wants_ticks() {
             self.ticker.start();
@@ -2985,7 +2985,7 @@ mod tests {
                 .frame(window(), viewer.preferences.theme().palette());
             assert!(frame.commands().iter().any(|command| {
                 matches!(command, nene_ledger_core::draw_command::DrawCommand::Text { text, .. }
-                    if text == "1 行目 · 1 列目 の「😀」U+1F600 は Shift_JIS（CP932） で表せないので保存できませんでした（直してから Ctrl+S · 直した値は残っています）")
+                    if text == "1 行目 · 1 列目 の「😀」U+1F600 は Shift_JIS（CP932） で表せないので保存できませんでした（字を替えてから Ctrl+S · 直した値は残っています）")
             }), "{frame:?}");
             assert!(viewer.document.has_unsaved());
             assert!(viewer.saving.is_none());

@@ -912,7 +912,7 @@ mod tests {
         cells
     }
 
-    /// どの流儀 × 引用符 2 つ × 閉じない引用符の読み方 2 つの方言。
+    /// どの流儀 × 引用符 2 つ × 閉じていない引用符の読み方 2 つの方言。
     fn every_dialect() -> Vec<Dialect> {
         use crate::unclosed_quote::UnclosedQuote;
         let mut dialects = Vec::new();

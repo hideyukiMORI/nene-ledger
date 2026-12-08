@@ -45,7 +45,7 @@ const fn find(word: FindCommandWord) -> &'static str {
         FindCommandWord::Replace => "置き換える（探して）",
         FindCommandWord::NextRaggedRow => "次の問題の行へ",
         FindCommandWord::PreviousRaggedRow => "前の問題の行へ",
-        FindCommandWord::EncodingIssues => "文字コードの問題一覧…",
+        FindCommandWord::EncodingIssues => "文字コードの問題の一覧…",
         FindCommandWord::Problems => "問題の一覧…",
         FindCommandWord::GoToUnclosedQuote => "閉じていない引用符の行へ飛ぶ",
     }
@@ -107,7 +107,7 @@ const fn reading(word: ReadingCommandWord) -> &'static str {
         ReadingCommandWord::ChooseEncoding => "文字コードを選んで開き直す…",
         ReadingCommandWord::ChooseDelimiter => "区切りを選んで開き直す…",
         ReadingCommandWord::ChooseQuoting => "引用符の扱いを選んで開き直す…",
-        ReadingCommandWord::ChooseUnclosedQuote => "閉じない引用符の読み方を選んで開き直す…",
+        ReadingCommandWord::ChooseUnclosedQuote => "閉じていない引用符の読み方を選んで開き直す…",
         ReadingCommandWord::ChooseHeader => "見出しの行を選ぶ…",
     }
 }

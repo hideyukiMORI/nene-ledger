@@ -33,7 +33,7 @@ pub enum StatusWord {
     Columns,
     /// 見出しの列の数（{0}）と最大の列の数（{1}）。
     ColumnsMax,
-    /// 閉じない引用符を文字として読む読み方。
+    /// 閉じていない引用符を文字として読む読み方。
     UnclosedIsLiteral,
     /// 引用符を 2 つ重ねる（RFC 4180）。
     QuoteRfc,

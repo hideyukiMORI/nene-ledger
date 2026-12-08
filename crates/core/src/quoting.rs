@@ -9,6 +9,6 @@ pub enum Quoting {
     QuotedBackslash,
     /// 引用符を使わず、バックスラッシュで逃がす（`\t` `\n` `\\`。PostgreSQL の COPY TEXT の TSV）。
     Backslash,
-    /// 引用もエスケープもしない（区切りと改行はセルに入れられない。IANA の TSV）。
+    /// 引用符も \\ も特別に扱わない（区切りと改行はセルに入れられない。IANA の TSV）。
     Plain,
 }

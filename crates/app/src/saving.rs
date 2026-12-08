@@ -867,7 +867,7 @@ mod tests {
     }
 
     /// 新しい表（BOM だけの原本 ＋ 足した 1 行と 3 列）の保存の中身は、BOM 付きの UTF-8・CRLF・カンマで、
-    /// 要るときだけ引用する（ADR 0028 の決定 3・強制の 1 つ目）。
+    /// 必要なときだけ引用する（ADR 0028 の決定 3・強制の 1 つ目）。
     #[test]
     fn a_blank_table_is_planned_as_utf8_with_a_bom_crlf_and_commas() {
         use nene_ledger_core::save_step::SaveStep;

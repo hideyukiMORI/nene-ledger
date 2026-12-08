@@ -11,7 +11,7 @@ pub enum PaletteColumnsWord {
     SplitWidths,
     /// `つなぐ区切りの字（空のままでもよい）`。
     Join,
-    /// `Enter で右に列を足す（元の列は残る）· Tab で分け方：{0}`（{0} は分け方の名前）。
+    /// `Enter で右に列を足す（元の列は残る）· Tab で分け方: {0}`（{0} は分け方の名前）。
     SplitHint,
     /// `Enter で、選んだ列をつないだ 1 列を右に足す（元の列は残る）`。
     JoinHint,

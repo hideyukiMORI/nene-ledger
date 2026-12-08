@@ -15,7 +15,7 @@ pub enum PaletteFindWord {
     MatchKana,
     /// `探す`。
     FindLabel,
-    /// `置換後`。
+    /// `置き換え後`。
     ReplaceLabel,
     /// `探す文字`。
     FindText,

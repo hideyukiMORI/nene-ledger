@@ -87,7 +87,7 @@ mod tests {
         use crate::record_notice::RecordNotice;
         assert_eq!(
             record_message_in(Language::Japanese, RecordNotice::Applied(2)),
-            "元の行を読み直しました（2 行） · Ctrl+Z で戻せます"
+            "元の行を切り分け直しました（2 行 · Ctrl+Z で戻す）"
         );
         assert_eq!(
             record_message_in(Language::Japanese, RecordNotice::Unread),

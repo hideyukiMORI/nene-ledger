@@ -37,7 +37,7 @@ impl RecordPreview {
             .is_some_and(|expected| self.least != expected || self.most != expected)
     }
 
-    /// 言語 `language` での 1 行（「この行は3 セル（見出し 3 セル）」「2 行に分割 · 2〜3 セル」）。
+    /// 言語 `language` での 1 行（「この行は 3 セル（見出し 3 セル）」「2 行に分割 · 2〜3 セル」）。
     pub(crate) fn text(self, language: Language) -> String {
         let fill = |word, arguments: &[&str]| {
             wording::fill(language, Word::Table(TableWord::Record(word)), arguments)
@@ -73,7 +73,7 @@ mod tests {
         let one = RecordPreview::new("a,b,c", Dialect::rfc4180(), Some(3));
         assert_eq!(
             one.text(Language::Japanese),
-            "この行は3 セル（見出し 3 セル）"
+            "この行は 3 セル（見出し 3 セル）"
         );
         assert_eq!(
             one.text(Language::English),
