@@ -7,7 +7,7 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 | もの | 場所 |
 | --- | --- |
 | MSIX の宣言の型（`@…@` を埋める） | `packaging/msix/AppxManifest.xml.in` |
-| Identity（Partner Center の値） | `packaging/msix/identity.env`（🔴 今は手元で試す仮の値） |
+| Identity（Partner Center の値） | `packaging/msix/identity.env`（2026-12-08 に Partner Center の値を写した） |
 | アイコンの元とロゴ | `packaging/msix/icon.svg`・`packaging/msix/Assets/*.png`（`tools/icons.sh` で作る・比べた画像は `icon/`） |
 | 包みを作る | `make msix`（`tools/msix.sh`）→ `out/msix/NeNeLedger_<版>_x64.msix` |
 | 版の写し方の確かめ | `make msix-check`（`make check` からも呼ぶ） |
@@ -28,7 +28,7 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 
 1. **Partner Center に開発者として登録する**（個人なら無料）：<https://partner.microsoft.com/dashboard/registration>
 2. **アプリの名前を予約する**：「アプリとゲーム → 新しい製品 → MSIX または PWA アプリ」で `NeNe Ledger`
-3. **Identity の 3 つの値を `packaging/msix/identity.env` に写す**：製品の「製品 ID」の `Package/Identity/Name`・`Package/Identity/Publisher`・`Package/Properties/PublisherDisplayName`。写したら `make msix` で作り直す（リナに頼めば写して PR にする）
+3. **Identity の 3 つの値を `packaging/msix/identity.env` に写す**：製品の「製品 ID」の `Package/Identity/Name`・`Package/Identity/Publisher`・`Package/Properties/PublisherDisplayName`。写したら `make msix` で作り直す（2026-12-08 に済み・下の「2026-12-08」の節）
 4. **WACK を走らせる**：管理者の PowerShell で
    ```powershell
    cd <リポジトリのフォルダ>   # WSL のリポジトリなら \\wsl.localhost\<distro>\…
@@ -61,7 +61,7 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 ## 5. 残っていること（正直に）
 
 - **WACK はまだ走らせていない**（`appcert.exe` は昇格が要り、WSL から起動できない。UAC の確認を施主の画面に勝手に出さなかった）
-- Identity は仮の値。ストアに出す包みは、施主が名前を予約してから作り直す
+- Identity は 2026-12-08 に Partner Center の値へ替えた（下の「2026-12-08」の節）
 - アイコンは 2026-11-09 に NeNe の兄弟と同じ作法で作り直した（ADR 0035 の決定 7）。替えるなら `icon.svg` を差し替えて `tools/icons.sh`。ストアのスクリーンショット（`screenshots/`）は2026-12-03に更新済み。自前のタイトルバーにはアイコンを表示しないため、これらはシェルのアイコン表示の証拠ではない
 - タグから CI で MSIX を作る手順はまだ（ADR 0035 の planned）
 - ストアの「仕事効率化」の区分・年齢区分・審査の可否は、出してみるまで分からない
@@ -124,3 +124,11 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 - リリースノートは [docs/release/1.0.0.md](../release/1.0.0.md)
 - **まだのこと**: Identity は仮の値のまま（施主から 3 つの値を受け取って写す）。1.0.0 の包みの構築・包みの中での起動・WACK は、Identity を写してから行う。GitHub の Release（v1.0.0）は出していない（`release.yml` は「プレリリース」の印で出す作りのままなので、出すなら直す）。掲載のスクリーンショット 4 枚は日本語の画面で、2026-12-03 の版のもの
 - M2 の実機確認が残ったまま 1.0.0 を名乗る。機能の状態（FEATURES）は変えていない
+
+## 2026-12-08 の正式の Identity と 1.0.0 の包み（GitHub Issue #801）
+
+施主から Partner Center の「製品 ID」の 3 つの値を受け取り、`packaging/msix/identity.env` に写した（`Package/Identity/Name`・`Package/Identity/Publisher`・`Package/Properties/PublisherDisplayName`）。上の 12-07 の節の「まだのこと」のうち、Identity・1.0.0 の包みの構築・包みの中での起動はここで済んだ。
+
+- `make msix` で `out/msix/NeNeLedger_1.0.99.0_x64.msix` を作った（17 個・exe は main `e3dd4f7` の 1.0.0）。宣言の `Identity` と `PublisherDisplayName` が写した値になっていることを、包みから取り出して見た
+- 包みの中身を開発用に登録すると、Windows が導いた Package Family Name が **Partner Center の表示と一致**した（発行者の値を写し間違えると、ここが食い違う）。包みの中で専用の CSV を開き、窓を撮り、通常の終了・登録の解除・CSV の不変を確かめた（gate-proofs 第 208 節）
+- **まだのこと**: WACK（施主が管理者の PowerShell で走らせる・上の 3 の 4）、Partner Center での提出、署名された包みの通常のインストールと更新。`out/` は git に入れないので、提出に使う包みは提出の直前に `make msix` で作り、SHA-256 を記録する

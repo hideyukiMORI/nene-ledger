@@ -44,7 +44,7 @@ ADR 0032 はプレビュー版を GitHub Releases の zip で出し、決定 5 �
 
 ### 5. Identity（名前と発行者）は Partner Center の値
 
-- `packaging/msix/identity.env` に `IDENTITY_NAME`・`PUBLISHER`・`PUBLISHER_DISPLAY_NAME`。今は手元で試す仮の値（`NeNeLedger.LocalTest`）。**施主が Partner Center でアプリの名前を予約したら、「製品 ID」の値に替える**
+- `packaging/msix/identity.env` に `IDENTITY_NAME`・`PUBLISHER`・`PUBLISHER_DISPLAY_NAME`。2026-12-08 に、施主が Partner Center で予約した製品の「製品 ID」の値を写した（GitHub Issue #801・それまでは手元で試す仮の値 `NeNeLedger.LocalTest`）
 
 ### 6. 個人情報の方針は「集めない・通信しない」
 
