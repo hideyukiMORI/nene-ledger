@@ -1,5 +1,7 @@
 # Microsoft Store への提出（ADR 0035・GitHub Issue #342）
 
+> **いまの状態（2026-12-09）: 1.0.0 が Microsoft Store で公開されている。** <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。経緯は末尾の「2026-12-09 の公開」の節。下の各節は日付ごとの記録で、その日の時点の「まだ」を含む。
+
 Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と、済んだこと・施主にしてもらうことの一覧。決めごとの理由は [ADR 0035](../adr/0035-microsoft-store-msix.md)。
 
 ## 1. 置き場
@@ -184,3 +186,19 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 - 4 枚を目で見た。見本の CSV は前後で同じ。撮影用のプロセスは通常の終了で閉じた
 - **写っている不具合**：03 の検索の欄で、カーソルが最後の字 `k` に重なっている（GitHub Issue #819）。直すと exe が変わるので、この提出には入れていない
 - 記録は gate-proofs 第 214 節
+
+## 2026-12-09 の公開（GitHub Issue #801）
+
+施主から「申請が通った」と報告を受けた。掲載の URL は <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。
+
+- 確かめたこと：この URL を日本（`hl=ja-jp&gl=JP`）と米国（`hl=en-us&gl=US`）の指定で取り、どちらも HTTP 200 で、題が「NeNe Ledger - Windows に無料でダウンロードしてインストールする | Microsoft Store」／「NeNe Ledger - Free download and install on Windows | Microsoft Store」だった（2026-12-09）
+- **確かめていないこと**：掲載のページの本文（版・区分・年齢区分・対応言語・説明の文。スクリプトで描かれるので取れなかった）、ストアからのインストールと起動、ストアが署名した包みの中身が提出した包み（SHA-256 `2c673b14…c8be`）と同じ exe であること、更新の経路
+- 上の「2026-12-08 の WACK の結果」の 2 つ（`CreateProcessW`／`cmd.exe` の参照・DPI の宣言が exe のマニフェストに無い）は直さずに出して、認定を通った。次の版で直すかは別に決める
+- ADR 0035 の planned（WACK の合格・タグから CI で MSIX を作る）は変えていない。GitHub の Release（v1.0.0）は出していない
+- README・ROADMAP・DEVELOPMENT_WORKFLOW・掲載の文の見出し・リリースノートを公開後の状態に合わせた。記録は gate-proofs 第 215 節
+
+### 次の版を出すとき
+
+1. `Cargo.toml` の版を上げ、`docs/release/<版>.md` と掲載の文の「新機能」を書く（MSIX の版は前より大きくなければ受け取られない・ADR 0035 の決定 3）
+2. `make msix` → 包みの中での起動 → `tools/wack.ps1`（管理者の PowerShell）→ SHA-256 を記録
+3. Partner Center で同じ製品に新しい提出を作り、包みを差し替えて出す（施主の手番）
