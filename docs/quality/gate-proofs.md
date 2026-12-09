@@ -2564,3 +2564,9 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - 最初は日本語の見本のまま撮り、施主の指摘（データも英語に）で見本を作って撮り直した。1 回目の 03 は、前の撮影のかなの区別が設定に残っていたので、外して撮り直した。
 - 撮影で見つけたこと：検索の欄の英字の末尾にカーソルが重なる（GitHub Issue #819。日本語の語では出ない）。直していない。
 - 確かめていないこと：ほかの 4 言語の画面の掲載画像（足していない）。機能の状態は変えていない。
+
+## 215. 1.0.0 の Microsoft Store での公開と、文書の更新（2026-12-09・GitHub Issue #801）
+
+- QLT-001・QLT-013・ADR0035。施主から「申請が通った」と報告を受けた。掲載の URL <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）を `hl=ja-jp&gl=JP` と `hl=en-us&gl=US` で取り、どちらも HTTP 200、題は「NeNe Ledger - Windows に無料でダウンロードしてインストールする | Microsoft Store」と「NeNe Ledger - Free download and install on Windows | Microsoft Store」。
+- 文書だけを変えた：README（配り方をストアに・できることを 1.0.0 に）・`docs/store/README.md`・ADR 0035 の末尾・ROADMAP・DEVELOPMENT_WORKFLOW 第 10 節・掲載の文の見出し・`docs/release/1.0.0.md`・CLAUDE.md 第 6 節。production・依存・機能の状態・ゲートは変えていない。README の「できること」は `docs/release/1.0.0.md` と `docs/store/listing-en.md` から写した。
+- 確かめていないこと：掲載のページの本文（版・区分・年齢区分・言語）、ストアからのインストールと起動、ストアが署名した包みの exe が提出した包み（第 212 節）と同じであること、更新の経路。ADR 0035 の planned（WACK の合格）は active にしていない（第 213 節の総合は `WARNING`）。

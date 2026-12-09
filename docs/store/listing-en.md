@@ -1,6 +1,6 @@
-# Store listing (English) — draft (ADR 0035 / GitHub Issue #342)
+# Store listing (English) (ADR 0035 / GitHub Issue #342)
 
-> Copy into Partner Center → Store listings → English. Submitted as 1.0.0 (owner's decision, 2026-12-07, GitHub Issue #801). Say honestly what works and what does not.
+> Copy into Partner Center → Store listings → English. Submitted as 1.0.0 and published on 2026-12-09 (<https://apps.microsoft.com/detail/9NWL80964HVB>, GitHub Issue #801). This is the copy of the submitted text; for the next version, edit here first. Say honestly what works and what does not.
 
 ## Product name
 

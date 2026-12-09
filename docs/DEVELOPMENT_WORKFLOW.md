@@ -226,4 +226,4 @@ Wine での目安の確認は、要るときに施主の判断で入れる（Win
 ## 10. リリース
 
 製品の版入力は `Cargo.toml` の `[workspace.package] version` だけとする。画面の表示はここから導出する。
-配布の手順は [ADR 0032](adr/0032-preview-release-on-github.md)（プレビュー版：Windows の exe の zip を、タグから GitHub Actions で作って GitHub Releases に置く）。Microsoft Store には MSIX で出す（[ADR 0035](adr/0035-microsoft-store-msix.md)。2026-12-07 に施主が 1.0.0 として出すと決めた）。
+配布の手順は [ADR 0032](adr/0032-preview-release-on-github.md)（プレビュー版：Windows の exe の zip を、タグから GitHub Actions で作って GitHub Releases に置く）。Microsoft Store には MSIX で出す（[ADR 0035](adr/0035-microsoft-store-msix.md)。1.0.0 は 2026-12-09 に公開された：<https://apps.microsoft.com/detail/9NWL80964HVB>。次の版の出し方は [docs/store/README.md](store/README.md) の「次の版を出すとき」）。

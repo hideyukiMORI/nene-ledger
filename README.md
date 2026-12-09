@@ -2,28 +2,28 @@
 
 A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files, and it never changes your data on its own.
 
-> **Status (2026-12-07):** **1.0.0** is being prepared for the Microsoft Store (not published yet; [docs/store/README.md](docs/store/README.md)). The interface now comes in six languages. The latest download is still the third preview, **[0.1.0-preview.3](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v0.1.0-preview.3)** (2026-11-15), described below. Viewing (M1) and most of editing and saving (M2) work; sorting, filtering, transforms and validation (M3–M4) are not started. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
+> **Status (2026-12-09):** **1.0.0 is on the Microsoft Store**: **[NeNe Ledger](https://apps.microsoft.com/detail/9NWL80964HVB)** (free; Store ID `9NWL80964HVB`). It is the first full release and the interface comes in six languages. Viewing (M1) and most of editing and saving (M2) work; sorting, filtering, transforms and validation (M3–M4) are not started, so 1.0.0 is not feature-complete. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
 
 ## Download (Windows)
 
-1. Download `nene-ledger-0.1.0-preview.3-windows-x86_64.zip` from the [release page](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v0.1.0-preview.3) and unzip it anywhere (no installer).
-2. Drop a CSV file onto `nene-ledger.exe`, or start the exe and choose a file (`Ctrl+O` opens another one). Samples are in `samples/`.
-3. The exe is not code-signed. If Windows SmartScreen stops it, click **More info** → **Run anyway**.
-4. The **≡** button in the title bar (or `Ctrl+Shift+P` / `F1`) opens the command palette, with the key list and **About** (version and license). Commands can be searched in Japanese or English.
+1. Install **[NeNe Ledger from the Microsoft Store](https://apps.microsoft.com/detail/9NWL80964HVB)**. The Store signs the package, so SmartScreen does not warn, and updates and uninstalling are handled by the Store.
+2. Start it and choose a file (`Ctrl+O` opens another one), or use **Open with** on a `.csv`, `.tsv` or `.tab` file.
+3. The **≡** button in the title bar (or `Ctrl+Shift+P` / `F1`) opens the command palette, with the key list and **About** (version and license). Commands can be searched by their names in the language shown; type `language` to change the display language.
 
-The zip is built by GitHub Actions from the tagged source (`make dist`, ADR 0032) and includes `LICENSE`, `THIRD-PARTY-NOTICES.txt` and a short guide in Japanese and English.
+Without the Store: the last zip on GitHub is the third preview, [0.1.0-preview.3](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v0.1.0-preview.3) (2026-11-15). It is older than 1.0.0 (Japanese interface only), needs no installer, and is not code-signed (SmartScreen: **More info** → **Run anyway**). There is no 1.0.0 zip on GitHub Releases yet. What changed since that preview is in [docs/release/1.0.0.md](docs/release/1.0.0.md) (Japanese).
 
-## What works in 0.1.0-preview.3
+## What works in 1.0.0
 
-- **Huge files, at once.** A 1 GB / 12-million-row CSV shows its first screen immediately; the row index is built in the background. Delimiter, encoding (UTF-8, Shift_JIS, UTF-16 and others) and line endings are detected and can be changed from the palette, with a preview of the first rows.
-- **Your data stays as it is.** `00123` stays `00123`; dates, long numbers and exponents are never reinterpreted. Rows you did not touch are written back byte for byte.
-- **Edit and save.** Edit cells (type, F2, double-click, IME), or edit long values in the detail pane like a formula bar (`F6` switches typing between the cell and the pane). Insert and remove rows and columns, undo and redo (even after saving), save in the background with progress and `Esc` to cancel, *Save As*, and a new blank table (`Ctrl+N`).
-- **Paste and cut.** Paste a multi-cell range from Excel (rows and columns are added past the edge; one `Ctrl+Z` undoes it). Cut (`Ctrl+X`) empties the source when you paste.
-- **Find and replace.** `Ctrl+F` finds in the shown values and marks the matches (full-/half-width and case folded by default; 1 GB to the last row in about 1.6 s, in parallel). `Ctrl+H` replaces one by one, or all at once after showing what changes into what — cells where only a part of the value changes are flagged — as one undo step. Select a column first to find and replace only in that column. `Alt+R` switches to regular expressions; `$1` keeps the original characters.
-- **Broken rows are visible.** Rows whose number of cells differs from the header are marked, counted in the status line, and `F8` / `Shift+F8` jumps to the next / previous one. Missing cells are drawn apart from empty cells.
-- **Look.** Frozen columns, column reordering, a resizable detail pane, sum and count of the selection, 125 colour themes, zoom, high contrast.
+- **Huge files, at once.** A 1 GB / 12-million-row CSV shows its first screen immediately; the row index is built in the background. Delimiter, encoding (UTF-8, Shift_JIS, UTF-16, EUC-JP and others) and line endings are detected and can be changed from the palette, with a preview of the first rows. A reading you confirmed is remembered for that file.
+- **Your data stays as it is.** `00123` stays `00123`; dates, long numbers and exponents are never reinterpreted. On a normal save, rows unaffected by edits or row/column changes are written back byte for byte.
+- **Edit and save.** Edit cells (type, F2, double-click, IME), or edit long values in the detail pane like a formula bar (`F6` switches typing between the cell and the pane). Insert, remove, duplicate and drag rows and columns, split and join columns, rename a column from its header, edit a row as raw text, undo and redo, save in the background with progress and `Esc` to cancel, *Save As*, and a new blank table (`Ctrl+N`).
+- **Encodings, checked before saving.** A list of characters that cannot be represented, or that change when read back (Shift_JIS, EUC-JP), with jumps to each place; a save with read-back changes waits for your confirmation. Export to another encoding or delimiter as a separate file.
+- **Paste, cut and copy.** Paste a multi-cell range from Excel (rows and columns are added past the edge; one `Ctrl+Z` undoes it). Cut (`Ctrl+X`) empties the source when you paste. Copy goes out as TSV and as HTML marked as text, so leading zeros are less likely to be dropped by the receiving app.
+- **Find and replace.** `Ctrl+F` finds in the shown values and marks the matches (full-/half-width and case folded by default; 1 GB to the last row in about 1.6 s, in parallel). `Ctrl+H` replaces one by one, or all at once after showing the count and the terms — cells where only a part of the value changes are flagged — as one undo step. Select a column or a range of cells first to find and replace only there. `Alt+R` switches to regular expressions; `$1` keeps the original characters.
+- **Broken rows are visible.** Rows whose number of cells differs from the header are marked and counted in the status line; structural problems (wrong cell count, unclosed quotes and others) are listed and can be walked by kind, and `F8` / `Shift+F8` jumps to the next / previous one. Missing cells are drawn apart from empty cells.
+- **Look.** Six interface languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish), frozen columns, column reordering, a resizable detail pane, sum and count of the selection, 125 colour themes, zoom, high contrast.
 
-Not yet: sorting, filtering, column statistics, transforms, validation against rules, isolating broken rows and repairing them as raw text, writing in another encoding or dialect, a list of unrepresentable characters before saving, limiting find to a selected range of cells, UI languages other than Japanese, and distribution through the Microsoft Store (in preparation). Changes after this preview are on `main` and listed in [docs/FEATURES.md](docs/FEATURES.md).
+Not yet: sorting, filtering, column statistics, column transforms, validation against rules, isolating broken rows, and a row-by-row before/after preview for replace-all. Interface text other than Japanese has not been checked by native speakers. Known bug: in the find box the caret overlaps the last Latin letter on Windows ([#819](https://github.com/hideyukiMORI/nene-ledger/issues/819)).
 
 Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issues).
 
@@ -45,7 +45,8 @@ The toolchain is pinned by `rust-toolchain.toml` (it also adds the Windows targe
 ```console
 $ make build            # the X11 build (needs libcairo2 and fonts-noto-cjk to display Japanese)
 $ make build-windows    # the Windows exe with mingw-w64 (x86_64-w64-mingw32-gcc)
-$ make dist             # the zip that is published (exe, LICENSE, notices, guide, samples)
+$ make dist             # the zip for GitHub Releases (exe, LICENSE, notices, guide, samples)
+$ make msix             # the MSIX for the Microsoft Store (needs the Windows SDK; ADR 0035)
 ```
 
 `make doctor` lists the tools that are missing. The checks a change must pass are described in [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md).
