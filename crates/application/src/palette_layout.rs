@@ -245,6 +245,7 @@ impl PaletteLayout {
             PaletteMode::Replace { .. } => 1,
             PaletteMode::Commands
             | PaletteMode::GoTo
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
@@ -469,6 +470,7 @@ fn least_rows(mode: PaletteMode) -> u32 {
         PaletteMode::Find => 2,
         PaletteMode::Commands
         | PaletteMode::GoTo
+        | PaletteMode::VimHelp
         | PaletteMode::Keys
         | PaletteMode::EncodingIssues
         | PaletteMode::Problems { .. }

@@ -1520,6 +1520,12 @@ impl Viewer {
         let Some(input) = self.palette.as_ref().map(|open| open.state().query()) else {
             return false;
         };
+        if matches!(input, ":help" | ":h" | ":help vim") {
+            if let Some(open) = self.palette.as_mut() {
+                open.state_mut().open_vim_help();
+            }
+            return true;
+        }
         if input == ":vim" {
             self.close_palette();
             self.document.toggle_vim();
@@ -4139,6 +4145,27 @@ mod tests {
             vim_keys(&mut viewer, keys);
             assert_eq!(viewer.document.vim_word().as_deref(), Some(value), "{keys}");
         }
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn vim_help_does_not_touch_document_search_or_history() {
+        let (mut viewer, path) = vim_fixture("vim-help");
+        vim_keys(&mut viewer, "liX\u{1b}/Osaka\n");
+        finish_search_jobs(&mut viewer);
+        let position = viewer.document.cursor_target();
+        let search = viewer.document.find_query().cloned();
+        vim_keys(
+            &mut viewer,
+            ":help\n\n2j\ngg\n/Osaka\n:s/Osaka/Nara/\nu\n\u{1b}\u{1b}",
+        );
+        assert!(viewer.vim_normal());
+        assert_eq!(viewer.document.cursor_target(), position);
+        assert_eq!(viewer.document.find_query(), search.as_ref());
+        assert!(viewer.document.has_unsaved());
+        vim_keys(&mut viewer, "u");
+        assert!(!viewer.document.has_unsaved());
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }

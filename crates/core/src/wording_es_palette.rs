@@ -15,6 +15,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
+use crate::vim_help_word::VimHelpWord;
 
 /// 語 `word` のEspañolの型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
@@ -25,6 +26,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Columns(word) => columns(word),
         PaletteWord::Find(word) => find(word),
         PaletteWord::Hint(word) => hint(word),
+        PaletteWord::Vim(word) => vim_help(word),
         PaletteWord::Row(word) => row(word),
         PaletteWord::Reading(word) => reading(word),
         PaletteWord::Aspect(word) => aspect(word),
@@ -385,5 +387,50 @@ const fn structure(word: PaletteStructureWord) -> &'static str {
         PaletteStructureWord::Keys => {
             "Enter: primera fila · F8 / Shift+F8: siguiente / anterior del mismo tipo"
         }
+    }
+}
+
+const fn vim_help(word: VimHelpWord) -> &'static str {
+    match word {
+        VimHelpWord::Search => "Vim  Buscar tecla o acción",
+        VimHelpWord::Practice => "Practicar con una tabla de ejemplo",
+        VimHelpWord::Toggle => "Cambiar entre Basic y Vim",
+        VimHelpWord::Move => "Izquierda, abajo, arriba, derecha",
+        VimHelpWord::Down => "Bajar dos filas",
+        VimHelpWord::Top => "Ir a la primera fila",
+        VimHelpWord::Bottom => "Última fila / fila indicada",
+        VimHelpWord::Cell => "Fila visible 5, columna 5",
+        VimHelpWord::Original => "Fila original 5 con cabecera, col. 5",
+        VimHelpWord::Address => "Ir a una fila o al final del rango",
+        VimHelpWord::Relative => "Bajar 2 / subir 1 / última fila",
+        VimHelpWord::Ends => "Primera / última columna",
+        VimHelpWord::Nonblank => "Primera / última celda no vacía",
+        VimHelpWord::Next => "Celda no vacía siguiente / anterior",
+        VimHelpWord::Lines => "Primer valor abajo / arriba",
+        VimHelpWord::Screen => "Arriba, centro, abajo",
+        VimHelpWord::Scroll => "Alinear arriba, al centro, abajo",
+        VimHelpWord::Page => "Media página abajo / arriba",
+        VimHelpWord::Find => "Buscar adelante / atrás",
+        VimHelpWord::Again => "Siguiente / inversa / tercera",
+        VimHelpWord::Exact => "Buscar el valor exacto",
+        VimHelpWord::Partial => "Buscar celdas que lo contienen",
+        VimHelpWord::Edit => "Editar al inicio / final",
+        VimHelpWord::Escape => "Confirmar y volver a NORMAL",
+        VimHelpWord::Replace => "Abrir reemplazo",
+        VimHelpWord::One => "Primera A por B en esta celda",
+        VimHelpWord::All => "Toda la tabla. Confirmar cantidad",
+        VimHelpWord::Undo => "Deshacer / rehacer",
+        VimHelpWord::Mark => "Marcar / volver a la celda",
+        VimHelpWord::Jump => "Salto anterior / siguiente",
+        VimHelpWord::Scan => "Buscar X a la derecha / antes",
+        VimHelpWord::Blank => "Fila vacía anterior / siguiente",
+        VimHelpWord::Task => "Solo se usa la tabla de ejemplo",
+        VimHelpWord::Type => "Escribe el ejemplo",
+        VimHelpWord::Retry => "Revisa el texto. Usa Retroceso",
+        VimHelpWord::Osaka => "Buscar Osaka",
+        VimHelpWord::Nara => "Cambiar Osaka por Nara",
+        VimHelpWord::Restore => "Deshacer para recuperar Osaka",
+        VimHelpWord::Done => "¡Listo! Tu tabla no ha cambiado",
+        VimHelpWord::Back => "Volver a la guía",
     }
 }

@@ -15,6 +15,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
+use crate::vim_help_word::VimHelpWord;
 
 /// 語 `word` のEnglishの型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
@@ -25,6 +26,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Columns(word) => columns(word),
         PaletteWord::Find(word) => find(word),
         PaletteWord::Hint(word) => hint(word),
+        PaletteWord::Vim(word) => vim_help(word),
         PaletteWord::Row(word) => row(word),
         PaletteWord::Reading(word) => reading(word),
         PaletteWord::Aspect(word) => aspect(word),
@@ -353,5 +355,50 @@ const fn structure(word: PaletteStructureWord) -> &'static str {
         PaletteStructureWord::Keys => {
             "Enter: first row · F8 / Shift+F8: next / previous of the same kind"
         }
+    }
+}
+
+const fn vim_help(word: VimHelpWord) -> &'static str {
+    match word {
+        VimHelpWord::Search => "Vim  Find a key or action",
+        VimHelpWord::Practice => "Practice on a sample table",
+        VimHelpWord::Toggle => "Switch Basic / Vim",
+        VimHelpWord::Move => "Move left, down, up, right",
+        VimHelpWord::Down => "Down two rows (count first)",
+        VimHelpWord::Top => "Go to the first row",
+        VimHelpWord::Bottom => "Last row / row number",
+        VimHelpWord::Cell => "Visible data row 5, column 5",
+        VimHelpWord::Original => "Source row 5 incl. header, col. 5",
+        VimHelpWord::Address => "Go to row or end of row range",
+        VimHelpWord::Relative => "Down 2 / up 1 / last row",
+        VimHelpWord::Ends => "First / last column",
+        VimHelpWord::Nonblank => "First / last nonempty cell",
+        VimHelpWord::Next => "Next / previous nonempty cell",
+        VimHelpWord::Lines => "First value below / above",
+        VimHelpWord::Screen => "Screen top, middle, bottom",
+        VimHelpWord::Scroll => "Align row at top, center, bottom",
+        VimHelpWord::Page => "Half a page down / up",
+        VimHelpWord::Find => "Search forward / backward",
+        VimHelpWord::Again => "Next / reverse / third hit",
+        VimHelpWord::Exact => "Find the exact cell value",
+        VimHelpWord::Partial => "Find cells containing the value",
+        VimHelpWord::Edit => "Edit at start / end",
+        VimHelpWord::Escape => "Commit edit and return to NORMAL",
+        VimHelpWord::Replace => "Open Replace",
+        VimHelpWord::One => "First A to B in this cell",
+        VimHelpWord::All => "All A to B. Confirm the count",
+        VimHelpWord::Undo => "Undo / redo",
+        VimHelpWord::Mark => "Set mark / return to cell",
+        VimHelpWord::Jump => "Older / newer jump",
+        VimHelpWord::Scan => "Find X to right / stop before X",
+        VimHelpWord::Blank => "Previous / next empty row",
+        VimHelpWord::Task => "Practice only on this sample",
+        VimHelpWord::Type => "Type the example",
+        VimHelpWord::Retry => "Check input. Backspace to fix",
+        VimHelpWord::Osaka => "Find Osaka",
+        VimHelpWord::Nara => "Replace Osaka with Nara",
+        VimHelpWord::Restore => "Undo to restore Osaka",
+        VimHelpWord::Done => "Done! Your table is unchanged",
+        VimHelpWord::Back => "Back to guide",
     }
 }

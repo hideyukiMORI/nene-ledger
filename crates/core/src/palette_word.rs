@@ -19,6 +19,7 @@ use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
+use crate::vim_help_word::VimHelpWord;
 
 /// パレット（見出し・欄の案内・段の文）の語。閉じた集合。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -35,6 +36,8 @@ pub enum PaletteWord {
     Find(PaletteFindWord),
     /// 欄の下の案内と、候補の所に出す 1 行。
     Hint(PaletteHintWord),
+    /// Vim 操作ガイド。
+    Vim(VimHelpWord),
     /// 候補の行の名前・右の字・候補の呼び名。
     Row(PaletteRowWord),
     /// 読み方の候補の名前。
@@ -64,6 +67,7 @@ impl PaletteWord {
         all.extend(PaletteFieldWord::ALL.map(Self::Field));
         all.extend(PaletteColumnsWord::ALL.map(Self::Columns));
         all.extend(PaletteFindWord::ALL.map(Self::Find));
+        all.extend(VimHelpWord::ALL.map(Self::Vim));
         all.extend(PaletteHintWord::ALL.map(Self::Hint));
         all.extend(PaletteRowWord::ALL.map(Self::Row));
         all.extend(PaletteReadingWord::ALL.map(Self::Reading));

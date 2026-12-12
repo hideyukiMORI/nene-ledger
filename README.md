@@ -50,7 +50,7 @@ A query stops if estimated result storage exceeds 128 MiB or a record cannot be 
 
 ## Optional Vim keys in a source build
 
-Press **Ctrl+Shift+Space** to switch between standard editing and Vim keys. Try `10j`, `/Tokyo`, `n` and `:s/Tokyo/Edo/`. See the [Vim guide (Japanese)](docs/VIM.md).
+Press **Ctrl+Shift+Space** to switch between standard editing and Vim keys. Try `10j`, `/Tokyo`, `n` and `:s/Tokyo/Edo/`. Press **F1**, type `vim` and press **Enter** for an offline reference. Select the first entry to practise on three sample rows without editing your file. See the [Vim guide (Japanese)](docs/VIM.md).
 
 ## Where it is going
 

@@ -128,6 +128,7 @@ const fn view(word: ViewCommandWord) -> &'static str {
 /// 「ヘルプ」の区分の操作の名前。
 const fn help(word: HelpCommandWord) -> &'static str {
     match word {
+        HelpCommandWord::VimHelp => "Vim 操作指南与练习…",
         HelpCommandWord::ShowKeys => "查看快捷键列表…",
         HelpCommandWord::ShowAbout => "关于此应用…",
     }

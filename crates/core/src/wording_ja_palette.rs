@@ -15,6 +15,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
+use crate::vim_help_word::VimHelpWord;
 
 /// 語 `word` の日本語の型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
@@ -25,6 +26,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Columns(word) => columns(word),
         PaletteWord::Find(word) => find(word),
         PaletteWord::Hint(word) => hint(word),
+        PaletteWord::Vim(word) => vim_help(word),
         PaletteWord::Row(word) => row(word),
         PaletteWord::Reading(word) => reading(word),
         PaletteWord::Aspect(word) => aspect(word),
@@ -327,5 +329,50 @@ const fn structure(word: PaletteStructureWord) -> &'static str {
         }
         PaletteStructureWord::NoProblems => "構造の問題は見つかりませんでした",
         PaletteStructureWord::Keys => "Enter で最初の行へ · F8 / Shift+F8 で同じ種類の次 / 前へ",
+    }
+}
+
+const fn vim_help(word: VimHelpWord) -> &'static str {
+    match word {
+        VimHelpWord::Search => "Vim  キーや操作を検索",
+        VimHelpWord::Practice => "練習を始める（元の表は変わりません）",
+        VimHelpWord::Toggle => "通常と Vim を切り替える",
+        VimHelpWord::Move => "左・下・上・右に移動",
+        VimHelpWord::Down => "2 行下へ。数字は移動回数",
+        VimHelpWord::Top => "先頭行へ戻る",
+        VimHelpWord::Bottom => "最終行 / 指定行へ",
+        VimHelpWord::Cell => "表示順のデータ 5 行目・5 列目",
+        VimHelpWord::Original => "見出しを含む元の 5 行目・5 列目",
+        VimHelpWord::Address => "行へ移動。カンマは行範囲",
+        VimHelpWord::Relative => "2 行下 / 1 行上 / 最終行",
+        VimHelpWord::Ends => "先頭列 / 最終列",
+        VimHelpWord::Nonblank => "最初 / 最後の空でないセル",
+        VimHelpWord::Next => "次 / 前の空でないセル",
+        VimHelpWord::Lines => "次行 / 前行の最初の値へ",
+        VimHelpWord::Screen => "画面の上・中央・下へ",
+        VimHelpWord::Scroll => "現在行を上・中央・下に寄せる",
+        VimHelpWord::Page => "半画面下 / 上に送る",
+        VimHelpWord::Find => "前方 / 後方に検索",
+        VimHelpWord::Again => "次 / 逆方向 / 3 件先へ",
+        VimHelpWord::Exact => "現在の値を完全一致で検索",
+        VimHelpWord::Partial => "現在の値を部分一致で検索",
+        VimHelpWord::Edit => "先頭 / 末尾からセルを編集",
+        VimHelpWord::Escape => "入力を確定して移動に戻る",
+        VimHelpWord::Replace => "置換欄を開く",
+        VimHelpWord::One => "現在のセルの最初の A を B に",
+        VimHelpWord::All => "表全体の A を B に。件数を確認",
+        VimHelpWord::Undo => "取り消し / やり直し",
+        VimHelpWord::Mark => "印を付ける / 印のセルへ戻る",
+        VimHelpWord::Jump => "ジャンプ履歴を戻る / 進む",
+        VimHelpWord::Scan => "右の X を探す / 手前で止まる",
+        VimHelpWord::Blank => "前 / 次の空行へ",
+        VimHelpWord::Task => "練習用の表だけで試せます",
+        VimHelpWord::Type => "見本どおりに入力",
+        VimHelpWord::Retry => "入力を確認。Backspace で修正",
+        VimHelpWord::Osaka => "Osaka を検索",
+        VimHelpWord::Nara => "Osaka を Nara に置換",
+        VimHelpWord::Restore => "取り消して Osaka に戻す",
+        VimHelpWord::Done => "練習完了！ 元の表は変わっていません",
+        VimHelpWord::Back => "ガイドに戻る",
     }
 }

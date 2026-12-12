@@ -49,6 +49,7 @@ const PAGE: usize = 10;
 pub struct CommandPalette {
     mode: PaletteMode,
     query: String,
+    lesson: Option<crate::vim_help::Lesson>,
     selected: usize,
     candidates: Vec<DialectCandidate>,
     find_options: FindOptions,
@@ -97,6 +98,7 @@ impl CommandPalette {
             mode: PaletteMode::GoTo,
             query: String::new(),
             selected: 0,
+            lesson: None,
             candidates: Vec::new(),
             find_options: FindOptions::standard(),
             replacement: String::new(),
@@ -121,6 +123,7 @@ impl CommandPalette {
             mode: PaletteMode::Find,
             query: String::from(text),
             selected: 0,
+            lesson: None,
             candidates: Vec::new(),
             find_options: options,
             replacement: String::new(),
@@ -146,6 +149,7 @@ impl CommandPalette {
             mode: PaletteMode::Replace { with: false },
             query: String::from(text),
             selected: 0,
+            lesson: None,
             candidates: Vec::new(),
             find_options: options,
             replacement: String::from(replacement),
@@ -261,6 +265,7 @@ impl CommandPalette {
             | PaletteMode::GoTo
             | PaletteMode::Find
             | PaletteMode::Replace { with: false }
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::Problems { .. }
             | PaletteMode::About
@@ -291,6 +296,7 @@ impl CommandPalette {
             }
             PaletteMode::Commands
             | PaletteMode::GoTo
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
@@ -327,6 +333,7 @@ impl CommandPalette {
             },
             query: initial,
             selected: 0,
+            lesson: None,
             candidates: Vec::new(),
             find_options: FindOptions::standard(),
             replacement: String::new(),
@@ -361,6 +368,7 @@ impl CommandPalette {
             mode: PaletteMode::Commands,
             query: String::new(),
             selected: 0,
+            lesson: None,
             candidates: Vec::new(),
             find_options: FindOptions::standard(),
             replacement: String::new(),
@@ -515,6 +523,11 @@ impl CommandPalette {
                 self.preview.push(String::from(
                     "Vim   :5   :+2   :$      5G5|     Ctrl+G  5,5",
                 ));
+            } else if matches!(self.query.as_str(), ":h" | ":help" | ":help vim") {
+                self.preview.push(String::from(
+                    CommandId::VimHelp
+                        .name_in(crate::detail_pane::DetailPane::Closed, self.language),
+                ));
             } else if self.query.starts_with(":%s")
                 || self.query.starts_with(":s/")
                 || self.query == ":vim"
@@ -552,6 +565,9 @@ impl CommandPalette {
                 PaletteItem::InspectEncoding,
             ],
             PaletteMode::Export { .. } => ExportLine::ALL.map(PaletteItem::Export).to_vec(),
+            PaletteMode::VimHelp => {
+                crate::vim_help::items(self.language, &self.query, self.lesson.as_ref())
+            }
             PaletteMode::Keys => key_list(self.language, &self.query),
             PaletteMode::About => AboutLine::ALL.map(PaletteItem::About).to_vec(),
             PaletteMode::Problems { check } => crate::structure_wording::problem_items(check),
@@ -595,6 +611,9 @@ impl CommandPalette {
     }
 
     fn common_intent(&mut self, intent: Intent, current_theme: usize) -> PaletteOutcome {
+        if self.lesson.is_some() && intent == Intent::Cancel {
+            return self.back_to_guide();
+        }
         self.keep_selection_for(intent);
         if let Some(outcome) = self.mode_intent(intent) {
             return outcome;
@@ -665,6 +684,7 @@ impl CommandPalette {
             | PaletteMode::GoTo
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
@@ -722,6 +742,7 @@ impl CommandPalette {
             PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Commands
             | PaletteMode::Columns { .. }
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
@@ -1117,6 +1138,13 @@ impl CommandPalette {
 
     /// 候補の `index` 番目をクリックした（選んで決める）。
     pub fn click(&mut self, index: usize, current_theme: usize) -> PaletteOutcome {
+        if self.lesson.is_some() {
+            return match index {
+                1 => self.guide_confirm(),
+                5 => self.back_to_guide(),
+                _ => PaletteOutcome::Stay,
+            };
+        }
         // 見出しは押しても何もしない（選んでいる候補も動かさない・GitHub Issue #420）。
         if matches!(self.items().get(index), Some(PaletteItem::Heading(_))) {
             return PaletteOutcome::Stay;
@@ -1279,6 +1307,7 @@ impl CommandPalette {
             | PaletteMode::GoTo
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
@@ -1302,6 +1331,7 @@ impl CommandPalette {
     fn switched(&self, intent: Intent) -> PaletteOutcome {
         let same = match self.mode {
             PaletteMode::Commands
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
@@ -1339,8 +1369,64 @@ impl CommandPalette {
         }
     }
 
+    /// オフラインで読める Vim 操作ガイドを開く。
+    pub fn open_vim_help(&mut self) {
+        self.mode = PaletteMode::VimHelp;
+        self.back_to_guide();
+    }
+
+    pub(crate) fn practice_prompt(&self) -> Option<&'static str> {
+        self.lesson.as_ref().map(|_| {
+            crate::vim_help::label(
+                self.language,
+                nene_ledger_core::vim_help_word::VimHelpWord::Task,
+            )
+        })
+    }
+
+    pub(crate) fn guide_text(&self, index: usize) -> (String, String) {
+        self.lesson.as_ref().map_or_else(
+            || crate::vim_help::topic(self.language, index),
+            |lesson| lesson.text(self.language, index),
+        )
+    }
+
+    pub(crate) fn guide_highlight(&self, index: usize) -> bool {
+        self.lesson.as_ref().map_or_else(
+            || self.items().get(self.selected()) == Some(&PaletteItem::Preview(index)),
+            |lesson| lesson.highlighted(index),
+        )
+    }
+
+    fn back_to_guide(&mut self) -> PaletteOutcome {
+        self.lesson = None;
+        self.query.clear();
+        self.selected = 0;
+        PaletteOutcome::Stay
+    }
+
+    fn guide_confirm(&mut self) -> PaletteOutcome {
+        if let Some(lesson) = self.lesson.as_mut() {
+            if lesson.done() {
+                return self.back_to_guide();
+            }
+            if lesson.advance(&self.query) {
+                self.query.clear();
+            }
+            self.selected = 0;
+        } else if self.items().get(self.selected()) == Some(&PaletteItem::Preview(0)) {
+            self.query.clear();
+            self.selected = 0;
+            self.lesson = Some(crate::vim_help::Lesson::new());
+        }
+        PaletteOutcome::Stay
+    }
+
     /// 選んでいる候補で決める。候補が無ければ何もしない。配色を選ぶは 2 段目へ入り、今の配色を選んだ状態にする。
     fn confirm(&mut self, current_theme: usize) -> PaletteOutcome {
+        if self.mode == PaletteMode::VimHelp {
+            return self.guide_confirm();
+        }
         if self.choosing_column_query() {
             let index = self.selected();
             let Some(menu) = self.menu_column.as_mut() else {
@@ -1424,8 +1510,12 @@ impl CommandPalette {
             return PaletteOutcome::OpenColumns(task);
         }
         self.query.clear();
-        if command == CommandId::ShowKeys {
-            self.mode = PaletteMode::Keys;
+        if matches!(command, CommandId::ShowKeys | CommandId::VimHelp) {
+            self.mode = if command == CommandId::VimHelp {
+                PaletteMode::VimHelp
+            } else {
+                PaletteMode::Keys
+            };
             self.selected = 0;
             return PaletteOutcome::Stay;
         }
@@ -1779,6 +1869,55 @@ mod tests {
     }
 
     #[test]
+    fn vim_help_is_searchable_and_lesson_is_local() {
+        let mut palette = CommandPalette::open();
+        typed(&mut palette, "チュートリアル");
+        assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Stay);
+        assert_eq!(palette.mode(), PaletteMode::VimHelp);
+        typed(&mut palette, "5G5|");
+        assert_eq!(palette.items().len(), 1);
+        let mut palette_list = CommandPalette::open();
+        palette_list.open_vim_help();
+        assert_eq!(palette_list.click(0, 0), PaletteOutcome::Stay);
+        typed(&mut palette_list, "2k");
+        palette_list.handle(Intent::Confirm, 0);
+        assert!(palette_list.guide_text(1).0.contains("Backspace"));
+        palette_list.handle(Intent::Erase, 0);
+        typed(&mut palette_list, "j");
+        palette_list.handle(Intent::Confirm, 0);
+        assert!(palette_list.guide_highlight(4));
+        palette_list.handle(Intent::Cancel, 0);
+        assert!(palette_list.practice_prompt().is_none());
+        assert_eq!(
+            palette_list.handle(Intent::Cancel, 0),
+            PaletteOutcome::Close
+        );
+    }
+
+    #[test]
+    fn vim_help_five_steps_show_the_effect_and_undo() {
+        let mut palette = CommandPalette::open();
+        typed(&mut palette, "vim");
+        palette.handle(Intent::Confirm, 0);
+        palette.handle(Intent::Confirm, 0);
+        for (keys, active, city) in [
+            ("2j", 4, "Kyoto"),
+            ("gg", 2, "Tokyo"),
+            ("/Osaka", 3, "Osaka"),
+            (":s/Osaka/Nara/", 3, "Nara"),
+            ("u", 3, "Osaka"),
+        ] {
+            palette.insert_text(keys);
+            assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Stay);
+            assert!(palette.guide_highlight(active));
+            assert!(palette.guide_text(active).0.contains(city));
+        }
+        assert!(palette.guide_text(0).0.contains("練習完了"));
+        palette.handle(Intent::Confirm, 0);
+        assert!(palette.practice_prompt().is_none());
+    }
+
+    #[test]
     fn the_key_list_runs_commands_and_only_shows_the_other_keys() {
         use crate::key_guide::KeyGuide;
         let mut palette = CommandPalette::open();
@@ -1897,16 +2036,16 @@ mod tests {
         let last = palette.items().len() - 1;
         palette.handle(Intent::Scroll(Scroll::Down { rows: 3 }), 0);
         assert_eq!(palette.selected(), 4);
-        palette.handle(Intent::Scroll(Scroll::Down { rows: 2 }), 0);
-        // 6 番目は「ファイル」の見出しなので、その下の 7 番目へ。
+        palette.handle(Intent::Scroll(Scroll::Down { rows: 3 }), 0);
+        // 7 番目は「ファイル」の見出しなので、その下の 8 番目へ。
         assert_eq!(
-            palette.items()[6],
+            palette.items()[7],
             PaletteItem::Heading(PaletteHeading::File)
         );
-        assert_eq!(palette.selected(), 7);
+        assert_eq!(palette.selected(), 8);
         // 横のホイールは何もしない。
         palette.handle(Intent::Scroll(Scroll::Right { columns: 3 }), 0);
-        assert_eq!(palette.selected(), 7);
+        assert_eq!(palette.selected(), 8);
         // 勢いよく回しても端でいったん止まり、端でもう 1 度回せば反対の端へ（GitHub Issue #434）。
         palette.handle(Intent::Scroll(Scroll::Down { rows: 1_000 }), 0);
         assert_eq!(palette.selected(), last);

@@ -202,6 +202,7 @@ mod record_columns;
 mod mode_switch;
 mod vim_address;
 mod vim_grid;
+mod vim_help;
 pub mod vim_key;
 mod vim_state;
 pub mod vim_substitute;

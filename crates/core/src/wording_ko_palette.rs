@@ -15,6 +15,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
+use crate::vim_help_word::VimHelpWord;
 
 /// 語 `word` の한국어の型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
@@ -25,6 +26,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Columns(word) => columns(word),
         PaletteWord::Find(word) => find(word),
         PaletteWord::Hint(word) => hint(word),
+        PaletteWord::Vim(word) => vim_help(word),
         PaletteWord::Row(word) => row(word),
         PaletteWord::Reading(word) => reading(word),
         PaletteWord::Aspect(word) => aspect(word),
@@ -325,5 +327,50 @@ const fn structure(word: PaletteStructureWord) -> &'static str {
         PaletteStructureWord::Keys => {
             "Enter로 첫 행으로 이동 · F8 / Shift+F8로 같은 종류의 다음 / 이전 문제로"
         }
+    }
+}
+
+const fn vim_help(word: VimHelpWord) -> &'static str {
+    match word {
+        VimHelpWord::Search => "Vim  키 또는 동작 검색",
+        VimHelpWord::Practice => "예제 표로 연습하기",
+        VimHelpWord::Toggle => "일반 / Vim 전환",
+        VimHelpWord::Move => "왼쪽, 아래, 위, 오른쪽",
+        VimHelpWord::Down => "두 행 아래로 이동",
+        VimHelpWord::Top => "첫 행으로 이동",
+        VimHelpWord::Bottom => "마지막 행 / 지정한 행",
+        VimHelpWord::Cell => "표시 순서 5행 5열",
+        VimHelpWord::Original => "머리글 포함 원본 5행 5열",
+        VimHelpWord::Address => "지정 행 또는 범위 끝으로",
+        VimHelpWord::Relative => "두 행 아래 / 한 행 위 / 끝",
+        VimHelpWord::Ends => "첫 열 / 마지막 열",
+        VimHelpWord::Nonblank => "처음 / 마지막 내용 있는 셀",
+        VimHelpWord::Next => "다음 / 이전 값이 있는 셀",
+        VimHelpWord::Lines => "다음 / 이전 행의 첫 값",
+        VimHelpWord::Screen => "화면 위, 가운데, 아래",
+        VimHelpWord::Scroll => "현재 행을 위, 가운데, 아래로",
+        VimHelpWord::Page => "반 화면 아래 / 위",
+        VimHelpWord::Find => "앞으로 / 뒤로 검색",
+        VimHelpWord::Again => "다음 / 반대 / 세 번째",
+        VimHelpWord::Exact => "현재 값과 일치하는 셀 찾기",
+        VimHelpWord::Partial => "현재 값을 포함하는 셀 찾기",
+        VimHelpWord::Edit => "처음 / 끝에서 편집",
+        VimHelpWord::Escape => "편집 확정 후 일반 모드",
+        VimHelpWord::Replace => "바꾸기 열기",
+        VimHelpWord::One => "현재 셀 첫 A를 B로",
+        VimHelpWord::All => "표 전체 A를 B로, 건수 확인",
+        VimHelpWord::Undo => "실행 취소 / 다시 실행",
+        VimHelpWord::Mark => "표시 / 셀로 돌아가기",
+        VimHelpWord::Jump => "이전 / 다음 위치",
+        VimHelpWord::Scan => "오른쪽 X / X 직전",
+        VimHelpWord::Blank => "이전 / 다음 빈 행",
+        VimHelpWord::Task => "예제 표에서만 연습합니다",
+        VimHelpWord::Type => "예시대로 입력하세요",
+        VimHelpWord::Retry => "입력 확인, Backspace로 수정",
+        VimHelpWord::Osaka => "Osaka 검색",
+        VimHelpWord::Nara => "Osaka를 Nara로 변경",
+        VimHelpWord::Restore => "취소하여 Osaka 복원",
+        VimHelpWord::Done => "완료! 원본 표는 그대로입니다",
+        VimHelpWord::Back => "안내로 돌아가기",
     }
 }

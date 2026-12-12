@@ -30,6 +30,8 @@ pub enum PaletteMode {
     },
     /// キーの一覧（Issue #63）。
     Keys,
+    /// Vim ガイドと練習。
+    VimHelp,
     /// 「このアプリについて」（版・著作権・ライセンス・ADR 0032）。
     About,
     /// 原本の構造検査の一覧。
@@ -94,6 +96,7 @@ impl PaletteMode {
             | Self::GoTo
             | Self::Find
             | Self::Replace { .. }
+            | Self::VimHelp
             | Self::Keys
             | Self::About
             | Self::EncodingIssues
