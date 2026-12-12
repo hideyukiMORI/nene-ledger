@@ -65,7 +65,7 @@ pub struct CommandPalette {
     scope: Option<String>,
     /// 列の分割の段で、候補の所に出す見本の行（見えている行の分け方・合成ルートが打つたびに渡す・ADR 0037 の決定 2）。
     preview: Vec<String>,
-    menu_column: Option<usize>,
+    menu_column: Option<alloc::boxed::Box<crate::column_menu::ColumnMenu>>,
     /// 見せている最初の候補の番目（前に描いたときのもの）。選びが見せている所の中にある間は動かさない。配置
     /// （`PaletteLayout`）が描くたびに直して覚え直す（GitHub Issue #434）。
     top: Cell<usize>,
@@ -424,7 +424,12 @@ impl CommandPalette {
     pub fn column_menu(column: usize, language: Language) -> Self {
         let mut menu = Self::open();
         menu.language = language;
-        menu.menu_column = Some(column);
+        menu.menu_column = Some(alloc::boxed::Box::new(crate::column_menu::ColumnMenu {
+            column,
+            anchor: None,
+            loading: false,
+            values: None,
+        }));
         menu.reset_query();
         menu
     }
@@ -435,9 +440,57 @@ impl CommandPalette {
         self.menu_column.is_some()
     }
 
+    /// 列の見出しの下端。
+    pub fn anchor_column(&mut self, at: nene_ledger_core::pixel_point::PixelPoint) {
+        if let Some(menu) = self.menu_column.as_mut() {
+            menu.anchor = Some(at);
+        }
+    }
+
+    pub(crate) fn choosing_values(&self) -> bool {
+        self.menu_column
+            .as_ref()
+            .and_then(|menu| menu.values.as_ref())
+            .is_some_and(|values| !values.overflow)
+    }
+
+    pub(crate) fn column_anchor(&self) -> Option<nene_ledger_core::pixel_point::PixelPoint> {
+        self.menu_column.as_ref()?.anchor
+    }
+
+    pub(crate) fn column_prompt(&self) -> Option<&'static str> {
+        Some(self.menu_column.as_ref()?.prompt(self.language))
+    }
+
+    /// 候補を走査中の列（1 始まり）。
+    #[must_use]
+    pub fn loading_column(&self) -> Option<usize> {
+        self.menu_column
+            .as_ref()
+            .filter(|menu| menu.loading)
+            .map(|menu| menu.column)
+    }
+
+    /// 全行から得た値の候補を表示し、適用済みの選択を復元する。
+    pub fn show_values(
+        &mut self,
+        results: crate::query_results::QueryResults,
+        document: &crate::document::Document,
+    ) {
+        if let Some(menu) = self.menu_column.as_mut() {
+            menu.loading = false;
+            menu.values = results.into_values().map(|mut values| {
+                values.checked = document.checked_values(menu.column, &values.values);
+                values
+            });
+            self.selected = 2;
+            self.reset_query();
+        }
+    }
+
     fn reset_query(&mut self) {
-        if self.choosing_column_query() {
-            self.preview = crate::column_menu::choices(self.language, &self.query);
+        if let Some(menu) = self.menu_column.as_mut() {
+            self.preview = menu.rows(self.language, &self.query);
             return;
         }
 
@@ -1149,7 +1202,7 @@ impl CommandPalette {
         }
         self.reset_query();
         self.stop_asking();
-        self.retarget(0)
+        self.retarget(if self.choosing_values() { 2 } else { 0 })
     }
 
     /// 検索の欄の最後の字を 1 つ消す。上書きを尋ねていればやめ、候補を頭から選び直す。
@@ -1162,7 +1215,7 @@ impl CommandPalette {
         }
         self.reset_query();
         self.stop_asking();
-        self.retarget(0)
+        self.retarget(if self.choosing_values() { 2 } else { 0 })
     }
 
     /// Esc（とパレットを開くキー）。試していれば元に戻して閉じる。
@@ -1234,12 +1287,19 @@ impl CommandPalette {
 
     /// 選んでいる候補で決める。候補が無ければ何もしない。配色を選ぶは 2 段目へ入り、今の配色を選んだ状態にする。
     fn confirm(&mut self, current_theme: usize) -> PaletteOutcome {
-        if let Some(column) = self.menu_column {
-            if let Some(input) = crate::column_menu::command(column, self.selected(), &self.query) {
+        if self.choosing_column_query() {
+            let index = self.selected();
+            let Some(menu) = self.menu_column.as_mut() else {
+                return PaletteOutcome::Stay;
+            };
+            if index == 1 && menu.values.as_ref().is_some_and(|v| !v.overflow) {
+                return PaletteOutcome::Close;
+            }
+            if let Some(input) = menu.choose(index, &self.query) {
                 self.menu_column = None;
                 self.query = input;
-                self.reset_query();
             }
+            self.reset_query();
             return PaletteOutcome::Stay;
         }
         if self.mode == PaletteMode::Commands

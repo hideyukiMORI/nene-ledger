@@ -19,6 +19,7 @@ use nene_ledger_core::sort_spec::SortSpec;
 /// 結果の各行には表の行番号だけを残す。
 #[derive(Debug)]
 pub struct RowQuery {
+    distinct: Option<(usize, crate::column_values::ColumnValues)>,
     input: String,
     filter: Filter,
     sort: Option<SortSpec>,
@@ -61,6 +62,26 @@ fn cell(row: &[Option<String>], column: ColumnId) -> Option<&str> {
     }
 }
 
+fn column_filter(column: ColumnId, comparison: Comparison, arg: &str) -> Option<Filter> {
+    let wrap = |test| {
+        Filter::Condition(FilterCondition {
+            column,
+            comparison,
+            test,
+        })
+    };
+    if comparison == Comparison::Text && (arg == "in" || arg.starts_with("in ")) {
+        let values = crate::column_values::decode(arg.strip_prefix("in")?)?;
+        return Some(Filter::Any(
+            values
+                .into_iter()
+                .map(|v| wrap(FilterTest::Equal(v)))
+                .collect(),
+        ));
+    }
+    Some(wrap(condition(arg)?))
+}
+
 impl RowQuery {
     /// 例: `:sort 2 num desc; filter 1 text = Tokyo`。条件はすべて満たすものを取る。
     #[must_use]
@@ -89,16 +110,13 @@ impl RowQuery {
                         direction,
                     });
                 }
-                "filter" => conditions.push(Filter::Condition(FilterCondition {
-                    column,
-                    comparison,
-                    test: condition(parts.next()?)?,
-                })),
+                "filter" => conditions.push(column_filter(column, comparison, parts.next()?)?),
                 _ => return None,
             }
         }
         let filter = Filter::All(conditions);
         (!filter.is_broken()).then(|| Self {
+            distinct: None,
             input: String::from(input),
             filter,
             sort: SortSpec::new(columns),
@@ -108,9 +126,36 @@ impl RowQuery {
         })
     }
 
+    pub(crate) fn accepts(&self, value: &str) -> bool {
+        self.filter.matches(&|_| Some(value))
+    }
+
+    /// 列の値選択用。同じ走査で保存順の全データ行から候補を集める。
+    #[must_use]
+    pub fn distinct(column: usize) -> Self {
+        Self {
+            distinct: Some((
+                column.saturating_sub(1),
+                crate::column_values::ColumnValues::new(),
+            )),
+            input: String::new(),
+            filter: Filter::All(Vec::new()),
+            sort: None,
+            rows: BTreeSet::new(),
+            remaining: 0,
+            unreadable: 0,
+        }
+    }
+
     /// 位置を最後の鍵にして同値の順を保つ。上限を超えたら結果全体を破棄する。
     #[must_use]
     pub fn push(&mut self, position: u64, row: &[Option<String>]) -> bool {
+        if let Some((column, values)) = &mut self.distinct {
+            if let Some(value) = row.get(*column).and_then(Option::as_deref) {
+                values.add(value);
+            }
+            return true;
+        }
         if !self.filter.matches(&|id| cell(row, id)) {
             return true;
         }
@@ -154,6 +199,7 @@ impl RowQuery {
             self.input,
             self.rows.into_iter().map(|entry| entry.position).collect(),
             self.unreadable,
+            self.distinct.map(|(_, values)| values),
         )
     }
 }

@@ -1409,19 +1409,23 @@ impl Viewer {
             return;
         };
         let state = open.state_mut();
-        if state.query() == ":clear" {
+        let input = if from_menu {
+            self.document.column_query(state.query())
+        } else {
+            String::from(state.query())
+        };
+        if input == ":clear" {
             self.close_palette();
             let effect = self.document.project(None);
             self.effect(effect);
             return;
         }
         let width = self.document.widths().columns().len();
-        let input = if from_menu {
-            self.document.column_query(state.query())
-        } else {
-            String::from(state.query())
-        };
-        let Some(query) = RowQuery::parse(&input, width) else {
+        let Some(query) = state
+            .loading_column()
+            .map(RowQuery::distinct)
+            .or_else(|| RowQuery::parse(&input, width))
+        else {
             state.query_note(format!(
                 "⚠  1…{width}   :sort 2 num desc; filter 1 text = Tokyo"
             ));
@@ -1459,7 +1463,11 @@ impl Viewer {
     }
 
     fn refresh_row_query(&mut self) {
-        let Some(open) = self.palette.as_mut().filter(|o| o.state().querying()) else {
+        let Some(open) = self
+            .palette
+            .as_mut()
+            .filter(|o| o.state().querying() || o.state().loading_column().is_some())
+        else {
             self.row_job = None;
             return;
         };
@@ -1482,6 +1490,9 @@ impl Viewer {
         };
         self.row_job = None;
         match result {
+            Ok(results) if state.loading_column().is_some() => {
+                state.show_values(results, &self.document);
+            }
             Ok(results) => {
                 self.close_palette();
                 let effect = self.document.project(Some(results));
@@ -1497,6 +1508,14 @@ impl Viewer {
     }
 
     fn query_intent(&mut self, intent: Intent) -> bool {
+        if self
+            .palette
+            .as_ref()
+            .is_some_and(|open| open.state().loading_column().is_some())
+            && !matches!(intent, Intent::Cancel | Intent::Point { .. })
+        {
+            return true;
+        }
         if matches!(intent, Intent::Confirm | Intent::FillSelection)
             && self.palette.as_ref().is_some_and(|o| o.state().querying())
         {
@@ -1545,7 +1564,12 @@ impl Viewer {
         let before = open.state().find_options();
         let menu = open.state().choosing_column_query();
         let outcome = palette_outcome(open, intent, view, current);
-        if menu && open.state().querying() {
+        if menu
+            && (open.state().querying()
+                || (open.state().loading_column().is_some()
+                    && self.row_job.is_none()
+                    && outcome == PaletteOutcome::Stay))
+        {
             self.start_row_query(true);
             return None;
         }
@@ -2085,7 +2109,10 @@ impl Viewer {
         if let Intent::Point { at, .. } = intent
             && let Some(column) = self.document.query_column_at(at, view)
         {
-            let state = CommandPalette::column_menu(column, self.preferences.language());
+            let mut state = CommandPalette::column_menu(column, self.preferences.language());
+            if let Some(anchor) = self.document.column_anchor(at, view) {
+                state.anchor_column(anchor);
+            }
             self.palette = Some(self.opened(state, self.preferences.theme().palette()));
             return None;
         }

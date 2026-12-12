@@ -45,6 +45,7 @@ pub(crate) struct FramePainter<'view> {
     drop: Option<Selection>,
     order: &'view [usize],
     projection: Option<&'view crate::query_results::QueryResults>,
+    hovered: Option<crate::hover_target::HoverTarget>,
     column_ids: &'view [ColumnId],
     edits: Option<&'view CellEdits>,
     editing: Option<&'view EditingCell>,
@@ -112,6 +113,7 @@ impl<'view> FramePainter<'view> {
             cut: None,
             order: &[],
             projection: None,
+            hovered: None,
             column_ids: &[],
             edits: None,
             editing: None,
@@ -295,8 +297,13 @@ impl<'view> FramePainter<'view> {
     pub(crate) fn with_projection(
         self,
         projection: Option<&'view crate::query_results::QueryResults>,
+        hovered: Option<crate::hover_target::HoverTarget>,
     ) -> Self {
-        Self { projection, ..self }
+        Self {
+            projection,
+            hovered,
+            ..self
+        }
     }
 
     fn paint_with_menu(
@@ -311,37 +318,121 @@ impl<'view> FramePainter<'view> {
             self.paint_shown_cell(rect, cell, mark);
             return;
         };
+        let width = left.saturating_sub(rect.origin().x());
+        let height = rect.size().height();
         self.paint_shown_cell(rect, cell, mark);
-        let end = rect
-            .origin()
-            .x()
-            .saturating_add(rect.size().width())
-            .saturating_sub(self.metrics.px(4));
-        let center = left.midpoint(end);
-        let top = rect
-            .origin()
-            .y()
-            .saturating_add(rect.size().height())
-            .saturating_sub(self.metrics.px(6));
+        let column = cell.2.saturating_add(1);
+        let hover = self.hovered == Some(crate::hover_target::HoverTarget::ColumnMenu(column));
+        let area = rect.size().width().saturating_sub(width);
+        let hit = area.saturating_sub(self.metrics.px(4));
+        if hover {
+            self.fill(
+                PixelRect::new(
+                    PixelPoint::new(left, rect.origin().y()),
+                    PixelSize::new(hit, height),
+                ),
+                self.palette.button_hover(),
+            );
+        }
+        let center = PixelPoint::new(
+            left.saturating_add(hit / 2),
+            rect.origin().y().saturating_add(height / 2),
+        );
         let direction = self.projection.and_then(|view| view.direction(cell.2));
-        let ink = if direction.is_some() {
-            self.palette.cursor()
+        let filtered = self
+            .projection
+            .is_some_and(|view| view.filter_on(column).is_some());
+        self.column_icon(center, hit, (direction, filtered));
+    }
+
+    fn funnel(&mut self, cx: u32, y: u32, r: u32) {
+        let stroke = self.metrics.px(2).max(1);
+        let accent = self.palette.cursor();
+        for offset in 0..r {
+            let half = r.saturating_sub(offset);
+            self.fill(
+                PixelRect::new(
+                    PixelPoint::new(cx.saturating_sub(half), y.saturating_sub(half)),
+                    PixelSize::new(half.saturating_mul(2), 1),
+                ),
+                accent,
+            );
+        }
+        self.fill(
+            PixelRect::new(
+                PixelPoint::new(cx.saturating_sub(stroke / 2), y),
+                PixelSize::new(stroke, r),
+            ),
+            accent,
+        );
+    }
+    fn column_icon(
+        &mut self,
+        center: PixelPoint,
+        width: u32,
+        (direction, filtered): (Option<bool>, bool),
+    ) {
+        let radius = self.metrics.px(5).min(width / 2);
+        let mut x = center.x();
+        let y = center.y();
+        let both = filtered && direction.is_some();
+        if filtered {
+            let cx = if both { x.saturating_add(width / 4) } else { x };
+            let r = radius.min(if both { width / 4 } else { width / 2 });
+            self.funnel(cx, y, r);
+            if !both {
+                return;
+            }
+            x = x.saturating_sub(width / 4);
+        }
+        let r = radius.min(if both { width / 4 } else { width / 2 });
+        self.column_arrow(PixelPoint::new(x, y), r, direction);
+    }
+
+    fn column_arrow(&mut self, center: PixelPoint, r: u32, direction: Option<bool>) {
+        let (x, y) = (center.x(), center.y());
+        let stroke = self.metrics.px(2).max(1);
+        let accent = self.palette.cursor();
+        let color = if direction.is_some() {
+            accent
         } else {
             self.palette.gutter_text()
         };
-        let radius_max = self.metrics.px(5).min(center.saturating_sub(left));
-        for offset in 0..radius_max {
-            let radius = if direction == Some(false) {
-                offset.saturating_add(1)
-            } else {
-                radius_max.saturating_sub(offset)
-            };
-            let half = radius;
-            let point = PixelPoint::new(center.saturating_sub(half), top.saturating_add(offset));
+        let top = if direction.is_some() {
+            y.saturating_sub(r)
+        } else {
+            y.saturating_sub(r / 2)
+        };
+        if direction.is_some() {
             self.fill(
-                PixelRect::new(point, PixelSize::new(half.saturating_mul(2), 1)),
-                ink,
+                PixelRect::new(
+                    PixelPoint::new(x.saturating_sub(stroke / 2), top),
+                    PixelSize::new(stroke, r.saturating_mul(2)),
+                ),
+                color,
             );
+        }
+        for offset in 0..r {
+            let line = match direction {
+                Some(false) => top.saturating_add(offset),
+                Some(true) => y
+                    .saturating_add(r)
+                    .saturating_sub(offset)
+                    .saturating_sub(stroke),
+                None => top
+                    .saturating_add(r)
+                    .saturating_sub(offset)
+                    .saturating_sub(1),
+            };
+            for pixel in [
+                x.saturating_sub(offset).saturating_sub(1),
+                x.saturating_add(offset),
+            ] {
+                self.fill(
+                    PixelRect::new(PixelPoint::new(pixel, line), PixelSize::new(1, stroke)),
+                    color,
+                );
+            }
         }
     }
 
@@ -846,6 +937,19 @@ impl<'view> FramePainter<'view> {
         }
     }
 
+    fn header_label(&self, rect: PixelRect, mark: CellMark) -> PixelRect {
+        if self.advances.is_none() || !matches!(mark, CellMark::Header | CellMark::SelectedHeader) {
+            return rect;
+        }
+        let Some(left) = crate::column_menu::button_left(rect, self.metrics) else {
+            return rect;
+        };
+        let width = left
+            .saturating_sub(rect.origin().x())
+            .saturating_add(self.layout.padding());
+        PixelRect::new(rect.origin(), PixelSize::new(width, rect.size().height()))
+    }
+
     /// 1 つのセル。列の足りない行（セルが無い）は、空のセルと区別できるよう行番号の列の色で塗る（KEEP-05）。
     /// 見出しの行のセルは行番号の列の色、選んだセルは選択の色を背景にする。
     /// 問いに当たったセル（`found` は当たった字の範囲）は、選んでいなければ当たったセルの色を背景にし、字に印を付ける。
@@ -881,6 +985,7 @@ impl<'view> FramePainter<'view> {
         self.fill(rect, background);
         if !text.is_empty() {
             // 収めた文字列と基準線は 1 度だけ決め、字と印の両方に使う。
+            let rect = self.header_label(rect, mark);
             let (shown, baseline) = self.placed(rect, text);
             // 見えない字の印は控えめな色で（背景はセルのまま・VIEW-05）。`…` で切った後ろの印は描かない。当たった字の
             // 印はその後に重ねる（当たりが優先）。

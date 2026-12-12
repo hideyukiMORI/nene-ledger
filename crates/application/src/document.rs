@@ -1092,12 +1092,39 @@ impl Document {
         self.arranged_row(cells).to_strings()
     }
 
+    pub(crate) fn checked_values(
+        &self,
+        column: usize,
+        values: &alloc::collections::BTreeSet<String>,
+    ) -> alloc::collections::BTreeSet<String> {
+        let Some(test) = self
+            .projection
+            .as_ref()
+            .and_then(|view| view.filter_on(column))
+        else {
+            return values.clone();
+        };
+        let query = crate::row_query::RowQuery::parse(&alloc::format!(":filter 1 {test}"), 1);
+        values
+            .iter()
+            .filter(|value| query.as_ref().is_some_and(|q| q.accepts(value)))
+            .cloned()
+            .collect()
+    }
+
     /// 見出しから選んだ条件を、適用中のほかの条件と合わせる。
     #[must_use]
     pub fn column_query(&self, input: &str) -> String {
-        self.projection
-            .as_ref()
-            .map_or_else(|| String::from(input), |view| view.combined(input))
+        self.projection.as_ref().map_or_else(
+            || {
+                if crate::query_results::QueryResults::clearing(input) {
+                    String::from(":clear")
+                } else {
+                    String::from(input)
+                }
+            },
+            |view| view.combined(input),
+        )
     }
 
     /// 表示だけの並べ替え・絞り込みが有効か。
@@ -1247,7 +1274,12 @@ impl Document {
                 .filter(|&column| was_open.get(column).copied().unwrap_or(true))
                 .filter(|&column| !self.widths.is_unsettled(column))
                 .collect();
-            widen_measured(&mut self.widths, advances, &fresh, settled);
+            widen_measured(
+                &mut self.widths,
+                advances,
+                (&fresh, self.header.len()),
+                settled,
+            );
         }
         self.view = view;
         self.cuts.clear();
@@ -5061,7 +5093,7 @@ impl Document {
     pub fn set_advances(&mut self, advances: &CharAdvances) {
         let shown: Vec<&ViewRow> = self.header.iter().chain(self.view.rows()).collect();
         let all = 0..self.widths.columns().len();
-        widen_measured(&mut self.widths, advances, &shown, all);
+        widen_measured(&mut self.widths, advances, (&shown, self.header.len()), all);
         self.advances = Some(Box::new(advances.clone()));
     }
 
@@ -6097,6 +6129,23 @@ impl Document {
         })
     }
 
+    /// 列の左端・固定見出しの下端を窓の座標にする。
+    #[must_use]
+    pub fn column_anchor(&self, at: PixelPoint, window: WindowView) -> Option<PixelPoint> {
+        let LineHit::Column(column) = self.line_at(at, window)? else {
+            return None;
+        };
+        let bars = self.bars(window);
+        let origin = bars.body().origin();
+        let rect = self
+            .layout(self.first_column, window.content_metrics())
+            .cell_rect(0, column)?;
+        Some(PixelPoint::new(
+            origin.x().saturating_add(rect.origin().x()),
+            origin.y().saturating_add(bars.fixed().header()),
+        ))
+    }
+
     /// 見出し末尾のメニューを押した列を、表の列番号（1 始まり）で返す。
     #[must_use]
     pub fn query_column_at(&self, at: PixelPoint, window: WindowView) -> Option<usize> {
@@ -6430,6 +6479,8 @@ impl Document {
         });
         let hovered = if view_menu_hit(window, at) {
             Some(HoverTarget::Menu)
+        } else if let Some(column) = at.and_then(|point| self.query_column_at(point, window)) {
+            Some(HoverTarget::ColumnMenu(column))
         } else if at.is_some_and(|at| self.pane_grip(at, window)) {
             Some(HoverTarget::PaneGrip)
         } else if at.is_some_and(|at| {
@@ -7577,7 +7628,13 @@ impl Document {
     /// 状態の行の左の文言。索引の状態 · 読み方 · 列の数 · カーソルの位置（VIEW-13）。
     fn status(&self) -> String {
         if let Some(view) = &self.projection {
-            let count = view.len();
+            let count = self.records().map_or_else(
+                || format!("{}", view.len()),
+                |records| {
+                    let total = body_count(self.rows.len(records), self.header_line());
+                    format!("{} / {total}", view.len())
+                },
+            );
             let unreadable = view.unreadable();
             let warning = if unreadable == 0 {
                 String::new()
@@ -7792,7 +7849,7 @@ impl Document {
             .with_cut(self.live_cut())
             .with_drop(drop)
             .with_order(&self.order)
-            .with_projection(self.projection.as_ref())
+            .with_projection(self.projection.as_ref(), self.hovered)
             .with_column_ids(&ids)
             .with_edits(&self.edits)
             .with_editing(editing.as_ref())
@@ -7949,15 +8006,21 @@ fn on_frame(
 fn widen_measured<I: IntoIterator<Item = usize>>(
     widths: &mut ColumnWidths,
     advances: &CharAdvances,
-    rows: &[&ViewRow],
+    (rows, headers): (&[&ViewRow], usize),
     columns: I,
 ) {
     let half = advances.of('0').max(1);
     for column in columns {
         let needed = rows
             .iter()
-            .filter_map(|row| row.cells().get(column))
-            .map(|value| measured_columns(advances, value, half))
+            .enumerate()
+            .filter_map(|(index, row)| {
+                let extra = if index < headers { 3 } else { 0 };
+                Some(
+                    measured_columns(advances, row.cells().get(column)?, half)
+                        .saturating_add(extra),
+                )
+            })
             .max()
             .unwrap_or(0);
         widths.widen_to(column, needed);
@@ -9819,16 +9882,17 @@ mod tests {
         let mut advances = CharAdvances::uniform(8);
         advances.set('m', 16 * SUBPIXELS);
         document.set_advances(&advances);
-        assert_eq!(document.widths().columns(), [12, MIN_COLUMN_COLUMNS]);
+        // id の 2 字と列メニューの 3 字。手動幅は別に保持する。
+        assert_eq!(document.widths().columns(), [12, 5]);
         // 後から窓に入って初めて幅が決まる列（ここでは 3 列目が増えた）も、測った幅で決まる。決めてある列は変えない。
         document.show(
             0,
             table(&[&["memo", "id", "www"], &["mmmmmmmm", "1", "mm"]]),
         );
-        assert_eq!(document.widths().columns(), [12, MIN_COLUMN_COLUMNS, 4]);
+        assert_eq!(document.widths().columns(), [12, 5, 4]);
         // 等幅に戻っても（文字の大きさを変えた後など）、狭めない。
         document.set_advances(&CharAdvances::uniform(8));
-        assert_eq!(document.widths().columns(), [12, MIN_COLUMN_COLUMNS, 4]);
+        assert_eq!(document.widths().columns(), [12, 5, 4]);
         assert!(document.advances().is_some());
     }
 
@@ -18198,5 +18262,49 @@ mod tests {
         for seed in 1_u64..=64 {
             column_history_run(seed, &source);
         }
+    }
+
+    #[test]
+    fn column_menu_hover_uses_the_click_area() {
+        let mut document = three();
+        let window = normal();
+        let bars = document.bars(window);
+        let y = bars.body().origin().y() + bars.fixed().header() / 2;
+        let at = (0..400)
+            .map(|x| PixelPoint::new(x, y))
+            .find(|&p| document.query_column_at(p, window) == Some(1))
+            .unwrap();
+        assert!(document.hover(Some(at), window));
+        let shown = fills(&document.frame(window, palette()), palette().button_hover());
+        assert!(shown.iter().any(|area| contains_point(*area, at)));
+        assert!(document.hover(None, window));
+        assert!(fills(&document.frame(window, palette()), palette().button_hover()).is_empty());
+    }
+
+    #[test]
+    fn column_menu_scrolling_keeps_actions_clickable() {
+        use crate::{
+            command_palette::CommandPalette, palette_layout::PaletteLayout, row_query::RowQuery,
+        };
+        let mut scan = RowQuery::distinct(1);
+        for index in 0_usize..35 {
+            assert!(scan.push(0, &[Some(format!("{index:02}"))]));
+        }
+        let mut menu = CommandPalette::column_menu(1, Language::Japanese);
+        menu.click(0, 0);
+        menu.show_values(scan.finish(), &three());
+        menu.click(31, 0);
+        let layout = PaletteLayout::new(normal(), &menu);
+        assert!(layout.first() > 0);
+        assert_eq!(layout.item_at(layout.row(0).origin()), Some(0));
+        assert_eq!(layout.item_at(layout.row(2).origin()), Some(2));
+        assert_eq!(
+            layout.item_at(layout.row(layout.visible() - 1).origin()),
+            Some(31)
+        );
+        menu.click(0, 0);
+        let applied = RowQuery::parse(menu.query(), 1).unwrap();
+        assert!(!applied.accepts("28"));
+        assert!(applied.accepts("27"));
     }
 }

@@ -152,7 +152,7 @@ impl<'state> PalettePainter<'state> {
             self.no_match();
         }
         for slot in 0..self.layout.visible() {
-            let index = self.layout.first().saturating_add(slot);
+            let index = self.layout.item_index(slot);
             if let Some(&item) = items.get(index) {
                 self.row(slot, item, detail);
             }
@@ -230,8 +230,8 @@ impl<'state> PalettePainter<'state> {
     /// 置換の段は欄を 2 つ縦に並べ、左に名札（「探す」「置換後」）を付け、打っている欄だけ下辺を強調の色にして入力の印を
     /// 置く（GitHub Issue #287）。全部選んだ探す欄は、字の後ろを選択の色で塗る。
     fn field_prompt(&self, mode: PaletteMode) -> &'static str {
-        if self.palette.choosing_column_query() {
-            crate::column_menu::prompt(self.palette.language())
+        if let Some(prompt) = self.palette.column_prompt() {
+            prompt
         } else {
             placeholder(self.palette.language(), mode)
         }
@@ -862,7 +862,7 @@ impl<'state> PalettePainter<'state> {
         if let ExportLine::Aspect(aspect) = line {
             self.export_value(row, left, aspect);
         }
-        let selected = self.layout.first().saturating_add(slot) == self.palette.selected();
+        let selected = self.layout.item_index(slot) == self.palette.selected();
         (
             String::from(line.name(self.palette.language())),
             Self::export_aside(line, selected),
@@ -962,7 +962,7 @@ impl<'state> PalettePainter<'state> {
             return;
         }
         // このアプリについてと、列の分割の見本は読むだけなので、選んだ色を付けない（GitHub Issue #312）。
-        if self.layout.first().saturating_add(slot) == self.palette.selected()
+        if self.layout.item_index(slot) == self.palette.selected()
             && (self.palette.choosing_column_query()
                 || self.palette.querying()
                 || !matches!(item, PaletteItem::About(_) | PaletteItem::Preview(_)))
