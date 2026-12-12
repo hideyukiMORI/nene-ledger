@@ -76,25 +76,20 @@ pub fn commands_with_recent(
     items
 }
 
-/// まだ無いが予定のある機能（FEATURES の SORT・FILT・XFRM-09・PRNT-01）を指す言葉と、知らせに出す名前。Excel の言葉で
-/// 打って当たりが無いとき、「無い」と黙らずに「まだ無い（予定）」と言う（専門家ペルソナと文献の相談・GitHub Issue #426）。
-const PLANNED: [(&str, &[&str]); 4] = [
-    (
-        "並べ替え",
-        &[
-            "並べ替え",
-            "並び替え",
-            "ならべかえ",
-            "ならびかえ",
-            "ソート",
-            "sort",
-            "narabekae",
-        ],
-    ),
-    (
-        "絞り込み（フィルター）",
-        &["絞り込", "しぼりこ", "フィルタ", "filter", "shiborikomi"],
-    ),
+/// 表の問い合わせを見つけるための検索語。
+pub(crate) fn query_prefix(query: &str) -> Option<&'static str> {
+    match query.trim().to_lowercase().as_str() {
+        "並べ替え" | "並び替え" | "ならべかえ" | "ならびかえ" | "ソート" | "sort" | "narabekae" => {
+            Some(":sort ")
+        }
+        "絞り込" | "絞り込み" | "しぼりこみ" | "フィルタ" | "フィルター" | "filter"
+        | "shiborikomi" => Some(":filter "),
+        _ => None,
+    }
+}
+
+/// 未実装の機能を探したときの案内。
+const PLANNED: [(&str, &[&str]); 2] = [
     (
         "重複の削除",
         &[
@@ -640,15 +635,8 @@ mod tests {
     /// Excel の言葉でまだ無い機能を打てば、その名前が分かり、ほかの操作に取り違えて当たらない（GitHub Issue #426）。
     #[test]
     fn planned_features_are_named_and_not_matched_elsewhere() {
-        for (query, name) in [
-            ("並べ替え", "並べ替え"),
-            ("sort", "並べ替え"),
-            ("narabekae", "並べ替え"),
-            ("フィルター", "絞り込み（フィルター）"),
-            ("重複", "重複の削除"),
-            ("印刷", "印刷"),
-            ("Print", "印刷"),
-        ] {
+        for (query, name) in [("重複", "重複の削除"), ("印刷", "印刷"), ("Print", "印刷")]
+        {
             assert_eq!(planned_feature(query), Some(name), "{query}");
             assert!(
                 commands(Language::Japanese, query).is_empty(),

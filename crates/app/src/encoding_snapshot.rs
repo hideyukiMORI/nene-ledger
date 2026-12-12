@@ -87,6 +87,46 @@ impl EncodingSnapshot {
             && self.opened == reader.opened()
     }
 
+    pub(crate) fn query(
+        &self,
+        mut query: nene_ledger_application::row_query::RowQuery,
+        header: Option<nene_ledger_core::header_rows::HeaderRows>,
+        control: &EncodingCheckControl,
+    ) -> Result<nene_ledger_application::query_results::QueryResults, EncodingCheckFailure> {
+        use nene_ledger_application::export_planning::visit_rows;
+        self.check_source()?;
+        let stopped = || control.stopped();
+        let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), &stopped);
+        let decode = |bytes: &[u8]| {
+            let mut text = String::new();
+            decode_into(self.format.encoding(), bytes, &mut text);
+            text
+        };
+        let mut full = false;
+        let outcome = visit_rows(
+            self.changes(),
+            (&mut lookup, self.format.dialect(), decode),
+            |position, cells| {
+                if control.stopped() {
+                    return false;
+                }
+                control.examined();
+                if !header.is_some_and(|h| h.contains(position)) && !query.push(position, cells) {
+                    full = true;
+                    return false;
+                }
+                true
+            },
+        );
+        if full {
+            return Err(EncodingCheckFailure::Read(String::from("⚠ 128 MiB")));
+        }
+        outcome.map_err(|failure| inspection_failure(&failure, self.language))?;
+        let results = query.finish();
+        self.check_source()?;
+        Ok(results)
+    }
+
     pub(crate) fn inspect(
         &self,
         request: EncodingPageRequest,

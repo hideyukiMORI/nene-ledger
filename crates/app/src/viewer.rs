@@ -73,6 +73,7 @@ use nene_ledger_store::save_failure::SaveFailure;
 use nene_ledger_store::save_job::SaveJob;
 
 use crate::encoding_inspection::EncodingInspection;
+use crate::encoding_snapshot::EncodingSnapshot;
 use crate::exporting::start_exporting;
 use crate::failure_text;
 use crate::find_fold::FindFold;
@@ -102,8 +103,11 @@ use nene_ledger_application::encoding_issue::EncodingIssue;
 use nene_ledger_application::encoding_listing::EncodingListing;
 use nene_ledger_application::encoding_page_request::EncodingPageRequest;
 use nene_ledger_application::encoding_target::EncodingTarget;
+use nene_ledger_application::query_results::QueryResults;
+use nene_ledger_application::row_query::RowQuery;
 use nene_ledger_application::write_kind::WriteKind;
 use nene_ledger_store::encoding_check_failure::EncodingCheckFailure;
+use nene_ledger_store::encoding_check_job::EncodingCheckJob;
 
 /// 列の分割の段で先に見せる、見本の行の数（ADR 0037 の決定 2）。
 const PREVIEW_ROWS: usize = 6;
@@ -143,6 +147,8 @@ pub(crate) struct Viewer {
     exporting: Option<(ExportFormat, WriteDestination)>,
     pending_export: Option<(ExportFormat, WriteDestination)>,
     pending_save: Option<SaveRequest>,
+    row_job: Option<EncodingCheckJob<QueryResults>>,
+    query_revision: u64,
     inspection: Option<EncodingInspection>,
     inspection_number: u64,
     inspection_target: Option<EncodingTarget>,
@@ -185,6 +191,8 @@ impl Viewer {
             exporting: None,
             pending_export: None,
             pending_save: None,
+            row_job: None,
+            query_revision: 0,
             inspection: None,
             inspection_number: 0,
             inspection_target: None,
@@ -692,6 +700,7 @@ impl Viewer {
 
     /// パレットを閉じる。名前を付けて保存の欄なら、保存をやめたことにする（保存して閉じるを選んでいれば閉じない）。
     fn close_palette(&mut self) {
+        self.row_job = None;
         self.inspection = None;
         self.document.set_cover(None);
         self.cancel_writing_warning();
@@ -877,7 +886,7 @@ impl Viewer {
 
     /// 画面の状態が時計の刻みを必要なときだけ刻ませる（溝を押し続けている間）。
     fn sync_ticker(&self) {
-        if self.document.wants_ticks() {
+        if self.row_job.is_some() || self.document.wants_ticks() {
             self.ticker.start();
         } else {
             self.ticker.stop();
@@ -989,6 +998,7 @@ impl Viewer {
     /// 開いているパレットの欄に、貼った・IME で確定した文字列を一度に足す（改行とタブは打たない・候補を探し直すのは 1 回・
     /// GitHub Issue #207）。字を足してもクリップボードに置くものは出ない。
     fn type_into_palette(&mut self, text: &str, view: WindowView) {
+        self.row_job = None;
         let outcome = self.palette.as_mut().map_or(PaletteOutcome::Stay, |open| {
             open.state_mut().insert_text(text)
         });
@@ -1394,8 +1404,105 @@ impl Viewer {
         Some(report)
     }
 
+    fn start_row_query(&mut self) {
+        let Some(open) = self.palette.as_mut() else {
+            return;
+        };
+        let state = open.state_mut();
+        let width = self.document.widths().columns().len();
+        let Some(query) = RowQuery::parse(state.query(), width) else {
+            state.query_note(format!(
+                "⚠  1…{width}   :sort 2 num desc; filter 1 text = Tokyo"
+            ));
+            return;
+        };
+        let language = self.preferences.language();
+        if self.document.outside().is_some()
+            || self.saving.is_some()
+            || self.document.editor().is_some()
+        {
+            state.query_note(String::from("⚠  Esc"));
+            return;
+        }
+        let target = EncodingTarget::new(WriteKind::Export, self.reader.format().encoding());
+        let header = self.document.header_line();
+        let job =
+            EncodingSnapshot::capture(&self.reader, self.document.changes(), (target, language))
+                .and_then(|snapshot| {
+                    EncodingCheckJob::spawn(
+                        move |control| snapshot.query(query, header, control),
+                        self.reader.wakeup(),
+                    )
+                });
+        match job {
+            Ok(job) => {
+                self.query_revision = self.document.content_revision();
+                self.row_job = Some(job);
+                state.query_note(String::from("… 0   Esc"));
+                self.sync_ticker();
+            }
+            Err(error) => {
+                state.query_note(crate::encoding_inspection::failure_message(error, language));
+            }
+        }
+    }
+
+    fn refresh_row_query(&mut self) {
+        let Some(open) = self.palette.as_mut().filter(|o| o.state().querying()) else {
+            self.row_job = None;
+            return;
+        };
+        let state = open.state_mut();
+        if self.document.outside().is_some()
+            || self.query_revision != self.document.content_revision()
+        {
+            if self.row_job.is_some() || !state.needs_query() {
+                state.query_note(String::from("⚠  ↵"));
+                self.row_job = None;
+            }
+            return;
+        }
+        let Some(job) = self.row_job.as_mut() else {
+            return;
+        };
+        let Some(result) = job.take_result() else {
+            state.query_note(format!("… {}   Esc", job.checked()));
+            return;
+        };
+        self.row_job = None;
+        match result {
+            Ok(results) => state.show_results(results),
+            Err(error) => state.query_note(crate::encoding_inspection::failure_message(
+                error,
+                self.preferences.language(),
+            )),
+        }
+        self.sync_ticker();
+    }
+
+    fn query_intent(&mut self, intent: Intent) -> bool {
+        if matches!(intent, Intent::Confirm | Intent::FillSelection)
+            && self
+                .palette
+                .as_ref()
+                .is_some_and(|o| o.state().needs_query())
+        {
+            if self.row_job.is_none() {
+                self.start_row_query();
+            }
+            return true;
+        }
+        if matches!(intent, Intent::Type(_) | Intent::Erase | Intent::Cancel) {
+            self.row_job = None;
+        }
+        false
+    }
+
     /// パレットが開いている間の意図。どのキーもパレットへ渡し、表には届けない（Issue #41）。
     fn palette_intent(&mut self, intent: Intent, view: WindowView) -> Option<ClipboardText> {
+        if self.query_intent(intent) {
+            return None;
+        }
         if intent == Intent::Copy
             && self
                 .palette
@@ -2147,6 +2254,7 @@ impl Session for Viewer {
         self.refresh_totals();
         self.refresh_structure();
         self.refresh_encoding();
+        self.refresh_row_query();
         if let Some(open) = self.palette.as_mut() {
             open.state_mut()
                 .refresh_problems(self.document.structure_check());
@@ -3675,6 +3783,37 @@ mod tests {
         drop(reader);
         std::fs::remove_file(parked).unwrap();
     }
+    #[test]
+    fn row_query_palette_uses_edits_and_returns_to_original_line() {
+        let bytes = b"id,amount\n1,2\n2,10\n3,10\n4,bad\n";
+        let path = fixture("row-query", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":sort 2 num desc; filter 2 num >= 2", window());
+        viewer.intent(Intent::Confirm, window());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while viewer.row_job.is_some() {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        let state = viewer.palette.as_ref().unwrap().state();
+        assert_eq!(state.preview(), ["3  2 │ 10", "4  3 │ 10", "2  x │ 2"]);
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.palette.is_none());
+        assert_eq!(viewer.document.cursor_target().record(), 2);
+        assert!(viewer.document.has_unsaved());
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":sort 1", window());
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.row_job.is_none());
+        assert!(viewer.palette.is_none());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     fn finish_search_jobs(viewer: &mut Viewer) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while viewer.finding.is_some() || viewer.replacing.is_some() {

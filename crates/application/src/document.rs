@@ -7049,7 +7049,8 @@ impl Document {
     }
 
     /// 見出しの行の、行の並びの位置の範囲（前書きの行を足し消しすると動く。見出しの行の間には足せないので続いている）。
-    fn header_line(&self) -> Option<HeaderRows> {
+    #[must_use]
+    pub fn header_line(&self) -> Option<HeaderRows> {
         let header = self.header_record()?;
         header.at(self.rows.position_of(RowId::Source(header.first()))?)
     }

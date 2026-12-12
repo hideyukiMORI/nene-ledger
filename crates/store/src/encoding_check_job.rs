@@ -7,16 +7,16 @@ use nene_ledger_application::wakeup::Wakeup;
 use std::sync::Arc;
 use std::thread::{Builder, JoinHandle};
 
-type Outcome = Result<EncodingPage, EncodingCheckFailure>;
+type Outcome<T> = Result<T, EncodingCheckFailure>;
 
 /// 結果は1度だけ受け取る。手放すと中止し、原本を使う作業を回収する。
 #[derive(Debug)]
-pub struct EncodingCheckJob {
+pub struct EncodingCheckJob<T = EncodingPage> {
     control: Arc<EncodingCheckControl>,
-    worker: Option<JoinHandle<Outcome>>,
+    worker: Option<JoinHandle<Outcome<T>>>,
 }
 
-impl EncodingCheckJob {
+impl<T: Send + 'static> EncodingCheckJob<T> {
     /// 読み方と表の組立ては合成ルートから渡す。storeはscanへ依存しない。
     ///
     /// # Errors
@@ -24,7 +24,7 @@ impl EncodingCheckJob {
     /// 作業のスレッドを作れなかった場合。
     pub fn spawn<P>(produce: P, wakeup: Arc<dyn Wakeup>) -> Result<Self, EncodingCheckFailure>
     where
-        P: FnOnce(&EncodingCheckControl) -> Outcome + Send + 'static,
+        P: FnOnce(&EncodingCheckControl) -> Outcome<T> + Send + 'static,
     {
         let control = Arc::new(EncodingCheckControl::new(Arc::clone(&wakeup)));
         let shared = Arc::clone(&control);
@@ -58,7 +58,7 @@ impl EncodingCheckJob {
     }
 
     /// 終わっていれば1度だけ結果を取り出す。
-    pub fn take_result(&mut self) -> Option<Outcome> {
+    pub fn take_result(&mut self) -> Option<Outcome<T>> {
         if !self.worker.as_ref().is_some_and(JoinHandle::is_finished) {
             return None;
         }
@@ -70,14 +70,14 @@ impl EncodingCheckJob {
     /// # Errors
     ///
     /// 中止・読み取り失敗・原本の変更・異常終了。
-    pub fn wait(mut self) -> Outcome {
+    pub fn wait(mut self) -> Outcome<T> {
         self.worker
             .take()
             .map_or(Err(EncodingCheckFailure::Panicked), join)
     }
 }
 
-impl Drop for EncodingCheckJob {
+impl<T> Drop for EncodingCheckJob<T> {
     fn drop(&mut self) {
         self.control.cancel();
         if let Some(worker) = self.worker.take() {
@@ -86,7 +86,7 @@ impl Drop for EncodingCheckJob {
     }
 }
 
-fn join(worker: JoinHandle<Outcome>) -> Outcome {
+fn join<T>(worker: JoinHandle<Outcome<T>>) -> Outcome<T> {
     worker.join().unwrap_or(Err(EncodingCheckFailure::Panicked))
 }
 
