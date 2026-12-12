@@ -2668,3 +2668,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 展開した exe を Windows で起動し、日英の見本で数量の降順、数値条件、Vim 練習を確認。各終了コード 0、見本 CSV は起動前後で一致。日英各 4 画像の寸法・表示と掲載機能各 18 項目の長さを確認。
 - `cargo test -p nene-ledger-core -- number_reading::tests comparison::tests` は 9 件成功。read_number の個別確認で 1e-38 は読め、整数部の 0 と小数部 38 桁では読めないことを再現。#774 の扱いは変更せず明記した。
 - パッケージ登録下の実行、WACK、ストアからの更新は未確認。提出・公開なし。抑制追加なし。
+
+## 229. 1.1.0 のパッケージ登録下での起動と WACK（2026-12-12・GitHub Issue #850）
+
+- ADR 0035・QLT-013。第 228 節の MSIX と展開した exe の SHA-256 を再照合。`Add-AppxPackage -Register` と `Invoke-CommandInDesktopPackage` で起動し、`tasklist /apps` で検証窓の PID と `HideyukiMori.NeNeLedger_1.1.99.0_x64__3sft4ch5kzywy` の一致を確認。
+- 日本語の見本 CSV で数量 36 から降順、数量 18 以上で 7/12 行、Vim 練習で j を押して Osaka に移ることを実画面で確認。通常終了後の CSV の SHA-256 は第 228 節の見本と同一。検証登録は解除した。
+- 同じ MSIX に管理者権限で `tools/wack.ps1` を実行。終了コード 0、報告 XML の SHA-256 は `9b96c26abafd88346bd38be1d8832476cdfdcec15faa577c40f6742eb780ad4a`。OVERALL_RESULT は WARNING。22 PASS、任意の実行ファイル検査が FAIL、必須の DPI 検査が WARNING（[詳細](../store/README.md)）。WACK 合格の条件は未達。ストア署名による更新は未検証。コード変更・抑制追加なし。
