@@ -4158,7 +4158,7 @@ mod tests {
         let search = viewer.document.find_query().cloned();
         vim_keys(
             &mut viewer,
-            ":help\n\n2j\ngg\n/Osaka\n:s/Osaka/Nara/\nu\n\u{1b}\u{1b}",
+            ":help\n\njk2jgg/Osaka\n:s/Osaka/Nara/\nu/Kyoto\n\u{1b}\u{1b}",
         );
         assert!(viewer.vim_normal());
         assert_eq!(viewer.document.cursor_target(), position);

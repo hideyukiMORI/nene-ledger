@@ -2653,3 +2653,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test -p nene-ledger-application -p nene-ledger -- vim_help palette_painter::tests palette_layout::tests command_palette::tests composition_area` は 87 件成功。vim_keys_align_by_measured_width_and_leave_space_for_names で長短の異なる 3 例の右端と間隔を検証。
 - 関連クレートの Linux・Windows GNU 向け `cargo clippy --all-targets`、`cargo fmt --all -- --check`、`make conformance`、`make build-windows` が成功。抑制追加なし。
 - Windows で同じ 900 × 530 の画面を撮影。F1 → vim → Enter で表示した 10 行の右側の文字の右端（横座標 550〜733、各行中心の前後 12 px 以内で緑成分が 100 を超える最右画素）は修正前 680〜721 px、修正後 718〜719 px。X11 の実画面は未確認。
+
+## 227. はじめての Vim（2026-12-12・GitHub Issue #845）
+
+- NAV-07・FR-026・ARC-001。F1 の操作表でモードと入力方法を案内。6 言語の見本で移動・取り消しは即時、検索・置換は Enter で実行。実演と入力は同じ Lesson で処理する。元の表のモード、位置、検索、編集履歴は変更しない。
+- `cargo test -p nene-ledger -p nene-ledger-application -p nene-ledger-core -- vim_help command_id::tests command_palette::tests palette_painter::tests palette_search::tests palette_layout::tests wording::tests` は 117 件成功。8 問の移動と更新、誤入力修正、マウス実演、再開、復習のヒント、IME 未確定中の Enter、表に戻った後の状態を確認。
+- 関連クレートの Linux・Windows GNU 向け `cargo clippy --all-targets`、`cargo fmt --all -- --check`、`make conformance`、`make build-windows` が成功。抑制追加なし。
+- QLT-013。Windows 日本語画面で F1 → vim → Enter → Enter、1 問目をクリックで実演し、k、2j、gg、/Osaka と Enter、:s/Osaka/Nara/ と Enter、u、?、/Kyoto と Enter で完了を確認。X11 の実画面と初心者による利用テストは未実施。

@@ -1136,12 +1136,18 @@ impl CommandPalette {
 
     /// 候補の `index` 番目をクリックした（選んで決める）。
     pub fn click(&mut self, index: usize, current_theme: usize) -> PaletteOutcome {
-        if self.lesson.is_some() {
-            return match index {
-                1 => self.guide_confirm(),
-                5 => self.back_to_guide(),
-                _ => PaletteOutcome::Stay,
-            };
+        if let Some(lesson) = self.lesson.as_mut() {
+            if index == crate::vim_help::BACK {
+                return self.back_to_guide();
+            }
+            if index == crate::vim_help::ACTION {
+                lesson.demonstrate();
+                self.query.clear();
+                self.selected = 0;
+            } else if index == 3 && lesson.clear_error() {
+                self.query.clear();
+            }
+            return PaletteOutcome::Stay;
         }
         // 見出しは押しても何もしない（選んでいる候補も動かさない・GitHub Issue #420）。
         if matches!(self.items().get(index), Some(PaletteItem::Heading(_))) {
@@ -1280,9 +1286,7 @@ impl CommandPalette {
         if field.len() == before || self.mode == (PaletteMode::Replace { with: true }) {
             return PaletteOutcome::Stay;
         }
-        self.reset_query();
-        self.stop_asking();
-        self.retarget(if self.choosing_values() { 2 } else { 0 })
+        self.after_input()
     }
 
     /// 検索の欄の最後の字を 1 つ消す。上書きを尋ねていればやめ、候補を頭から選び直す。
@@ -1292,6 +1296,17 @@ impl CommandPalette {
             self.query.clear();
         } else {
             self.query.pop();
+        }
+        self.after_input()
+    }
+
+    fn after_input(&mut self) -> PaletteOutcome {
+        if let Some(lesson) = self.lesson.as_mut() {
+            if lesson.done() || lesson.advance(&self.query, false) {
+                self.query.clear();
+            }
+            self.selected = 0;
+            return PaletteOutcome::Stay;
         }
         self.reset_query();
         self.stop_asking();
@@ -1373,12 +1388,21 @@ impl CommandPalette {
         self.back_to_guide();
     }
 
+    pub(crate) fn practice_done(&self) -> bool {
+        self.lesson
+            .as_ref()
+            .is_some_and(crate::vim_help::Lesson::done)
+    }
+
     pub(crate) fn practice_prompt(&self) -> Option<&'static str> {
-        self.lesson.as_ref().map(|_| {
-            crate::vim_help::label(
-                self.language,
-                nene_ledger_core::vim_help_word::VimHelpWord::Task,
-            )
+        use nene_ledger_core::vim_help_word::VimHelpWord;
+        self.lesson.as_ref().map(|lesson| {
+            let word = if lesson.done() {
+                VimHelpWord::Done
+            } else {
+                VimHelpWord::Task
+            };
+            crate::vim_help::label(self.language, word)
         })
     }
 
@@ -1398,6 +1422,8 @@ impl CommandPalette {
 
     fn back_to_guide(&mut self) -> PaletteOutcome {
         self.lesson = None;
+        self.preedit = None;
+        self.whole_selected = false;
         self.query.clear();
         self.selected = 0;
         PaletteOutcome::Stay
@@ -1405,10 +1431,13 @@ impl CommandPalette {
 
     fn guide_confirm(&mut self) -> PaletteOutcome {
         if let Some(lesson) = self.lesson.as_mut() {
+            if self.preedit.is_some() {
+                return PaletteOutcome::Stay;
+            }
             if lesson.done() {
                 return self.back_to_guide();
             }
-            if lesson.advance(&self.query) {
+            if lesson.advance(&self.query, true) {
                 self.query.clear();
             }
             self.selected = 0;
@@ -1877,13 +1906,13 @@ mod tests {
         let mut palette_list = CommandPalette::open();
         palette_list.open_vim_help();
         assert_eq!(palette_list.click(0, 0), PaletteOutcome::Stay);
-        typed(&mut palette_list, "2k");
+        typed(&mut palette_list, "k");
         palette_list.handle(Intent::Confirm, 0);
-        assert!(palette_list.guide_text(1).0.contains("Backspace"));
+        assert!(palette_list.guide_text(3).0.contains("Backspace"));
         palette_list.handle(Intent::Erase, 0);
+        assert!(!palette_list.guide_text(3).0.contains("Backspace"));
         typed(&mut palette_list, "j");
-        palette_list.handle(Intent::Confirm, 0);
-        assert!(palette_list.guide_highlight(4));
+        assert!(palette_list.guide_highlight(5));
         palette_list.handle(Intent::Cancel, 0);
         assert!(palette_list.practice_prompt().is_none());
         assert_eq!(
@@ -1892,26 +1921,82 @@ mod tests {
         );
     }
 
+    fn practice_keys(palette: &mut CommandPalette, keys: &str) {
+        if keys == "/Kyoto" {
+            assert!(!palette.guide_text(2).0.contains(keys));
+        }
+        typed(palette, keys);
+        if keys.starts_with(['/', ':']) {
+            assert_eq!(palette.query(), keys);
+            assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Stay);
+        }
+    }
+
     #[test]
-    fn vim_help_five_steps_show_the_effect_and_undo() {
+    fn vim_help_moves_immediately_and_confirms_search_and_substitution() {
         let mut palette = CommandPalette::open();
-        typed(&mut palette, "vim");
-        palette.handle(Intent::Confirm, 0);
+        palette.open_vim_help();
         palette.handle(Intent::Confirm, 0);
         for (keys, active, city) in [
-            ("2j", 4, "Kyoto"),
-            ("gg", 2, "Tokyo"),
-            ("/Osaka", 3, "Osaka"),
-            (":s/Osaka/Nara/", 3, "Nara"),
-            ("u", 3, "Osaka"),
+            ("j", 5, "Osaka"),
+            ("k", 4, "Tokyo"),
+            ("2j", 6, "Kyoto"),
+            ("gg", 4, "Tokyo"),
+            ("/Osaka", 5, "Osaka"),
+            (":s/Osaka/Nara/", 5, "Nara"),
+            ("u", 5, "Osaka"),
+            ("/Kyoto", 6, "Kyoto"),
         ] {
-            palette.insert_text(keys);
-            assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Stay);
+            practice_keys(&mut palette, keys);
+            assert!(palette.query().is_empty());
             assert!(palette.guide_highlight(active));
             assert!(palette.guide_text(active).0.contains(city));
+            assert!(palette.guide_text(7).0.contains(keys));
         }
-        assert!(palette.guide_text(0).0.contains("練習完了"));
+        assert!(palette.practice_done());
         palette.handle(Intent::Confirm, 0);
+        assert!(palette.practice_prompt().is_none());
+    }
+
+    #[test]
+    fn vim_help_ignores_composition_enter_and_offers_a_keyboard_hint() {
+        use nene_ledger_core::preedit::Preedit;
+        let mut palette = CommandPalette::open();
+        palette.open_vim_help();
+        palette.handle(Intent::Confirm, 0);
+        typed(&mut palette, "jk2jgg/Osaka");
+        palette.compose(Some(Preedit::new("語", 1)));
+        palette.handle(Intent::Confirm, 0);
+        assert_eq!(palette.query(), "/Osaka");
+        assert!(palette.guide_highlight(4));
+        palette.compose(None);
+        palette.handle(Intent::Confirm, 0);
+        practice_keys(&mut palette, ":s/Osaka/Nara/");
+        typed(&mut palette, "u?");
+        assert!(palette.guide_text(2).0.contains("/Kyoto"));
+        assert!(palette.query().is_empty());
+        assert!(!palette.practice_done());
+    }
+
+    #[test]
+    fn vim_help_can_demo_clear_reveal_and_restart_by_mouse() {
+        let mut palette = CommandPalette::open();
+        palette.open_vim_help();
+        palette.click(0, 0);
+        palette.insert_text("ｊ");
+        palette.click(3, 0);
+        assert!(palette.query().is_empty());
+        for _ in 0..7_usize {
+            palette.click(2, 0);
+        }
+        assert!(palette.guide_text(2).0.contains("ヒント"));
+        palette.click(2, 0);
+        assert!(palette.guide_text(2).0.contains("/Kyoto"));
+        palette.click(2, 0);
+        assert!(palette.practice_done());
+        palette.click(2, 0);
+        assert!(palette.guide_highlight(4));
+        palette.click(8, 0);
         assert!(palette.practice_prompt().is_none());
     }
 
