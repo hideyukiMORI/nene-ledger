@@ -2570,3 +2570,11 @@ Linux/実Windowsで`nene-ledger`の`saving::`16件と`prepared_edits::`6件、�
 - QLT-001・QLT-013・ADR0035。施主から「申請が通った」と報告を受けた。掲載の URL <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）を `hl=ja-jp&gl=JP` と `hl=en-us&gl=US` で取り、どちらも HTTP 200、題は「NeNe Ledger - Windows に無料でダウンロードしてインストールする | Microsoft Store」と「NeNe Ledger - Free download and install on Windows | Microsoft Store」。
 - 文書だけを変えた：README（配り方をストアに・できることを 1.0.0 に）・`docs/store/README.md`・ADR 0035 の末尾・ROADMAP・DEVELOPMENT_WORKFLOW 第 10 節・掲載の文の見出し・`docs/release/1.0.0.md`・CLAUDE.md 第 6 節。production・依存・機能の状態・ゲートは変えていない。README の「できること」は `docs/release/1.0.0.md` と `docs/store/listing-en.md` から写した。
 - 確かめていないこと：掲載のページの本文（版・区分・年齢区分・言語）、ストアからのインストールと起動、ストアが署名した包みの exe が提出した包み（第 212 節）と同じであること、更新の経路。ADR 0035 の planned（WACK の合格）は active にしていない（第 213 節の総合は `WARNING`）。
+
+## 216. 操作パレットの並べ替えと絞り込み（2026-12-12・GitHub Issue #824）
+
+FR-009・FR-010・SORT-01〜03・FILT-02・RS-004・ADR 0040。Linux と Windows で app の `row_query_palette_uses_edits_and_returns_to_original_line` が成功。編集した値を含む一覧、同値の元順、移動、中止、原本バイト不変を確認。application の `row_query`・`export_planning::tests`・`planned_features_are_named` も両 OS 各 18 件成功。欠損と空欄、末尾空白、複数キー、数値と自然順、入力拒否、予算とページ境界を含む。Linux の store の `encoding_check_job::tests` は 3 件成功。
+
+Linux は `cargo test -p nene-ledger -p nene-ledger-application -- row_query export_planning::tests planned_features_are_named` と `cargo test -p nene-ledger-store -- encoding_check_job::tests` の対象。Windows は x86_64-pc-windows-gnu のテスト実行ファイルで同じ app・application の対象を実行。結果一覧の保持量は見積もりで制限し、一時ファイルへの退避と表本体の表示順への適用は今後の対象。
+
+X11 の実ウィンドウでも Xvfb 上で F1 から `:sort 2 num desc; filter 1 text = Tokyo` を実行。Tokyo 2、Kyoto 50、Tokyo 10 の入力で、撮影した画面の一覧は 4 行目の Tokyo 10、2 行目の Tokyo 2 の順だった。

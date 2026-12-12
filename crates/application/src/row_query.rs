@@ -1,0 +1,261 @@
+//! 操作欄の並べ替えと絞り込み。表の列番号は 1 始まりで受け取る（ADR 0040）。
+use crate::query_results::QueryResults;
+use alloc::collections::BTreeMap;
+use alloc::string::String;
+use alloc::vec::Vec;
+use nene_ledger_core::column_id::ColumnId;
+use nene_ledger_core::comparison::Comparison;
+use nene_ledger_core::date_order::DateOrder;
+use nene_ledger_core::filter::Filter;
+use nene_ledger_core::filter_condition::FilterCondition;
+use nene_ledger_core::filter_test::FilterTest;
+use nene_ledger_core::find_options::FindOptions;
+use nene_ledger_core::find_query::FindQuery;
+use nene_ledger_core::run_entry::RunEntry;
+use nene_ledger_core::sort_column::SortColumn;
+use nene_ledger_core::sort_direction::SortDirection;
+use nene_ledger_core::sort_spec::SortSpec;
+
+/// 結果の各行は、表の行番号と一覧用の短い表示だけを残す。
+#[derive(Debug)]
+pub struct RowQuery {
+    filter: Filter,
+    sort: Option<SortSpec>,
+    rows: BTreeMap<RunEntry, String>,
+    remaining: usize,
+    unreadable: u64,
+}
+
+fn method(word: &str) -> Option<Comparison> {
+    match word {
+        "text" => Some(Comparison::Text),
+        "num" => Some(Comparison::Number),
+        "date" => Some(Comparison::Date(DateOrder::YearFirst)),
+        "len" => Some(Comparison::Length),
+        "natural" => Some(Comparison::Natural),
+        _ => None,
+    }
+}
+
+fn condition(input: &str) -> Option<FilterTest> {
+    let (op, value) = input.split_once(' ').unwrap_or((input, ""));
+    match op {
+        "=" => Some(FilterTest::Equal(String::from(value))),
+        ">=" => Some(FilterTest::AtLeast(String::from(value))),
+        "<=" => Some(FilterTest::AtMost(String::from(value))),
+        "empty" if value.is_empty() => Some(FilterTest::Empty),
+        "filled" if value.is_empty() => Some(FilterTest::NotEmpty),
+        "contains" if !value.is_empty() => Some(FilterTest::Find(FindQuery::new(
+            value,
+            FindOptions::standard(),
+        ))),
+        _ => None,
+    }
+}
+
+fn cell(row: &[Option<String>], column: ColumnId) -> Option<&str> {
+    match column {
+        ColumnId::Source(index) => row.get(index).and_then(Option::as_deref),
+        ColumnId::Added(_) => None,
+    }
+}
+
+impl RowQuery {
+    /// 例: `:sort 2 num desc; filter 1 text = Tokyo`。条件はすべて満たすものを取る。
+    #[must_use]
+    pub fn parse(input: &str, width: usize) -> Option<Self> {
+        let mut columns = Vec::new();
+        let mut conditions = Vec::new();
+        for clause in input.strip_prefix(':')?.split(';') {
+            let mut parts = clause.trim_start().splitn(4, ' ');
+            let operation = parts.next()?;
+            let index = parts.next()?.parse::<usize>().ok()?.checked_sub(1)?;
+            if index >= width || columns.len() + conditions.len() >= 32 {
+                return None;
+            }
+            let column = ColumnId::Source(index);
+            let comparison = method(parts.next().unwrap_or("text"))?;
+            match operation {
+                "sort" => {
+                    let direction = match parts.next().unwrap_or("asc") {
+                        "asc" => SortDirection::Ascending,
+                        "desc" => SortDirection::Descending,
+                        _ => return None,
+                    };
+                    columns.push(SortColumn {
+                        column,
+                        comparison,
+                        direction,
+                    });
+                }
+                "filter" => conditions.push(Filter::Condition(FilterCondition {
+                    column,
+                    comparison,
+                    test: condition(parts.next()?)?,
+                })),
+                _ => return None,
+            }
+        }
+        let filter = Filter::All(conditions);
+        (!filter.is_broken()).then(|| Self {
+            filter,
+            sort: SortSpec::new(columns),
+            rows: BTreeMap::new(),
+            remaining: 128 * 1024 * 1024,
+            unreadable: 0,
+        })
+    }
+
+    /// 位置を最後の鍵にして同値の順を保つ。上限を超えたら結果全体を破棄する。
+    #[must_use]
+    pub fn push(&mut self, position: u64, row: &[Option<String>]) -> bool {
+        if !self.filter.matches(&|id| cell(row, id)) {
+            return true;
+        }
+        let mut key = Vec::new();
+        if let Some(sort) = &self.sort {
+            let cells: Vec<_> = sort
+                .columns()
+                .iter()
+                .map(|spec| cell(row, spec.column))
+                .collect();
+            // 自然順は数字 1 字に最大 6 バイト。鍵と作業域を確保する前に余裕を調べる。
+            let scratch = cells.iter().fold(4096_usize, |total, value| {
+                total.saturating_add(value.map_or(0, str::len).saturating_mul(32))
+            });
+            if scratch > self.remaining {
+                return false;
+            }
+            if sort
+                .columns()
+                .iter()
+                .zip(&cells)
+                .any(|(spec, value)| spec.comparison.key(*value).is_unreadable())
+            {
+                self.unreadable = self.unreadable.saturating_add(1);
+            }
+            sort.encode(&cells, &mut key);
+        }
+        let mut label = alloc::format!("{}  ", position.saturating_add(1));
+        for (index, value) in row.iter().enumerate() {
+            if label.len() >= 320 {
+                label.push('…');
+                break;
+            }
+            if index > 0 {
+                label.push_str(" │ ");
+            }
+            let value = value.as_deref().unwrap_or("∅");
+            let end = value.floor_char_boundary(320.min(value.len()));
+            crate::cell_display::push_single_line(value.get(..end).unwrap_or_default(), &mut label);
+            if end < value.len() {
+                label.push('…');
+            }
+        }
+        let cost = key
+            .capacity()
+            .saturating_add(label.capacity())
+            .saturating_add(224);
+        let Some(left) = self.remaining.checked_sub(cost) else {
+            return false;
+        };
+        self.remaining = left;
+        self.rows.insert(RunEntry { key, position }, label);
+        true
+    }
+
+    /// 一覧の行と、並べ替えの鍵を読めなかった行数。
+    #[must_use]
+    pub fn finish(self) -> QueryResults {
+        QueryResults::new(
+            self.rows
+                .into_iter()
+                .map(|(entry, label)| (entry.position, label))
+                .collect(),
+            self.unreadable,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    fn records(input: &str, rows: &[&[Option<&str>]]) -> Vec<u64> {
+        let mut query = RowQuery::parse(input, 2).unwrap();
+        for (line, row) in (0..).zip(rows) {
+            let values: Vec<_> = row.iter().map(|value| value.map(String::from)).collect();
+            assert!(query.push(line, &values));
+        }
+        query.rows.keys().map(|entry| entry.position).collect()
+    }
+
+    #[test]
+    fn row_query_preserves_spaces_and_missing_cells() {
+        let rows: &[&[Option<&str>]] = &[
+            &[None, Some("tail")],
+            &[Some(""), None],
+            &[Some("Tokyo "), None],
+            &[Some("Tokyo"), None],
+        ];
+        assert_eq!(records(":sort 1", rows), vec![1, 3, 2, 0]);
+        assert_eq!(records(":filter 1 text =", rows), vec![1]);
+        assert_eq!(records(":filter 1 text = Tokyo ", rows), vec![2]);
+        assert_eq!(records(":filter 1 text empty", rows), vec![0, 1]);
+    }
+
+    #[test]
+    fn row_query_combines_keys_and_filters_with_stable_ties() {
+        let rows: &[&[Option<&str>]] = &[
+            &[Some("a2"), Some("2")],
+            &[Some("a10"), Some("10")],
+            &[Some("a2"), Some("2.0")],
+            &[Some("a2"), Some("12")],
+            &[Some("a2"), Some("bad")],
+        ];
+        assert_eq!(
+            records(":sort 1 natural; sort 2 num desc", rows),
+            vec![3, 0, 2, 4, 1]
+        );
+        assert_eq!(
+            records(
+                ":filter 2 num >= 2; filter 1 text contains 2; sort 2 num desc",
+                rows
+            ),
+            vec![3, 0, 2]
+        );
+        assert!(records(":filter 1 text = z", rows).is_empty());
+    }
+
+    #[test]
+    fn row_query_rejects_mistakes_and_stops_before_over_budget_keys() {
+        for input in [
+            ":sort 0",
+            ":sort 3",
+            ":sort 1 typo",
+            ":filter 1 num >= bad",
+            ":filter 2 date = 2025-02-29",
+        ] {
+            assert!(RowQuery::parse(input, 2).is_none(), "{input}");
+        }
+        let mut query = RowQuery::parse(":sort 1 natural", 1).unwrap();
+        query.remaining = 8192;
+        assert!(!query.push(0, &[Some("a9".repeat(200))]));
+        assert!(query.rows.is_empty());
+    }
+
+    #[test]
+    fn row_query_pages_keep_original_positions() {
+        let mut query = RowQuery::parse(":sort 1 num desc", 1).unwrap();
+        for line in 0..101 {
+            assert!(query.push(line, &[Some(alloc::format!("{line}"))]));
+        }
+        let mut result = query.finish();
+        assert_eq!(result.choose(0).unwrap().record(), 100);
+        assert_eq!(result.choose(100), None);
+        assert_eq!(result.choose(1).unwrap().record(), 0);
+        assert_eq!(result.choose(0), None);
+        assert_eq!(result.choose(99).unwrap().record(), 1);
+    }
+}

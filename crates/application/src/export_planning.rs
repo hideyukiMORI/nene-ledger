@@ -35,6 +35,29 @@ const CHUNK_BYTES: usize = 1024 * 1024;
 /// 終わり方が無ければ `false`）。
 type RowTraits = (bool, bool);
 
+/// 編集を反映した表を行の位置と一緒に順に渡す。false で中止する。
+///
+/// # Errors
+/// 読み取り失敗、長すぎる行、中止。
+pub fn visit_rows<L, D, V>(
+    changes: TableChanges<'_>,
+    source: (&mut L, Dialect, D),
+    mut visit: V,
+) -> Result<(), SavePlanFailure<L::Failure>>
+where
+    V: FnMut(u64, &[Option<String>]) -> bool,
+    L: RecordLookup,
+    D: Fn(&[u8]) -> String,
+{
+    each_optional_row(changes, source, CHUNK_RECORDS, |line, cells, _traits| {
+        if visit(line, &cells) {
+            Ok(())
+        } else {
+            Err(SavePlanFailure::Stopped)
+        }
+    })
+}
+
 /// 原本に差分 `changes` を重ねた表の全部の行を、書き出しの形 `shape` で書き先 `sink` へ順に渡す。
 ///
 /// 原本のセルは、原本の方言 `source` で引用符とエスケープを外し、`decode` で復号した値を書く。BOM は書かない
@@ -198,12 +221,35 @@ fn each_row<L, D, T>(
     changes: TableChanges<'_>,
     (lookup, source, decode): (&mut L, Dialect, D),
     chunk_records: usize,
-    take: T,
+    mut take: T,
 ) -> Result<(), SavePlanFailure<L::Failure>>
 where
     L: RecordLookup,
     D: Fn(&[u8]) -> String,
     T: FnMut(u64, &[String], RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
+{
+    each_optional_row(
+        changes,
+        (lookup, source, decode),
+        chunk_records,
+        |position, cells, traits| {
+            let filled: Vec<String> = cells.into_iter().map(Option::unwrap_or_default).collect();
+            take(position, &filled, traits)
+        },
+    )
+}
+
+/// 書き出し用に穴を埋める前の、欠損と空欄を区別した行。
+fn each_optional_row<L, D, T>(
+    changes: TableChanges<'_>,
+    (lookup, source, decode): (&mut L, Dialect, D),
+    chunk_records: usize,
+    take: T,
+) -> Result<(), SavePlanFailure<L::Failure>>
+where
+    L: RecordLookup,
+    D: Fn(&[u8]) -> String,
+    T: FnMut(u64, Vec<Option<String>>, RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
 {
     let width = changes.shape().columns();
     let restructured =
@@ -243,7 +289,7 @@ impl<L, D, T> Exporter<'_, L, D, T>
 where
     L: RecordLookup,
     D: Fn(&[u8]) -> String,
-    T: FnMut(u64, &[String], RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
+    T: FnMut(u64, Vec<Option<String>>, RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
 {
     /// 原本のレコード `first` から `count` 行（`None` は終わりまで）。
     fn source_run(
@@ -341,7 +387,7 @@ where
         Ok(())
     }
 
-    /// 1 行を渡す。後ろに続く「セルが無い」所は除き、間の所は空のセルにする。
+    /// 1 行を渡す。後ろに続く「セルが無い」所は除き、途中の欠損は残す。
     fn row(
         &mut self,
         mut cells: Vec<Option<String>>,
@@ -350,10 +396,9 @@ where
         while cells.last().is_some_and(Option::is_none) {
             cells.pop();
         }
-        let cells: Vec<String> = cells.into_iter().map(Option::unwrap_or_default).collect();
         let position = self.position;
         self.position = position.saturating_add(1);
-        (self.take)(position, &cells, traits)
+        (self.take)(position, cells, traits)
     }
 }
 

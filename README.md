@@ -27,6 +27,23 @@ Not yet: sorting, filtering, column statistics, column transforms, validation ag
 
 Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issues).
 
+## Sort and filter in a source build
+
+Open the command palette with **F1** or **Ctrl+Shift+P**. Type `sort` or `filter` and press Enter to start a query, or paste a complete example and press Enter.
+
+| Query | Result |
+| --- | --- |
+| `:sort 2 num desc` | Largest numbers in column 2 first |
+| `:filter 1 text contains Tokyo` | Rows containing Tokyo in column 1 |
+| `:filter 2 num >= 100; sort 3 date desc; sort 1 natural` | At least 100 in column 2, newest date first, then a2 before a10 |
+| `:filter 1 text filled; filter 2 num <= 20` | Both conditions must hold |
+
+Use 1-based table columns. Choose `text`, `num`, `date`, `len` or `natural`. Sort defaults to `text asc`. Filters accept `=`, `>=`, `<=`, `empty`, `filled` and `contains`. A semicolon separates clauses (up to 32). Trailing spaces in text values count.
+
+The palette shows up to 100 results per page. Select an arrow row to change pages or press Enter on a row to jump to its original position. Esc cancels or closes the list. The query includes committed edits and skips headers. Ties retain table order. Unreadable keys sort last in either direction and the warning count shows affected rows. Saving uses the underlying table order.
+
+The list shortens long values. The query stops if its estimated result storage exceeds 128 MiB or if a record cannot be read in full. This feature is available in source builds after 1.0.0.
+
 ## Where it is going
 
 - Open a multi-gigabyte CSV and see the first screen at once; the row index is built in the background with visible progress.

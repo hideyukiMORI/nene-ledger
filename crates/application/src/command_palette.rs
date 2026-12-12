@@ -65,6 +65,7 @@ pub struct CommandPalette {
     scope: Option<String>,
     /// 列の分割の段で、候補の所に出す見本の行（見えている行の分け方・合成ルートが打つたびに渡す・ADR 0037 の決定 2）。
     preview: Vec<String>,
+    results: Option<crate::query_results::QueryResults>,
     /// 見せている最初の候補の番目（前に描いたときのもの）。選びが見せている所の中にある間は動かさない。配置
     /// （`PaletteLayout`）が描くたびに直して覚え直す（GitHub Issue #434）。
     top: Cell<usize>,
@@ -103,6 +104,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            results: None,
             top: Cell::new(0),
             encoding: None,
         }
@@ -125,6 +127,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            results: None,
             top: Cell::new(0),
             encoding: None,
         }
@@ -148,6 +151,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            results: None,
             top: Cell::new(0),
             encoding: None,
         }
@@ -327,6 +331,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            results: None,
             top: Cell::new(0),
             encoding: None,
         }
@@ -359,6 +364,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            results: None,
             top: Cell::new(0),
             encoding: None,
         }
@@ -399,10 +405,58 @@ impl CommandPalette {
         &self.query
     }
 
+    /// 操作欄の先頭のコロンで表を検索する。
+    #[must_use]
+    pub fn querying(&self) -> bool {
+        self.mode == PaletteMode::Commands && self.query.starts_with(':')
+    }
+
+    /// 一覧の更新時に古い行への移動先も捨てる。
+    pub fn query_note(&mut self, note: String) {
+        self.results = None;
+        self.preview = alloc::vec![note];
+        self.selected = 0;
+    }
+
+    /// 完了した問い合わせの先頭ページを開く。
+    pub fn show_results(&mut self, results: crate::query_results::QueryResults) {
+        self.preview = results.lines();
+        self.results = Some(results);
+        self.selected = 0;
+    }
+
+    pub(crate) fn query_count(&self) -> Option<String> {
+        self.results
+            .as_ref()
+            .map(crate::query_results::QueryResults::summary)
+    }
+
+    /// 問い合わせをまだ実行していない。
+    #[must_use]
+    pub fn needs_query(&self) -> bool {
+        self.querying() && self.results.is_none()
+    }
+
+    fn reset_query(&mut self) {
+        if self.mode == PaletteMode::Commands {
+            self.results = None;
+            self.preview.clear();
+            if let Some(prefix) = palette_search::query_prefix(&self.query) {
+                self.preview.push(alloc::format!("{prefix}  ↵"));
+            } else if self.querying() {
+                self.preview
+                    .push(String::from(":sort 2 num desc; filter 1 text = Tokyo  ↵"));
+            }
+        }
+    }
+
     /// 今の候補（絞り込んだ順）。
     #[must_use]
     pub fn items(&self) -> Vec<PaletteItem> {
         match self.mode {
+            PaletteMode::Commands if !self.preview.is_empty() => {
+                (0..self.preview.len()).map(PaletteItem::Preview).collect()
+            }
             PaletteMode::Commands => commands_with_recent(self.language, &self.query, &self.recent),
             // 飛ぶ先は候補ではなく、打った番号そのもの。
             // 飛ぶ先と保存先は候補ではなく、打った文字列そのもの。
@@ -1080,6 +1134,7 @@ impl CommandPalette {
         if field.len() == before || self.mode == (PaletteMode::Replace { with: true }) {
             return PaletteOutcome::Stay;
         }
+        self.reset_query();
         self.stop_asking();
         self.retarget(0)
     }
@@ -1092,6 +1147,7 @@ impl CommandPalette {
         } else {
             self.query.pop();
         }
+        self.reset_query();
         self.stop_asking();
         self.retarget(0)
     }
@@ -1163,8 +1219,31 @@ impl CommandPalette {
         }
     }
 
+    fn confirm_result(&mut self) -> PaletteOutcome {
+        let index = self.selected();
+        let Some(results) = self.results.as_mut() else {
+            return PaletteOutcome::Stay;
+        };
+        if let Some(target) = results.choose(index) {
+            return PaletteOutcome::Run(Intent::GoTo(target));
+        }
+        self.preview = results.lines();
+        self.selected = 0;
+        PaletteOutcome::Stay
+    }
+
     /// 選んでいる候補で決める。候補が無ければ何もしない。配色を選ぶは 2 段目へ入り、今の配色を選んだ状態にする。
     fn confirm(&mut self, current_theme: usize) -> PaletteOutcome {
+        if self.mode == PaletteMode::Commands
+            && let Some(prefix) = palette_search::query_prefix(&self.query)
+        {
+            self.query = String::from(prefix);
+            self.reset_query();
+            return PaletteOutcome::Stay;
+        }
+        if self.querying() {
+            return self.confirm_result();
+        }
         match self.items().get(self.selected()) {
             // パレットに無いキーの行は読むだけ。
             // 見出しは選べない（指で押しても何もしない・GitHub Issue #420）。
@@ -1415,6 +1494,21 @@ mod tests {
         assert!(palette.find_options().match_case());
         assert!(palette.items().is_empty());
         assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
+    }
+
+    #[test]
+    fn row_query_alias_opens_the_input() {
+        for (word, prefix) in [
+            ("ソート", ":sort "),
+            ("filter", ":filter "),
+            ("絞り込み", ":filter "),
+        ] {
+            let mut palette = CommandPalette::open();
+            palette.insert_text(word);
+            assert_eq!(palette.items(), [PaletteItem::Preview(0)]);
+            palette.handle(Intent::Confirm, 0);
+            assert_eq!(palette.query(), prefix);
+        }
     }
 
     #[test]

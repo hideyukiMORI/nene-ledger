@@ -237,19 +237,7 @@ impl<'state> PalettePainter<'state> {
                     self.palette.whole_selected(),
                 ),
             );
-            let Some(total) = self.total() else {
-                return;
-            };
-            // 見出しと、見出しの下に重ねて出す操作（最近・よく使う）は数えない（GitHub Issue #420）。
-            let shown = if self.palette.mode() == PaletteMode::Commands
-                && self.palette.query().trim().is_empty()
-            {
-                total
-            } else {
-                self.palette.items().len()
-            };
-            let count = format!("{shown} / {total}");
-            self.right_text(self.layout.field(), count);
+            self.field_count();
             return;
         };
         let with = mode == (PaletteMode::Replace { with: true });
@@ -373,6 +361,28 @@ impl<'state> PalettePainter<'state> {
     }
 
     /// 段の候補の全部の数（検索欄の右端の「該当 / 全部」）。飛ぶ先の段は数を出さない。
+    fn field_count(&mut self) {
+        if self.palette.querying() {
+            if let Some(count) = self.palette.query_count() {
+                self.right_text(self.layout.field(), count);
+            }
+            return;
+        }
+        let Some(total) = self.total() else {
+            return;
+        };
+        // 見出しと、見出しの下に重ねて出す操作（最近・よく使う）は数えない（GitHub Issue #420）。
+        let shown = if self.palette.mode() == PaletteMode::Commands
+            && self.palette.query().trim().is_empty()
+        {
+            total
+        } else {
+            self.palette.items().len()
+        };
+        let count = format!("{shown} / {total}");
+        self.right_text(self.layout.field(), count);
+    }
+
     fn total(&self) -> Option<usize> {
         match self.palette.mode() {
             PaletteMode::GoTo
@@ -943,7 +953,8 @@ impl<'state> PalettePainter<'state> {
         }
         // このアプリについてと、列の分割の見本は読むだけなので、選んだ色を付けない（GitHub Issue #312）。
         if self.layout.first().saturating_add(slot) == self.palette.selected()
-            && !matches!(item, PaletteItem::About(_) | PaletteItem::Preview(_))
+            && (self.palette.querying()
+                || !matches!(item, PaletteItem::About(_) | PaletteItem::Preview(_)))
         {
             self.mark_selected(row);
         }
