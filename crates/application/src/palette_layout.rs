@@ -67,6 +67,7 @@ pub struct PaletteLayout {
     chips: Option<[PixelRect; 5]>,
     list_top: u32,
     row_height: u32,
+    pinned: usize,
     first: usize,
     visible: usize,
 }
@@ -82,6 +83,15 @@ impl PaletteLayout {
             .size()
             .height()
             .saturating_add(metrics.px(MARGIN));
+        if let Some(anchor) = palette.column_anchor() {
+            return Self::at(
+                view,
+                palette,
+                anchor
+                    .y()
+                    .min(view.size().height().saturating_sub(metrics.px(120))),
+            );
+        }
         let layout = Self::at(view, palette, top);
         // 選んだ候補をその場で試す段は、試した表の先頭の行が見えるように、いつも窓の下へ寄せる（GitHub Issue #311）。
         if !palette.is_low() && !palette.mode().tries_the_selection() {
@@ -123,6 +133,34 @@ impl PaletteLayout {
         }
     }
 
+    fn horizontal(view: WindowView, palette: &CommandPalette, margin: u32) -> (u32, u32) {
+        let size = view.size();
+        let metrics = view.metrics();
+        let width = if palette.choosing_column_query() {
+            metrics.px(310)
+        } else {
+            (size.width() / 2).clamp(metrics.px(MIN_WIDTH), metrics.px(MAX_WIDTH))
+        }
+        .min(size.width().saturating_sub(margin.saturating_mul(2)));
+        let spare = size.width().saturating_sub(width);
+        let left = palette.column_anchor().map_or(spare / 2, |point| {
+            point.x().min(spare.saturating_sub(margin))
+        });
+        (left, width)
+    }
+
+    fn rows_that_fit(palette: &CommandPalette, room: u32, row_height: u32) -> usize {
+        let most = if palette.mode().tries_the_selection() {
+            TRIAL_ROWS
+        } else {
+            MAX_ROWS
+        };
+        let fit = (room / row_height.max(1)).clamp(1, most);
+        let count = u32::try_from(palette.items().len())
+            .unwrap_or(u32::MAX)
+            .max(least_rows(palette.mode()));
+        usize::try_from(count.min(fit)).unwrap_or(1)
+    }
     /// 上の端を `top` に置いた配置。
     fn at(view: WindowView, palette: &CommandPalette, top: u32) -> Self {
         let size = view.size();
@@ -133,10 +171,7 @@ impl PaletteLayout {
             line.saturating_add(metrics.px(8)),
         );
         let (margin, padding) = (metrics.px(MARGIN), metrics.px(PADDING));
-        let width = (size.width() / 2)
-            .clamp(metrics.px(MIN_WIDTH), metrics.px(MAX_WIDTH))
-            .min(size.width().saturating_sub(margin.saturating_mul(2)));
-        let left = size.width().saturating_sub(width) / 2;
+        let (left, width) = Self::horizontal(view, palette, margin);
         let inner_left = left.saturating_add(padding);
         let inner_width = width.saturating_sub(padding.saturating_mul(2));
         let field = rect(
@@ -155,17 +190,13 @@ impl PaletteLayout {
             .height()
             .saturating_sub(list_top)
             .saturating_sub(margin.saturating_mul(6));
-        let most = if palette.mode().tries_the_selection() {
-            TRIAL_ROWS
+        let visible = Self::rows_that_fit(palette, room, row_height);
+        let pinned = if palette.choosing_values() && visible > 3 {
+            3
         } else {
-            MAX_ROWS
+            0
         };
-        let fit = (room / row_height.max(1)).clamp(1, most);
-        let count = u32::try_from(palette.items().len())
-            .unwrap_or(u32::MAX)
-            .max(least_rows(palette.mode()));
-        let visible = usize::try_from(count.min(fit)).unwrap_or(1);
-        let first = first_shown(palette, visible);
+        let first = first_shown(palette, visible, pinned);
         palette.remember_top(first);
         let list_height = row_height.saturating_mul(u32::try_from(visible).unwrap_or(1));
         let height = list_top
@@ -180,6 +211,7 @@ impl PaletteLayout {
             chips: None,
             list_top,
             row_height,
+            pinned,
             first,
             visible,
         };
@@ -333,12 +365,21 @@ impl PaletteLayout {
         )
     }
 
+    /// 値の選択では適用・キャンセル・すべて選択を上端に固定する。
+    pub(crate) fn item_index(&self, slot: usize) -> usize {
+        if slot < self.pinned {
+            slot
+        } else {
+            self.first.saturating_add(slot)
+        }
+    }
+
     /// 窓の中の位置 `at` の候補の番目。候補の行の外なら `None`。
     #[must_use]
     pub fn item_at(&self, at: PixelPoint) -> Option<usize> {
         (0..self.visible)
             .find(|&slot| contains(self.row(slot), at))
-            .map(|slot| self.first.saturating_add(slot))
+            .map(|slot| self.item_index(slot))
     }
 
     /// 位置 `at` がパレットの面の中か。
@@ -351,7 +392,7 @@ impl PaletteLayout {
 /// 見せる最初の候補の番目。前に描いたときの先頭（`CommandPalette::top`）のまま、選びが見せている所の外へ出たときだけ
 /// 送る：上へ出れば選びが最初の行に（すぐ上が見出しなら見出しも見せる）、下へ出れば選びが最後の行に来るように。選びが
 /// 下に張り付いたまま上へ戻るとき、表示まで一緒に動かさない（施主・GitHub Issue #434）。
-fn first_shown(palette: &CommandPalette, visible: usize) -> usize {
+fn first_shown(palette: &CommandPalette, visible: usize, pinned: usize) -> usize {
     let items = palette.items();
     let selected = palette.selected();
     let most = items.len().saturating_sub(visible);
@@ -359,7 +400,7 @@ fn first_shown(palette: &CommandPalette, visible: usize) -> usize {
     let heading_above = selected
         .checked_sub(1)
         .filter(|&above| matches!(items.get(above), Some(PaletteItem::Heading(_))));
-    let wanted_top = heading_above.unwrap_or(selected);
+    let wanted_top = heading_above.unwrap_or(selected).saturating_sub(pinned);
     if wanted_top < first {
         first = wanted_top;
     }

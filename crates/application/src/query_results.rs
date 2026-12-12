@@ -5,23 +5,37 @@ use alloc::vec::Vec;
 /// 照合した時点の行の位置。セルを直しても再実行まで動かさない（ADR 0040）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryResults {
+    distinct: Option<crate::column_values::ColumnValues>,
     input: String,
     positions: Vec<u64>,
     unreadable: u64,
 }
 
 impl QueryResults {
-    pub(crate) fn new(input: String, positions: Vec<u64>, unreadable: u64) -> Self {
+    pub(crate) fn new(
+        input: String,
+        positions: Vec<u64>,
+        unreadable: u64,
+        distinct: Option<crate::column_values::ColumnValues>,
+    ) -> Self {
         Self {
+            distinct,
             input,
             positions,
             unreadable,
         }
     }
 
+    pub(crate) fn into_values(self) -> Option<crate::column_values::ColumnValues> {
+        self.distinct
+    }
+
     /// 見出しで選んだ並べ方は既存の並べ方を、絞り込みは同じ列の条件を置き換える。
     pub(crate) fn combined(&self, command: &str) -> String {
-        let mut input = String::from(command);
+        let mut clauses = Vec::new();
+        if !Self::clearing(command) {
+            clauses.push(command.trim_start_matches(':'));
+        }
         let filter = command
             .strip_prefix(":filter ")
             .and_then(|part| part.split_once(' '));
@@ -33,11 +47,28 @@ impl QueryResults {
                 None => !clause.starts_with("sort "),
             };
             if keep {
-                input.push_str("; ");
-                input.push_str(clause);
+                clauses.push(clause);
             }
         }
-        input
+        if clauses.is_empty() {
+            String::from(":clear")
+        } else {
+            alloc::format!(":{}", clauses.join("; "))
+        }
+    }
+
+    pub(crate) fn clearing(command: &str) -> bool {
+        command
+            .strip_prefix(":filter ")
+            .and_then(|tail| tail.split_once(' '))
+            .is_some_and(|(_, op)| op == "clear")
+    }
+
+    pub(crate) fn filter_on(&self, column: usize) -> Option<&str> {
+        self.clauses().find_map(|clause| {
+            let (index, test) = clause.strip_prefix("filter ")?.split_once(' ')?;
+            (index.parse::<usize>().ok()? == column).then_some(test)
+        })
     }
 
     fn clauses(&self) -> impl Iterator<Item = &str> {

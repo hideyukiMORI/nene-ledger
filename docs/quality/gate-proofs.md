@@ -2594,3 +2594,11 @@ ARC-011・ADR 0020・FIND-01・SORT-01・FILT-01・QLT-013。UI で測った文�
 - `cargo test -p nene-ledger-application -p nene-ledger-ui-x11 -- palette_painter::tests column_menu::tests frame_painter::tests frame_surface::tests` で 54 件と 8 件成功。末尾空白を含む幅・省略時の末尾・125% の狭い列を含む。
 - `make build-windows` 後に Windows の実窓で、幅 46px の id 列に矢印が出てクリックで列メニューが開いた。F1 の入力欄で `:filter 1 text = iiiiiiiiii` のキャレットが左端から約 485px の位置から約 393px の文字末尾に移り、`Notebook東京12` でも末尾に揃った。
 - Linux と Windows ターゲットの対象クレートの `cargo clippy --all-targets`、`make conformance`、`make doc-check` 成功。X11 の実窓での位置は未確認。
+
+## 219. 列メニューの値選択と状態表示（2026-12-12・GitHub Issue #830）
+
+ARC-001・ARC-011・ADR 0020・ADR 0040・SORT-01・FILT-01・FILT-02・QLT-013。列見出し直下の「値を選択」で全データ行を非同期照合し、選択を同一列内の OR として既存の Filter と RowQuery に渡す。256 種類または 1 値 4096 バイトを超えた場合は不完全な候補を使わず、条件入力へ案内する。
+
+- `cargo test -p nene-ledger -p nene-ledger-application -- row_query column_menu palette_layout::tests frame_painter::tests measured_advances column_values palette_painter::tests` で app 4 件と application 72 件。型注記後の column_values 3 件も成功。追加後の `cargo test -p nene-ledger-application -- column_menu` でホバー領域とスクロール後の操作位置を含む 4 件成功（重複を除き計 78 件）。
+- `cargo clippy -p nene-ledger -p nene-ledger-application --all-targets`、`make conformance`、`make doc-check`、`make build-windows` 成功。
+- Windows 実窓で amount の数値降順と city の Osaka・Tokyo を併用し、24・10・2 の 3 / 5 行を確認。再度開いて 2 値が復元され、キャンセル後に city の絞り込みだけ解除し 50・35・24・10・2 に復帰。列幅変更も確認。ホバー背景は描画命令で確認。X11 実窓・大規模ファイルでの速度は未検証。

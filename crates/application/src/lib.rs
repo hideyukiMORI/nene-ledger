@@ -33,6 +33,7 @@ mod column_menu;
 pub mod column_place;
 pub mod column_shift;
 pub mod column_task;
+mod column_values;
 pub mod columns_notice;
 pub mod command_id;
 pub mod command_palette;

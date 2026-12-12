@@ -9,6 +9,8 @@ pub enum HoverTarget {
     Thumb(ScrollOrientation),
     /// タイトルバーの「≡ 操作」。
     Menu,
+    /// 列メニューのボタン（1 始まり）。
+    ColumnMenu(usize),
     /// 表と詳細ペインの境の線（掴めば高さを変える・GitHub Issue #452）。
     PaneGrip,
     /// 詳細ペインの上の、本文でない所（見出しの帯・ホイールでペインの本文を動かす・GitHub Issue #454）。
