@@ -2609,3 +2609,11 @@ ARC-001・ADR 0040・FILT-01・FILT-02・QLT-013。列を開いた段階で「�
 
 - `cargo test -p nene-ledger-application -- column_menu column_values row_query palette_layout::tests` で 21 件成功。`column_menu_condition_first_keeps_choice_through_typing_and_erasing` で空のまま確定しても適用しないこと、消して再入力したときの条件保持、部分一致と完全一致の差を確認。
 - `cargo clippy -p nene-ledger-application --all-targets`、`make conformance`、`make build-windows` 成功。Windows 実窓で city の「含む」を選んで Tokyo を入力し、Enter で Tokyo と Tokyo Bay の 2 / 5 行。同列の「完全一致」を選んで Tokyo を入力し、「適用」をクリックして Tokyo の 1 / 5 行を確認。X11 の実窓は未確認。
+
+## 221. 操作欄と絞り込みの IME 入力位置（2026-12-12・GitHub Issue #834）
+
+FR-020・ARC-011・ADR 0020・ADR 0026・QLT-013。PalettePainter がアクティブな欄のキャレットと同じ実測幅で候補の基準位置を作り、Windows の IMM32 と X11 の XIM に渡す。確定前の文字列は TextEdit で表示し、確定した文字列だけを検索・絞り込みに使う。
+
+- `cargo test -p nene-ledger -p nene-ledger-application -p nene-ledger-ui-x11 -- ime_palette ime_column ime_replace palette_painter::tests spot_below composition_area` で 32 件、`cargo test -p nene-ledger-ui-x11 -p nene-ledger-ui-win32 -p nene-ledger-application -- preedit the_composition_area composing_is_ignored composition::tests xim_client::tests::a_composition focus_and_spot` で 13 件成功（重複あり）。変換中のカーソル、消去・確定、置換の下段、長文省略を含む。
+- 対象クレートの Linux・Windows 向け `cargo clippy --all-targets`、`make conformance`、`make doc-check`、`make build-windows` 成功。
+- Windows の検証専用ビルドで WM_IME_STARTCOMPOSITION を送り、ImmGetCompositionWindow・ImmGetCandidateWindow で設定を読み戻した。候補位置はパレットで空欄 (180,109) → iii東京 (228,109)、列の「含む」で空欄 (141,134) → 東京 (176,134)。撮影したキャレットの x と欄の下端に一致。実際の変換候補のポップアップと X11 実窓は目視未確認。

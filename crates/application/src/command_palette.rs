@@ -10,6 +10,7 @@ use nene_ledger_core::language::Language;
 use nene_ledger_core::palette::Palette;
 use nene_ledger_core::palette_encoding_word::PaletteEncodingWord;
 use nene_ledger_core::palette_word::PaletteWord;
+use nene_ledger_core::preedit::Preedit;
 use nene_ledger_core::word::Word;
 use nene_ledger_core::wording;
 
@@ -65,6 +66,7 @@ pub struct CommandPalette {
     scope: Option<String>,
     /// 列の分割の段で、候補の所に出す見本の行（見えている行の分け方・合成ルートが打つたびに渡す・ADR 0037 の決定 2）。
     preview: Vec<String>,
+    preedit: Option<Preedit>,
     menu_column: Option<alloc::boxed::Box<crate::column_menu::ColumnMenu>>,
     /// 見せている最初の候補の番目（前に描いたときのもの）。選びが見せている所の中にある間は動かさない。配置
     /// （`PaletteLayout`）が描くたびに直して覚え直す（GitHub Issue #434）。
@@ -104,6 +106,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            preedit: None,
             menu_column: None,
             top: Cell::new(0),
             encoding: None,
@@ -127,6 +130,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            preedit: None,
             menu_column: None,
             top: Cell::new(0),
             encoding: None,
@@ -151,6 +155,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            preedit: None,
             menu_column: None,
             top: Cell::new(0),
             encoding: None,
@@ -331,6 +336,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            preedit: None,
             menu_column: None,
             top: Cell::new(0),
             encoding: None,
@@ -364,6 +370,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            preedit: None,
             menu_column: None,
             top: Cell::new(0),
             encoding: None,
@@ -1008,6 +1015,27 @@ impl CommandPalette {
         self.paint_measured((view, &|_| None), (colors, detail), note)
     }
 
+    /// 確定前の文字は表示だけに使い、検索・絞り込みは確定まで変えない。
+    pub fn compose(&mut self, preedit: Option<Preedit>) {
+        self.preedit = preedit.filter(|part| !part.text().is_empty());
+    }
+
+    pub(crate) fn preedit(&self) -> Option<&Preedit> {
+        self.preedit.as_ref()
+    }
+
+    /// 候補窓の基準となる入力位置。描画と同じ欄・字の送り・省略を使う。
+    #[must_use]
+    pub fn input_area(
+        &self,
+        view: WindowView,
+        colors: Palette,
+        measure: crate::session::TextMeasure<'_>,
+    ) -> Option<nene_ledger_core::pixel_rect::PixelRect> {
+        PalettePainter::new(self, PaletteLayout::new(view, self), view.metrics(), colors)
+            .input_area(measure)
+    }
+
     /// 入力欄は UI が実際に描く文字列の幅を使う。
     #[must_use]
     pub fn paint_measured(
@@ -1179,6 +1207,7 @@ impl CommandPalette {
     /// 尋ねていればやめ、候補を頭から選び直す。長い文字列でも候補を探し直すのは 1 回だけ（1 字ごとに探し直すと、字の数の
     /// 2 乗の手間になり窓が止まった・GitHub Issue #207）。
     pub fn insert_text(&mut self, text: &str) -> PaletteOutcome {
+        self.preedit = None;
         if matches!(
             self.mode,
             PaletteMode::RoundtripWarning { .. } | PaletteMode::EncodingIssues

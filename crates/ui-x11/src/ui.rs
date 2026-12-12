@@ -124,8 +124,11 @@ impl Ui {
         }
         let frame = session.frame_measured(screen.view(), &crate::frame_surface::chrome_width);
         self.window.present(&paint(&frame, zoom)?)?;
-        // 入力メソッドの窓（候補・サーバが描く確定前の文字列）を、打ち始めるセルの左下に出させる。
-        if let Some(spot) = session.typing_area(screen.view()).and_then(spot_below) {
+        // 入力メソッドの窓（候補・サーバが描く確定前の文字列）を、入力位置の下に出させる。
+        if let Some(spot) = session
+            .typing_area(screen.view(), &crate::frame_surface::chrome_width)
+            .and_then(spot_below)
+        {
             screen.input().place(spot)?;
         }
         Ok(())

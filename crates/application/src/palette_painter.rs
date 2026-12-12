@@ -82,6 +82,7 @@ pub(crate) struct PalettePainter<'state> {
     note: Option<&'state str>,
     tone: NoteTone,
     lines: &'state [(String, bool)],
+    input_area: Option<PixelRect>,
     commands: Vec<DrawCommand>,
 }
 
@@ -100,6 +101,7 @@ impl<'state> PalettePainter<'state> {
             note: None,
             tone: NoteTone::Prompt,
             lines: &[],
+            input_area: None,
             commands: Vec::new(),
         }
     }
@@ -237,6 +239,14 @@ impl<'state> PalettePainter<'state> {
         }
     }
 
+    pub(crate) fn input_area(
+        mut self,
+        measure: crate::session::TextMeasure<'_>,
+    ) -> Option<PixelRect> {
+        self.field(measure);
+        self.input_area
+    }
+
     fn field(&mut self, measure: crate::session::TextMeasure<'_>) {
         let mode = self.palette.mode();
         let Some(second) = self.layout.second() else {
@@ -291,14 +301,7 @@ impl<'state> PalettePainter<'state> {
             .saturating_add(self.px(TEXT_INSET).saturating_mul(2))
     }
 
-    /// 入力の欄 1 つ。`label` は名札とその列の幅、`text` は中身、`hint` は空のときの案内。`active` なら下辺を強調の色に
-    /// して入力の印を置き、そうでなければ下辺は縁の色。`selected` なら字の後ろを選択の色で塗る。
-    fn input(
-        &mut self,
-        (field, measure): (PixelRect, crate::session::TextMeasure<'_>),
-        (label, text, hint): (Option<(&str, u32)>, &str, &str),
-        (active, selected): (bool, bool),
-    ) {
+    fn field_background(&mut self, field: PixelRect, active: bool) {
         self.fill(field, self.colors.background());
         let line_top = bottom(field).saturating_sub(self.px(1));
         self.fill(
@@ -312,15 +315,18 @@ impl<'state> PalettePainter<'state> {
                 self.colors.border()
             },
         );
+    }
+
+    /// 入力の欄 1 つ。`label` は名札とその列の幅、`text` は中身、`hint` は空のときの案内。`active` なら下辺を強調の色に
+    /// して入力の印を置き、そうでなければ下辺は縁の色。`selected` なら字の後ろを選択の色で塗る。
+    fn input(
+        &mut self,
+        (field, measure): (PixelRect, crate::session::TextMeasure<'_>),
+        (label, text, hint): (Option<(&str, u32)>, &str, &str),
+        (active, selected): (bool, bool),
+    ) {
+        self.field_background(field, active);
         let left = self.label(field, label, active);
-        if text.is_empty() {
-            self.text_at(
-                from_left(field, left),
-                String::from(hint),
-                self.colors.gutter_text(),
-            );
-        }
-        // 欄より長い文字列（深いフォルダの道筋など）は、打っている後ろの側を見せる（頭は … で略す）。
         let room = field
             .size()
             .width()
@@ -328,13 +334,23 @@ impl<'state> PalettePainter<'state> {
             .saturating_sub(self.px(TEXT_INSET))
             .saturating_sub(self.px(2));
         let width = |part: &str| measure(part).unwrap_or_else(|| self.width_of(part));
-        let (shown, advance) = Self::tail_within(text, room, &width);
+        let preedit = self.palette.preedit().filter(|_| active);
+        let (shown, advance, underline) = Self::input_text((text, selected), preedit, room, &width);
         let line_height = self.metrics.line_height();
         let caret_top = field
             .origin()
             .y()
             .saturating_add(field.size().height().saturating_sub(line_height) / 2);
-        if selected && !text.is_empty() {
+        if let Some((start, end)) = underline {
+            let point = PixelPoint::new(
+                left.saturating_add(start),
+                caret_top.saturating_add(line_height),
+            );
+            self.fill(
+                PixelRect::new(point, PixelSize::new(end.saturating_sub(start), self.px(1))),
+                self.colors.cursor(),
+            );
+        } else if selected && !text.is_empty() {
             self.fill(
                 PixelRect::new(
                     PixelPoint::new(left, caret_top),
@@ -343,19 +359,63 @@ impl<'state> PalettePainter<'state> {
                 self.colors.selection(),
             );
         }
-        if !text.is_empty() {
+        if shown.is_empty() {
+            self.text_at(
+                from_left(field, left),
+                String::from(hint),
+                self.colors.gutter_text(),
+            );
+        } else {
             self.text_at(from_left(field, left), shown, self.colors.text());
         }
         if active {
-            let caret_x = left.saturating_add(advance);
+            let x = left.saturating_add(advance);
+            self.input_area = Some(PixelRect::new(
+                PixelPoint::new(x, field.origin().y()),
+                PixelSize::new(self.px(2), field.size().height()),
+            ));
             self.fill(
                 PixelRect::new(
-                    PixelPoint::new(caret_x, caret_top),
+                    PixelPoint::new(x, caret_top),
                     PixelSize::new(self.px(2), line_height),
                 ),
                 self.colors.cursor(),
             );
         }
+    }
+
+    /// 確定前の文字とカーソルはセルと同じ `TextEdit` で組む。省略した後の表示文字列で送りを測る。
+    fn input_text(
+        (text, selected): (&str, bool),
+        preedit: Option<&nene_ledger_core::preedit::Preedit>,
+        room: u32,
+        width: &dyn Fn(&str) -> u32,
+    ) -> (String, u32, Option<(u32, u32)>) {
+        let Some(part) = preedit else {
+            let (shown, advance) = Self::tail_within(text, room, width);
+            return (shown, advance, None);
+        };
+        let edit = nene_ledger_core::text_edit::TextEdit::showing(if selected { "" } else { text });
+        let (display, caret) = edit.with_preedit(Some(part.clone())).display();
+        let (shown, end) = Self::tail_within(&display, room, width);
+        let (base, last) = caret
+            .underline()
+            .unwrap_or((caret.cursor(), caret.cursor()));
+        let position = |index: usize| {
+            let after = last.saturating_sub(index);
+            if after == 0 {
+                return end;
+            }
+            let at = shown
+                .char_indices()
+                .rev()
+                .nth(after.saturating_sub(1))
+                .map_or(0, |(at, _)| at);
+            width(shown.get(..at).unwrap_or("")).min(end)
+        };
+        let start = position(base);
+        let advance = position(caret.cursor());
+        (shown, advance, Some((start, end)))
     }
 
     /// 欄の左の名札（打っている欄は濃い字）。字を書き始める左端を返す（名札が無ければ内側の余白の後ろ）。
@@ -1965,6 +2025,73 @@ mod tests {
             fills(&commands, colors().cursor())
                 .iter()
                 .any(|rect| { rect.origin().x() == expected && rect.size().width() == 2 })
+        );
+    }
+
+    #[test]
+    fn ime_column_filter_uses_the_drawn_caret_without_filtering_preedit() {
+        use nene_ledger_core::preedit::Preedit;
+        let mut palette = CommandPalette::column_menu(2, Language::Japanese);
+        palette.anchor_column(PixelPoint::new(56, 88));
+        palette.click(2, 0);
+        palette.insert_text("ii");
+        let field = PaletteLayout::new(view(), &palette).field();
+        let measure = |text: &str| {
+            Some(
+                text.chars()
+                    .map(|ch| if ch == 'i' { 3_u32 } else { 16 })
+                    .sum(),
+            )
+        };
+        palette.compose(Some(Preedit::new("東京", 1)));
+        let area = palette.input_area(view(), colors(), &measure).unwrap();
+        assert_eq!(area.origin().x(), field.origin().x() + TEXT_INSET + 22);
+        assert_eq!(bottom(area), bottom(field));
+        let commands = palette.paint_measured(
+            (view(), &measure),
+            (colors(), DetailPane::Closed),
+            GuideNote {
+                text: None,
+                tone: NoteTone::Prompt,
+                lines: &[],
+            },
+        );
+        assert!(texts(&commands).contains(&"ii東京"));
+        assert!(
+            fills(&commands, colors().cursor())
+                .iter()
+                .any(|rect| rect.origin().x() == area.origin().x() && rect.size().width() == 2)
+        );
+        assert_eq!(palette.query(), "ii");
+        palette.compose(None);
+        assert_eq!(
+            palette
+                .input_area(view(), colors(), &measure)
+                .unwrap()
+                .origin()
+                .x(),
+            area.origin().x() - 16
+        );
+    }
+
+    #[test]
+    fn ime_replace_uses_the_active_field_and_fits_long_text() {
+        let mut palette = CommandPalette::open_replace("old", "", FindOptions::standard());
+        let layout = PaletteLayout::new(view(), &palette);
+        let measure = |_: &str| None;
+        palette.click_field(false);
+        assert_eq!(
+            bottom(palette.input_area(view(), colors(), &measure).unwrap()),
+            bottom(layout.field())
+        );
+        palette.click_field(true);
+        palette.insert_text(&"東京".repeat(200));
+        let second = layout.second().unwrap();
+        let area = palette.input_area(view(), colors(), &measure).unwrap();
+        assert_eq!(bottom(area), bottom(second));
+        assert!(
+            area.origin().x() > second.origin().x()
+                && area.origin().x() < second.origin().x() + second.size().width()
         );
     }
 
