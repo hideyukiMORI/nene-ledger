@@ -28,7 +28,6 @@ use crate::guide_note::GuideNote;
 use crate::intent::Intent;
 use crate::note_tone::NoteTone;
 use crate::palette_item::PaletteItem;
-use crate::palette_layout::PaletteLayout;
 use crate::palette_mode::PaletteMode;
 use crate::palette_outcome::PaletteOutcome;
 use crate::palette_painter::PalettePainter;
@@ -1077,11 +1076,10 @@ impl CommandPalette {
         colors: Palette,
         measure: crate::session::TextMeasure<'_>,
     ) -> Option<nene_ledger_core::pixel_rect::PixelRect> {
-        PalettePainter::new(self, PaletteLayout::new(view, self), view.metrics(), colors)
-            .input_area(measure)
+        PalettePainter::new(self, view, colors, measure).input_area()
     }
 
-    /// 入力欄は UI が実際に描く文字列の幅を使う。
+    /// 入力欄と右寄せには UI が実際に描く文字列の幅を使う。
     #[must_use]
     pub fn paint_measured(
         &self,
@@ -1089,11 +1087,11 @@ impl CommandPalette {
         (colors, detail): (Palette, DetailPane),
         note: GuideNote<'_>,
     ) -> Vec<DrawCommand> {
-        PalettePainter::new(self, PaletteLayout::new(view, self), view.metrics(), colors)
+        PalettePainter::new(self, view, colors, measure)
             .with_note(note.text)
             .with_tone(note.tone)
             .with_lines(note.lines)
-            .paint(detail, measure)
+            .paint(detail)
     }
 
     /// 表示言語。

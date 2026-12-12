@@ -2646,3 +2646,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test -p nene-ledger -p nene-ledger-application -p nene-ledger-core -- vim_help command_id::tests command_palette::tests palette_painter::tests palette_search::tests palette_layout::tests wording::tests` は 114 件成功。ガイドの絞り込み、練習の進行、実際の表の位置・検索・取り消し履歴の保全を確認。
 - Linux と Windows GNU 対象の関連クレートで `cargo clippy --all-targets`、`cargo fmt --all -- --check`、`make conformance`、`make build-windows` が成功。抑制追加なし。
 - QLT-013。Windows の日本語画面で F1 → vim → Enter → Enter から 2j、gg、/Osaka、:s/Osaka/Nara/、u と入力して各回 Enter。選択行、Nara への置換、Osaka への復帰と完了表示を確認。X11 の実画面は未確認。
+
+## 226. パレットの右寄せ（2026-12-12・GitHub Issue #843）
+
+- NAV-07・QLT-013。PalettePainter が入力欄と同じ TextMeasure でキー表示や件数を測る。右側の描画開始位置から説明の切り抜き位置を決める。測れない場合は従来の表示桁数を使う。
+- `cargo test -p nene-ledger-application -p nene-ledger -- vim_help palette_painter::tests palette_layout::tests command_palette::tests composition_area` は 87 件成功。vim_keys_align_by_measured_width_and_leave_space_for_names で長短の異なる 3 例の右端と間隔を検証。
+- 関連クレートの Linux・Windows GNU 向け `cargo clippy --all-targets`、`cargo fmt --all -- --check`、`make conformance`、`make build-windows` が成功。抑制追加なし。
+- Windows で同じ 900 × 530 の画面を撮影。F1 → vim → Enter で表示した 10 行の右側の文字の右端（横座標 550〜733、各行中心の前後 12 px 以内で緑成分が 100 を超える最右画素）は修正前 680〜721 px、修正後 718〜719 px。X11 の実画面は未確認。
