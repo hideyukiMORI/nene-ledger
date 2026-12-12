@@ -506,6 +506,15 @@ impl CommandPalette {
             self.preview.clear();
             if let Some(prefix) = palette_search::query_prefix(&self.query) {
                 self.preview.push(alloc::format!("{prefix}  ↵"));
+            } else if self
+                .query
+                .strip_prefix(':')
+                .and_then(|s| s.chars().next())
+                .is_some_and(|c| c.is_ascii_digit() || ".$+-'".contains(c))
+            {
+                self.preview.push(String::from(
+                    "Vim   :5   :+2   :$      5G5|     Ctrl+G  5,5",
+                ));
             } else if self.query.starts_with(":%s")
                 || self.query.starts_with(":s/")
                 || self.query == ":vim"

@@ -147,7 +147,7 @@ pub(crate) struct Viewer {
     exporting: Option<(ExportFormat, WriteDestination)>,
     pending_export: Option<(ExportFormat, WriteDestination)>,
     pending_save: Option<SaveRequest>,
-    vim_search: Option<bool>,
+    vim_search: Option<(bool, u64)>,
     row_job: Option<EncodingCheckJob<QueryResults>>,
     query_revision: u64,
     inspection: Option<EncodingInspection>,
@@ -1190,14 +1190,13 @@ impl Viewer {
             let state = open.state();
             FindQuery::new(state.query(), state.find_options())
         })?;
-        let forward = if let Some(direction) = self.vim_search.take() {
+        let effect = if let Some((direction, n)) = self.vim_search.take() {
             self.close_palette();
             self.document.vim_direction(direction);
-            direction == forward
+            self.document.vim_find(Some(query), direction == forward, n)
         } else {
-            forward
+            self.document.find(query, forward)
         };
-        let effect = self.document.find(query, forward);
         self.effect(effect)
     }
 
@@ -1528,6 +1527,12 @@ impl Viewer {
         }
         if !self.document.vim_normal() {
             return false;
+        }
+        if let Some(intent) = self.document.vim_address(input) {
+            self.close_palette();
+            let effect = self.document.apply(intent, view);
+            self.effect(effect);
+            return true;
         }
         if input == ":s" || input == ":replace" {
             self.close_palette();
@@ -2183,24 +2188,40 @@ impl Viewer {
                 self.opened_palette(Intent::OpenPalette);
                 self.type_into_palette(":", view);
             }
-            VimKey::Search(forward) => {
-                self.vim_search = Some(forward);
+            VimKey::Search(forward, n) => {
+                self.vim_search = Some((forward, n));
                 return Some(Intent::OpenFind { replace: false });
             }
-            VimKey::Word(forward) => {
-                if let Some(word) = self.document.vim_word().filter(|s| !s.is_empty()) {
-                    self.document.vim_direction(forward);
-                    let _scope = self.document.scope_find_to_selection();
-                    let options = nene_ledger_core::find_options::FindOptions::standard()
-                        .toggled_whole_cell();
-                    let effect = self.document.find(FindQuery::new(&word, options), forward);
-                    self.effect(effect);
-                }
+            VimKey::Word(forward, whole, n) => self.vim_word_search(forward, whole, n),
+            VimKey::Paragraph(forward, n) => {
+                let effect = self.document.vim_paragraph(forward, n);
+                self.effect(effect);
             }
-            VimKey::Target(_) => return Some(intent),
-            VimKey::Control(_) | VimKey::Toggle => {}
+            VimKey::Repeat(forward, n) => {
+                let effect = self.document.vim_find(None, forward, n);
+                self.effect(effect);
+            }
+            VimKey::Target(_) | VimKey::Scroll(_, _) => return Some(intent),
+            VimKey::Control(_) | VimKey::Motion(_, _, _) | VimKey::Toggle => {}
         }
         None
+    }
+
+    fn vim_word_search(&mut self, forward: bool, whole: bool, n: u64) {
+        if let Some(word) = self.document.vim_word().filter(|s| !s.is_empty()) {
+            self.document.vim_direction(forward);
+            let _scope = self.document.scope_find_to_selection();
+            let options = nene_ledger_core::find_options::FindOptions::standard();
+            let options = if whole {
+                options.toggled_whole_cell()
+            } else {
+                options
+            };
+            let effect = self
+                .document
+                .vim_find(Some(FindQuery::new(&word, options)), forward, n);
+            self.effect(effect);
+        }
     }
 
     fn table_menu(&mut self, intent: Intent, view: WindowView) -> Option<Intent> {
@@ -4005,11 +4026,129 @@ mod tests {
     }
 
     #[test]
+    fn vim_addresses_use_display_rows_and_first_nonblank() {
+        let (mut viewer, path) = vim_fixture("vim-address");
+        for (keys, value) in [
+            (":2, 3\n", "3"),
+            (":+1\n", "4"),
+            (":-2\n", "2"),
+            (":$\n", "4"),
+            ("gg2|", "TokyoTokyo"),
+            ("M", "2"),
+            ("2g_", "Tokyo"),
+            ("2_", "4"),
+        ] {
+            vim_keys(&mut viewer, keys);
+            assert_eq!(viewer.document.vim_word().as_deref(), Some(value), "{keys}");
+        }
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn vim_marks_and_jump_list_restore_exact_cells() {
+        use nene_ledger_application::vim_key::VimKey;
+        let (mut viewer, path) = vim_fixture("vim-marks");
+        vim_keys(&mut viewer, "lmaG");
+        for (key, value) in [('o', "TokyoTokyo"), ('i', "4")] {
+            viewer.intent(Intent::Vim(VimKey::Control(key)), window());
+            assert_eq!(viewer.document.vim_word().as_deref(), Some(value));
+        }
+        vim_keys(&mut viewer, "`a");
+        assert_eq!(viewer.document.vim_word().as_deref(), Some("TokyoTokyo"));
+        vim_keys(&mut viewer, "G'a");
+        assert_eq!(viewer.document.vim_word().as_deref(), Some("1"));
+        vim_keys(&mut viewer, "iX\u{1b}Gg;");
+        assert_eq!(viewer.document.vim_word().as_deref(), Some("X1"));
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn vim_search_count_wraps_without_displaying_intermediate_hits() {
+        let (mut viewer, path) = vim_fixture("vim-find-count");
+        for (keys, row) in [
+            ("2/Osaka\n", 4),
+            ("3n", 2),
+            ("2N", 2),
+            ("99999999n", 4),
+            ("3Glg*", 1),
+        ] {
+            vim_keys(&mut viewer, keys);
+            finish_search_jobs(&mut viewer);
+            assert_eq!(viewer.document.cursor_target().record(), row, "{keys}");
+        }
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn vim_scan_repeat_and_prefixes_do_not_edit() {
+        let (mut viewer, path) = vim_fixture("vim-scan");
+        vim_keys(&mut viewer, "mazi[ifA");
+        assert!(viewer.vim_normal());
+        vim_keys(&mut viewer, "fT");
+        assert_eq!(viewer.document.vim_word().as_deref(), Some("TokyoTokyo"));
+        vim_keys(&mut viewer, "0;");
+        assert_eq!(viewer.document.vim_word().as_deref(), Some("TokyoTokyo"));
+        vim_keys(&mut viewer, " ");
+        assert_eq!(viewer.document.vim_word().as_deref(), Some("2"));
+        viewer.intent(Intent::Erase, window());
+        assert_eq!(viewer.document.vim_word().as_deref(), Some("TokyoTokyo"));
+        assert!(!viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn vim_paragraphs_respect_empty_records_and_keep_search() {
+        let path = fixture("vim-blanks", b"id,name\n1,one\n,\n3,three\n,\n5,one\n");
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        viewer.document.toggle_vim();
+        for (keys, row) in [("/one\n", 1), ("2}", 4), ("{", 2), ("n", 5), ("}", 5)] {
+            vim_keys(&mut viewer, keys);
+            finish_search_jobs(&mut viewer);
+            assert_eq!(viewer.document.cursor_target().record(), row, "{keys}");
+        }
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn vim_coordinates_and_empty_cells_follow_the_display() {
+        let path = fixture(
+            "vim-coordinates",
+            b"a,b,c,d,e\n,,x,,y\n,,z,,v\n,,w,,l\n,,r,,l\n,,q,,h\n",
+        );
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        viewer.document.toggle_vim();
+        for (keys, value) in [
+            ("5G5|", "h"),
+            (":5, 5\n", "q"),
+            ("11%", "x"),
+            ("w", "y"),
+            ("ge", "x"),
+            ("\n", "z"),
+            ("3g_", "l"),
+            ("ggtY", "x"),
+            ("ty", ""),
+            (";", ""),
+        ] {
+            vim_keys(&mut viewer, keys);
+            assert_eq!(viewer.document.vim_word().as_deref(), Some(value), "{keys}");
+        }
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn vim_navigation_and_search() {
         let (mut viewer, path) = vim_fixture("vim-nav");
         vim_keys(&mut viewer, "2jl");
         assert_eq!(viewer.document.vim_word().as_deref(), Some("Tokyo"));
-        vim_keys(&mut viewer, "gg");
+        vim_keys(&mut viewer, "ggl");
         assert_eq!(viewer.document.vim_word().as_deref(), Some("TokyoTokyo"));
         vim_keys(&mut viewer, "?Osaka\n");
         finish_search_jobs(&mut viewer);

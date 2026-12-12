@@ -179,7 +179,23 @@ impl X11Window {
     }
 
     /// キーの意図。`state` は修飾キー。打たれる字は Shift の欄も引く。
-    pub(crate) fn key_intent(&self, keycode: u8, state: KeyButMask) -> Option<Intent> {
+    pub(crate) fn key_intent(
+        &self,
+        keycode: u8,
+        state: KeyButMask,
+        normal: bool,
+    ) -> Option<Intent> {
+        if normal
+            && state.contains(KeyButMask::CONTROL)
+            && !state.intersects(KeyButMask::SHIFT | KeyButMask::MOD1)
+            && let Some(intent) = self
+                .keys
+                .keysym(keycode)
+                .and_then(char::from_u32)
+                .and_then(nene_ledger_application::vim_key::control)
+        {
+            return Some(intent);
+        }
         let typed = self.keys.typed(keycode, state.contains(KeyButMask::SHIFT));
         self.keys
             .keysym(keycode)

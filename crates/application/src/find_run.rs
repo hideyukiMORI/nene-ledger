@@ -13,6 +13,8 @@ pub(crate) struct FindRun {
     forward: bool,
     start: (u64, usize),
     wrapped: bool,
+    remaining: u64,
+    cycle: Option<((u64, usize), u64)>,
     pending: Option<FindPass>,
     progress: Option<(u64, u64)>,
 }
@@ -31,6 +33,8 @@ impl FindRun {
             forward,
             start,
             wrapped: false,
+            remaining: 0,
+            cycle: None,
             pending: None,
             progress: None,
         }
@@ -54,6 +58,30 @@ impl FindRun {
 
     pub(crate) const fn wrapped(&self) -> bool {
         self.wrapped
+    }
+
+    pub(crate) fn repeat(&mut self, n: u64) {
+        self.remaining = n.saturating_sub(1);
+    }
+    pub(crate) fn repeats(&self) -> bool {
+        self.remaining > 0
+    }
+
+    /// 回数を付けた検索。最初の一致に戻ったら一周分の件数で残りを縮める。
+    pub(crate) fn another(&mut self, at: (u64, usize), stamp: SearchStamp) -> bool {
+        let (first, initial) = *self.cycle.get_or_insert((at, self.remaining));
+        if first == at && initial > self.remaining {
+            self.remaining %= initial.saturating_sub(self.remaining).max(1);
+        }
+        if self.remaining == 0 {
+            return false;
+        }
+        self.remaining = self.remaining.saturating_sub(1);
+        self.start = at;
+        self.stamp = stamp;
+        self.wrapped = false;
+        self.progress = None;
+        true
     }
 
     /// 反対の端から続ける。

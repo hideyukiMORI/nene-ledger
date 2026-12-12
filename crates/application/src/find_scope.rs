@@ -21,6 +21,7 @@ use nene_ledger_core::structure_problem::StructureProblem;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FindScope {
     query: FindQuery,
+    blank_rows: bool,
     columns: Vec<ColumnId>,
     edits: CellEdits,
     /// 値の問いの代わりに、列の数がこれと違う原本の行（の 1 列目）に当たる（列の数が見出しと違う次の行へ・GitHub Issue #338）。
@@ -47,6 +48,7 @@ impl FindScope {
             within: None,
             rows: None,
             positions: None,
+            blank_rows: false,
         }
     }
 
@@ -128,6 +130,7 @@ impl FindScope {
             within: None,
             rows: None,
             positions: None,
+            blank_rows: false,
         }
     }
 
@@ -141,6 +144,14 @@ impl FindScope {
     #[must_use]
     pub const fn problem_kind(&self) -> Option<StructureProblem> {
         self.problem
+    }
+
+    pub(crate) fn blanks(mut self) -> Self {
+        self.blank_rows = true;
+        self
+    }
+    pub(crate) fn seeks_blank(&self) -> bool {
+        self.blank_rows
     }
 
     /// 問い。
@@ -159,7 +170,8 @@ impl FindScope {
     /// 行は除かない）。
     #[must_use]
     pub fn skips_ascii_record(&self, row: RowId, raw: &[u8], dialect: &Dialect) -> bool {
-        self.problem.is_none()
+        !self.blank_rows
+            && self.problem.is_none()
             && !self.edits.touches_row(row)
             && raw.is_ascii()
             && self.query.rules_out_ascii(raw, dialect)
@@ -204,12 +216,32 @@ impl FindScope {
         if stopped() {
             return ControlFlow::Break(());
         }
+        if self.blank_rows {
+            if !self.covers_row(row) || !columns.into_iter().any(|index| index == 0) {
+                return ControlFlow::Continue(None);
+            }
+            return self.blank_hit(row, &source, stopped);
+        }
         for display in columns {
             if self.hits_checked((row, display), &source, stopped)? {
                 return ControlFlow::Continue(Some(display));
             }
         }
         ControlFlow::Continue(None)
+    }
+
+    fn blank_hit<S: Fn(usize) -> Option<String>, F: FnMut() -> bool>(
+        &self,
+        row: RowId,
+        source: &S,
+        stopped: &mut F,
+    ) -> ControlFlow<(), Option<usize>> {
+        for display in 0..self.width() {
+            if self.hits_checked((row, display), source, stopped)? {
+                return ControlFlow::Continue(None);
+            }
+        }
+        ControlFlow::Continue(Some(0))
     }
 
     /// 行 `row` の表示の `display` 列目のセルの当たった所を `replacement` に置き換える書き換えと、そのセルのファイルの今の値
@@ -296,12 +328,19 @@ impl FindScope {
         let Some(&column) = self.columns.get(display) else {
             return ControlFlow::Continue(false);
         };
+        let mut matches = |value: &str| {
+            if self.blank_rows {
+                ControlFlow::Continue(!value.is_empty())
+            } else {
+                self.query.matches_checked(value, stopped)
+            }
+        };
         match self.edits.get(row, column) {
-            Some(CellValue::Text(value)) => self.query.matches_checked(value, stopped),
+            Some(CellValue::Text(value)) => matches(value),
             Some(CellValue::Absent) => ControlFlow::Continue(false),
             None => match column {
                 ColumnId::Source(index) => match source(index) {
-                    Some(value) => self.query.matches_checked(&value, stopped),
+                    Some(value) => matches(&value),
                     None => ControlFlow::Continue(false),
                 },
                 ColumnId::Added(_) => ControlFlow::Continue(false),
