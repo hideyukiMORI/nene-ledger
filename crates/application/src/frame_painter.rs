@@ -44,6 +44,7 @@ pub(crate) struct FramePainter<'view> {
     /// 枠のドラッグで落とす先の範囲（外周を実線で囲う・EDIT-17・GitHub Issue #498）。
     drop: Option<Selection>,
     order: &'view [usize],
+    projection: Option<&'view crate::query_results::QueryResults>,
     column_ids: &'view [ColumnId],
     edits: Option<&'view CellEdits>,
     editing: Option<&'view EditingCell>,
@@ -110,6 +111,7 @@ impl<'view> FramePainter<'view> {
             selection: None,
             cut: None,
             order: &[],
+            projection: None,
             column_ids: &[],
             edits: None,
             editing: None,
@@ -290,6 +292,59 @@ impl<'view> FramePainter<'view> {
         );
     }
 
+    pub(crate) fn with_projection(
+        self,
+        projection: Option<&'view crate::query_results::QueryResults>,
+    ) -> Self {
+        Self { projection, ..self }
+    }
+
+    fn paint_with_menu(
+        &mut self,
+        rect: PixelRect,
+        cell: (&ViewRow, RowStyle, usize),
+        mark: CellMark,
+    ) {
+        let Some(left) = crate::column_menu::button_left(rect, self.metrics)
+            .filter(|_| matches!(cell.1, RowStyle::Header | RowStyle::Numbers))
+        else {
+            self.paint_shown_cell(rect, cell, mark);
+            return;
+        };
+        self.paint_shown_cell(rect, cell, mark);
+        let center = left.saturating_add(self.metrics.px(9));
+        let top = rect
+            .origin()
+            .y()
+            .saturating_add(rect.size().height())
+            .saturating_sub(self.metrics.px(5));
+        let direction = self.projection.and_then(|view| view.direction(cell.2));
+        let ink = if direction.is_some() {
+            self.palette.cursor()
+        } else {
+            self.palette.gutter_text()
+        };
+        for offset in 0_u32..4 {
+            let radius = if direction == Some(false) {
+                offset.saturating_add(1)
+            } else {
+                4_u32.saturating_sub(offset)
+            };
+            let half = self.metrics.px(radius);
+            let point = PixelPoint::new(
+                center.saturating_sub(half),
+                top.saturating_add(self.metrics.px(offset)),
+            );
+            self.fill(
+                PixelRect::new(
+                    point,
+                    PixelSize::new(half.saturating_mul(2), self.metrics.px(1)),
+                ),
+                ink,
+            );
+        }
+    }
+
     /// 行 `row`（`style`）の行番号の欄 `gutter`。選んだ行は選択の色、足した行の番号は強調の色、前書きの行の番号は薄く。
     fn paint_gutter(&mut self, gutter: PixelRect, row: &ViewRow, style: RowStyle) {
         // 選んだ行の行番号は選択の色にする（色以外の位置の手がかり）。
@@ -328,7 +383,7 @@ impl<'view> FramePainter<'view> {
         }
         // 行番号はファイルの中のレコードの番号で、1 始まりで見せる（レコードの番号は 0 始まり）。
         if style != RowStyle::Numbers {
-            let shown = row.line().saturating_add(1).to_string();
+            let shown = row.number().saturating_add(1).to_string();
             self.text(gutter, &shown, gutter_ink);
         }
     }
@@ -379,7 +434,7 @@ impl<'view> FramePainter<'view> {
             if let Some(editing) = field {
                 self.paint_editing_cell(rect, editing);
             } else {
-                self.paint_shown_cell(rect, (row, style, source), mark);
+                self.paint_with_menu(rect, (row, style, source), mark);
             }
             self.found = found;
             if let RowStyle::Body(body) = style {

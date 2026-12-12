@@ -1,6 +1,6 @@
 //! 操作欄の並べ替えと絞り込み。表の列番号は 1 始まりで受け取る（ADR 0040）。
 use crate::query_results::QueryResults;
-use alloc::collections::BTreeMap;
+use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 use nene_ledger_core::column_id::ColumnId;
@@ -16,12 +16,13 @@ use nene_ledger_core::sort_column::SortColumn;
 use nene_ledger_core::sort_direction::SortDirection;
 use nene_ledger_core::sort_spec::SortSpec;
 
-/// 結果の各行は、表の行番号と一覧用の短い表示だけを残す。
+/// 結果の各行には表の行番号だけを残す。
 #[derive(Debug)]
 pub struct RowQuery {
+    input: String,
     filter: Filter,
     sort: Option<SortSpec>,
-    rows: BTreeMap<RunEntry, String>,
+    rows: BTreeSet<RunEntry>,
     remaining: usize,
     unreadable: u64,
 }
@@ -98,9 +99,10 @@ impl RowQuery {
         }
         let filter = Filter::All(conditions);
         (!filter.is_broken()).then(|| Self {
+            input: String::from(input),
             filter,
             sort: SortSpec::new(columns),
-            rows: BTreeMap::new(),
+            rows: BTreeSet::new(),
             remaining: 128 * 1024 * 1024,
             unreadable: 0,
         })
@@ -136,31 +138,12 @@ impl RowQuery {
             }
             sort.encode(&cells, &mut key);
         }
-        let mut label = alloc::format!("{}  ", position.saturating_add(1));
-        for (index, value) in row.iter().enumerate() {
-            if label.len() >= 320 {
-                label.push('…');
-                break;
-            }
-            if index > 0 {
-                label.push_str(" │ ");
-            }
-            let value = value.as_deref().unwrap_or("∅");
-            let end = value.floor_char_boundary(320.min(value.len()));
-            crate::cell_display::push_single_line(value.get(..end).unwrap_or_default(), &mut label);
-            if end < value.len() {
-                label.push('…');
-            }
-        }
-        let cost = key
-            .capacity()
-            .saturating_add(label.capacity())
-            .saturating_add(224);
+        let cost = key.capacity().saturating_add(128);
         let Some(left) = self.remaining.checked_sub(cost) else {
             return false;
         };
         self.remaining = left;
-        self.rows.insert(RunEntry { key, position }, label);
+        self.rows.insert(RunEntry { key, position });
         true
     }
 
@@ -168,10 +151,8 @@ impl RowQuery {
     #[must_use]
     pub fn finish(self) -> QueryResults {
         QueryResults::new(
-            self.rows
-                .into_iter()
-                .map(|(entry, label)| (entry.position, label))
-                .collect(),
+            self.input,
+            self.rows.into_iter().map(|entry| entry.position).collect(),
             self.unreadable,
         )
     }
@@ -188,7 +169,7 @@ mod tests {
             let values: Vec<_> = row.iter().map(|value| value.map(String::from)).collect();
             assert!(query.push(line, &values));
         }
-        query.rows.keys().map(|entry| entry.position).collect()
+        query.rows.iter().map(|entry| entry.position).collect()
     }
 
     #[test]
@@ -246,16 +227,15 @@ mod tests {
     }
 
     #[test]
-    fn row_query_pages_keep_original_positions() {
+    fn row_query_keeps_original_positions() {
         let mut query = RowQuery::parse(":sort 1 num desc", 1).unwrap();
         for line in 0..101 {
             assert!(query.push(line, &[Some(alloc::format!("{line}"))]));
         }
-        let mut result = query.finish();
-        assert_eq!(result.choose(0).unwrap().record(), 100);
-        assert_eq!(result.choose(100), None);
-        assert_eq!(result.choose(1).unwrap().record(), 0);
-        assert_eq!(result.choose(0), None);
-        assert_eq!(result.choose(99).unwrap().record(), 1);
+        let result = query.finish();
+        assert_eq!(result.original(0), Some(100));
+        assert_eq!(result.original(100), Some(0));
+        assert_eq!(result.body(99), Some(1));
+        assert_eq!(result.original(101), None);
     }
 }

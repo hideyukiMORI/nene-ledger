@@ -29,7 +29,9 @@ Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issu
 
 ## Sort and filter in a source build
 
-Open the command palette with **F1** or **Ctrl+Shift+P**. Type `sort` or `filter` and press Enter to start a query, or paste a complete example and press Enter.
+Click the arrow at the right of a column heading. Choose ascending or descending text or number order, or select empty cells. To filter, type a value in the field and choose contains, exact match, numeric minimum or numeric maximum. Filters on different columns combine. Choosing a new sort keeps the filters.
+
+For multiple sort keys and additional comparisons, open the command palette with **F1** or **Ctrl+Shift+P**, paste a query and press Enter.
 
 | Query | Result |
 | --- | --- |
@@ -40,9 +42,11 @@ Open the command palette with **F1** or **Ctrl+Shift+P**. Type `sort` or `filter
 
 Use 1-based table columns. Choose `text`, `num`, `date`, `len` or `natural`. Sort defaults to `text asc`. Filters accept `=`, `>=`, `<=`, `empty`, `filled` and `contains`. A semicolon separates clauses (up to 32). Trailing spaces in text values count.
 
-The palette shows up to 100 results per page. Select an arrow row to change pages or press Enter on a row to jump to its original position. Esc cancels or closes the list. The query includes committed edits and skips headers. Ties retain table order. Unreadable keys sort last in either direction and the warning count shows affected rows. Saving uses the underlying table order.
+Results appear directly in the table. Headers stay fixed and row numbers refer to the underlying table. Ties keep their original order. Unreadable keys sort last in either direction and the warning count shows affected rows. Press Esc to cancel a running query or clear the current view. The heading menu also offers **Clear sort and filters**.
 
-The list shortens long values. The query stops if its estimated result storage exceeds 128 MiB or if a record cannot be read in full. This feature is available in source builds after 1.0.0.
+Copy and search follow the displayed rows. Editing a cell keeps it in place until you run the query again. **Ctrl+S saves all rows in their underlying order**, including hidden rows. Clear the view before inserting, deleting or duplicating rows or columns, splitting or joining columns, editing raw records or pasting beyond the table.
+
+A query stops if estimated result storage exceeds 128 MiB or a record cannot be read in full. This feature is available in source builds after 1.0.0.
 
 ## Where it is going
 

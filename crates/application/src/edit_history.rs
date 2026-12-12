@@ -206,6 +206,11 @@ impl EditHistory {
         }
     }
 
+    pub(crate) fn changes_order_next(&self, redo: bool) -> bool {
+        let steps = if redo { &self.undone } else { &self.done };
+        steps.last().is_some_and(changes_order)
+    }
+
     /// 行か列の足し消しの手を持つか。持っていれば、保存の後は原本のレコードと列の番号が変わるので履歴を残せない。
     #[must_use]
     pub fn has_row_steps(&self) -> bool {

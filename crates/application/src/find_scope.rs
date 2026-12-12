@@ -31,6 +31,7 @@ pub struct FindScope {
     /// 照らす行をこの区間（行の並びの区間・行の同一性）に限る（矩形の範囲を選んで検索・置換を開いたとき・GitHub
     /// Issue #513）。`None` なら全部の行。
     rows: Option<Vec<OrderRun>>,
+    positions: Option<alloc::collections::BTreeMap<RowId, u64>>,
 }
 
 impl FindScope {
@@ -45,6 +46,7 @@ impl FindScope {
             problem: None,
             within: None,
             rows: None,
+            positions: None,
         }
     }
 
@@ -54,8 +56,28 @@ impl FindScope {
         Self { rows, ..self }
     }
 
+    pub(crate) fn projected(mut self, positions: alloc::collections::BTreeMap<RowId, u64>) -> Self {
+        self.positions = Some(positions);
+        self
+    }
+
+    /// 表示順の検索では表示位置で比較し、範囲外は飛ばす。
+    #[must_use]
+    pub fn projected_line(&self, row: RowId) -> Option<u64> {
+        self.positions.as_ref()?.get(&row).copied()
+    }
+
+    /// 検索範囲に表示順の指定があるか。
+    #[must_use]
+    pub fn has_projection(&self) -> bool {
+        self.positions.is_some()
+    }
+
     /// 行 `row` を照らすか。
     fn covers_row(&self, row: RowId) -> bool {
+        if self.has_projection() {
+            return self.projected_line(row).is_some();
+        }
         let Some(runs) = &self.rows else {
             return true;
         };
@@ -105,6 +127,7 @@ impl FindScope {
             problem: Some(kind),
             within: None,
             rows: None,
+            positions: None,
         }
     }
 

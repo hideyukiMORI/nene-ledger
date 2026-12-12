@@ -65,7 +65,7 @@ pub struct CommandPalette {
     scope: Option<String>,
     /// 列の分割の段で、候補の所に出す見本の行（見えている行の分け方・合成ルートが打つたびに渡す・ADR 0037 の決定 2）。
     preview: Vec<String>,
-    results: Option<crate::query_results::QueryResults>,
+    menu_column: Option<usize>,
     /// 見せている最初の候補の番目（前に描いたときのもの）。選びが見せている所の中にある間は動かさない。配置
     /// （`PaletteLayout`）が描くたびに直して覚え直す（GitHub Issue #434）。
     top: Cell<usize>,
@@ -104,7 +104,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
-            results: None,
+            menu_column: None,
             top: Cell::new(0),
             encoding: None,
         }
@@ -127,7 +127,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
-            results: None,
+            menu_column: None,
             top: Cell::new(0),
             encoding: None,
         }
@@ -151,7 +151,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
-            results: None,
+            menu_column: None,
             top: Cell::new(0),
             encoding: None,
         }
@@ -331,7 +331,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
-            results: None,
+            menu_column: None,
             top: Cell::new(0),
             encoding: None,
         }
@@ -364,7 +364,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
-            results: None,
+            menu_column: None,
             top: Cell::new(0),
             encoding: None,
         }
@@ -408,38 +408,40 @@ impl CommandPalette {
     /// 操作欄の先頭のコロンで表を検索する。
     #[must_use]
     pub fn querying(&self) -> bool {
-        self.mode == PaletteMode::Commands && self.query.starts_with(':')
+        self.menu_column.is_none()
+            && self.mode == PaletteMode::Commands
+            && self.query.starts_with(':')
     }
 
     /// 一覧の更新時に古い行への移動先も捨てる。
     pub fn query_note(&mut self, note: String) {
-        self.results = None;
         self.preview = alloc::vec![note];
         self.selected = 0;
     }
 
-    /// 完了した問い合わせの先頭ページを開く。
-    pub fn show_results(&mut self, results: crate::query_results::QueryResults) {
-        self.preview = results.lines();
-        self.results = Some(results);
-        self.selected = 0;
-    }
-
-    pub(crate) fn query_count(&self) -> Option<String> {
-        self.results
-            .as_ref()
-            .map(crate::query_results::QueryResults::summary)
-    }
-
-    /// 問い合わせをまだ実行していない。
+    /// 見出しの列の並べ替えと値による絞り込みを開く。
     #[must_use]
-    pub fn needs_query(&self) -> bool {
-        self.querying() && self.results.is_none()
+    pub fn column_menu(column: usize, language: Language) -> Self {
+        let mut menu = Self::open();
+        menu.language = language;
+        menu.menu_column = Some(column);
+        menu.reset_query();
+        menu
+    }
+
+    /// 列のメニューが開いている。
+    #[must_use]
+    pub const fn choosing_column_query(&self) -> bool {
+        self.menu_column.is_some()
     }
 
     fn reset_query(&mut self) {
+        if self.choosing_column_query() {
+            self.preview = crate::column_menu::choices(self.language, &self.query);
+            return;
+        }
+
         if self.mode == PaletteMode::Commands {
-            self.results = None;
             self.preview.clear();
             if let Some(prefix) = palette_search::query_prefix(&self.query) {
                 self.preview.push(alloc::format!("{prefix}  ↵"));
@@ -1219,21 +1221,16 @@ impl CommandPalette {
         }
     }
 
-    fn confirm_result(&mut self) -> PaletteOutcome {
-        let index = self.selected();
-        let Some(results) = self.results.as_mut() else {
-            return PaletteOutcome::Stay;
-        };
-        if let Some(target) = results.choose(index) {
-            return PaletteOutcome::Run(Intent::GoTo(target));
-        }
-        self.preview = results.lines();
-        self.selected = 0;
-        PaletteOutcome::Stay
-    }
-
     /// 選んでいる候補で決める。候補が無ければ何もしない。配色を選ぶは 2 段目へ入り、今の配色を選んだ状態にする。
     fn confirm(&mut self, current_theme: usize) -> PaletteOutcome {
+        if let Some(column) = self.menu_column {
+            if let Some(input) = crate::column_menu::command(column, self.selected(), &self.query) {
+                self.menu_column = None;
+                self.query = input;
+                self.reset_query();
+            }
+            return PaletteOutcome::Stay;
+        }
         if self.mode == PaletteMode::Commands
             && let Some(prefix) = palette_search::query_prefix(&self.query)
         {
@@ -1242,7 +1239,7 @@ impl CommandPalette {
             return PaletteOutcome::Stay;
         }
         if self.querying() {
-            return self.confirm_result();
+            return PaletteOutcome::Stay;
         }
         match self.items().get(self.selected()) {
             // パレットに無いキーの行は読むだけ。

@@ -1404,13 +1404,24 @@ impl Viewer {
         Some(report)
     }
 
-    fn start_row_query(&mut self) {
+    fn start_row_query(&mut self, from_menu: bool) {
         let Some(open) = self.palette.as_mut() else {
             return;
         };
         let state = open.state_mut();
+        if state.query() == ":clear" {
+            self.close_palette();
+            let effect = self.document.project(None);
+            self.effect(effect);
+            return;
+        }
         let width = self.document.widths().columns().len();
-        let Some(query) = RowQuery::parse(state.query(), width) else {
+        let input = if from_menu {
+            self.document.column_query(state.query())
+        } else {
+            String::from(state.query())
+        };
+        let Some(query) = RowQuery::parse(&input, width) else {
             state.query_note(format!(
                 "⚠  1…{width}   :sort 2 num desc; filter 1 text = Tokyo"
             ));
@@ -1425,7 +1436,7 @@ impl Viewer {
             return;
         }
         let target = EncodingTarget::new(WriteKind::Export, self.reader.format().encoding());
-        let header = self.document.header_line();
+        let header = self.document.file_header();
         let job =
             EncodingSnapshot::capture(&self.reader, self.document.changes(), (target, language))
                 .and_then(|snapshot| {
@@ -1456,7 +1467,7 @@ impl Viewer {
         if self.document.outside().is_some()
             || self.query_revision != self.document.content_revision()
         {
-            if self.row_job.is_some() || !state.needs_query() {
+            if self.row_job.is_some() {
                 state.query_note(String::from("⚠  ↵"));
                 self.row_job = None;
             }
@@ -1471,7 +1482,12 @@ impl Viewer {
         };
         self.row_job = None;
         match result {
-            Ok(results) => state.show_results(results),
+            Ok(results) => {
+                self.close_palette();
+                let effect = self.document.project(Some(results));
+                self.effect(effect);
+                self.refresh_totals();
+            }
             Err(error) => state.query_note(crate::encoding_inspection::failure_message(
                 error,
                 self.preferences.language(),
@@ -1482,13 +1498,10 @@ impl Viewer {
 
     fn query_intent(&mut self, intent: Intent) -> bool {
         if matches!(intent, Intent::Confirm | Intent::FillSelection)
-            && self
-                .palette
-                .as_ref()
-                .is_some_and(|o| o.state().needs_query())
+            && self.palette.as_ref().is_some_and(|o| o.state().querying())
         {
             if self.row_job.is_none() {
-                self.start_row_query();
+                self.start_row_query(false);
             }
             return true;
         }
@@ -1530,7 +1543,12 @@ impl Viewer {
         // パレットの文言と当たり判定は、表と同じ表示言語で（ADR 0011）。
         open.state_mut().set_language(language);
         let before = open.state().find_options();
+        let menu = open.state().choosing_column_query();
         let outcome = palette_outcome(open, intent, view, current);
+        if menu && open.state().querying() {
+            self.start_row_query(true);
+            return None;
+        }
         // 決めた操作を覚えておく（次に開く一覧の上・GitHub Issue #309）。
         // 最近使った操作は一覧から開いたパレットだけが持つ（Ctrl+F などで開いたものは空なので写さない）。
         if !open.state().recent().is_empty() {
@@ -2063,6 +2081,22 @@ impl Viewer {
         }
     }
 
+    fn table_menu(&mut self, intent: Intent, view: WindowView) -> Option<Intent> {
+        if let Intent::Point { at, .. } = intent
+            && let Some(column) = self.document.query_column_at(at, view)
+        {
+            let state = CommandPalette::column_menu(column, self.preferences.language());
+            self.palette = Some(self.opened(state, self.preferences.theme().palette()));
+            return None;
+        }
+        // 状態の行の右端の案内（「F1 · Ctrl+Shift+P で操作の一覧」）を押したら、操作の一覧を開く（マウスで探す人の入口・
+        // GitHub Issue #422）。
+        // タイトルバーの左端の「≡ 操作」を押しても開く（GitHub Issue #446）。
+        let on_hint = matches!(intent, Intent::Point { at, .. } | Intent::DoubleClick { at, .. }
+            if self.document.palette_hint_hit(at, view) || menu_hit(view, at));
+        Some(if on_hint { Intent::OpenPalette } else { intent })
+    }
+
     /// 利用者の意図を取り込む（`Session::intent` の中身。取り込んだ後に表の印の問いをそろえる）。
     fn apply_intent(&mut self, intent: Intent, view: WindowView) -> Option<ClipboardText> {
         if self.document.outside_question() {
@@ -2085,12 +2119,7 @@ impl Viewer {
             self.palette_took_last = true;
             return self.palette_intent(intent, view);
         }
-        // 状態の行の右端の案内（「F1 · Ctrl+Shift+P で操作の一覧」）を押したら、操作の一覧を開く（マウスで探す人の入口・
-        // GitHub Issue #422）。
-        // タイトルバーの左端の「≡ 操作」を押しても開く（GitHub Issue #446）。
-        let on_hint = matches!(intent, Intent::Point { at, .. } | Intent::DoubleClick { at, .. }
-            if self.document.palette_hint_hit(at, view) || menu_hit(view, at));
-        let intent = if on_hint { Intent::OpenPalette } else { intent };
+        let intent = self.table_menu(intent, view)?;
         if self.opened_palette(intent) {
             // 検索と置換の箱を開いたら、カーソルのセルを箱の下に隠さない（GitHub Issue #300）。
             let effect = self.reveal_cursor(view);
@@ -3783,13 +3812,9 @@ mod tests {
         drop(reader);
         std::fs::remove_file(parked).unwrap();
     }
-    #[test]
-    fn row_query_palette_uses_edits_and_returns_to_original_line() {
-        let bytes = b"id,amount\n1,2\n2,10\n3,10\n4,bad\n";
-        let path = fixture("row-query", bytes);
-        let mut viewer = edited_viewer(&path);
+    fn query_table(viewer: &mut Viewer, query: &str) {
         viewer.intent(Intent::OpenPalette, window());
-        viewer.commit_text(":sort 2 num desc; filter 2 num >= 2", window());
+        viewer.commit_text(query, window());
         viewer.intent(Intent::Confirm, window());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while viewer.row_job.is_some() {
@@ -3797,12 +3822,44 @@ mod tests {
             assert!(std::time::Instant::now() < deadline);
             std::thread::yield_now();
         }
-        let state = viewer.palette.as_ref().unwrap().state();
-        assert_eq!(state.preview(), ["3  2 │ 10", "4  3 │ 10", "2  x │ 2"]);
-        viewer.intent(Intent::Confirm, window());
         assert!(viewer.palette.is_none());
+        assert!(viewer.document.projected());
+    }
+
+    #[test]
+    fn row_query_table_uses_edits_and_returns_to_original_order() {
+        let bytes = b"id,amount\n1,2\n2,10\n3,10\n4,bad\n";
+        let path = fixture("row-query", bytes);
+        let mut viewer = edited_viewer(&path);
+        query_table(&mut viewer, ":sort 2 num desc; filter 2 num >= 2");
+        let rows = viewer.document.view().rows();
+        assert_eq!(
+            rows.iter()
+                .map(nene_ledger_application::view_row::ViewRow::row)
+                .collect::<Vec<_>>(),
+            [2, 3, 1].map(nene_ledger_core::row_id::RowId::Source)
+        );
         assert_eq!(viewer.document.cursor_target().record(), 2);
+        viewer.intent(Intent::SelectAll, window());
+        let text = viewer.intent(Intent::Copy, window()).unwrap();
+        assert_eq!(
+            text.as_str().lines().collect::<Vec<_>>(),
+            ["2\t10", "3\t10", "x\t2"]
+        );
+        viewer.intent(Intent::Cancel, window());
+        assert!(!viewer.document.projected());
+        assert_eq!(viewer.document.cursor_target().record(), 1);
         assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn row_query_cancel_keeps_source() {
+        let bytes = b"id,amount\n1,2\n2,10\n";
+        let path = fixture("query-cancel", bytes);
+        let mut viewer = edited_viewer(&path);
         viewer.intent(Intent::OpenPalette, window());
         viewer.commit_text(":sort 1", window());
         viewer.intent(Intent::Confirm, window());
@@ -3810,6 +3867,52 @@ mod tests {
         assert!(viewer.row_job.is_none());
         assert!(viewer.palette.is_none());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn row_query_edits_undo_and_save_keep_file_order() {
+        let path = fixture("query-save", b"id,amount\n1,2\n2,10\n3,5\n");
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        query_table(&mut viewer, ":sort 2 num desc; filter 2 num >= 5");
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::Type('z'), window());
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(viewer.document.cursor_target().record(), 2);
+        viewer.intent(Intent::Redo, window());
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"id,amount\n1,2\nz,10\n3,5\n"
+        );
+        assert!(viewer.document.projected());
+        assert_eq!(viewer.document.view().rows().len(), 2);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn row_query_search_follows_visible_order() {
+        use nene_ledger_core::find_options::FindOptions;
+        let path = fixture("query-find", b"id,amount\na,2\na,5\na,3\na,4\n");
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        query_table(&mut viewer, ":sort 2 num desc; filter 2 num >= 3");
+        for expected in [4, 3, 2] {
+            viewer
+                .document
+                .find(FindQuery::new("a", FindOptions::standard()), true);
+            viewer.start_find_pass();
+            finish_search_jobs(&mut viewer);
+            assert_eq!(viewer.document.cursor_target().record(), expected);
+        }
+        query_table(&mut viewer, ":filter 2 num >= 100");
+        assert!(viewer.document.view().rows().is_empty());
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }
