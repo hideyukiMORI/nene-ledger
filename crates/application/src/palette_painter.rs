@@ -245,6 +245,17 @@ impl<'state> PalettePainter<'state> {
     }
 
     fn field(&mut self) {
+        if self.palette.practice_done() {
+            let field = self.layout.field();
+            self.field_background(field, false);
+            let left = field.origin().x().saturating_add(self.px(TEXT_INSET));
+            self.text_at(
+                from_left(field, left),
+                format!("✓   {}", self.field_prompt(self.palette.mode())),
+                self.colors.success(),
+            );
+            return;
+        }
         let mode = self.palette.mode();
         let Some(second) = self.layout.second() else {
             let query = self.palette.field_text();
@@ -1003,17 +1014,45 @@ impl<'state> PalettePainter<'state> {
         );
     }
 
+    fn vim_row(&mut self, row: PixelRect, index: usize) {
+        let practice = self.palette.practice_prompt().is_some();
+        let selected = self.palette.guide_highlight(index);
+        let mut left = row.origin().x().saturating_add(self.px(TEXT_INSET));
+        if practice && index == crate::vim_help::ACTION {
+            self.fill(row, self.colors.cursor());
+            self.fill(grown_in(row, self.px(1)), self.colors.background());
+        }
+        if practice && crate::vim_help::is_city(index) {
+            if selected {
+                self.mark_selected(row);
+                self.text_at(from_left(row, left), String::from("▶"), self.colors.text());
+            } else {
+                self.fill(row, self.colors.background());
+            }
+            left = left.saturating_add(self.px(24));
+        } else if selected {
+            self.mark_selected(row);
+        }
+        let (name, aside) = self.palette.guide_text(index);
+        if practice && index == 7 {
+            let color = if name.starts_with('✓') {
+                self.colors.success()
+            } else {
+                self.colors.gutter_text()
+            };
+            self.text_at(from_left(row, left), name, color);
+        } else {
+            self.row_label(row, left, (name, aside));
+        }
+    }
+
     /// 候補の 1 行。選んでいれば選択の色で塗り、左に強調の色の帯（色だけに頼らない）。
     fn row(&mut self, slot: usize, item: PaletteItem, detail: DetailPane) {
         let row = self.layout.row(slot);
         if let PaletteItem::Preview(index) = item
             && self.palette.mode() == PaletteMode::VimHelp
         {
-            if self.palette.guide_highlight(index) {
-                self.mark_selected(row);
-            }
-            let left = row.origin().x().saturating_add(self.px(TEXT_INSET));
-            self.row_label(row, left, self.palette.guide_text(index));
+            self.vim_row(row, index);
             return;
         }
         if let PaletteItem::Heading(heading) = item {

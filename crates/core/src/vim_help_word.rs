@@ -5,7 +5,7 @@
 pub enum VimHelpWord {
     /// Vim 操作ガイド。Vim  キーや操作を検索。
     Search,
-    /// Vim 操作ガイド。練習を始める（元の表は変わりません）。
+    /// はじめての Vim　見本の表で練習する。
     Practice,
     /// Vim 操作ガイド。通常と Vim を切り替える。
     Toggle,
@@ -67,27 +67,59 @@ pub enum VimHelpWord {
     Scan,
     /// Vim 操作ガイド。前 / 次の空行へ。
     Blank,
-    /// Vim 操作ガイド。練習用の表だけで試せます。
+    /// ここに半角英数で入力（日本語入力はオフ）。
     Task,
-    /// Vim 操作ガイド。見本どおりに入力。
+    /// キーを押す。
     Type,
-    /// Vim 操作ガイド。入力を確認。Backspace で修正。
+    /// Backspace で直すか、ここをクリックして消す。
     Retry,
-    /// Vim 操作ガイド。Osaka を検索。
+    /// Osaka を探す。
     Osaka,
-    /// Vim 操作ガイド。Osaka を Nara に置換。
+    /// Osaka を Nara に変更（次に取り消します）。
     Nara,
     /// Vim 操作ガイド。取り消して Osaka に戻す。
     Restore,
     /// Vim 操作ガイド。練習完了！ 元の表は変わっていません。
     Done,
+    /// Vim では文字キーでセルを移動できます。
+    Intro,
+    /// 左下の Vim で始め、Basic で通常に戻る。
+    Mode,
+    /// 移動中は文字を押しても入力されません。
+    Normal,
+    /// 練習用の表　元の表は変わりません。
+    Safe,
+    /// Tokyo から 1 つ下の Osaka へ移動。
+    Below,
+    /// 1 つ上の Tokyo へ戻る。
+    Above,
+    /// 矢印キーと同じです。Enter は不要です。
+    Arrow,
+    /// 2 の次に j を押すと、下に 2 回進みます。
+    Twice,
+    /// 小文字の g を続けて 2 回押します。
+    First,
+    /// Ctrl+F と同じ検索です。/ の後に探す語を入力。
+    Slash,
+    /// :s/変更前/変更後/ で今のセルを書き換えます。
+    Swap,
+    /// Ctrl+Z と同じように、直前の変更を取り消します。
+    Revert,
+    /// 復習　自分で Kyoto を検索してみましょう。
+    Quiz,
+    /// ヒントを表示する。
+    Reveal,
+    /// クリックで実演。
+    Demo,
+    /// もう一度練習する。
+    AgainLesson,
     /// Vim 操作ガイド。ガイドに戻る。
     Back,
 }
 
 impl VimHelpWord {
     /// 全部の語。
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 56] = [
         Self::Search,
         Self::Practice,
         Self::Toggle,
@@ -127,6 +159,22 @@ impl VimHelpWord {
         Self::Nara,
         Self::Restore,
         Self::Done,
+        Self::Intro,
+        Self::Mode,
+        Self::Normal,
+        Self::Safe,
+        Self::Below,
+        Self::Above,
+        Self::Arrow,
+        Self::Twice,
+        Self::First,
+        Self::Slash,
+        Self::Swap,
+        Self::Revert,
+        Self::Quiz,
+        Self::Reveal,
+        Self::Demo,
+        Self::AgainLesson,
         Self::Back,
     ];
 }
