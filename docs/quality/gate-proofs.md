@@ -2660,3 +2660,11 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test -p nene-ledger -p nene-ledger-application -p nene-ledger-core -- vim_help command_id::tests command_palette::tests palette_painter::tests palette_search::tests palette_layout::tests wording::tests` は 117 件成功。8 問の移動と更新、誤入力修正、マウス実演、再開、復習のヒント、IME 未確定中の Enter、表に戻った後の状態を確認。
 - 関連クレートの Linux・Windows GNU 向け `cargo clippy --all-targets`、`cargo fmt --all -- --check`、`make conformance`、`make build-windows` が成功。抑制追加なし。
 - QLT-013。Windows 日本語画面で F1 → vim → Enter → Enter、1 問目をクリックで実演し、k、2j、gg、/Osaka と Enter、:s/Osaka/Nara/ と Enter、u、?、/Kyoto と Enter で完了を確認。X11 の実画面と初心者による利用テストは未実施。
+
+## 228. Microsoft Store 1.1.0 更新候補（2026-12-12・GitHub Issue #847）
+
+- ADR 0035・QLT-013。製品 1.1.0 → MSIX 1.1.99.0。アプリのソースは e701b9e と同じ。`make msix-check`（28 例・引数 2 例・現行版）と `make msix`（notices-check、Windows x64 release、makepri、makeappx）が成功。[提出候補と画像](../store/README.md)を参照。
+- MakeAppx unpack と ZIP の CRC 検査が成功。前版と版以外の Identity および収録ファイル名 17 件が一致。展開した exe はビルド出力とバイト単位で一致し、SHA-256 は `790b4ad55bab3cb1338cfbc534c986b26d575c1fc7848c756a68ed99cc3524cb`。
+- 展開した exe を Windows で起動し、日英の見本で数量の降順、数値条件、Vim 練習を確認。各終了コード 0、見本 CSV は起動前後で一致。日英各 4 画像の寸法・表示と掲載機能各 18 項目の長さを確認。
+- `cargo test -p nene-ledger-core -- number_reading::tests comparison::tests` は 9 件成功。read_number の個別確認で 1e-38 は読め、整数部の 0 と小数部 38 桁では読めないことを再現。#774 の扱いは変更せず明記した。
+- パッケージ登録下の実行、WACK、ストアからの更新は未確認。提出・公開なし。抑制追加なし。

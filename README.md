@@ -12,6 +12,8 @@ A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files,
 
 Without the Store: the last zip on GitHub is the third preview, [0.1.0-preview.3](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v0.1.0-preview.3) (2026-11-15). It is older than 1.0.0 (Japanese interface only), needs no installer, and is not code-signed (SmartScreen: **More info** → **Run anyway**). There is no 1.0.0 zip on GitHub Releases yet. What changed since that preview is in [docs/release/1.0.0.md](docs/release/1.0.0.md) (Japanese).
 
+[1.1.0 release candidate notes (Japanese)](docs/release/1.1.0.md) cover the new table views and optional Vim controls. The Store version listed above is still 1.0.0.
+
 ## What works in 1.0.0
 
 - **Huge files, at once.** A 1 GB / 12-million-row CSV shows its first screen immediately; the row index is built in the background. Delimiter, encoding (UTF-8, Shift_JIS, UTF-16, EUC-JP and others) and line endings are detected and can be changed from the palette, with a preview of the first rows. A reading you confirmed is remembered for that file.

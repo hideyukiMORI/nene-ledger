@@ -1,6 +1,6 @@
 # Microsoft Store への提出（ADR 0035・GitHub Issue #342）
 
-> **いまの状態（2026-12-09）: 1.0.0 が Microsoft Store で公開されている。** <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。経緯は末尾の「2026-12-09 の公開」の節。下の各節は日付ごとの記録で、その日の時点の「まだ」を含む。
+> **いまの状態（2026-12-12）: 1.0.0 が Microsoft Store で公開されている。** <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。1.1.0 は末尾の更新候補。公開の経緯は「2026-12-09 の公開」の節。下の各節は日付ごとの記録で、その日の時点の「まだ」を含む。
 
 Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と、済んだこと・施主にしてもらうことの一覧。決めごとの理由は [ADR 0035](../adr/0035-microsoft-store-msix.md)。
 
@@ -202,3 +202,11 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 1. `Cargo.toml` の版を上げ、`docs/release/<版>.md` と掲載の文の「新機能」を書く（MSIX の版は前より大きくなければ受け取られない・ADR 0035 の決定 3）
 2. `make msix` → 包みの中での起動 → `tools/wack.ps1`（管理者の PowerShell）→ SHA-256 を記録
 3. Partner Center で同じ製品に新しい提出を作り、包みを差し替えて出す（施主の手番）
+
+## 2026-12-12 の 1.1.0 更新候補（GitHub Issue #847）
+
+[変更点](../release/1.1.0.md)・[日本語原稿](listing-ja.md)・[英語原稿](listing-en.md)を用意した。Store への提出・公開はまだ。1.0.0 と同じ製品を更新する。
+
+- 提出候補は `NeNeLedger_1.1.99.0_x64.msix`。SHA-256 は `04796b579e59a8d4b2a6f7d9b0a700f81d457a4c6fcba81ce483b4ad7f3bb369`。作り直した場合はハッシュを再確認する。
+- 日本語の[掲載画像](screenshots/1.1.0/ja/)と英語の[掲載画像](screenshots/1.1.0/en/)をそれぞれ同じ言語の架空の商品 CSV で撮影。01 は元の表、02 は数量の降順、03 は数量 18 以上の 7 行、04 は F1 の Vim 練習で j を押した直後。1366 × 768、neutral-light、100% の実画面で加工なし。
+- パッケージ展開後の exe の起動は確認済み。パッケージ登録下の起動、署名された更新、管理者権限での WACK は未確認。既存のストア版を使用中の環境では開発用の同一 Identity の登録を避け、検証環境を分ける。前回の WACK の判定は今回の判定に流用しない。検証記録は gate-proofs 第 228 節。
