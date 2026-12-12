@@ -506,6 +506,13 @@ impl CommandPalette {
             self.preview.clear();
             if let Some(prefix) = palette_search::query_prefix(&self.query) {
                 self.preview.push(alloc::format!("{prefix}  ↵"));
+            } else if self.query.starts_with(":%s")
+                || self.query.starts_with(":s/")
+                || self.query == ":vim"
+            {
+                self.preview.push(String::from(
+                    ":s/abc/def/g    :%s/abc/def/gi    :vim  Ctrl+Shift+Space",
+                ));
             } else if self.querying() {
                 self.preview
                     .push(String::from(":sort 2 num desc; filter 1 text = Tokyo  ↵"));
@@ -575,6 +582,10 @@ impl CommandPalette {
         } else {
             intent
         };
+        self.common_intent(intent, current_theme)
+    }
+
+    fn common_intent(&mut self, intent: Intent, current_theme: usize) -> PaletteOutcome {
         self.keep_selection_for(intent);
         if let Some(outcome) = self.mode_intent(intent) {
             return outcome;
@@ -608,6 +619,7 @@ impl CommandPalette {
             | Intent::FindToggle(_)
             | Intent::ReplaceAll
             | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
+            | Intent::Vim(_)
             | Intent::ToggleReadOnly
             | Intent::Theme(_)
             | Intent::Zoom(_)
@@ -888,6 +900,10 @@ impl CommandPalette {
         self.selected = 0;
     }
 
+    fn switch_replace(&mut self, with: bool) {
+        self.mode = PaletteMode::Replace { with };
+    }
+
     /// 置換の欄で Ctrl+F は検索の欄へ（打った文字と条件を引き継ぐ）。探す文字が空なら、Enter と Alt+A は閉じずに「探す」
     /// 欄へ戻す（黙って閉じない）。どちらも GitHub Issue #187。
     /// 置換の段の意図（`with` は置き換える欄を打っている間）。字と Backspace は打っている欄へ、Tab / Shift+Tab は欄を替え、
@@ -896,11 +912,9 @@ impl CommandPalette {
     fn replace_intent(&mut self, intent: Intent, with: bool) -> Option<PaletteOutcome> {
         match intent {
             Intent::Erase if with => drop(self.replacement.pop()),
-            Intent::Advance(CursorStep::Right | CursorStep::Left) => {
-                self.mode = PaletteMode::Replace { with: !with };
-            }
+            Intent::Advance(CursorStep::Right | CursorStep::Left) => self.switch_replace(!with),
             Intent::Confirm | Intent::ReplaceAll if self.query.is_empty() => {
-                self.mode = PaletteMode::Replace { with: false };
+                self.switch_replace(false);
             }
             Intent::Confirm => return Some(PaletteOutcome::Replace { all: false }),
             Intent::ReplaceAll => return Some(PaletteOutcome::Replace { all: true }),
@@ -928,6 +942,7 @@ impl CommandPalette {
             | Intent::Cut
             | Intent::OpenFind { .. }
             | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
+            | Intent::Vim(_)
             | Intent::ToggleReadOnly
             | Intent::Theme(_)
             | Intent::Zoom(_)

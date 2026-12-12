@@ -2617,3 +2617,10 @@ FR-020・ARC-011・ADR 0020・ADR 0026・QLT-013。PalettePainter がアクテ�
 - `cargo test -p nene-ledger -p nene-ledger-application -p nene-ledger-ui-x11 -- ime_palette ime_column ime_replace palette_painter::tests spot_below composition_area` で 32 件、`cargo test -p nene-ledger-ui-x11 -p nene-ledger-ui-win32 -p nene-ledger-application -- preedit the_composition_area composing_is_ignored composition::tests xim_client::tests::a_composition focus_and_spot` で 13 件成功（重複あり）。変換中のカーソル、消去・確定、置換の下段、長文省略を含む。
 - 対象クレートの Linux・Windows 向け `cargo clippy --all-targets`、`make conformance`、`make doc-check`、`make build-windows` 成功。
 - Windows の検証専用ビルドで WM_IME_STARTCOMPOSITION を送り、ImmGetCompositionWindow・ImmGetCandidateWindow で設定を読み戻した。候補位置はパレットで空欄 (180,109) → iii東京 (228,109)、列の「含む」で空欄 (141,134) → 東京 (176,134)。撮影したキャレットの x と欄の下端に一致。実際の変換候補のポップアップと X11 実窓は目視未確認。
+
+## 222. 通常操作と Vim 操作の切り替え（2026-12-12・GitHub Issue #800）
+
+NAV-07 / ARC-001 / ARC-011 / RS-010 / QLT-013。起動時は通常。Vim のキー解釈は application に置き、移動・検索・置換・履歴は従来の経路を使う。設定形式と依存の変更なし。Windows の入力文脈の切り替えに限り、理由を付けて unsafe_code の expect を 1 件追加した。
+
+- cargo test の対象は app・application・core・両 UI の vim_、key_intent::tests、find_query::tests、row_query、command_palette::tests、added_search_and_replace。vim_navigation_and_search、vim_insert_and_toggle、vim_control_u_only_moves_in_normal、vim_substitution_needs_confirmation_and_undo_restores_all、vim_flags_and_escaped_delimiter、vim_regex_and_invalid_commands、両 UI の vim_toggle_and_page_keys が通った。X11 の Ctrl+U は入力で意図に変換し、通常モードでは動かないことを表で確認。
+- make build-windows の成果物を Windows で起動。5 行の CSV で F1 → :vim → 2jl、/Osaka、:s/Osaka/Nara/、u、:%s/Tokyo/Edo/g を操作。状態表示・セルの位置・1 セルの変更・2 セルの確認表示・確定後の 2 セルの変更を画面で確認。実 IME の切り替えと X11 の実画面は未確認。

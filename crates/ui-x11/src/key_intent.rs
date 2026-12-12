@@ -10,6 +10,7 @@ use nene_ledger_application::root_command::RootCommand;
 use nene_ledger_application::scroll::Scroll;
 use nene_ledger_application::selection_mode::SelectionMode;
 use nene_ledger_application::theme_step::ThemeStep;
+use nene_ledger_application::vim_key::VimKey;
 use nene_ledger_application::zoom_step::ZoomStep;
 use nene_ledger_core::pixel_point::PixelPoint;
 use x11rb::protocol::xproto::KeyButMask;
@@ -243,6 +244,10 @@ fn alt_only(state: KeyButMask) -> bool {
 fn line_intent(keysym: u32, control: bool, shift: bool) -> Option<Intent> {
     match (keysym, control, shift) {
         (XK_SPACE, false, true) => Some(Intent::SelectRows),
+        (XK_SPACE, true, true) => Some(Intent::Vim(VimKey::Toggle)),
+        (0x64 | 0x62 | XK_U | XK_R, true, false) => {
+            Some(Intent::Vim(VimKey::Control(char::from_u32(keysym)?)))
+        }
         (XK_SPACE, true, false) => Some(Intent::SelectColumns),
         (XK_PAGE_UP, true, true) => Some(Intent::MoveColumns(ColumnShift::Left)),
         (XK_PAGE_DOWN, true, true) => Some(Intent::MoveColumns(ColumnShift::Right)),
@@ -382,7 +387,12 @@ mod tests {
             key_intent(XK_U, None, control_shift),
             Some(Intent::Detail(DetailKey::Toggle))
         );
-        assert_eq!(key_intent(XK_U, None, KeyButMask::CONTROL), None);
+        assert_eq!(
+            key_intent(XK_U, None, KeyButMask::CONTROL),
+            Some(Intent::Vim(
+                nene_ledger_application::vim_key::VimKey::Control('u')
+            ))
+        );
         assert_eq!(
             key_intent(XK_T, None, control_shift),
             Some(Intent::Theme(ThemeStep::Next))
@@ -675,6 +685,20 @@ mod tests {
         assert_eq!(
             add(KeyButMask::CONTROL | KeyButMask::SHIFT),
             Some(SelectionMode::Extend)
+        );
+    }
+
+    #[test]
+    fn vim_toggle_and_page_keys() {
+        use nene_ledger_application::vim_key::VimKey;
+        let both = KeyButMask::CONTROL | KeyButMask::SHIFT;
+        assert_eq!(
+            key_intent(0x20, Some(' '), both),
+            Some(Intent::Vim(VimKey::Toggle))
+        );
+        assert_eq!(
+            key_intent(0x64, Some('d'), KeyButMask::CONTROL),
+            Some(Intent::Vim(VimKey::Control('d')))
         );
     }
 

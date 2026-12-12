@@ -198,6 +198,7 @@ impl ClosePrompt {
             | Intent::FindToggle(_)
             | Intent::ReplaceAll
             | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
+            | Intent::Vim(_)
             | Intent::ToggleReadOnly
             | Intent::Theme(_)
             | Intent::Zoom(_)

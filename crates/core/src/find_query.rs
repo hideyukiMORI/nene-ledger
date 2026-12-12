@@ -24,6 +24,7 @@ use crate::text_units::TextUnits;
 /// 等しさは打った文字列と条件で決める（式も先探しの字の並びもそこから作るので）。
 #[derive(Debug, Clone)]
 pub struct FindQuery {
+    first_only: bool,
     text: String,
     folded: String,
     options: FindOptions,
@@ -36,13 +37,22 @@ pub struct FindQuery {
 
 impl PartialEq for FindQuery {
     fn eq(&self, other: &Self) -> bool {
-        self.text == other.text && self.options == other.options
+        self.text == other.text
+            && self.options == other.options
+            && self.first_only == other.first_only
     }
 }
 
 impl Eq for FindQuery {}
 
 impl FindQuery {
+    /// 各セルの最初の当たりだけを置き換えるか。検索の当たり方は変えない。
+    #[must_use]
+    pub fn replacing_first(mut self, first: bool) -> Self {
+        self.first_only = first;
+        self
+    }
+
     /// `text` を条件 `options` で探す問い。
     #[must_use]
     pub fn new(text: &str, options: FindOptions) -> Self {
@@ -54,6 +64,7 @@ impl FindQuery {
                 .then(|| alloc::vec![folded.as_bytes().to_vec()])
         };
         Self {
+            first_only: false,
             text: String::from(text),
             folded,
             options,
@@ -142,7 +153,12 @@ impl FindQuery {
             return ControlFlow::Continue(None);
         }
         if let Some(regex) = &self.regex {
-            return regex_replaced_checked(regex, (cell, replacement), self.options, stopped);
+            return regex_replaced_checked(
+                regex,
+                (cell, replacement),
+                (self.options, self.first_only),
+                stopped,
+            );
         }
         let capacity = if self.options.whole_cell() {
             replacement.len()
@@ -162,6 +178,9 @@ impl FindQuery {
             append_checked(&mut result, prefix, stopped)?;
             append_checked(&mut result, replacement, stopped)?;
             kept = original.end;
+            if self.first_only {
+                break;
+            }
         }
         let Some(tail) = cell.get(kept..) else {
             return ControlFlow::Continue(None);
@@ -637,7 +656,7 @@ fn original_range(origins: &[(usize, Range<usize>)], span: Range<usize>) -> Opti
 fn regex_replaced_checked<F: FnMut() -> bool>(
     regex: &Regex,
     (cell, replacement): (&str, &str),
-    options: FindOptions,
+    (options, first_only): (FindOptions, bool),
     stopped: &mut F,
 ) -> ControlFlow<(), Option<String>> {
     let (folded, origins) = fold_with_origins_checked(cell, options, stopped)?;
@@ -685,6 +704,9 @@ fn regex_replaced_checked<F: FnMut() -> bool>(
             &mut result,
         );
         kept = original.end;
+        if first_only {
+            break;
+        }
     }
     let Some(tail) = cell.get(kept..) else {
         return ControlFlow::Continue(None);

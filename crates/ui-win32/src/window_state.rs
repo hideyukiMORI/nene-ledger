@@ -35,6 +35,7 @@ pub(crate) struct WindowState<'session> {
     session: &'session mut dyn Session,
     window: HWND,
     pen: Option<Pen>,
+    saved_ime: Option<windows::Win32::UI::Input::Ime::HIMC>,
     size: PixelSize,
     placement: WindowPlacement,
     hovered: Option<ChromeButton>,
@@ -88,6 +89,7 @@ impl<'session> WindowState<'session> {
             session,
             window,
             pen: Some(pen),
+            saved_ime: None,
             size,
             placement: WindowPlacement::Normal,
             hovered: None,
@@ -188,6 +190,7 @@ impl<'session> WindowState<'session> {
             let succeeded = clipboard::put(self.window, &text).is_ok();
             self.session.clipboard_written(succeeded);
         }
+        crate::ime::route_keys(self.window, self.session.vim_normal(), &mut self.saved_ime);
         self.invalidate();
         self.follow_finish();
     }
@@ -322,6 +325,7 @@ impl<'session> WindowState<'session> {
 
     /// 描く（`WM_PAINT`）。拡大か画面の倍率が変わっていれば字を測り直す。道具が無ければ作り、描けなければ捨てて次に任せる。
     pub(crate) fn paint(&mut self) {
+        crate::ime::route_keys(self.window, self.session.vim_normal(), &mut self.saved_ime);
         if self.size.width() == 0 || self.size.height() == 0 {
             return;
         }

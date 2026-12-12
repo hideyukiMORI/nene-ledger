@@ -13,6 +13,7 @@ use nene_ledger_application::root_command::RootCommand;
 use nene_ledger_application::scroll::Scroll;
 use nene_ledger_application::selection_mode::SelectionMode;
 use nene_ledger_application::theme_step::ThemeStep;
+use nene_ledger_application::vim_key::VimKey;
 use nene_ledger_application::zoom_step::ZoomStep;
 use nene_ledger_core::pixel_point::PixelPoint;
 
@@ -155,6 +156,10 @@ fn control_intent(key: u16, shift: bool, alt: bool) -> Option<Intent> {
         (VK_X, _) => Some(Intent::Cut),
         (VK_F, false) => Some(Intent::OpenFind { replace: false }),
         (VK_H, false) => Some(Intent::OpenFind { replace: true }),
+        (VK_SPACE, true) if !alt => Some(Intent::Vim(VimKey::Toggle)),
+        (0x44 | 0x42 | VK_U | VK_R, false) if !alt => Some(Intent::Vim(VimKey::Control(
+            char::from_u32(u32::from(key))?.to_ascii_lowercase(),
+        ))),
         (VK_SPACE, false) => Some(Intent::SelectColumns),
         (VK_PRIOR, true) => Some(Intent::MoveColumns(ColumnShift::Left)),
         (VK_NEXT, true) => Some(Intent::MoveColumns(ColumnShift::Right)),
@@ -610,6 +615,19 @@ mod tests {
             }))
         );
         assert_eq!(wheel_intent(0, plain()), None);
+    }
+
+    #[test]
+    fn vim_toggle_and_page_keys() {
+        use nene_ledger_application::vim_key::VimKey;
+        assert_eq!(
+            key_intent(0x20, control_shift()),
+            Some(Intent::Vim(VimKey::Toggle))
+        );
+        assert_eq!(
+            key_intent(0x44, control()),
+            Some(Intent::Vim(VimKey::Control('d')))
+        );
     }
 
     #[test]

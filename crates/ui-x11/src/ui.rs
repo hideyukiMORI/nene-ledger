@@ -442,7 +442,7 @@ fn input_event<S: Session>(
 ) -> Result<Option<Step>, UiFailure> {
     if let Event::FocusIn(focus) = event {
         if is_real_focus_change(focus.mode) {
-            screen.input().set_focus(true)?;
+            screen.input().set_focus(!session.vim_normal())?;
         }
     } else if let Event::FocusOut(focus) = event {
         if !is_real_focus_change(focus.mode) {
@@ -453,12 +453,18 @@ fn input_event<S: Session>(
         session.compose(None, screen.view());
         return Ok(Some(Step::Redraw));
     } else if let Event::KeyPress(key) = event {
+        screen.input().set_focus(!session.vim_normal())?;
+        if session.vim_normal() {
+            return Ok(None);
+        }
         return Ok(screen
             .input()
             .forward_key(KEY_PRESS, key)?
             .then_some(Step::Wait));
     } else if let Event::KeyRelease(key) = event {
-        screen.input().forward_key(KEY_RELEASE, key)?;
+        if !session.vim_normal() {
+            screen.input().forward_key(KEY_RELEASE, key)?;
+        }
         return Ok(Some(Step::Wait));
     }
     Ok(None)
