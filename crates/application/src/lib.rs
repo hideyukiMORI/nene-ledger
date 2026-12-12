@@ -199,6 +199,7 @@ pub mod replacement_outcome;
 
 mod record_columns;
 
+mod mode_switch;
 pub mod vim_key;
 mod vim_state;
 pub mod vim_substitute;

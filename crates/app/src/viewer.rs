@@ -1517,7 +1517,7 @@ impl Viewer {
         self.sync_ticker();
     }
 
-    fn vim_command(&mut self) -> bool {
+    fn vim_command(&mut self, view: WindowView) -> bool {
         let Some(input) = self.palette.as_ref().map(|open| open.state().query()) else {
             return false;
         };
@@ -1553,13 +1553,15 @@ impl Viewer {
         if table {
             let palette = CommandPalette::open_replace(query.text(), &replacement, query.options());
             self.palette = Some(self.opened(palette, self.preferences.theme().palette()));
+            let reveal = self.reveal_cursor(view);
+            self.effect(reveal);
         }
         let effect = self.document.substitute(query, &replacement, table);
         self.effect(effect);
         true
     }
 
-    fn query_intent(&mut self, intent: Intent) -> bool {
+    fn query_intent(&mut self, intent: Intent, view: WindowView) -> bool {
         if self
             .palette
             .as_ref()
@@ -1571,7 +1573,7 @@ impl Viewer {
         if matches!(intent, Intent::Confirm | Intent::FillSelection)
             && self.palette.as_ref().is_some_and(|o| o.state().querying())
         {
-            if self.row_job.is_none() && !self.vim_command() {
+            if self.row_job.is_none() && !self.vim_command(view) {
                 self.start_row_query(false);
             }
             return true;
@@ -1584,7 +1586,7 @@ impl Viewer {
 
     /// パレットが開いている間の意図。どのキーもパレットへ渡し、表には届けない（Issue #41）。
     fn palette_intent(&mut self, intent: Intent, view: WindowView) -> Option<ClipboardText> {
-        if self.query_intent(intent) {
+        if self.query_intent(intent, view) {
             return None;
         }
         if intent == Intent::Copy
@@ -2159,6 +2161,11 @@ impl Viewer {
 
     fn vim_key(&mut self, intent: Intent, view: WindowView) -> Option<Intent> {
         use nene_ledger_application::vim_key::VimKey;
+        if let Intent::Point { at, .. } | Intent::DoubleClick { at, .. } = intent
+            && self.document.choose_mode(at, view)
+        {
+            return None;
+        }
         let intent = self.document.table_key(intent, view)?;
         let Intent::Vim(key) = intent else {
             return Some(intent);

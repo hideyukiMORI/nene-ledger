@@ -73,6 +73,7 @@ use crate::job_progress::JobProgress;
 use crate::job_report::JobReport;
 use crate::job_state::JobState;
 use crate::line_hit::LineHit;
+use crate::mode_switch::ModeSwitch;
 use crate::note_tone::NoteTone;
 use crate::notice::Notice;
 use crate::outside_change::OutsideChange;
@@ -7757,15 +7758,6 @@ impl Document {
 
     /// 状態の行の左の文言。索引の状態 · 読み方 · 列の数 · カーソルの位置（VIEW-13）。
     fn status(&self) -> String {
-        let status = self.table_status();
-        if self.vim.enabled {
-            let label = self.vim.label(self.editor.is_some(), self.language);
-            return format!("{label} · {status}");
-        }
-        status
-    }
-
-    fn table_status(&self) -> String {
         if let Some(view) = &self.projection {
             let count = self.records().map_or_else(
                 || format!("{}", view.len()),
@@ -7826,68 +7818,93 @@ impl Document {
         let baseline_y = status_top
             .saturating_add(spare / 2)
             .saturating_add(metrics.ascent());
-        // 右端に選んだ範囲の集計、無ければパレットの案内（Issue #41・#43）。左の文言はその手前で切る。
-        let right = self.right_status();
-        let hint_width = right_width(&right, metrics);
-        let hint_left = width.saturating_sub(hint_width);
-        // 左の文言は右端の文言の全角 1 字ぶん手前で切る（続けて読み違えないよう）。
-        let left_width = hint_left.saturating_sub(metrics.half_width().saturating_mul(2));
-        let left_clip = PixelRect::new(band.origin(), PixelSize::new(left_width, status_height));
+        let switch = ModeSwitch::new(band, metrics);
+        let right = self.visible_right(width, metrics);
+        let hint_left = width
+            .saturating_sub(right_width(&right, metrics))
+            .max(switch.end())
+            .min(width);
+        let hint_width = width.saturating_sub(hint_left);
+        let mut commands = status_background(band, metrics, palette);
+        switch.paint(&mut commands, palette, (self.vim.enabled, baseline_y));
+        let mut start = switch.end();
+        if self.vim.enabled {
+            let label = self.mode_label(palette);
+            start = status_item(
+                &mut commands,
+                (start, hint_left),
+                (band, baseline_y, metrics),
+                label,
+            )
+            .saturating_add(metrics.half_width().saturating_mul(2));
+        }
+        let left_width = hint_left
+            .saturating_sub(start)
+            .saturating_sub(metrics.half_width().saturating_mul(2));
+        if left_width > metrics.half_width().saturating_mul(4) {
+            let text = fitted_status(
+                &self.status(),
+                left_width.checked_div(metrics.half_width()).unwrap_or(0),
+            );
+            status_item(
+                &mut commands,
+                (start, hint_left.saturating_sub(metrics.half_width())),
+                (band, baseline_y, metrics),
+                (text, palette.gutter_text()),
+            );
+        }
         let hint_clip = PixelRect::new(
             PixelPoint::new(hint_left, status_top),
             PixelSize::new(hint_width, status_height),
         );
-        vec![
-            DrawCommand::Fill {
-                rect: band,
-                color: palette.gutter(),
+        commands.push(DrawCommand::Text {
+            baseline: PixelPoint::new(hint_left, baseline_y),
+            // 範囲に列の数が違う行があれば、集計は注意の色（GitHub Issue #329）。
+            // 操作の一覧の案内は、見落とされないよう本文の字の色（押せる・GitHub Issue #422）。
+            color: if right.starts_with(ragged_totals(self.language)) {
+                palette.danger()
+            } else if right == self.palette_hint() {
+                palette.text()
+            } else {
+                palette.gutter_text()
             },
-            // 状態の行が表に溶けないよう、上に罫線。
-            DrawCommand::Fill {
-                rect: PixelRect::new(
-                    PixelPoint::new(0, status_top),
-                    PixelSize::new(width, metrics.px(GRID_LINE).min(status_height)),
-                ),
-                color: palette.grid(),
-            },
-            DrawCommand::Text {
-                baseline: PixelPoint::new(metrics.half_width(), baseline_y),
-                // 字の途中で切らず、後ろの項目から落として「…」を付ける（1024 幅で右の文言と詰まって見えた・GitHub Issue #409）。
-                text: fitted_status(
-                    &self.status(),
-                    left_width.checked_div(metrics.half_width()).unwrap_or(0),
-                ),
-                color: palette.gutter_text(),
-                clip: left_clip,
-                role: TextRole::Chrome,
-            },
-            DrawCommand::Text {
-                baseline: PixelPoint::new(hint_left, baseline_y),
-                // 範囲に列の数が違う行があれば、集計は注意の色（GitHub Issue #329）。
-                // 操作の一覧の案内は、見落とされないよう本文の字の色（押せる・GitHub Issue #422）。
-                color: if right.starts_with(ragged_totals(self.language)) {
-                    palette.danger()
-                } else if right == self.palette_hint() {
-                    palette.text()
-                } else {
-                    palette.gutter_text()
-                },
-                text: right,
-                clip: hint_clip,
-                role: TextRole::Chrome,
-            },
-        ]
+            text: right,
+            clip: hint_clip,
+            role: TextRole::Chrome,
+        });
+        commands
     }
 
-    /// 窓 `window` の点 `at` が、状態の行の右端の操作の一覧の案内の上か（押せば一覧を開く・GitHub Issue #422）。集計や
-    /// 知らせを出している間は案内が無いので `false`。
-    #[must_use]
-    pub fn palette_hint_hit(&self, at: PixelPoint, window: WindowView) -> bool {
-        // 描いた文言と同じ言語の文言の幅で、押せる範囲を決める。
-        let hint = self.palette_hint();
-        if self.right_status() != hint {
-            return false;
+    fn mode_label(&self, palette: Palette) -> (String, nene_ledger_core::color::Color) {
+        if self.replacing.is_some() {
+            return (String::from("REPLACE"), palette.text());
         }
+        let editing = self.editor.is_some();
+        let color = if editing {
+            palette.success()
+        } else {
+            palette.text()
+        };
+        (self.vim.label(editing, self.language), color)
+    }
+
+    fn visible_right(&self, width: u32, metrics: GlyphMetrics) -> String {
+        let right = self.right_status();
+        // 確認欄に同じ案内が出ているときだけ省く。読み飛ばしなどの警告は残す。
+        if let Some(run) = &self.replacing
+            && self.cover.is_some()
+            && matches!(run.counted(), Some((_, 0)))
+            && right == replacing_status(self.language, run)
+        {
+            return String::new();
+        }
+        if right == self.palette_hint() && width < metrics.half_width().saturating_mul(76) {
+            return String::from("F1");
+        }
+        right
+    }
+
+    fn status_band(&self, window: WindowView) -> PixelRect {
         let client = window.chrome().client();
         let bands = ClientBands::split(
             client.size().height(),
@@ -7900,10 +7917,39 @@ impl Document {
             .y()
             .saturating_add(bands.table())
             .saturating_add(bands.detail());
-        let right = client.origin().x().saturating_add(client.size().width());
-        let left = right.saturating_sub(right_width(&hint, window.metrics()));
+        PixelRect::new(
+            PixelPoint::new(client.origin().x(), top),
+            PixelSize::new(client.size().width(), bands.status()),
+        )
+    }
+
+    /// モード名を押すとそのモードを選ぶ。同じ名前の再押下でも反転しない。
+    pub fn choose_mode(&mut self, at: PixelPoint, window: WindowView) -> bool {
+        let switch = ModeSwitch::new(self.status_band(window), window.metrics());
+        let Some(enabled) = switch.target(at) else {
+            return false;
+        };
+        if enabled != self.vim.enabled {
+            self.toggle_vim();
+        }
+        true
+    }
+
+    /// 操作案内の描画幅に合わせて押せる範囲を決める。
+    #[must_use]
+    pub fn palette_hint_hit(&self, at: PixelPoint, window: WindowView) -> bool {
+        if self.right_status() != self.palette_hint() {
+            return false;
+        }
+        let band = self.status_band(window);
+        let hint = self.visible_right(band.size().width(), window.metrics());
+        let right = band.origin().x().saturating_add(band.size().width());
+        let left = right
+            .saturating_sub(right_width(&hint, window.metrics()))
+            .max(ModeSwitch::new(band, window.metrics()).end());
+        let top = band.origin().y();
         (left..right).contains(&at.x())
-            && (top..top.saturating_add(bands.status())).contains(&at.y())
+            && (top..top.saturating_add(band.size().height())).contains(&at.y())
     }
 
     /// 状態の行の右端の文言。ドラッグ中は選んでいる行と列の数（Excel の「5R x 3C」）。一度だけの知らせがあればそれ
@@ -7960,6 +8006,9 @@ impl Document {
             return replacing_status(self.language, run);
         }
         if let Some(editor) = &self.editor {
+            if self.vim.enabled {
+                return String::from("Esc  ✓  →  NORMAL");
+            }
             let word = match editor.mode() {
                 EditMode::Entering => TableHintWord::Entering,
                 EditMode::Editing => TableHintWord::Editing,
@@ -8594,6 +8643,46 @@ fn view_menu_hit(window: WindowView, at: Option<PixelPoint>) -> bool {
     })
 }
 
+fn status_background(band: PixelRect, metrics: GlyphMetrics, palette: Palette) -> Vec<DrawCommand> {
+    vec![
+        DrawCommand::Fill {
+            rect: band,
+            color: palette.gutter(),
+        },
+        DrawCommand::Fill {
+            rect: PixelRect::new(
+                band.origin(),
+                PixelSize::new(
+                    band.size().width(),
+                    metrics.px(GRID_LINE).min(band.size().height()),
+                ),
+            ),
+            color: palette.grid(),
+        },
+    ]
+}
+
+fn status_item(
+    commands: &mut Vec<DrawCommand>,
+    (start, end): (u32, u32),
+    (band, baseline, metrics): (PixelRect, u32, GlyphMetrics),
+    (text, color): (String, nene_ledger_core::color::Color),
+) -> u32 {
+    let x = start.saturating_add(metrics.half_width());
+    let next = x.saturating_add(display_columns(&text).saturating_mul(metrics.half_width()));
+    commands.push(DrawCommand::Text {
+        baseline: PixelPoint::new(x, baseline),
+        text,
+        color,
+        clip: PixelRect::new(
+            PixelPoint::new(start, band.origin().y()),
+            PixelSize::new(end.saturating_sub(start), band.size().height()),
+        ),
+        role: TextRole::Chrome,
+    });
+    next.min(end)
+}
+
 /// 状態の行の右端の文言 `text` の幅（左右に半角 1 字ずつの余白）。
 fn right_width(text: &str, metrics: GlyphMetrics) -> u32 {
     display_columns(text)
@@ -8769,24 +8858,38 @@ mod tests {
             &frame,
             &fitted_status(
                 "1 行 · UTF-8 · カンマ区切り · LF · 1 列 · 1 行目 · 1 列目",
-                15,
+                30,
             ),
         );
-        // 右端に「F1 · Ctrl+Shift+P で操作の一覧」（30 桁 × 8 ＋ 16 = 256）。左の文言はその手前（398 − 256 = 142）から、
-        // さらに全角 1 字ぶん（16）手前で切る。
+        // 幅 398 のときは左の切り替え 104 と右の F1 32 の間に状態を収める。
         assert_eq!(
             clip,
-            PixelRect::new(PixelPoint::new(1, 274), PixelSize::new(126, 25))
+            PixelRect::new(PixelPoint::new(105, 274), PixelSize::new(254, 25))
         );
-        assert_eq!(baseline, PixelPoint::new(1 + 8, 274 + 4 + 12));
-        let (hint, hint_clip) = text_at(&frame, PALETTE_HINT);
-        assert_eq!(hint, PixelPoint::new(1 + 142, 274 + 4 + 12));
-        assert_eq!(hint_clip.size(), PixelSize::new(256, 25));
-        // 案内を押せば操作の一覧を開く（合成ルートが開く・GitHub Issue #422）。案内の外は押しても開かない。
-        assert!(document.palette_hint_hit(PixelPoint::new(1 + 150, 274 + 10), normal()));
-        assert!(!document.palette_hint_hit(PixelPoint::new(1 + 100, 274 + 10), normal()));
-        assert!(!document.palette_hint_hit(PixelPoint::new(1 + 150, 200), normal()));
+        assert_eq!(baseline, PixelPoint::new(113, 290));
+        let (hint, hint_clip) = text_at(&frame, "F1");
+        assert_eq!(hint, PixelPoint::new(367, 290));
+        assert_eq!(hint_clip.size(), PixelSize::new(32, 25));
+        assert!(document.palette_hint_hit(PixelPoint::new(368, 284), normal()));
+        assert!(!document.palette_hint_hit(PixelPoint::new(366, 284), normal()));
+        assert!(!document.palette_hint_hit(PixelPoint::new(368, 200), normal()));
         assert_eq!(document.view().rows().len(), 1);
+    }
+
+    #[test]
+    fn mode_switch_targets_match_the_drawn_labels() {
+        let mut document = document();
+        let frame = document.frame(normal(), palette());
+        let (basic, _) = text_at(&frame, "Basic");
+        let (vim, _) = text_at(&frame, "Vim");
+        assert!(!document.choose_mode(PixelPoint::new(vim.x(), 200), normal()));
+        assert!(document.choose_mode(vim, normal()));
+        assert!(document.vim_normal());
+        assert!(document.choose_mode(vim, normal()));
+        assert!(document.vim_normal());
+        text_at(&document.frame(normal(), palette()), "NORMAL 移動");
+        assert!(document.choose_mode(basic, normal()));
+        assert!(!document.vim_normal());
     }
 
     #[test]
@@ -16497,7 +16600,7 @@ mod tests {
         );
         document.end_replace_note();
         assert_eq!(document.replace_guide(), None);
-        text_at(&document.frame(normal(), palette()), PALETTE_HINT);
+        text_at(&document.frame(normal(), palette()), "F1");
     }
 
     /// 表示言語を替えると、状態の行の右の案内・押せる範囲・行へ飛ぶ段と検索の知らせ・窓の名前が、その言語の文言になる
@@ -16509,11 +16612,12 @@ mod tests {
         let hint = "F1 · Ctrl+Shift+P for all commands";
         assert_eq!(document.right_status(), hint);
         // 押せる範囲は、描いた英語の文言の幅で決まる（日本語の文言の幅ではない）。
-        let frame = document.frame(normal(), palette());
+        let wide = view(1000, 300, WindowPlacement::Normal);
+        let frame = document.frame(wide, palette());
         let (_, clip) = text_at(&frame, hint);
         let (left, top) = (clip.origin().x(), clip.origin().y());
-        assert!(document.palette_hint_hit(PixelPoint::new(left + 1, top + 1), normal()));
-        assert!(!document.palette_hint_hit(PixelPoint::new(left - 1, top + 1), normal()));
+        assert!(document.palette_hint_hit(PixelPoint::new(left + 1, top + 1), wide));
+        assert!(!document.palette_hint_hit(PixelPoint::new(left - 1, top + 1), wide));
         text_at(&frame, "≡ Menu");
         assert_eq!(
             document.go_to_note("").map(|note| note.0).as_deref(),

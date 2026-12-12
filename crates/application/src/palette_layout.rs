@@ -143,7 +143,15 @@ impl PaletteLayout {
         }
         .min(size.width().saturating_sub(margin.saturating_mul(2)));
         let spare = size.width().saturating_sub(width);
-        let left = palette.column_anchor().map_or(spare / 2, |point| {
+        let default_left = if matches!(
+            palette.mode(),
+            PaletteMode::Find | PaletteMode::Replace { .. }
+        ) {
+            spare.saturating_sub(margin)
+        } else {
+            spare / 2
+        };
+        let left = palette.column_anchor().map_or(default_left, |point| {
             point.x().min(spare.saturating_sub(margin))
         });
         (left, width)
@@ -167,7 +175,13 @@ impl PaletteLayout {
         let metrics = view.metrics();
         let line = metrics.line_height();
         let (field_height, row_height) = (
-            line.saturating_add(metrics.px(16)),
+            line.saturating_add(metrics.px(
+                if matches!(palette.mode(), PaletteMode::Replace { .. }) {
+                    8
+                } else {
+                    16
+                },
+            )),
             line.saturating_add(metrics.px(8)),
         );
         let (margin, padding) = (metrics.px(MARGIN), metrics.px(PADDING));
@@ -507,6 +521,19 @@ mod tests {
         assert_eq!(layout.hint(), None);
         assert_eq!(layout.visible(), 10);
         assert_eq!(layout.row(0), rect(268, 97, 488, 28));
+    }
+
+    #[test]
+    fn search_panels_leave_the_left_columns_visible() {
+        let options = nene_ledger_core::find_options::FindOptions::standard();
+        for state in [
+            CommandPalette::open_find("a", options),
+            CommandPalette::open_replace("a", "b", options),
+        ] {
+            let panel = PaletteLayout::new(view(1024, 640), &state).panel();
+            assert_eq!(panel.origin().x() + panel.size().width(), 1016);
+            assert_eq!(panel.origin().x(), 504);
+        }
     }
 
     #[test]
