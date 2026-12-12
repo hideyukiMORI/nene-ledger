@@ -196,7 +196,7 @@ fn marks_on_lines(
 
 /// 検索で当たったセルの背景・当たった字の背景・その上の字（GitHub Issue #189）。セルは背景から印の色へ少し寄せ、字 `text`
 /// が読めるまで背景へ戻す。当たった字は印の色へ強く寄せ（蛍光ペン）、その上の字は読めるまで黒へ寄せる（暗い配色でも
-/// 明るい黄の上に濃い字・Vim の検索の強調と同じ）。どちらの背景も、ほかの面 `surfaces`（背景・面・選択・帯）と互いに違う色。
+/// ローズの上に濃い字）。どちらの背景も、ほかの面 `surfaces`（背景・面・選択・帯）と互いに違う色。
 fn marks(
     seed: &ThemeSeed,
     weights: Weights,
@@ -216,7 +216,11 @@ fn marks(
     );
     let mut others = surfaces.to_vec();
     others.push(found);
-    let found_text = distinct(mix(background, MARKER, weights.found_text), &others, MARKER);
+    let marker = match seed.appearance() {
+        Appearance::Dark => Color::new(0xEF, 0x87, 0x96),
+        Appearance::Light => MARKER,
+    };
+    let found_text = distinct(mix(background, marker, weights.found_text), &others, marker);
     let ink = match seed.appearance() {
         Appearance::Light => text,
         Appearance::Dark => background,

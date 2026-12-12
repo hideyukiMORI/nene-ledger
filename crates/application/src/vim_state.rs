@@ -46,7 +46,7 @@ impl VimState {
         let pending = self
             .prefix
             .map_or_else(String::new, |key| format!(" {key}"));
-        format!("VIM {mode}{count}{pending}")
+        format!("{mode}{count}{pending}")
     }
 
     pub(crate) fn input(

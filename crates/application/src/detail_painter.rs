@@ -131,7 +131,11 @@ impl DetailPainter {
                 PixelPoint::new(left, body_top),
                 PixelSize::new(self.metrics.px(BAR), bottom.saturating_sub(body_top)),
             ),
-            self.palette.cursor(),
+            if self.caret.is_some() {
+                self.palette.cursor()
+            } else {
+                self.palette.chrome_rule()
+            },
         );
         self.body(
             body_top.saturating_add(self.metrics.px(DETAIL_PADDING)),

@@ -2624,3 +2624,10 @@ NAV-07 / ARC-001 / ARC-011 / RS-010 / QLT-013。起動時は通常。Vim のキ�
 
 - cargo test の対象は app・application・core・両 UI の vim_、key_intent::tests、find_query::tests、row_query、command_palette::tests、added_search_and_replace。vim_navigation_and_search、vim_insert_and_toggle、vim_control_u_only_moves_in_normal、vim_substitution_needs_confirmation_and_undo_restores_all、vim_flags_and_escaped_delimiter、vim_regex_and_invalid_commands、両 UI の vim_toggle_and_page_keys が通った。X11 の Ctrl+U は入力で意図に変換し、通常モードでは動かないことを表で確認。
 - make build-windows の成果物を Windows で起動。5 行の CSV で F1 → :vim → 2jl、/Osaka、:s/Osaka/Nara/、u、:%s/Tokyo/Edo/g を操作。状態表示・セルの位置・1 セルの変更・2 セルの確認表示・確定後の 2 セルの変更を画面で確認。実 IME の切り替えと X11 の実画面は未確認。
+
+## 223. 状態の行で Basic と Vim を選ぶ（2026-12-12・GitHub Issue #837）
+
+NAV-07 / ARC-011 / QLT-013。ModeSwitch で描画と押下の範囲を共有し、選んだ側を再度押しても反転させない。検索・置換の箱は右寄せにし、暗い配色の一致文字の背景はローズに変更。明るい配色の色は維持。置換の確認を欄に出すときも、読み飛ばしを伴う知らせは状態の行に残す。
+
+- cargo test（app・application・core の search_panels、cover_、replacing_all、palette_painter::tests、nothing_found_is_said、status_line、the_table_wording、replace_guide、palette_layout::tests、theme_derivation::tests、detail_painter::tests、vim_、mode_switch）で 101 件成功。mode_switch_targets_match_the_drawn_labels と search_panels_leave_the_left_columns_visible を追加。cargo clippy、cargo fmt --all -- --check、make conformance、git diff --check が通過。
+- make build-windows 後に Windows の 900 × 530 の窓で Vim を押し、2jl、:%s/Tokyo/Edo/g、Esc で中止、i、Esc、Basic を確認。表の一致 2 件・確認欄・詳細の見出しが同時に見え、確認の文は重ならない。ほかの窓寸法で全一致セルが同時に見える保証はない。X11 の実画面は未確認。
