@@ -2602,3 +2602,10 @@ ARC-001・ARC-011・ADR 0020・ADR 0040・SORT-01・FILT-01・FILT-02・QLT-013�
 - `cargo test -p nene-ledger -p nene-ledger-application -- row_query column_menu palette_layout::tests frame_painter::tests measured_advances column_values palette_painter::tests` で app 4 件と application 72 件。型注記後の column_values 3 件も成功。追加後の `cargo test -p nene-ledger-application -- column_menu` でホバー領域とスクロール後の操作位置を含む 4 件成功（重複を除き計 78 件）。
 - `cargo clippy -p nene-ledger -p nene-ledger-application --all-targets`、`make conformance`、`make doc-check`、`make build-windows` 成功。
 - Windows 実窓で amount の数値降順と city の Osaka・Tokyo を併用し、24・10・2 の 3 / 5 行を確認。再度開いて 2 値が復元され、キャンセル後に city の絞り込みだけ解除し 50・35・24・10・2 に復帰。列幅変更も確認。ホバー背景は描画命令で確認。X11 実窓・大規模ファイルでの速度は未検証。
+
+## 220. 列メニューで文字列条件を先に選択（2026-12-12・GitHub Issue #832）
+
+ARC-001・ADR 0040・FILT-01・FILT-02・QLT-013。列を開いた段階で「含む」「完全一致」を提示。先に文字を入力した場合と同じ RowQuery を作る。
+
+- `cargo test -p nene-ledger-application -- column_menu column_values row_query palette_layout::tests` で 21 件成功。`column_menu_condition_first_keeps_choice_through_typing_and_erasing` で空のまま確定しても適用しないこと、消して再入力したときの条件保持、部分一致と完全一致の差を確認。
+- `cargo clippy -p nene-ledger-application --all-targets`、`make conformance`、`make build-windows` 成功。Windows 実窓で city の「含む」を選んで Tokyo を入力し、Enter で Tokyo と Tokyo Bay の 2 / 5 行。同列の「完全一致」を選んで Tokyo を入力し、「適用」をクリックして Tokyo の 1 / 5 行を確認。X11 の実窓は未確認。

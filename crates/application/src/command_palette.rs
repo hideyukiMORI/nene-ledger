@@ -426,6 +426,7 @@ impl CommandPalette {
         menu.language = language;
         menu.menu_column = Some(alloc::boxed::Box::new(crate::column_menu::ColumnMenu {
             column,
+            condition: None,
             anchor: None,
             loading: false,
             values: None,
