@@ -1,4 +1,5 @@
 //! 列見出しからの問い合わせ。描画と当たり判定は同じ幅を使う。
+use crate::text_condition::TextCondition;
 use alloc::string::String;
 use alloc::vec::Vec;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
@@ -60,12 +61,22 @@ pub(crate) fn prompt(language: Language) -> &'static str {
     prompt
 }
 
-pub(crate) fn choices(language: Language, value: &str) -> Vec<String> {
+fn condition_label(condition: TextCondition, language: Language) -> String {
+    let [_, _, _, _, _, contains, equal, _, _, _] = words(language);
+    match condition {
+        TextCondition::Contains => alloc::format!("…   {contains}"),
+        TextCondition::Equal => alloc::format!("=   {equal}"),
+    }
+}
+
+fn choices(language: Language, value: &str) -> Vec<String> {
     let [text, number, empty, clear, _] = labels(language);
-    let [select, _, _, _, _, contains, equal, clear_column, _, _] = words(language);
+    let [select, _, _, _, _, _, _, clear_column, _, _] = words(language);
     if value.is_empty() {
         return alloc::vec![
             alloc::format!("☑   {select}   ›"),
+            alloc::format!("{}   ›", condition_label(TextCondition::Contains, language)),
+            alloc::format!("{}   ›", condition_label(TextCondition::Equal, language)),
             alloc::format!("↑   {text}    A → Z"),
             alloc::format!("↓   {text}    Z → A"),
             alloc::format!("↑   {number}    1 → 9"),
@@ -76,39 +87,30 @@ pub(crate) fn choices(language: Language, value: &str) -> Vec<String> {
         ];
     }
     alloc::vec![
-        alloc::format!("…   {contains}    {value}"),
-        alloc::format!("=   {equal}    {value}"),
+        alloc::format!(
+            "{}    {value}",
+            condition_label(TextCondition::Contains, language)
+        ),
+        alloc::format!(
+            "{}    {value}",
+            condition_label(TextCondition::Equal, language)
+        ),
         alloc::format!("≥  {value}    {number}"),
         alloc::format!("≤  {value}    {number}")
     ]
 }
 
-pub(crate) fn command(column: usize, index: usize, value: &str) -> Option<String> {
-    if value.is_empty() {
-        let suffix = ["text asc", "text desc", "num asc", "num desc"];
-        return match index {
-            5 => Some(alloc::format!(":filter {column} text empty")),
-            6 => Some(alloc::format!(":filter {column} clear")),
-            7 => Some(String::from(":clear")),
-            _ => Some(alloc::format!(
-                ":sort {column} {}",
-                suffix.get(index.checked_sub(1)?)?
-            )),
-        };
-    }
-    if value.contains(';') {
+fn filter_command(column: usize, operator: &str, value: &str) -> Option<String> {
+    if value.is_empty() || value.contains(';') {
         return None;
     }
-    let ops = ["text contains", "text =", "num >=", "num <="];
-    Some(alloc::format!(
-        ":filter {column} {} {value}",
-        ops.get(index)?
-    ))
+    Some(alloc::format!(":filter {column} {operator} {value}"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ColumnMenu {
     pub column: usize,
+    pub condition: Option<TextCondition>,
     pub anchor: Option<nene_ledger_core::pixel_point::PixelPoint>,
     pub loading: bool,
     pub values: Option<crate::column_values::ColumnValues>,
@@ -211,6 +213,15 @@ impl ColumnMenu {
         if self.loading {
             return alloc::vec![String::from("…  Esc")];
         }
+        if let Some(condition) = self.condition {
+            let label = condition_label(condition, language);
+            let [_, _, _, apply, _, _, _, _, _, _] = words(language);
+            return alloc::vec![if query.is_empty() {
+                label
+            } else {
+                alloc::format!("{label}    ·    {apply}  ↵")
+            }];
+        }
         let Some(values) = self.values.as_mut().filter(|v| !v.overflow) else {
             return choices(language, query);
         };
@@ -258,11 +269,36 @@ impl ColumnMenu {
             values.toggle(index.saturating_sub(2));
             return None;
         }
-        if query.is_empty() && index == 0 {
-            self.loading = true;
-            return None;
+        if let Some(condition) = self.condition {
+            return filter_command(self.column, condition.operator(), query);
         }
-        command(self.column, index, query)
+        if !query.is_empty() {
+            let ops = [
+                TextCondition::Contains.operator(),
+                TextCondition::Equal.operator(),
+                "num >=",
+                "num <=",
+            ];
+            return filter_command(self.column, ops.get(index)?, query);
+        }
+        let column = self.column;
+        match index {
+            0 => self.loading = true,
+            1 => self.condition = Some(TextCondition::Contains),
+            2 => self.condition = Some(TextCondition::Equal),
+            3..=6 => {
+                let suffix = ["text asc", "text desc", "num asc", "num desc"];
+                return Some(alloc::format!(
+                    ":sort {column} {}",
+                    suffix.get(index.checked_sub(3)?)?
+                ));
+            }
+            7 => return Some(alloc::format!(":filter {column} text empty")),
+            8 => return Some(alloc::format!(":filter {column} clear")),
+            9 => return Some(String::from(":clear")),
+            _ => return None,
+        }
+        None
     }
 }
 
@@ -290,7 +326,7 @@ mod tests {
     #[test]
     fn row_query_header_choices_combine_and_clear() {
         let mut sort = CommandPalette::column_menu(2, Language::Japanese);
-        sort.click(4, 0);
+        sort.click(6, 0);
         assert_eq!(sort.query(), ":sort 2 num desc");
         let sorted = RowQuery::parse(sort.query(), 2).unwrap().finish();
         let mut filter = CommandPalette::column_menu(1, Language::Japanese);
@@ -304,7 +340,30 @@ mod tests {
             ":sort 1 text asc; filter 1 text = 東京"
         );
         let mut clear = CommandPalette::column_menu(1, Language::English);
-        clear.click(7, 0);
+        clear.click(9, 0);
         assert_eq!(clear.query(), ":clear");
+    }
+
+    #[test]
+    fn column_menu_condition_first_keeps_choice_through_typing_and_erasing() {
+        use crate::intent::Intent;
+        for (index, label, op, partial) in
+            [(1, "含む", "contains", true), (2, "完全一致", "=", false)]
+        {
+            let mut menu = CommandPalette::column_menu(2, Language::Japanese);
+            assert!(menu.preview().get(index).unwrap().contains(label));
+            menu.click(index, 0);
+            menu.handle(Intent::Confirm, 0);
+            assert!(menu.choosing_column_query());
+            menu.insert_text("x");
+            menu.handle(Intent::Erase, 0);
+            menu.insert_text("Tokyo");
+            assert!(menu.preview().first().unwrap().contains(label));
+            menu.handle(Intent::Confirm, 0);
+            assert_eq!(menu.query(), alloc::format!(":filter 2 text {op} Tokyo"));
+            let query = RowQuery::parse(menu.query(), 2).unwrap();
+            assert!(query.accepts("Tokyo"));
+            assert_eq!(query.accepts("Tokyo Bay"), partial);
+        }
     }
 }

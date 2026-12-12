@@ -176,6 +176,7 @@ pub mod structure_wording;
 pub mod table_changes;
 pub mod table_extent;
 pub mod table_view;
+mod text_condition;
 pub mod text_wrap;
 pub mod theme_state;
 pub mod theme_step;
