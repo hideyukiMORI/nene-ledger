@@ -139,9 +139,13 @@ impl<'state> PalettePainter<'state> {
     }
 
     /// 面・検索欄・試しの案内・候補の行の命令。`detail` は詳細ペインの開閉（開閉の操作の名前が変わる）。
-    pub(crate) fn paint(mut self, detail: DetailPane) -> Vec<DrawCommand> {
+    pub(crate) fn paint(
+        mut self,
+        detail: DetailPane,
+        measure: crate::session::TextMeasure<'_>,
+    ) -> Vec<DrawCommand> {
         self.frame();
-        self.field();
+        self.field(measure);
         self.hint();
         let items = self.palette.items();
         if items.is_empty() {
@@ -233,12 +237,12 @@ impl<'state> PalettePainter<'state> {
         }
     }
 
-    fn field(&mut self) {
+    fn field(&mut self, measure: crate::session::TextMeasure<'_>) {
         let mode = self.palette.mode();
         let Some(second) = self.layout.second() else {
             let query = self.palette.field_text();
             self.input(
-                self.layout.field(),
+                (self.layout.field(), measure),
                 (None, query, self.field_prompt(mode)),
                 (
                     mode != PaletteMode::EncodingIssues,
@@ -251,7 +255,7 @@ impl<'state> PalettePainter<'state> {
         let with = mode == (PaletteMode::Replace { with: true });
         let label = Some(self.label_width());
         self.input(
-            self.layout.field(),
+            (self.layout.field(), measure),
             (
                 label.map(|width| {
                     (
@@ -265,7 +269,7 @@ impl<'state> PalettePainter<'state> {
             (!with, self.palette.whole_selected()),
         );
         self.input(
-            second,
+            (second, measure),
             (
                 label.map(|width| {
                     (
@@ -291,7 +295,7 @@ impl<'state> PalettePainter<'state> {
     /// して入力の印を置き、そうでなければ下辺は縁の色。`selected` なら字の後ろを選択の色で塗る。
     fn input(
         &mut self,
-        field: PixelRect,
+        (field, measure): (PixelRect, crate::session::TextMeasure<'_>),
         (label, text, hint): (Option<(&str, u32)>, &str, &str),
         (active, selected): (bool, bool),
     ) {
@@ -323,7 +327,8 @@ impl<'state> PalettePainter<'state> {
             .saturating_sub(left.saturating_sub(field.origin().x()))
             .saturating_sub(self.px(TEXT_INSET))
             .saturating_sub(self.px(2));
-        let shown = self.tail_within(text, room);
+        let width = |part: &str| measure(part).unwrap_or_else(|| self.width_of(part));
+        let (shown, advance) = Self::tail_within(text, room, &width);
         let line_height = self.metrics.line_height();
         let caret_top = field
             .origin()
@@ -333,16 +338,16 @@ impl<'state> PalettePainter<'state> {
             self.fill(
                 PixelRect::new(
                     PixelPoint::new(left, caret_top),
-                    PixelSize::new(self.width_of(&shown), line_height),
+                    PixelSize::new(advance, line_height),
                 ),
                 self.colors.selection(),
             );
         }
         if !text.is_empty() {
-            self.text_at(from_left(field, left), shown.clone(), self.colors.text());
+            self.text_at(from_left(field, left), shown, self.colors.text());
         }
         if active {
-            let caret_x = left.saturating_add(self.width_of(&shown));
+            let caret_x = left.saturating_add(advance);
             self.fill(
                 PixelRect::new(
                     PixelPoint::new(caret_x, caret_top),
@@ -1131,27 +1136,52 @@ impl<'state> PalettePainter<'state> {
         self.metrics.px(pixels)
     }
 
-    /// `text` の幅の近似（半角 1・全角 2 の字数 × 半角の幅）。
-    /// `text` が幅 `room` に収まればそのまま、収まらなければ頭を `…` にして後ろの側を収める。
-    fn tail_within(&self, text: &str, room: u32) -> String {
-        if self.width_of(text) <= room {
-            return String::from(text);
+    /// 描画する末尾全体を測る。字間と端数を含め、選択とキャレットにも同じ幅を使う。
+    fn tail_within(text: &str, room: u32, width: &dyn Fn(&str) -> u32) -> (String, u32) {
+        if text.is_empty() {
+            return (String::new(), 0);
         }
-        let budget = room.saturating_sub(self.width_of("…"));
-        let mut kept: Vec<char> = Vec::new();
-        let mut used = 0_u32;
-        for character in text.chars().rev() {
-            let mut one = [0_u8; 4];
-            let next = used.saturating_add(self.width_of(character.encode_utf8(&mut one)));
-            if next > budget {
-                break;
+        // 巨大な貼り付けをそのまま字体の配置に渡さない。末尾から候補を絞る。
+        let limit = usize::try_from(room)
+            .unwrap_or(usize::MAX)
+            .saturating_mul(4)
+            .max(64);
+        let mut starts: Vec<_> = text
+            .char_indices()
+            .rev()
+            .take(limit)
+            .map(|(at, _)| at)
+            .collect();
+        if starts.last() == Some(&0) {
+            let full = width(text);
+            if full <= room {
+                return (String::from(text), full);
             }
-            used = next;
-            kept.push(character);
+            starts.pop();
         }
-        core::iter::once('…')
-            .chain(kept.into_iter().rev())
-            .collect()
+        let mut shown = String::from("…");
+        let mut advance = width(&shown);
+        if advance > room {
+            return (String::new(), 0);
+        }
+        let mut low = 0;
+        let mut high = starts.len();
+        while low < high {
+            let mid = low.midpoint(high);
+            let Some(tail) = starts.get(mid).and_then(|&at| text.get(at..)) else {
+                break;
+            };
+            let candidate = format!("…{tail}");
+            let measured = width(&candidate);
+            if measured <= room {
+                shown = candidate;
+                advance = measured;
+                low = mid.saturating_add(1);
+            } else {
+                high = mid;
+            }
+        }
+        (shown, advance)
     }
 
     fn width_of(&self, text: &str) -> u32 {
@@ -1914,6 +1944,36 @@ mod tests {
         assert!(!fills(&commands, seed.accent()).is_empty());
         let panel = PaletteLayout::new(view(), &palette).panel();
         assert!(fills(&commands, frozen.gutter()).contains(&panel));
+    }
+
+    #[test]
+    fn input_caret_uses_the_measured_run_including_trailing_spaces() {
+        let mut palette = CommandPalette::open();
+        palette.insert_text("iii東京 ");
+        let field = PaletteLayout::new(view(), &palette).field();
+        let commands = palette.paint_measured(
+            (view(), &|text| (text == "iii東京 ").then_some(51)),
+            (colors(), DetailPane::Closed),
+            GuideNote {
+                text: None,
+                tone: NoteTone::Prompt,
+                lines: &[],
+            },
+        );
+        let expected = field.origin().x() + TEXT_INSET + 51;
+        assert!(
+            fills(&commands, colors().cursor())
+                .iter()
+                .any(|rect| { rect.origin().x() == expected && rect.size().width() == 2 })
+        );
+    }
+
+    #[test]
+    fn measured_tail_fits_with_ellipsis_and_retains_the_last_character() {
+        let width = |text: &str| text.chars().map(|ch| if ch == 'i' { 3 } else { 12 }).sum();
+        let (text, advance) = PalettePainter::tail_within("WW東京iii", 24, &width);
+        assert_eq!(text, "…iii");
+        assert_eq!(advance, 21);
     }
 
     /// 欄より長い道筋は、頭を … で略して後ろ（ファイルの名前）を見せる（ADR 0028 の決定 4・X11 の欄）。

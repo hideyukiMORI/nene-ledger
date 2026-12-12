@@ -951,11 +951,22 @@ impl CommandPalette {
         (colors, detail): (Palette, DetailPane),
         note: GuideNote<'_>,
     ) -> Vec<DrawCommand> {
+        self.paint_measured((view, &|_| None), (colors, detail), note)
+    }
+
+    /// 入力欄は UI が実際に描く文字列の幅を使う。
+    #[must_use]
+    pub fn paint_measured(
+        &self,
+        (view, measure): (WindowView, crate::session::TextMeasure<'_>),
+        (colors, detail): (Palette, DetailPane),
+        note: GuideNote<'_>,
+    ) -> Vec<DrawCommand> {
         PalettePainter::new(self, PaletteLayout::new(view, self), view.metrics(), colors)
             .with_note(note.text)
             .with_tone(note.tone)
             .with_lines(note.lines)
-            .paint(detail)
+            .paint(detail, measure)
     }
 
     /// 表示言語。

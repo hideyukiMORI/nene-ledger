@@ -329,7 +329,9 @@ impl<'session> WindowState<'session> {
         let Some(pen) = &self.pen else {
             return;
         };
-        let frame = self.session.frame(self.view());
+        let frame = self.session.frame_measured(self.view(), &|text| {
+            pen.chrome_width(text, self.metrics.0.scale())
+        });
         if pen
             .paint(&frame, self.zoom, self.metrics.0.scale())
             .is_err()

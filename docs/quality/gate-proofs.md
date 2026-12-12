@@ -2586,3 +2586,11 @@ FR-009・FR-010・SORT-01〜04・FILT-01〜02・UNDO-01・CLIP-01・ADR 0040。�
 - Linux で `cargo test -p nene-ledger -p nene-ledger-application -- row_query frame_painter::tests command_palette::tests find_fold::tests find_scope::tests added_search_and_replace find_and_replace_are_scoped` が app 11 件・application 78 件成功。Windows で同じ application の対象 78 件と app の row_query 4 件が成功。
 - `row_query_edits_undo_and_save_keep_file_order` で編集・Undo・Redo・保存後の全バイトと表示行数、`row_query_table_uses_edits_and_returns_to_original_order` でコピーと解除、`row_query_search_follows_visible_order` で検索の順と折り返し・該当なしを確認。
 - Windows の実窓で winui.ps1 を使い、amount の見出しの矢印から数値の降順を選び、name の見出しで Tokyo と入力し一致を選んだ。表は 4 行目の 10、2 行目の 2。Esc で 2・3・4 行目の 2・50・10 に復帰。原本バイト一致。X11 でも Xvfb で見出しから降順と Tokyo を含む条件を操作。大規模データの退避や速度は未検証。
+
+## 218. 入力幅と狭い列のメニュー（2026-12-12・GitHub Issue #819・#828）
+
+ARC-011・ADR 0020・FIND-01・SORT-01・FILT-01・QLT-013。UI で測った文字列の幅を使い、application が末尾の省略・選択範囲・キャレットを決める。
+
+- `cargo test -p nene-ledger-application -p nene-ledger-ui-x11 -- palette_painter::tests column_menu::tests frame_painter::tests frame_surface::tests` で 54 件と 8 件成功。末尾空白を含む幅・省略時の末尾・125% の狭い列を含む。
+- `make build-windows` 後に Windows の実窓で、幅 46px の id 列に矢印が出てクリックで列メニューが開いた。F1 の入力欄で `:filter 1 text = iiiiiiiiii` のキャレットが左端から約 485px の位置から約 393px の文字末尾に移り、`Notebook東京12` でも末尾に揃った。
+- Linux と Windows ターゲットの対象クレートの `cargo clippy --all-targets`、`make conformance`、`make doc-check` 成功。X11 の実窓での位置は未確認。

@@ -2210,7 +2210,7 @@ impl Session for Viewer {
         self.document.window_name()
     }
 
-    fn frame(&self, view: WindowView) -> Frame {
+    fn frame_measured(&self, view: WindowView, measure: &dyn Fn(&str) -> Option<u32>) -> Frame {
         // 検索と置換の欄が開いている間は、打っている問いに当たる見えているセルと字に印を付ける（GitHub Issue #189）。
         let found = self.found.as_ref();
         let frame = self
@@ -2235,8 +2235,8 @@ impl Session for Viewer {
             )
         };
         let lines = self.document.replace_detail();
-        commands.extend(open.state().paint_replacing(
-            view,
+        commands.extend(open.state().paint_measured(
+            (view, measure),
             (open.colors(), self.document.detail()),
             GuideNote {
                 text: note.as_deref(),
