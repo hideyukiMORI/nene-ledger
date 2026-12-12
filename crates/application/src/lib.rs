@@ -198,3 +198,7 @@ pub mod prepared_replacement;
 pub mod replacement_outcome;
 
 mod record_columns;
+
+pub mod vim_key;
+mod vim_state;
+pub mod vim_substitute;

@@ -48,6 +48,10 @@ Copy and search follow the displayed rows. Editing a cell keeps it in place unti
 
 A query stops if estimated result storage exceeds 128 MiB or a record cannot be read in full. This feature is available in source builds after 1.0.0.
 
+## Optional Vim keys in a source build
+
+Press **Ctrl+Shift+Space** to switch between standard editing and Vim keys. Try `10j`, `/Tokyo`, `n` and `:s/Tokyo/Edo/`. See the [Vim guide (Japanese)](docs/VIM.md).
+
 ## Where it is going
 
 - Open a multi-gigabyte CSV and see the first screen at once; the row index is built in the background with visible progress.

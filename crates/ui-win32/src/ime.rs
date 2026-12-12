@@ -9,7 +9,7 @@ use nene_ledger_core::preedit::Preedit;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::UI::Input::Ime::{
     CANDIDATEFORM, CFS_CANDIDATEPOS, CFS_POINT, COMPOSITIONFORM, GCS_COMPSTR, GCS_CURSORPOS,
-    GCS_RESULTSTR, HIMC, IME_COMPOSITION_STRING, ISC_SHOWUICOMPOSITIONWINDOW,
+    GCS_RESULTSTR, HIMC, IME_COMPOSITION_STRING, ISC_SHOWUICOMPOSITIONWINDOW, ImmAssociateContext,
     ImmGetCompositionStringW, ImmGetContext, ImmReleaseContext, ImmSetCandidateWindow,
     ImmSetCompositionWindow,
 };
@@ -140,4 +140,20 @@ fn value_of(context: HIMC, index: IME_COMPOSITION_STRING) -> usize {
     // SAFETY: この種類では戻り値そのものが値。緩衝は要らない。
     let value = unsafe { ImmGetCompositionStringW(context, index, None, 0) };
     usize::try_from(value).unwrap_or(0)
+}
+
+/// Vim の NORMAL だけ、この窓の入力文脈を外す。INSERT とパレットでは元の文脈を戻す。
+#[expect(
+    unsafe_code,
+    reason = "RS-010: 自分の窓の ImmAssociateContext を切り替える（ADR 0002 の 4）"
+)]
+pub(crate) fn route_keys(window: HWND, normal: bool, saved: &mut Option<HIMC>) {
+    // SAFETY: 窓のスレッドで、生きている同じ窓から外した文脈だけをその窓に戻す。所有権は移らない。
+    unsafe {
+        if normal && saved.is_none() {
+            *saved = Some(ImmAssociateContext(window, HIMC::default()));
+        } else if !normal && let Some(context) = saved.take() {
+            let _old = ImmAssociateContext(window, context);
+        }
+    }
 }

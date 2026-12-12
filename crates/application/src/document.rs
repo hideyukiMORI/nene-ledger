@@ -125,6 +125,7 @@ use crate::track_side::TrackSide;
 use crate::tsv::{parse_tsv, tsv_cells};
 use crate::unrepresentable_notice::UnrepresentableNotice;
 use crate::view_row::ViewRow;
+use crate::vim_key::VimKey;
 use crate::window_view::WindowView;
 use crate::write_kind::WriteKind;
 use crate::{prepared_replacement::PreparedReplacement, replacement_outcome::ReplacementOutcome};
@@ -215,6 +216,7 @@ pub struct Document {
     advances: Option<Box<CharAdvances>>,
     /// 行の並び（ADR 0024 の層 1・ADR 0027）。
     rows: RowOrder,
+    vim: crate::vim_state::VimState,
     projection: Option<crate::query_results::QueryResults>,
     /// 列の並び（ADR 0024 の層 1・ADR 0027）。表の列は、この並びの順（`t`）で数える。
     columns: ColumnOrder,
@@ -331,6 +333,14 @@ impl Document {
         rows: Vec<CellRow>,
     ) -> Self {
         let header = header_rows_in(header, &rows);
+        Self::open_rows((title, format), header, rows)
+    }
+
+    fn open_rows(
+        (title, format): (String, FormatSummary),
+        header: Vec<ViewRow>,
+        rows: Vec<CellRow>,
+    ) -> Self {
         let (source_width, selection) = initial_shape(&header, &rows);
         let view = TableView::from_records(0, rows, lines_of(&header));
         Self {
@@ -367,6 +377,7 @@ impl Document {
             detail_scroll: None,
             advances: None,
             rows: RowOrder::whole(),
+            vim: crate::vim_state::VimState::new(),
             projection: None,
             columns: ColumnOrder::whole(),
             source_width,
@@ -1555,9 +1566,20 @@ impl Document {
         if let Some(effect) = self.early_effect(intent, window) {
             return effect;
         }
-        let page = self.page_rows(window);
+        self.table_navigation(intent, window, self.page_rows(window))
+    }
+
+    fn table_navigation(
+        &mut self,
+        intent: Intent,
+        window: WindowView,
+        page: u64,
+    ) -> DocumentEffect {
         let current = self.view.first_body();
         let target = match intent {
+            Intent::Vim(VimKey::Target(to)) => {
+                self.move_to(to, SelectionMode::Collapse, (page, window))
+            }
             Intent::Copy => return self.copy_request(),
             Intent::Cut => return self.cut_request(),
             // 配色・文字の大きさ・パレット・字の入力・検索の欄は合成ルートが、続けて探すのは `apply` が受ける。
@@ -1593,6 +1615,7 @@ impl Document {
             | Intent::RemoveColumns
             | Intent::InsertHere
             | Intent::RemoveHere
+            | Intent::Vim(_)
             | Intent::TrimExtraCells => current,
             Intent::SelectAll
             | Intent::SelectRows
@@ -1744,6 +1767,7 @@ impl Document {
             | Intent::FindToggle(_)
             | Intent::ReplaceAll
             | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
+            | Intent::Vim(_)
             | Intent::ToggleReadOnly
             | Intent::Theme(_)
             | Intent::Zoom(_)
@@ -1821,6 +1845,13 @@ impl Document {
         true
     }
 
+    fn copy_field(&mut self, intent: Intent) {
+        if let Some(editor) = self.editor.as_ref() {
+            self.field_clip
+                .prepare(editor.selected_text(), intent == Intent::Cut);
+        }
+    }
+
     /// 欄が受ける意図（[`Self::edit_intent`] の中身）。
     fn field_intent(&mut self, intent: Intent) -> Option<Intent> {
         let Some(editor) = self.editor.as_mut() else {
@@ -1834,12 +1865,10 @@ impl Document {
             // 見出しを直し始める意図は `edit_intent` が先に受ける。
             Intent::Edit(EditTarget::Cell | EditTarget::Header) => editor.toggle_mode(),
             Intent::SelectAll => editor.select_all(),
+            Intent::Cancel if self.vim.enabled => self.commit_edit(),
             Intent::Cancel => self.editor = None,
             // 欄の中の選んだ字（改行はクリップボードでは CRLF・表のコピーと同じ・GitHub Issue #474）。
-            Intent::Copy | Intent::Cut => {
-                self.field_clip
-                    .prepare(editor.selected_text(), intent == Intent::Cut);
-            }
+            Intent::Copy | Intent::Cut => self.copy_field(intent),
             Intent::Move { step, mode } => return self.arrow_in_field(step, mode),
             Intent::Confirm => return Some(self.committed_move(CursorStep::Down)),
             Intent::Advance(step) => return Some(self.committed_move(step)),
@@ -1882,6 +1911,7 @@ impl Document {
             | Intent::Drag { .. }
             | Intent::Release
             | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
+            | Intent::Vim(_)
             | Intent::ToggleReadOnly
             | Intent::Theme(_)
             | Intent::Zoom(_) => return Some(intent),
@@ -2000,6 +2030,7 @@ impl Document {
             | Intent::FindToggle(_)
             | Intent::ReplaceAll
             | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
+            | Intent::Vim(_)
             | Intent::ToggleReadOnly
             | Intent::Theme(_)
             | Intent::Zoom(_)
@@ -2854,6 +2885,30 @@ impl Document {
     /// 置換の段の Enter：カーソルのセルが `query` に当たれば、当たった所を `replacement` に置き換えて（1 手）、次を探す。
     /// 当たらなければ次を探すだけ（ADR 0030 の決定 6）。保存中は置き換えない。
     pub fn replace_one(&mut self, query: FindQuery, replacement: &str) -> DocumentEffect {
+        self.replace_current(query, replacement, true)
+    }
+
+    /// Vim の :s は今のセルに留まる。:%s は既存の件数確認を必ず経由する。
+    pub fn substitute(
+        &mut self,
+        query: FindQuery,
+        replacement: &str,
+        table: bool,
+    ) -> DocumentEffect {
+        self.find_area = FindArea::whole();
+        if table {
+            self.replace_all(query, replacement)
+        } else {
+            self.replace_current(query, replacement, false)
+        }
+    }
+
+    fn replace_current(
+        &mut self,
+        query: FindQuery,
+        replacement: &str,
+        advance: bool,
+    ) -> DocumentEffect {
         if query.is_empty() || self.closing != CloseState::Open {
             return DocumentEffect::Stay;
         }
@@ -2873,7 +2928,12 @@ impl Document {
             self.cut = None;
             self.history.record(change, &source, &mut self.edits);
         }
-        self.find(query, true)
+        if advance {
+            self.find(query, true)
+        } else {
+            self.find_query = Some(query);
+            DocumentEffect::Stay
+        }
     }
 
     /// カーソルのセルの当たった所を置き換える書き換えと、そのセルのファイルの今の値。当たらない・置き換えても変わらない・
@@ -4708,6 +4768,65 @@ impl Document {
         })
     }
 
+    /// 表の文字キーを操作に使う間だけ入力メソッドを休める。
+    #[must_use]
+    pub fn vim_normal(&self) -> bool {
+        self.vim.enabled && self.editor.is_none() && self.closing == CloseState::Open
+    }
+
+    /// 表のキー操作を通常と Vim で切り替える。
+    pub fn toggle_vim(&mut self) {
+        if self.closing == CloseState::Open {
+            self.vim.toggle();
+        }
+    }
+
+    /// 表に届いたキーを現在のモードで読む。
+    pub fn table_key(&mut self, intent: Intent, window: WindowView) -> Option<Intent> {
+        if intent == Intent::Vim(VimKey::Toggle) {
+            self.toggle_vim();
+            return None;
+        }
+        if !self.vim_normal() {
+            return (!matches!(intent, Intent::Vim(_))).then_some(intent);
+        }
+        let last = CellPosition::new(
+            self.last_body(),
+            self.widths.columns().len().saturating_sub(1),
+        );
+        let range = (last, self.view.first_body(), self.page_rows(window));
+        self.vim.input(intent, self.selection.cursor(), range)
+    }
+
+    /// 次の n は最後に確定した検索の方向を引き継ぐ。
+    pub fn vim_direction(&mut self, forward: bool) {
+        self.vim.forward = forward;
+    }
+
+    /// 既存の F2 経路で開始した後に入力位置を決める。
+    pub fn vim_insert(&mut self, key: char) {
+        if let Some(edit) = self.editor.as_mut() {
+            match key {
+                's' => edit.select_all(),
+                'i' | 'I' => edit.place_caret(0, false),
+                _ => {}
+            }
+        }
+    }
+
+    /// 表示しているセルの確定値。検索の * と # が使う。
+    #[must_use]
+    pub fn vim_word(&self) -> Option<String> {
+        let cursor = self.selection.cursor();
+        let column = self.source_column(cursor.column());
+        let row = self.view_row(cursor.body())?;
+        match self.edits.get(row.row(), self.column_id(column)) {
+            Some(CellValue::Text(text)) => Some(text.clone()),
+            Some(CellValue::Absent) => None,
+            None => row.values().get(column).map(String::from),
+        }
+    }
+
     /// カーソルを `step` で動かし（`mode` で畳む・広げる）、見えるように横を動かして、縦の表示の先頭を返す（1 画面 `page` 行）。
     fn move_cursor(
         &mut self,
@@ -4715,8 +4834,17 @@ impl Document {
         page: u64,
         window: WindowView,
     ) -> u64 {
-        let current = self.view.first_body();
         let to = step_cursor(self.selection.cursor(), step, page, self.extent());
+        self.move_to(to, mode, (page, window))
+    }
+
+    fn move_to(
+        &mut self,
+        to: CellPosition,
+        mode: SelectionMode,
+        (page, window): (u64, WindowView),
+    ) -> u64 {
+        let current = self.view.first_body();
         self.select(to, mode);
         self.first_column = self.reveal_column(to.column(), window);
         reveal_row(current, to.body(), page)
@@ -4769,6 +4897,7 @@ impl Document {
             | Intent::FindToggle(_)
             | Intent::ReplaceAll
             | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
+            | Intent::Vim(_)
             | Intent::ToggleReadOnly
             | Intent::Theme(_)
             | Intent::Zoom(_)
@@ -5506,6 +5635,7 @@ impl Document {
             | Intent::FindToggle(_)
             | Intent::ReplaceAll
             | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
+            | Intent::Vim(_)
             | Intent::ToggleReadOnly
             | Intent::Theme(_)
             | Intent::Zoom(_)
@@ -7627,6 +7757,15 @@ impl Document {
 
     /// 状態の行の左の文言。索引の状態 · 読み方 · 列の数 · カーソルの位置（VIEW-13）。
     fn status(&self) -> String {
+        let status = self.table_status();
+        if self.vim.enabled {
+            let label = self.vim.label(self.editor.is_some(), self.language);
+            return format!("{label} · {status}");
+        }
+        status
+    }
+
+    fn table_status(&self) -> String {
         if let Some(view) = &self.projection {
             let count = self.records().map_or_else(
                 || format!("{}", view.len()),
@@ -8333,6 +8472,7 @@ const fn keeps_cut(intent: Intent) -> bool {
         | Intent::FreezeColumns
         | Intent::UnfreezeColumns
         | Intent::Detail(DetailKey::Toggle | DetailKey::SwitchTyping)
+        | Intent::Vim(_)
         | Intent::ToggleReadOnly
         | Intent::Theme(_)
         | Intent::Zoom(_)

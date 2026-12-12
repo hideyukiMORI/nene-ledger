@@ -21,6 +21,8 @@ use crate::zoom_step::ZoomStep;
 /// 利用者の操作を UI が変えた意図。閉じた集合（ARC-011）。どう動くかは application が決める。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
+    /// Vim の操作キー。
+    Vim(crate::vim_key::VimKey),
     /// 表示だけを動かす（ホイール）。カーソルは動かさない。
     Scroll(Scroll),
     /// カーソルを動かす（キー）。カーソルが見えるように表示も動かす。
