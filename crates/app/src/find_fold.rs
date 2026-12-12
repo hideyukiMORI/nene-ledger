@@ -62,12 +62,35 @@ impl FindFold {
         plan: FindCompletion,
         stopped: &mut F,
     ) -> ControlFlow<(), FoundCell> {
+        if self.scope.has_projection() {
+            return plan.finish(&self.scope, self.found, stopped);
+        }
         let source = self.found.and_then(|(record, column)| {
             self.rows
                 .position_of(RowId::Source(record))
                 .map(|line| (line, column))
         });
         plan.finish(&self.scope, source, stopped)
+    }
+
+    fn candidate_line(&self, number: u64) -> Option<u64> {
+        if !self.scope.has_projection() {
+            return Some(number);
+        }
+        let line = self.scope.projected_line(RowId::Source(number))?;
+        match self.bound {
+            FindBound::After(Some((at, _))) if line < at => None,
+            FindBound::Before(Some((at, _))) if line > at => None,
+            FindBound::After(_) | FindBound::Before(_) => Some(line),
+        }
+    }
+
+    fn nearer(&self, next: Option<(u64, usize)>) -> Option<(u64, usize)> {
+        let hits = self.found.into_iter().chain(next);
+        match self.bound {
+            FindBound::After(_) => hits.min(),
+            FindBound::Before(_) => hits.max(),
+        }
     }
 
     /// 値の検索は見出しを、列数の検査は前書きも除く。他の検査は全行。
@@ -134,6 +157,9 @@ impl RecordFold for FindFold {
             );
             return ControlFlow::Continue(());
         }
+        let Some(line) = self.candidate_line(number) else {
+            return report();
+        };
         let width = self.scope.width();
         let dialect = self.format.dialect();
         let encoding = self.format.encoding();
@@ -147,7 +173,7 @@ impl RecordFold for FindFold {
         let found = match self.bound {
             FindBound::After(after) => {
                 let first = match after {
-                    Some((at, column)) if at == number => column.saturating_add(1),
+                    Some((at, column)) if at == line => column.saturating_add(1),
                     Some(_) | None => 0,
                 };
                 self.scope
@@ -155,7 +181,7 @@ impl RecordFold for FindFold {
             }
             FindBound::Before(before) => {
                 let end = match before {
-                    Some((at, column)) if at == number => column,
+                    Some((at, column)) if at == line => column,
                     Some(_) | None => width,
                 };
                 self.scope
@@ -163,14 +189,14 @@ impl RecordFold for FindFold {
             }
         };
         if let Some(column) = found {
-            self.found = Some((number, column));
+            self.found = self.nearer(Some((line, column)));
         }
         report()
     }
 
     fn is_done(&self) -> bool {
         match self.bound {
-            FindBound::After(_) => self.found.is_some(),
+            FindBound::After(_) => !self.scope.has_projection() && self.found.is_some(),
             FindBound::Before(_) => false,
         }
     }
@@ -179,10 +205,7 @@ impl RecordFold for FindFold {
 impl SplitFold for FindFold {
     /// 前へ探すときは前の部分の当たりを、後ろへ探すときは後ろの部分の当たりを残す（分け方に依らない・QLT-008）。
     fn merged(self, later: Self) -> Self {
-        let found = match self.bound {
-            FindBound::After(_) => self.found.or(later.found),
-            FindBound::Before(_) => later.found.or(self.found),
-        };
+        let found = self.nearer(later.found);
         Self { found, ..self }
     }
 }

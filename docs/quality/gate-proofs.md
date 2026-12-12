@@ -2578,3 +2578,11 @@ FR-009・FR-010・SORT-01〜03・FILT-02・RS-004・ADR 0040。Linux と Windows
 Linux は `cargo test -p nene-ledger -p nene-ledger-application -- row_query export_planning::tests planned_features_are_named` と `cargo test -p nene-ledger-store -- encoding_check_job::tests` の対象。Windows は x86_64-pc-windows-gnu のテスト実行ファイルで同じ app・application の対象を実行。結果一覧の保持量は見積もりで制限し、一時ファイルへの退避と表本体の表示順への適用は今後の対象。
 
 X11 の実ウィンドウでも Xvfb 上で F1 から `:sort 2 num desc; filter 1 text = Tokyo` を実行。Tokyo 2、Kyoto 50、Tokyo 10 の入力で、撮影した画面の一覧は 4 行目の Tokyo 10、2 行目の Tokyo 2 の順だった。
+
+## 217. 表本体の並べ替えと絞り込み（2026-12-12・GitHub Issue #826）
+
+FR-009・FR-010・SORT-01〜04・FILT-01〜02・UNDO-01・CLIP-01・ADR 0040。第 216 節の一覧を、表で参照する行位置の列に変更。通常保存では保存順の全行を使う。構造を変える操作は解除後に行う。
+
+- Linux で `cargo test -p nene-ledger -p nene-ledger-application -- row_query frame_painter::tests command_palette::tests find_fold::tests find_scope::tests added_search_and_replace find_and_replace_are_scoped` が app 11 件・application 78 件成功。Windows で同じ application の対象 78 件と app の row_query 4 件が成功。
+- `row_query_edits_undo_and_save_keep_file_order` で編集・Undo・Redo・保存後の全バイトと表示行数、`row_query_table_uses_edits_and_returns_to_original_order` でコピーと解除、`row_query_search_follows_visible_order` で検索の順と折り返し・該当なしを確認。
+- Windows の実窓で winui.ps1 を使い、amount の見出しの矢印から数値の降順を選び、name の見出しで Tokyo と入力し一致を選んだ。表は 4 行目の 10、2 行目の 2。Esc で 2・3・4 行目の 2・50・10 に復帰。原本バイト一致。X11 でも Xvfb で見出しから降順と Tokyo を含む条件を操作。大規模データの退避や速度は未検証。

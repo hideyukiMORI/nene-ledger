@@ -225,13 +225,21 @@ impl<'state> PalettePainter<'state> {
     /// 検索欄。背景で塗り、下辺は強調の色。打った字の後ろに入力の印。空なら案内文。右端に該当と全部の数。
     /// 置換の段は欄を 2 つ縦に並べ、左に名札（「探す」「置換後」）を付け、打っている欄だけ下辺を強調の色にして入力の印を
     /// 置く（GitHub Issue #287）。全部選んだ探す欄は、字の後ろを選択の色で塗る。
+    fn field_prompt(&self, mode: PaletteMode) -> &'static str {
+        if self.palette.choosing_column_query() {
+            crate::column_menu::prompt(self.palette.language())
+        } else {
+            placeholder(self.palette.language(), mode)
+        }
+    }
+
     fn field(&mut self) {
         let mode = self.palette.mode();
         let Some(second) = self.layout.second() else {
             let query = self.palette.field_text();
             self.input(
                 self.layout.field(),
-                (None, query, placeholder(self.palette.language(), mode)),
+                (None, query, self.field_prompt(mode)),
                 (
                     mode != PaletteMode::EncodingIssues,
                     self.palette.whole_selected(),
@@ -362,10 +370,7 @@ impl<'state> PalettePainter<'state> {
 
     /// 段の候補の全部の数（検索欄の右端の「該当 / 全部」）。飛ぶ先の段は数を出さない。
     fn field_count(&mut self) {
-        if self.palette.querying() {
-            if let Some(count) = self.palette.query_count() {
-                self.right_text(self.layout.field(), count);
-            }
+        if self.palette.querying() || self.palette.choosing_column_query() {
             return;
         }
         let Some(total) = self.total() else {
@@ -953,7 +958,8 @@ impl<'state> PalettePainter<'state> {
         }
         // このアプリについてと、列の分割の見本は読むだけなので、選んだ色を付けない（GitHub Issue #312）。
         if self.layout.first().saturating_add(slot) == self.palette.selected()
-            && (self.palette.querying()
+            && (self.palette.choosing_column_query()
+                || self.palette.querying()
                 || !matches!(item, PaletteItem::About(_) | PaletteItem::Preview(_)))
         {
             self.mark_selected(row);

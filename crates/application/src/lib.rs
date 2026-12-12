@@ -29,6 +29,7 @@ pub mod close_choice;
 mod close_prompt;
 pub mod close_state;
 pub mod column_change;
+mod column_menu;
 pub mod column_place;
 pub mod column_shift;
 pub mod column_task;

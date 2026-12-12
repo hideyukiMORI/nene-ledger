@@ -215,6 +215,7 @@ pub struct Document {
     advances: Option<Box<CharAdvances>>,
     /// 行の並び（ADR 0024 の層 1・ADR 0027）。
     rows: RowOrder,
+    projection: Option<crate::query_results::QueryResults>,
     /// 列の並び（ADR 0024 の層 1・ADR 0027）。表の列は、この並びの順（`t`）で数える。
     columns: ColumnOrder,
     /// 読んだ行の中で最も多い原本のセルの数（表の列の数は、ここから列の並びで数える）。
@@ -330,9 +331,8 @@ impl Document {
         rows: Vec<CellRow>,
     ) -> Self {
         let header = header_rows_in(header, &rows);
-        let source_width = rows.iter().map(CellRow::len).max().unwrap_or(0);
+        let (source_width, selection) = initial_shape(&header, &rows);
         let view = TableView::from_records(0, rows, lines_of(&header));
-        let first_data = header.first().map_or(0, ViewRow::line);
         Self {
             title,
             format,
@@ -345,7 +345,7 @@ impl Document {
             frozen: 0,
             // 前書きの行があれば、カーソルはその後ろのデータの 1 行目（本体の「前書きの行の数」番目・OPEN-11・GitHub
             // Issue #273）。表示の先頭は動かさない（前書きも見える）。
-            selection: Selection::at(CellPosition::new(first_data, 0)),
+            selection,
             detail: DetailPane::Open,
             language: Language::Japanese,
             notice: None,
@@ -367,6 +367,7 @@ impl Document {
             detail_scroll: None,
             advances: None,
             rows: RowOrder::whole(),
+            projection: None,
             columns: ColumnOrder::whole(),
             source_width,
             record_reread: false,
@@ -710,7 +711,7 @@ impl Document {
     pub fn cursor_target(&self) -> GoToTarget {
         let cursor = self.selection.cursor();
         GoToTarget::at_cell(
-            self.line_of(cursor.body()),
+            self.original_line(self.line_of(cursor.body())).unwrap_or(0),
             self.source_column(cursor.column()),
         )
     }
@@ -1091,6 +1092,72 @@ impl Document {
         self.arranged_row(cells).to_strings()
     }
 
+    /// 見出しから選んだ条件を、適用中のほかの条件と合わせる。
+    #[must_use]
+    pub fn column_query(&self, input: &str) -> String {
+        self.projection
+            .as_ref()
+            .map_or_else(|| String::from(input), |view| view.combined(input))
+    }
+
+    /// 表示だけの並べ替え・絞り込みが有効か。
+    #[must_use]
+    pub const fn projected(&self) -> bool {
+        self.projection.is_some()
+    }
+
+    /// 表示を切り替える。読み直し前の行や選択を新しい位置に流用しない。
+    pub fn project(
+        &mut self,
+        results: Option<crate::query_results::QueryResults>,
+    ) -> DocumentEffect {
+        self.projection = results;
+        self.others.clear();
+        self.view = TableView::from_rows(0, Vec::new(), None);
+        self.selection = Selection::at(CellPosition::new(0, self.selection.cursor().column()));
+        self.hold = None;
+        self.counted = None;
+        self.cut = None;
+        self.find_area = FindArea::whole();
+        self.finding = None;
+        self.replacing = None;
+        self.notice = None;
+        self.cuts.clear();
+        DocumentEffect::Read { first_body: 0 }
+    }
+
+    fn original_line(&self, line: u64) -> Option<u64> {
+        let Some(view) = &self.projection else {
+            return Some(line);
+        };
+        if self
+            .header_line()
+            .is_some_and(|header| header.contains(line))
+        {
+            return self.file_header()?.first().checked_add(line);
+        }
+        view.original(body_of(line, self.header_line()))
+    }
+
+    fn shown_row(&self, line: u64) -> Option<RowId> {
+        self.rows.row_at(self.original_line(line)?)
+    }
+
+    fn shown_position(&self, row: RowId) -> Option<u64> {
+        let original = self.rows.position_of(row)?;
+        self.visible_line(original)
+    }
+
+    fn visible_line(&self, original: u64) -> Option<u64> {
+        let Some(view) = &self.projection else {
+            return Some(original);
+        };
+        if let Some(header) = self.file_header().filter(|h| h.contains(original)) {
+            return original.checked_sub(header.first());
+        }
+        Some(self.line_of(view.body(original)?))
+    }
+
     /// 本体の `body` 番目の行の、行の並びの位置（読み始める所・前書きと見出しも数える）。
     #[must_use]
     pub fn line_of(&self, body: u64) -> u64 {
@@ -1101,7 +1168,38 @@ impl Document {
     /// 位置の順に `show`・`copy_text`・`count_totals` に渡す・ADR 0027）。
     #[must_use]
     pub fn runs_from(&self, first_line: u64, count: u64) -> Vec<OrderRun> {
-        self.rows.slice(first_line, count)
+        if !self.projected() {
+            return self.rows.slice(first_line, count);
+        }
+        let mut runs = Vec::new();
+        for line in first_line..first_line.saturating_add(count) {
+            let Some(row) = self.shown_row(line) else {
+                break;
+            };
+            Self::push_row(&mut runs, row);
+        }
+        runs
+    }
+
+    fn push_row(runs: &mut Vec<OrderRun>, row: RowId) {
+        match row {
+            RowId::Source(record) => {
+                if let Some(OrderRun::Source {
+                    first,
+                    count: Some(length),
+                }) = runs.last_mut()
+                    && first.saturating_add(*length) == record
+                {
+                    *length = length.saturating_add(1);
+                    return;
+                }
+                runs.push(OrderRun::Source {
+                    first: record,
+                    count: Some(1),
+                });
+            }
+            RowId::Added(id) => runs.push(OrderRun::Added(alloc::vec![id])),
+        }
     }
 
     /// 位置 `first_line` から読んだ行 `rows` に差し替える（動いた先）。見出しは除き、列が増えていればその列の幅だけを足す。
@@ -1113,7 +1211,7 @@ impl Document {
             .into_iter()
             .zip(first_line..)
             .map(|(cells, line)| {
-                let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
+                let row = self.shown_row(line).unwrap_or(RowId::Source(line));
                 match row {
                     RowId::Source(_) => ViewRow::from_values(line, self.arranged_owned(cells)),
                     RowId::Added(_) => {
@@ -1125,6 +1223,7 @@ impl Document {
                     }
                 }
                 .with_row(row)
+                .numbered(self.original_line(line).unwrap_or(line))
             })
             .collect();
         let view = TableView::from_rows(first_line, shown, self.header_line());
@@ -1213,6 +1312,19 @@ impl Document {
     /// コピーなら選択の行を読ませる（大きすぎれば知らせるだけ）。前の知らせは消す。
     pub fn apply(&mut self, intent: Intent, window: WindowView) -> DocumentEffect {
         self.window = Some(window);
+        if self.projected()
+            && matches!(
+                intent,
+                Intent::InsertRows(_)
+                    | Intent::RemoveRows
+                    | Intent::RemoveHere
+                    | Intent::InsertHere
+                    | Intent::InsertColumns(_)
+                    | Intent::RemoveColumns
+            )
+        {
+            return DocumentEffect::Stay;
+        }
         // 読み直し（合成ルートが受ける）のほかの操作が来たら、捨てて読み直す問いはやめる。
         self.outside.disarm();
         if let Some(effect) = self.outside_intent(intent, window) {
@@ -1549,6 +1661,9 @@ impl Document {
     fn cancel_effect(&mut self, window: WindowView) -> Option<DocumentEffect> {
         if let Some(effect) = self.cancel_drag(window) {
             return Some(effect);
+        }
+        if self.projected() && self.editor.is_none() {
+            return Some(self.project(None));
         }
         if let SelectionTotals::Counting(_) = self.totals {
             return Some(DocumentEffect::StopTotals);
@@ -1912,7 +2027,7 @@ impl Document {
         column: usize,
         mode: EditMode,
     ) -> bool {
-        let position = self.rows.position_of(row).unwrap_or(line);
+        let position = self.shown_position(row).unwrap_or(line);
         if self.header_is_cut(row) || self.cuts.iter().any(|cut| cut.record() == position) {
             self.notice = Some(Notice::EditCut);
             return false;
@@ -2206,6 +2321,13 @@ impl Document {
             return None;
         }
         let (known, exact) = self.known_body_rows();
+        if self.projected()
+            && (plan.bottom() >= known
+                || plan.left().saturating_add(plan.columns()) > self.widths.columns().len())
+        {
+            self.notice = Some(Notice::Paste(PasteNotice::TooLarge));
+            return None;
+        }
         if !exact && plan.bottom() >= known {
             self.notice = Some(Notice::Paste(PasteNotice::AwaitIndex));
             return None;
@@ -2215,6 +2337,9 @@ impl Document {
 
     /// 本体の行の数と、それが表の全部か（索引を作り終えていれば全部・そうでなければ今読める所までで、その先にもあり得る）。
     fn known_body_rows(&self) -> (u64, bool) {
+        if let Some(view) = &self.projection {
+            return (view.len(), true);
+        }
         if let Some(records) = self.records() {
             return (self.body_lines(records), true);
         }
@@ -2352,7 +2477,7 @@ impl Document {
             .take(usize::try_from(plan.rows()).unwrap_or(usize::MAX))
             .map(|(cells, body)| {
                 let line = self.line_of(body);
-                let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
+                let row = self.shown_row(line).unwrap_or(RowId::Source(line));
                 (row, cells)
             })
             .collect()
@@ -2619,13 +2744,22 @@ impl Document {
             .collect();
         // 行は、今の行の並びの区間（行の同一性）に直して限る。行の数は、行の並びの位置で数える（範囲が見出しの行を
         // またぐと、本体の番目の差では後ろが足りなくなる・GitHub Issue #526）。
+        let scope = FindScope::new(query, columns, self.edits.clone()).within(self.find_columns());
+        if let Some(view) = &self.projection {
+            let (first, last) = self.find_rows().unwrap_or((0, self.last_body()));
+            let positions = (first..last.saturating_add(1).min(view.len()))
+                .filter_map(|body| {
+                    let line = self.line_of(body);
+                    Some((self.shown_row(line)?, line))
+                })
+                .collect();
+            return scope.projected(positions);
+        }
         let rows = self.find_rows().map(|(first, last)| {
             let (from, to) = (self.line_of(first), self.line_of(last));
             self.runs_from(from, to.saturating_sub(from).saturating_add(1))
         });
-        FindScope::new(query, columns, self.edits.clone())
-            .within(self.find_columns())
-            .rows(rows)
+        scope.rows(rows)
     }
 
     /// 検索か置換の欄を開くとき：列全体を選んでいれば、照らす列をその列に限り、欄に出す名札（「範囲: 販売価格」）を返す
@@ -3193,8 +3327,17 @@ impl Document {
     fn find_pass(&self, run: &FindRun) -> FindPass {
         let (line, column) = run.start();
         let records = self.records();
+        if run.scope().has_projection() {
+            let at = (!run.wrapped()).then_some((line, column));
+            let bound = if run.forward() {
+                FindBound::After(at)
+            } else {
+                FindBound::Before(at)
+            };
+            return FindPass::new(0, records.unwrap_or(u64::MAX), bound);
+        }
         let rest = |first: u64| records.map_or(u64::MAX, |total| total.saturating_sub(first));
-        let here = match self.rows.row_at(line) {
+        let here = match self.shown_row(line) {
             Some(RowId::Source(record)) => Some(record),
             Some(RowId::Added(_)) | None => None,
         };
@@ -3326,13 +3469,15 @@ impl Document {
 
     /// 足した行（位置と通し番号）。
     fn added_rows(&self) -> Vec<(u64, u64)> {
-        self.positioned_runs()
+        let added = self
+            .positioned_runs()
             .into_iter()
             .flat_map(|(start, _, run)| match run {
                 OrderRun::Added(ids) => ids.iter().zip(start..).map(|(&id, at)| (at, id)).collect(),
                 OrderRun::Source { .. } => Vec::new(),
             })
-            .collect()
+            .filter_map(|(at, id)| Some((self.visible_line(at)?, id)));
+        added.collect()
     }
 
     /// 今の1回分で照らす追加行の表示位置・列範囲を背景処理へ渡す。
@@ -3532,6 +3677,9 @@ impl Document {
 
     /// 元の行を読む前に、変更を失わない条件を確かめて原本のレコード番号を返す。
     pub fn record_edit_target(&mut self) -> Option<u64> {
+        if self.projected() {
+            return None;
+        }
         if self.writing.is_some() || self.closing != CloseState::Open || self.refuses_change() {
             return None;
         }
@@ -3541,7 +3689,7 @@ impl Document {
         }
         self.commit_edit();
         let line = self.line_of(self.selection.cursor().body());
-        let Some(RowId::Source(record)) = self.rows.row_at(line) else {
+        let Some(RowId::Source(record)) = self.shown_row(line) else {
             self.notice = Some(Notice::Record(RecordNotice::NoSource));
             return None;
         };
@@ -3639,6 +3787,18 @@ impl Document {
             return DocumentEffect::Stay;
         }
         self.commit_edit();
+        let reset = self.projected() && self.history.changes_order_next(redo);
+        if reset {
+            let _read = self.project(None);
+        }
+        let effect = self.apply_history(redo, window);
+        if reset && effect == DocumentEffect::Stay {
+            return DocumentEffect::Read { first_body: 0 };
+        }
+        effect
+    }
+
+    fn apply_history(&mut self, redo: bool, window: WindowView) -> DocumentEffect {
         let step = if redo {
             self.history
                 .redo((&mut self.edits, &mut self.rows, &mut self.columns))
@@ -3718,7 +3878,7 @@ impl Document {
             .iter()
             .flat_map(|step| step.cell_changes())
             .filter_map(|change| {
-                let line = self.rows.position_of(change.row())?;
+                let line = self.shown_position(change.row())?;
                 let column = self.columns.position_of(change.column())?;
                 Some(((line, column), (change.row(), change.column())))
             })
@@ -3974,6 +4134,9 @@ impl Document {
     /// すべて。直していれば確定する。読み取り専用・保存の途中・閉じる問いの間・ファイルの終わりまでの選択で索引の前・
     /// コピーの上限を超える行なら、知らせて `None`。
     pub fn duplicate_rows_request(&mut self) -> Option<(u64, u64)> {
+        if self.projected() {
+            return None;
+        }
         if !self.may_duplicate() {
             return None;
         }
@@ -3996,6 +4159,9 @@ impl Document {
     /// 足した列に行ごとの書き換えとして値を書くので、索引を作り終えてから、行の数はコピーの上限まで。表示の上で入れ替えた
     /// 列が離れていれば足し消しと同じく断る。直していれば確定する。断るときは知らせて `None`。
     pub fn duplicate_columns_request(&mut self) -> Option<(u64, u64)> {
+        if self.projected() {
+            return None;
+        }
         if !self.may_duplicate() {
             return None;
         }
@@ -4077,6 +4243,9 @@ impl Document {
     /// 列の分割（パレット・ADR 0037 の決定 1）の前に、合成ルートに読ませる行。断り方は列の複製と同じで、加えて、分ける
     /// のは 1 列だけ。断るときは知らせて `None`。
     pub fn split_column_request(&mut self) -> Option<(u64, u64)> {
+        if self.projected() {
+            return None;
+        }
         let request = self.duplicate_columns_request()?;
         if !matches!(self.chosen_columns(), Some((_, _, 1))) {
             self.notice = Some(Notice::Columns(ColumnsNotice::SplitNeedsOne));
@@ -4088,6 +4257,9 @@ impl Document {
     /// 列の結合（パレット・ADR 0037 の決定 4）の前に、合成ルートに読ませる行。断り方は列の複製と同じで、加えて、つなぐ
     /// のは続いた 2 列以上。断るときは知らせて `None`。
     pub fn join_columns_request(&mut self) -> Option<(u64, u64)> {
+        if self.projected() {
+            return None;
+        }
         let request = self.duplicate_columns_request()?;
         if !matches!(self.chosen_columns(), Some((_, _, count)) if count >= 2) {
             self.notice = Some(Notice::Columns(ColumnsNotice::JoinNeedsTwo));
@@ -4137,7 +4309,7 @@ impl Document {
             .iter()
             .zip(first_line..)
             .map(|(cells, line)| {
-                let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
+                let row = self.shown_row(line).unwrap_or(RowId::Source(line));
                 let value = self.overlaid_cell(row, column, self.source_cell(column, cells));
                 match header {
                     Some(header) if header.contains(line) => Vec::from([String::from(value)]),
@@ -4245,7 +4417,7 @@ impl Document {
         cells: &'cell CellRow,
         columns: core::ops::RangeInclusive<usize>,
     ) -> Vec<Option<&'cell str>> {
-        let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
+        let row = self.shown_row(line).unwrap_or(RowId::Source(line));
         let width = if self.columns.is_whole() {
             cells.len()
         } else {
@@ -4452,7 +4624,7 @@ impl Document {
             return DocumentEffect::Stay;
         }
         let (Some(line), Some(source)) =
-            (self.rows.position_of(row), self.columns.position_of(column))
+            (self.shown_position(row), self.columns.position_of(column))
         else {
             return DocumentEffect::Stay;
         };
@@ -5560,7 +5732,9 @@ impl Document {
     /// 飛ぶ先 `target` のセルを選び、見えるように表示を動かした先の縦の表示の先頭を返す（1 画面 `page` 行・Issue #54）。
     /// レコードの番号は本体の行に写す（見出しのレコードならその次の行）。行の数より先なら最後の行。列が無ければ今の列。
     fn jump(&mut self, target: GoToTarget, page: u64, window: WindowView) -> u64 {
-        let line = target.record();
+        let Some(line) = self.visible_line(target.record()) else {
+            return self.view.first_body();
+        };
         let body = body_of(line, self.header_line()).min(self.last_body());
         let last_column = self.widths.columns().len().saturating_sub(1);
         let column = target
@@ -5739,6 +5913,9 @@ impl Document {
         before: u64,
         window: WindowView,
     ) -> DocumentEffect {
+        if self.projected() {
+            return DocumentEffect::Stay;
+        }
         let (start, end) = (*block.start(), *block.end());
         if (start..=end.saturating_add(1)).contains(&before) || end == TO_END {
             return DocumentEffect::Stay;
@@ -5918,6 +6095,31 @@ impl Document {
             ),
             color: palette.cursor(),
         })
+    }
+
+    /// 見出し末尾のメニューを押した列を、表の列番号（1 始まり）で返す。
+    #[must_use]
+    pub fn query_column_at(&self, at: PixelPoint, window: WindowView) -> Option<usize> {
+        if self.editor.is_some() || self.writing.is_some() || self.outside().is_some() {
+            return None;
+        }
+        let LineHit::Column(column) = self.line_at(at, window)? else {
+            return None;
+        };
+        let metrics = window.content_metrics();
+        let rect = self
+            .layout(self.first_column, metrics)
+            .cell_rect(0, column)?;
+        let x = at.x().checked_sub(self.bars(window).body().origin().x())?;
+        let left = crate::column_menu::button_left(rect, metrics)?;
+        let end = rect
+            .origin()
+            .x()
+            .saturating_add(rect.size().width())
+            .saturating_sub(metrics.px(4));
+        (left..end)
+            .contains(&x)
+            .then(|| self.source_column(column).saturating_add(1))
     }
 
     /// 窓の中の `at` が、行番号（本体の行）・見出しか列の番号（列）・左上の角のどれか。
@@ -6303,6 +6505,9 @@ impl Document {
     /// 本体の行の数。索引を作り終えていればその数、作っている間は読んだバイトの割合からの見積もり
     /// （見えている行より少なくはしない）。
     fn row_total(&self) -> u64 {
+        if let Some(view) = &self.projection {
+            return view.len();
+        }
         let seen = self
             .view
             .first_body()
@@ -6598,7 +6803,7 @@ impl Document {
     ) -> Option<ClipboardText> {
         let cell = |&(cells, body_row): &(&'cells CellRow, u64), table| {
             let line = self.line_of(body_row);
-            let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
+            let row = self.shown_row(line).unwrap_or(RowId::Source(line));
             let source = self.source_cell(table, cells);
             self.overlaid_cell(row, table, source)
         };
@@ -6628,7 +6833,7 @@ impl Document {
             .zip(top..=bottom)
             .flat_map(|(cells, body)| {
                 let line = self.line_of(body);
-                let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
+                let row = self.shown_row(line).unwrap_or(RowId::Source(line));
                 tables
                     .iter()
                     .filter_map(|&table| self.cleared_cell((row, table), cells))
@@ -6709,7 +6914,7 @@ impl Document {
         if last.saturating_sub(first) >= MAX_TOTAL_ROWS {
             // 🔴 裏の集計は原本の連続したレコードを数える。行を足し消しした後は、位置とレコードがずれるので出さない
             // （保存すれば数えられる・ADR 0027）。
-            if !self.rows.is_whole() || !self.columns.is_whole() {
+            if self.projected() || !self.rows.is_whole() || !self.columns.is_whole() {
                 self.totals = SelectionTotals::Failed;
                 return TotalsRequest::Settled;
             }
@@ -6741,7 +6946,7 @@ impl Document {
                 continue;
             };
             let source = matches!(
-                self.rows.row_at(self.line_of(body)),
+                self.shown_row(self.line_of(body)),
                 None | Some(RowId::Source(_))
             );
             if let Some(expected) = expected.filter(|_| source) {
@@ -6844,7 +7049,7 @@ impl Document {
         rows.iter()
             .zip(first_record..)
             .map(|(cells, line)| {
-                let row = self.rows.row_at(line).unwrap_or(RowId::Source(line));
+                let row = self.shown_row(line).unwrap_or(RowId::Source(line));
                 let cells = self.arranged(cells);
                 (0..cells.len().max(width))
                     .map(|column| {
@@ -7051,6 +7256,17 @@ impl Document {
     /// 見出しの行の、行の並びの位置の範囲（前書きの行を足し消しすると動く。見出しの行の間には足せないので続いている）。
     #[must_use]
     pub fn header_line(&self) -> Option<HeaderRows> {
+        let header = self.file_header()?;
+        if self.projected() {
+            header.at(0)
+        } else {
+            Some(header)
+        }
+    }
+
+    /// 保存する表での見出しの範囲。
+    #[must_use]
+    pub fn file_header(&self) -> Option<HeaderRows> {
         let header = self.header_record()?;
         header.at(self.rows.position_of(RowId::Source(header.first()))?)
     }
@@ -7067,7 +7283,10 @@ impl Document {
 
     /// 原本のレコードの数 `records` のときの、本体の行の数（行の並びの行の数から見出しを除く）。
     fn body_lines(&self, records: u64) -> u64 {
-        body_count(self.rows.len(records), self.header_line())
+        self.projection.as_ref().map_or_else(
+            || body_count(self.rows.len(records), self.header_line()),
+            crate::query_results::QueryResults::len,
+        )
     }
 
     /// 索引を作り終えていれば、レコードの数。
@@ -7285,7 +7504,7 @@ impl Document {
                 .map(|cells| (cells, expected))
         });
         let place = DetailPlace::new(
-            self.line_of(cursor.body()),
+            self.original_line(self.line_of(cursor.body())).unwrap_or(0),
             self.source_column(cursor.column()),
             name.as_deref(),
         )
@@ -7357,6 +7576,22 @@ impl Document {
 
     /// 状態の行の左の文言。索引の状態 · 読み方 · 列の数 · カーソルの位置（VIEW-13）。
     fn status(&self) -> String {
+        if let Some(view) = &self.projection {
+            let count = view.len();
+            let unreadable = view.unreadable();
+            let warning = if unreadable == 0 {
+                String::new()
+            } else {
+                format!("   ·   ⚠ {unreadable}")
+            };
+            let cursor = self.selection.cursor();
+            let position = view
+                .original(cursor.body())
+                .map_or_else(String::new, |line| {
+                    cursor_status(self.language, line, self.source_column(cursor.column()))
+                });
+            return format!("⇅  {count}{warning}   ·   Esc ↶   ·   {position}");
+        }
         let cursor = self.selection.cursor();
         format!(
             // 壊れた行の数は行の数のすぐ後ろ（狭い窓で後ろの項目から落としても残す・GitHub Issue #409）。
@@ -7376,7 +7611,7 @@ impl Document {
             ),
             cursor_status(
                 self.language,
-                self.line_of(cursor.body()),
+                self.original_line(self.line_of(cursor.body())).unwrap_or(0),
                 self.source_column(cursor.column())
             )
         )
@@ -7557,6 +7792,7 @@ impl Document {
             .with_cut(self.live_cut())
             .with_drop(drop)
             .with_order(&self.order)
+            .with_projection(self.projection.as_ref())
             .with_column_ids(&ids)
             .with_edits(&self.edits)
             .with_editing(editing.as_ref())
@@ -7737,6 +7973,12 @@ fn measured_columns(advances: &CharAdvances, value: &str, half: u32) -> u32 {
 }
 
 /// 最初に読んだ見出しと本文から、列の幅を決める。
+fn initial_shape(header: &[ViewRow], rows: &[CellRow]) -> (usize, Selection) {
+    let width = rows.iter().map(CellRow::len).max().unwrap_or(0);
+    let first = header.first().map_or(0, ViewRow::line);
+    (width, Selection::at(CellPosition::new(first, 0)))
+}
+
 fn initial_widths(header: &[ViewRow], view: &TableView) -> ColumnWidths {
     let mut widths = ColumnWidths::fit(&[]);
     let shown: Vec<&ViewRow> = header.iter().chain(view.rows()).collect();

@@ -1,68 +1,74 @@
-//! 並べ替えと絞り込みの結果。パレットには 1 ページだけを渡す。
-use crate::go_to_target::GoToTarget;
+//! 保存順の位置を表示順に持つ。見出しは固定領域に置き、位置の列には含めない。
 use alloc::string::String;
 use alloc::vec::Vec;
 
-const PAGE: usize = 100;
-
-/// 元の位置と表示文。ページの端では前後のページも選べる。
+/// 照合した時点の行の位置。セルを直しても再実行まで動かさない（ADR 0040）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryResults {
-    rows: Vec<(u64, String)>,
+    input: String,
+    positions: Vec<u64>,
     unreadable: u64,
-    first: usize,
 }
 
 impl QueryResults {
-    pub(crate) fn new(rows: Vec<(u64, String)>, unreadable: u64) -> Self {
+    pub(crate) fn new(input: String, positions: Vec<u64>, unreadable: u64) -> Self {
         Self {
-            rows,
+            input,
+            positions,
             unreadable,
-            first: 0,
         }
     }
 
-    pub(crate) fn summary(&self) -> String {
-        let count = self.rows.len();
-        if self.unreadable == 0 {
-            alloc::format!("{count}")
-        } else {
-            alloc::format!("{count}  ⚠ {}", self.unreadable)
+    /// 見出しで選んだ並べ方は既存の並べ方を、絞り込みは同じ列の条件を置き換える。
+    pub(crate) fn combined(&self, command: &str) -> String {
+        let mut input = String::from(command);
+        let filter = command
+            .strip_prefix(":filter ")
+            .and_then(|part| part.split_once(' '));
+        for clause in self.clauses() {
+            let keep = match filter {
+                Some((column, _)) => clause
+                    .strip_prefix("filter ")
+                    .is_none_or(|part| part.split(' ').next() != Some(column)),
+                None => !clause.starts_with("sort "),
+            };
+            if keep {
+                input.push_str("; ");
+                input.push_str(clause);
+            }
         }
+        input
     }
 
-    pub(crate) fn lines(&self) -> Vec<String> {
-        let mut lines = Vec::new();
-        if self.first > 0 {
-            lines.push(String::from("◀ …"));
-        }
-        lines.extend(
-            self.rows
-                .iter()
-                .skip(self.first)
-                .take(PAGE)
-                .map(|(_, label)| label.clone()),
-        );
-        if self.first.saturating_add(PAGE) < self.rows.len() {
-            lines.push(String::from("… ▶"));
-        }
-        if lines.is_empty() {
-            lines.push(String::from("∅"));
-        }
-        lines
+    fn clauses(&self) -> impl Iterator<Item = &str> {
+        self.input
+            .trim_start_matches(':')
+            .split(';')
+            .map(str::trim_start)
     }
 
-    pub(crate) fn choose(&mut self, index: usize) -> Option<GoToTarget> {
-        let Some(offset) = index.checked_sub(usize::from(self.first > 0)) else {
-            self.first = self.first.saturating_sub(PAGE);
-            return None;
-        };
-        let position = self.first.checked_add(offset)?;
-        let (line, _) = self.rows.get(position)?;
-        if offset == PAGE {
-            self.first = position;
-            return None;
-        }
-        Some(GoToTarget::at_record(*line))
+    pub(crate) fn direction(&self, column: usize) -> Option<bool> {
+        self.clauses().find_map(|clause| {
+            let mut parts = clause.strip_prefix("sort ")?.split(' ');
+            let index = parts.next()?.parse::<usize>().ok()?.checked_sub(1)?;
+            (index == column).then(|| clause.ends_with(" desc"))
+        })
+    }
+
+    pub(crate) fn len(&self) -> u64 {
+        u64::try_from(self.positions.len()).unwrap_or(u64::MAX)
+    }
+
+    pub(crate) fn original(&self, body: u64) -> Option<u64> {
+        self.positions.get(usize::try_from(body).ok()?).copied()
+    }
+
+    pub(crate) fn body(&self, original: u64) -> Option<u64> {
+        let index = self.positions.iter().position(|&line| line == original)?;
+        u64::try_from(index).ok()
+    }
+
+    pub(crate) fn unreadable(&self) -> u64 {
+        self.unreadable
     }
 }

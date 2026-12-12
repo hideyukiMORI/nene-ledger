@@ -13,6 +13,7 @@ use crate::cell_row::CellRow;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ViewRow {
     line: u64,
+    number: u64,
     row: RowId,
     values: CellRow,
     shown: Option<CellRow>,
@@ -32,10 +33,19 @@ impl ViewRow {
         let shown = (!values.iter().all(is_single_line)).then(|| values.mapped(push_single_line));
         Self {
             line,
+            number: line,
             row: RowId::Source(line),
             values,
             shown,
         }
+    }
+
+    pub(crate) fn numbered(self, number: u64) -> Self {
+        Self { number, ..self }
+    }
+
+    pub(crate) fn number(&self) -> u64 {
+        self.number
     }
 
     /// 行の同一性を `row` にした行。
