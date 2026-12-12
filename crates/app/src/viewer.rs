@@ -2348,8 +2348,9 @@ impl Session for Viewer {
         if self.startup.is_some() {
             return;
         }
-        // パレットの欄は英字とローマ字で絞るので、確定前の文字列は描かない（確定は 1 字ずつ渡す）。
-        if self.palette.is_none() {
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut().compose(preedit);
+        } else {
             self.document.compose(preedit);
         }
     }
@@ -2403,19 +2404,27 @@ impl Session for Viewer {
         }
     }
 
-    fn composition_area(&self, view: WindowView) -> Option<PixelRect> {
+    fn composition_area(
+        &self,
+        view: WindowView,
+        measure: &dyn Fn(&str) -> Option<u32>,
+    ) -> Option<PixelRect> {
         if self.startup.is_some() {
             return None;
         }
-        self.palette
-            .is_none()
-            .then(|| self.document.composition_area(view))
-            .flatten()
+        if let Some(open) = &self.palette {
+            return open.state().input_area(view, open.colors(), measure);
+        }
+        self.document.composition_area(view)
     }
 
-    fn typing_area(&self, view: WindowView) -> Option<PixelRect> {
+    fn typing_area(
+        &self,
+        view: WindowView,
+        measure: &dyn Fn(&str) -> Option<u32>,
+    ) -> Option<PixelRect> {
         if self.startup.is_some() || self.palette.is_some() {
-            return None;
+            return self.composition_area(view, measure);
         }
         self.document.typing_area(view)
     }
@@ -2578,7 +2587,7 @@ mod tests {
         assert!(!viewer.document.has_unsaved());
         assert!(viewer.document.edits().is_empty());
         assert!(viewer.saving.is_none() && viewer.active_save.is_none());
-        assert!(viewer.composition_area(window()).is_none());
+        assert!(viewer.composition_area(window(), &|_| None).is_none());
         viewer.refresh(window());
         assert!(viewer.startup.is_some());
         assert!(!matches!(
@@ -3839,6 +3848,36 @@ mod tests {
         drop(reader);
         std::fs::remove_file(parked).unwrap();
     }
+    #[test]
+    fn ime_palette_tracks_preedit_and_commits_once() {
+        let path = fixture("ime-palette", b"name\nTokyo\n");
+        let mut viewer = edited_viewer(&path);
+        let view = window();
+        let measure = |text: &str| Some(u32::try_from(text.chars().count()).unwrap() * 16);
+        viewer.intent(Intent::OpenPalette, view);
+        let start = viewer.composition_area(view, &measure).unwrap();
+        viewer.compose(Some(Preedit::new("とう", 2)), view);
+        let active = viewer.typing_area(view, &measure).unwrap();
+        assert_eq!(active.origin().x(), start.origin().x() + 32);
+        assert_eq!(viewer.composition_area(view, &measure), Some(active));
+        assert_eq!(viewer.palette.as_ref().unwrap().state().query(), "");
+        viewer.commit_text("東", view);
+        viewer.compose(None, view);
+        assert_eq!(viewer.palette.as_ref().unwrap().state().query(), "東");
+        assert_eq!(
+            viewer
+                .composition_area(view, &measure)
+                .unwrap()
+                .origin()
+                .x(),
+            start.origin().x() + 16
+        );
+        viewer.intent(Intent::Cancel, view);
+        assert!(viewer.composition_area(view, &measure).is_none());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     fn query_table(viewer: &mut Viewer, query: &str) {
         viewer.intent(Intent::OpenPalette, window());
         viewer.commit_text(query, window());

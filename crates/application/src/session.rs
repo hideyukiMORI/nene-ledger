@@ -66,12 +66,12 @@ pub trait Session {
     /// した）。どれも新しい窓で開く（施主の判断・GitHub Issue #243）。
     fn open_files(&mut self, paths: &[String]);
 
-    /// IME の候補の窓を置く所（編集中のセルの、窓の中の矩形）。無ければ `None`（UI は動かさない）。
-    fn composition_area(&self, view: WindowView) -> Option<PixelRect>;
+    /// IME の候補の窓を置く所（入力中の欄またはセルの窓内矩形）。無ければ `None`（UI は動かさない）。
+    fn composition_area(&self, view: WindowView, measure: TextMeasure<'_>) -> Option<PixelRect>;
 
-    /// 字を打ち始めるセルの、窓の中の矩形（編集中ならそのセル、そうでなければカーソルのセル）。無ければ `None`。
+    /// 字を打ち始める欄またはセルの窓内矩形（編集中ならそのセル、そうでなければカーソルのセル）。無ければ `None`。
     /// 確定前の文字列を自分の窓に出す入力メソッドに、出す所を先に知らせる（X11 の XIM・GitHub Issue #749）。
-    fn typing_area(&self, view: WindowView) -> Option<PixelRect>;
+    fn typing_area(&self, view: WindowView, measure: TextMeasure<'_>) -> Option<PixelRect>;
 
     /// 指がボタンを押さずに中身の `at` へ動いた（`None` は中身の外）。見た目が変わるなら `true`（描き直す）。
     fn hover(&mut self, at: Option<PixelPoint>, view: WindowView) -> bool;

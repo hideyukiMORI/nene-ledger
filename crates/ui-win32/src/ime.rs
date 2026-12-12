@@ -1,5 +1,5 @@
 //! IME（IMM32）との対話（FR-020・ADR 0026 の決定 4）。`WM_IME_COMPOSITION` で確定した文字列と確定前の文字列を読み、
-//! 候補の窓を編集中のセルの左下に置く。確定前の文字列はセルの中に自分で描くので、IME の組み立ての窓は出させない
+//! 候補の窓を入力位置の下に置く。確定前の文字列はセルの中に自分で描くので、IME の組み立ての窓は出させない
 //! （`WM_IME_SETCONTEXT`）。出発点は `NeNeDocket` の同じ名の部品（ADR 0020・施主の実機で確かめた）。
 
 use core::ffi::c_void;
@@ -48,7 +48,7 @@ pub(crate) fn read_composition(window: HWND, lparam: LPARAM) -> (Option<String>,
     .unwrap_or((None, Preedit::new("", 0)))
 }
 
-/// 候補の窓をセルの下に、組み立ての窓（出さないが位置は要る）をセルの左上に置く。
+/// 候補の窓を入力位置の下に、組み立ての窓（出さないが位置は要る）を入力位置の左上に置く。
 #[expect(
     unsafe_code,
     reason = "RS-010: IMM32 の ImmSetCompositionWindow / ImmSetCandidateWindow を呼ぶ（ADR 0002 の 4）"

@@ -202,9 +202,13 @@ impl<'session> WindowState<'session> {
         self.invalidate();
     }
 
-    /// IME の候補の窓を置く所（編集中のセルの、窓の中の矩形）。
+    /// IME の候補の窓を置く所（入力中の欄またはセルの窓内矩形）。
     pub(crate) fn composition_area(&self) -> Option<PixelRect> {
-        self.session.composition_area(self.view())
+        self.session.composition_area(self.view(), &|text| {
+            self.pen
+                .as_ref()?
+                .chrome_width(text, self.metrics.0.scale())
+        })
     }
 
     /// 閉じるよう求められた（`WM_CLOSE`）。すぐ閉じてよければ `true`。だめなら尋ねる画面を描き直す（ADR 0026）。
