@@ -232,6 +232,9 @@ impl<'state> PalettePainter<'state> {
     /// 置換の段は欄を 2 つ縦に並べ、左に名札（「探す」「置換後」）を付け、打っている欄だけ下辺を強調の色にして入力の印を
     /// 置く（GitHub Issue #287）。全部選んだ探す欄は、字の後ろを選択の色で塗る。
     fn field_prompt(&self, mode: PaletteMode) -> &'static str {
+        if let Some(prompt) = self.palette.practice_prompt() {
+            return prompt;
+        }
         if let Some(prompt) = self.palette.column_prompt() {
             prompt
         } else {
@@ -464,6 +467,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
+            | PaletteMode::VimHelp
             | PaletteMode::SaveAs { .. } => None,
             PaletteMode::Commands => Some(CommandId::ALL.len()),
             PaletteMode::Keys => Some(key_list(self.palette.language(), "").len()),
@@ -595,7 +599,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::Export { .. }
             | PaletteMode::Columns { .. }
             | PaletteMode::SaveAs { .. } => row(PaletteRowWord::Command),
-            PaletteMode::Keys => row(PaletteRowWord::Key),
+            PaletteMode::VimHelp | PaletteMode::Keys => row(PaletteRowWord::Key),
             PaletteMode::About => row(PaletteRowWord::Line),
             PaletteMode::Problems { .. } => row(PaletteRowWord::Kind),
             PaletteMode::EncodingIssues => row(PaletteRowWord::Problem),
@@ -891,6 +895,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::GoTo
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::About
             | PaletteMode::Themes { .. }
@@ -959,6 +964,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::GoTo
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
@@ -991,6 +997,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::GoTo
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
@@ -1017,6 +1024,16 @@ impl<'state> PalettePainter<'state> {
     /// 候補の 1 行。選んでいれば選択の色で塗り、左に強調の色の帯（色だけに頼らない）。
     fn row(&mut self, slot: usize, item: PaletteItem, detail: DetailPane) {
         let row = self.layout.row(slot);
+        if let PaletteItem::Preview(index) = item
+            && self.palette.mode() == PaletteMode::VimHelp
+        {
+            if self.palette.guide_highlight(index) {
+                self.mark_selected(row);
+            }
+            let left = row.origin().x().saturating_add(self.px(TEXT_INSET));
+            self.row_label(row, left, self.palette.guide_text(index));
+            return;
+        }
         if let PaletteItem::Heading(heading) = item {
             self.heading_row(row, heading);
             return;
@@ -1138,6 +1155,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteMode::GoTo
             | PaletteMode::Find
             | PaletteMode::Replace { .. }
+            | PaletteMode::VimHelp
             | PaletteMode::Keys
             | PaletteMode::EncodingIssues
             | PaletteMode::Problems { .. }
@@ -1407,6 +1425,12 @@ const fn placeholder(language: Language, mode: PaletteMode) -> &'static str {
         },
         PaletteMode::Export { .. } => PaletteFieldWord::Export,
         PaletteMode::Columns { task } => return task.placeholder(language),
+        PaletteMode::VimHelp => {
+            return crate::vim_help::label(
+                language,
+                nene_ledger_core::vim_help_word::VimHelpWord::Search,
+            );
+        }
         PaletteMode::Keys => PaletteFieldWord::Keys,
         PaletteMode::About => PaletteFieldWord::About,
         PaletteMode::Problems { .. } => PaletteFieldWord::Problems,
@@ -1547,7 +1571,7 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Open);
         let shown = texts(&commands);
         assert!(shown.contains(&"したいことを打って探す（例: 保存・置換・文字化け）"));
-        assert!(shown.contains(&"60 / 60"));
+        assert!(shown.contains(&"61 / 61"));
         // 空の一覧は見出しから：よく使う（開く・保存・探す・置換・元に戻す）と、その下の分類（GitHub Issue #420）。
         assert!(shown.contains(&"よく使う") && shown.contains(&"ファイル"));
         assert!(shown.contains(&"ファイルを開く…") && shown.contains(&"Ctrl+O"));
@@ -1633,7 +1657,7 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let shown = texts(&commands);
         assert!(shown.contains(&"「xyz」に合う操作はありません"));
-        assert!(shown.contains(&"0 / 60") && shown.contains(&"xyz"));
+        assert!(shown.contains(&"0 / 61") && shown.contains(&"xyz"));
         assert!(fills(&commands, colors().selection()).is_empty());
     }
 

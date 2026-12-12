@@ -5,11 +5,13 @@
 pub enum HelpCommandWord {
     /// 「キーの一覧を見る…」。
     ShowKeys,
+    /// Vim の操作ガイドと練習。
+    VimHelp,
     /// 「このアプリについて…」。
     ShowAbout,
 }
 
 impl HelpCommandWord {
     /// 全部の語。
-    pub const ALL: [Self; 2] = [Self::ShowKeys, Self::ShowAbout];
+    pub const ALL: [Self; 3] = [Self::ShowKeys, Self::VimHelp, Self::ShowAbout];
 }

@@ -144,6 +144,8 @@ pub enum CommandId {
     TrimExtraCells,
     /// キーの一覧を見る（2 段目・Issue #63）。
     ShowKeys,
+    /// Vim 操作ガイド・練習。
+    VimHelp,
     /// このアプリについて（版・著作権・ライセンス・2 段目・ADR 0032）。
     ShowAbout,
     /// 構造上の問題を種類ごとに一覧する（ADR 0038）。
@@ -178,7 +180,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 ];
 
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
-const WORDS: [(CommandId, CommandWord); 59] = [
+const WORDS: [(CommandId, CommandWord); 60] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -390,6 +392,10 @@ const WORDS: [(CommandId, CommandWord); 59] = [
         CommandWord::View(ViewCommandWord::ChooseLanguage),
     ),
     (
+        CommandId::VimHelp,
+        CommandWord::Help(HelpCommandWord::VimHelp),
+    ),
+    (
         CommandId::ShowKeys,
         CommandWord::Help(HelpCommandWord::ShowKeys),
     ),
@@ -400,6 +406,44 @@ const WORDS: [(CommandId, CommandWord); 59] = [
 ];
 
 impl CommandId {
+    fn edge_key(self) -> &'static str {
+        if self == Self::Top {
+            "Ctrl+Home"
+        } else {
+            "Ctrl+End"
+        }
+    }
+
+    fn help_aliases(self) -> &'static [&'static str] {
+        if self == Self::VimHelp {
+            &["ヘルプ", "チュートリアル", "マニュアル", "使い方", "ビム"]
+        } else if self == Self::ShowKeys {
+            &["ショートカット", "キーボード", "ヘルプ"]
+        } else {
+            &["バージョン", "ライセンス", "版"]
+        }
+    }
+
+    fn help_keywords(self) -> &'static [&'static str] {
+        if self == Self::VimHelp {
+            &["vim", "tutorial", "guide", "manual", "practice", "help"]
+        } else if self == Self::ShowKeys {
+            &["keys", "shortcuts", "keyboard", "help"]
+        } else {
+            &["about", "version", "license", "kono", "apuri"]
+        }
+    }
+
+    fn help_reading(self) -> &'static str {
+        if self == Self::VimHelp {
+            "びむそうさがいどれんしゅう"
+        } else if self == Self::ShowKeys {
+            "きーのいちらんをみる"
+        } else {
+            "このあぷりについて"
+        }
+    }
+
     fn look_reading(self) -> &'static str {
         if self == Self::ChooseLanguage {
             "ひょうじげんごをえらぶ"
@@ -452,7 +496,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 61] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -511,17 +555,19 @@ impl CommandId {
         Self::RemoveColumns,
         Self::TrimExtraCells,
         Self::ToggleReadOnly,
+        Self::VimHelp,
         Self::ShowKeys,
         Self::ShowAbout,
     ];
 
     /// 何も打っていない一覧の上に、最近使った操作の次に出す、よく使う操作（固定・GitHub Issue #420）。
-    pub const FREQUENT: [Self; 5] = [
+    pub const FREQUENT: [Self; 6] = [
         Self::OpenFile,
         Self::Save,
         Self::Find,
         Self::Replace,
         Self::Undo,
+        Self::VimHelp,
     ];
 
     /// 何も打っていない一覧での分類（GitHub Issue #420）。
@@ -584,7 +630,7 @@ impl CommandId {
             | Self::ZoomReset
             | Self::ChooseTheme
             | Self::ChooseLanguage => PaletteHeading::View,
-            Self::ShowKeys | Self::ShowAbout => PaletteHeading::Help,
+            Self::VimHelp | Self::ShowKeys | Self::ShowAbout => PaletteHeading::Help,
         }
     }
 
@@ -675,9 +721,8 @@ impl CommandId {
             Self::RemoveColumns => "れつをけす",
             Self::EditRecord => "このぎょうをもとのもじのままなおす",
             Self::TrimExtraCells => "このぎょうのみだしよりうしろのせるをけす",
-            Self::ShowKeys => "きーのいちらんをみる",
+            Self::VimHelp | Self::ShowKeys | Self::ShowAbout => self.help_reading(),
             Self::Problems | Self::EncodingIssues => self.problem_reading(),
-            Self::ShowAbout => "このあぷりについて",
         }
     }
 
@@ -739,10 +784,9 @@ impl CommandId {
             Self::RemoveColumns => &["delete column", "remove column"],
             Self::EditRecord => &["raw", "record", "repair", "source row"],
             Self::TrimExtraCells => &["trim", "extra cell", "ragged", "broken row"],
-            Self::ShowKeys => &["keys", "shortcuts", "keyboard", "help"],
+            Self::VimHelp | Self::ShowKeys | Self::ShowAbout => self.help_keywords(),
             Self::Problems => &["problems", "structure", "errors", "check"],
             Self::EncodingIssues => &["encoding", "unrepresentable", "roundtrip"],
-            Self::ShowAbout => &["about", "version", "license", "kono", "apuri"],
         }
     }
 
@@ -807,9 +851,8 @@ impl CommandId {
             Self::RemoveColumns => &["列の削除", "削除"],
             Self::EditRecord => &["元の行", "引用符を直す", "区切りを直す"],
             Self::TrimExtraCells => &["余計なセル", "壊れた行", "列の数", "はみ出し"],
-            Self::ShowKeys => &["ショートカット", "キーボード", "ヘルプ"],
+            Self::VimHelp | Self::ShowKeys | Self::ShowAbout => self.help_aliases(),
             Self::Problems | Self::EncodingIssues => self.problem_aliases(),
-            Self::ShowAbout => &["バージョン", "ライセンス", "版"],
         }
     }
 
@@ -817,8 +860,7 @@ impl CommandId {
     #[must_use]
     pub fn keys(self) -> Option<&'static str> {
         match self {
-            Self::Top => Some("Ctrl+Home"),
-            Self::Bottom => Some("Ctrl+End"),
+            Self::Top | Self::Bottom => Some(self.edge_key()),
             Self::GoTo => Some("Ctrl+G"),
             Self::SelectAll => Some("Ctrl+A"),
             Self::SelectRows => Some("Shift+Space"),
@@ -844,6 +886,7 @@ impl CommandId {
             | Self::ResetWidths
             | Self::FreezeColumns
             | Self::UnfreezeColumns
+            | Self::VimHelp
             | Self::ShowKeys
             | Self::EncodingIssues
             | Self::Problems
@@ -934,6 +977,7 @@ impl CommandId {
             | Self::ChooseQuoting
             | Self::ChooseUnclosedQuote
             | Self::ChooseHeader
+            | Self::VimHelp
             | Self::ShowKeys
             | Self::ExportAs
             | Self::SplitColumn
@@ -995,6 +1039,7 @@ mod tests {
             let opens_a_list = command == CommandId::ChooseTheme
                 || command == CommandId::ChooseLanguage
                 || command == CommandId::ChooseDialect
+                || command == CommandId::VimHelp
                 || command == CommandId::ShowKeys
                 || command == CommandId::ShowAbout
                 || command == CommandId::EncodingIssues
@@ -1134,7 +1179,7 @@ mod tests {
     /// 文言の表へ移す前の日本語の名前と、1 字も変わっていない（GitHub Issue #786）。
     #[test]
     fn the_japanese_names_are_the_ones_before_the_table() {
-        assert_eq!(BEFORE.len() + 1, CommandId::ALL.len());
+        assert_eq!(BEFORE.len() + 2, CommandId::ALL.len());
         for (command, name) in BEFORE {
             assert_eq!(command.name(DetailPane::Open), name, "{command:?}");
         }

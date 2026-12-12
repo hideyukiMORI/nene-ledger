@@ -172,6 +172,7 @@ pub mod top_groups;
 pub mod unclosed_quote;
 pub mod value;
 pub mod view_command_word;
+pub mod vim_help_word;
 pub mod window_chrome;
 pub mod window_placement;
 pub mod word;

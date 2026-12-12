@@ -603,15 +603,16 @@ mod tests {
         assert_eq!(&ids(&listed[1..3]), &recent);
         assert_eq!(listed[3], PaletteItem::Heading(PaletteHeading::Frequent));
         assert_eq!(
-            ids(&listed[4..8]),
+            ids(&listed[4..9]),
             [
                 CommandId::OpenFile,
                 CommandId::Save,
                 CommandId::Find,
-                CommandId::Undo
+                CommandId::Undo,
+                CommandId::VimHelp
             ]
         );
-        let sections = &listed[8..];
+        let sections = &listed[9..];
         let headings: Vec<PaletteItem> = sections
             .iter()
             .copied()

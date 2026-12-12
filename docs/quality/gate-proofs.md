@@ -2639,3 +2639,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - Windows で Vim 9.1 を設定なしで起動し、先頭 3 文字と末尾 3 文字を空白にした 11 文字 × 10 行に対して位置を採取した。5G5| は (5,5)、:5, 5 は (5,4)、11% は (2,4)、2g_ は (2,8)。make build-windows の実行物で同じ配置の CSV を操作し、見出しを除いた行・列を画面で比較。ma、G、:'a も確認。再試行の一度、最初の撮影時点でセルが編集中だった。検証用の原本に変更なし。別の検証用 CSV で起動直後と切り替え直後から順に撮影し、再現しなかった。原因は未特定。X11 実画面は未確認。
 - cargo test（app・application・両 UI の vim_、key_intent::tests、command_palette::tests、find_scope::tests、find_again、going_to_、find_and_replace、row_query::tests）104 件成功。vim_coordinates_and_empty_cells_follow_the_display、vim_marks_and_jump_list_restore_exact_cells、vim_search_count_wraps_without_displaying_intermediate_hits、vim_paragraphs_respect_empty_records_and_keep_search、vim_scan_repeat_and_prefixes_do_not_edit、vim_screen_and_percentage_match_reference、vim_scrolling_changes_origin_and_keeps_cursor_visible、vim_pair_handles_nesting_and_reverse を含む。
 - Linux と Windows 対象の cargo clippy --all-targets、cargo fmt --all -- --check、make conformance、git diff --check 成功。保存形式・依存・抑制の変更なし。文字単位の Vim と異なる点は docs/VIM.md に記載。
+
+## 225. オフラインの Vim 操作ガイドと練習（2026-12-12・GitHub Issue #841）
+
+- NAV-07・FR-026。通常モードの F1 と NORMAL の `:help` から同じ操作表を開く。6 言語に対応。練習は 3 行の見本だけを使い、VimGrid・FindQuery・VimSubstitute を再利用する。
+- `cargo test -p nene-ledger -p nene-ledger-application -p nene-ledger-core -- vim_help command_id::tests command_palette::tests palette_painter::tests palette_search::tests palette_layout::tests wording::tests` は 114 件成功。ガイドの絞り込み、練習の進行、実際の表の位置・検索・取り消し履歴の保全を確認。
+- Linux と Windows GNU 対象の関連クレートで `cargo clippy --all-targets`、`cargo fmt --all -- --check`、`make conformance`、`make build-windows` が成功。抑制追加なし。
+- QLT-013。Windows の日本語画面で F1 → vim → Enter → Enter から 2j、gg、/Osaka、:s/Osaka/Nara/、u と入力して各回 Enter。選択行、Nara への置換、Osaka への復帰と完了表示を確認。X11 の実画面は未確認。

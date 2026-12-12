@@ -15,6 +15,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
+use crate::vim_help_word::VimHelpWord;
 
 /// 語 `word` の繁體中文の型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
@@ -25,6 +26,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Columns(word) => columns(word),
         PaletteWord::Find(word) => find(word),
         PaletteWord::Hint(word) => hint(word),
+        PaletteWord::Vim(word) => vim_help(word),
         PaletteWord::Row(word) => row(word),
         PaletteWord::Reading(word) => reading(word),
         PaletteWord::Aspect(word) => aspect(word),
@@ -297,5 +299,50 @@ const fn structure(word: PaletteStructureWord) -> &'static str {
         PaletteStructureWord::PartialLong => "僅檢查了一部分 · 有 {0} 個長列未能完整讀取",
         PaletteStructureWord::NoProblems => "未發現結構問題",
         PaletteStructureWord::Keys => "Enter 跳到第一列 · F8 / Shift+F8 跳到同類的下一個 / 上一個",
+    }
+}
+
+const fn vim_help(word: VimHelpWord) -> &'static str {
+    match word {
+        VimHelpWord::Search => "Vim  搜尋按鍵或操作",
+        VimHelpWord::Practice => "開始練習（不變更原表）",
+        VimHelpWord::Toggle => "切換一般與 Vim",
+        VimHelpWord::Move => "向左、下、上、右移動",
+        VimHelpWord::Down => "向下兩列，先輸入次數",
+        VimHelpWord::Top => "回到第一列",
+        VimHelpWord::Bottom => "最後一列 / 指定列",
+        VimHelpWord::Cell => "顯示順序第 5 列第 5 欄",
+        VimHelpWord::Original => "原表第 5 列第 5 欄（含標題）",
+        VimHelpWord::Address => "移至指定列或列範圍結尾",
+        VimHelpWord::Relative => "下兩列 / 上一列 / 末列",
+        VimHelpWord::Ends => "首欄 / 末欄",
+        VimHelpWord::Nonblank => "首個 / 最後一個非空儲存格",
+        VimHelpWord::Next => "下一個 / 上一個非空儲存格",
+        VimHelpWord::Lines => "下列 / 上列第一個值",
+        VimHelpWord::Screen => "畫面頂端、中央、底部",
+        VimHelpWord::Scroll => "目前列置頂、置中、置底",
+        VimHelpWord::Page => "向下 / 上半頁",
+        VimHelpWord::Find => "向前 / 向後搜尋",
+        VimHelpWord::Again => "下一個 / 反向 / 第三個",
+        VimHelpWord::Exact => "完全符合目前值",
+        VimHelpWord::Partial => "搜尋包含目前值的儲存格",
+        VimHelpWord::Edit => "從開頭 / 結尾編輯",
+        VimHelpWord::Escape => "確認編輯並回到一般模式",
+        VimHelpWord::Replace => "開啟取代",
+        VimHelpWord::One => "目前儲存格首個 A 換為 B",
+        VimHelpWord::All => "全表 A 換為 B，確認數量",
+        VimHelpWord::Undo => "復原 / 重做",
+        VimHelpWord::Mark => "標記 / 回到儲存格",
+        VimHelpWord::Jump => "上一次 / 下一次跳轉",
+        VimHelpWord::Scan => "向右找 X / 停在 X 前",
+        VimHelpWord::Blank => "上一 / 下一空白列",
+        VimHelpWord::Task => "僅使用練習表",
+        VimHelpWord::Type => "照範例輸入",
+        VimHelpWord::Retry => "檢查輸入，按退格鍵修改",
+        VimHelpWord::Osaka => "搜尋 Osaka",
+        VimHelpWord::Nara => "將 Osaka 取代為 Nara",
+        VimHelpWord::Restore => "復原為 Osaka",
+        VimHelpWord::Done => "完成！原表未變更",
+        VimHelpWord::Back => "返回指南",
     }
 }
