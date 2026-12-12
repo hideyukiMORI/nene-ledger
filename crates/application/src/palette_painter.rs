@@ -73,8 +73,8 @@ const SWATCH: u32 = 12;
 const SWATCH_GAP: u32 = 2;
 
 /// コマンドパレットの描画命令を、描く順に積む。色はパレットを開いたときの配色に固定する（配色を試しても動かない）。
-#[derive(Debug)]
 pub(crate) struct PalettePainter<'state> {
+    measure: crate::session::TextMeasure<'state>,
     palette: &'state CommandPalette,
     layout: PaletteLayout,
     metrics: GlyphMetrics,
@@ -89,14 +89,15 @@ pub(crate) struct PalettePainter<'state> {
 impl<'state> PalettePainter<'state> {
     pub(crate) fn new(
         palette: &'state CommandPalette,
-        layout: PaletteLayout,
-        metrics: GlyphMetrics,
+        view: crate::window_view::WindowView,
         colors: Palette,
+        measure: crate::session::TextMeasure<'state>,
     ) -> Self {
         Self {
+            measure,
             palette,
-            layout,
-            metrics,
+            layout: PaletteLayout::new(view, palette),
+            metrics: view.metrics(),
             colors,
             note: None,
             tone: NoteTone::Prompt,
@@ -141,13 +142,9 @@ impl<'state> PalettePainter<'state> {
     }
 
     /// 面・検索欄・試しの案内・候補の行の命令。`detail` は詳細ペインの開閉（開閉の操作の名前が変わる）。
-    pub(crate) fn paint(
-        mut self,
-        detail: DetailPane,
-        measure: crate::session::TextMeasure<'_>,
-    ) -> Vec<DrawCommand> {
+    pub(crate) fn paint(mut self, detail: DetailPane) -> Vec<DrawCommand> {
         self.frame();
-        self.field(measure);
+        self.field();
         self.hint();
         let items = self.palette.items();
         if items.is_empty() {
@@ -242,20 +239,17 @@ impl<'state> PalettePainter<'state> {
         }
     }
 
-    pub(crate) fn input_area(
-        mut self,
-        measure: crate::session::TextMeasure<'_>,
-    ) -> Option<PixelRect> {
-        self.field(measure);
+    pub(crate) fn input_area(mut self) -> Option<PixelRect> {
+        self.field();
         self.input_area
     }
 
-    fn field(&mut self, measure: crate::session::TextMeasure<'_>) {
+    fn field(&mut self) {
         let mode = self.palette.mode();
         let Some(second) = self.layout.second() else {
             let query = self.palette.field_text();
             self.input(
-                (self.layout.field(), measure),
+                self.layout.field(),
                 (None, query, self.field_prompt(mode)),
                 (
                     mode != PaletteMode::EncodingIssues,
@@ -268,7 +262,7 @@ impl<'state> PalettePainter<'state> {
         let with = mode == (PaletteMode::Replace { with: true });
         let label = Some(self.label_width());
         self.input(
-            (self.layout.field(), measure),
+            self.layout.field(),
             (
                 label.map(|width| {
                     (
@@ -282,7 +276,7 @@ impl<'state> PalettePainter<'state> {
             (!with, self.palette.whole_selected()),
         );
         self.input(
-            (second, measure),
+            second,
             (
                 label.map(|width| {
                     (
@@ -324,7 +318,7 @@ impl<'state> PalettePainter<'state> {
     /// して入力の印を置き、そうでなければ下辺は縁の色。`selected` なら字の後ろを選択の色で塗る。
     fn input(
         &mut self,
-        (field, measure): (PixelRect, crate::session::TextMeasure<'_>),
+        field: PixelRect,
         (label, text, hint): (Option<(&str, u32)>, &str, &str),
         (active, selected): (bool, bool),
     ) {
@@ -336,7 +330,7 @@ impl<'state> PalettePainter<'state> {
             .saturating_sub(left.saturating_sub(field.origin().x()))
             .saturating_sub(self.px(TEXT_INSET))
             .saturating_sub(self.px(2));
-        let width = |part: &str| measure(part).unwrap_or_else(|| self.width_of(part));
+        let width = |part: &str| self.width_of(part);
         let preedit = self.palette.preedit().filter(|_| active);
         let (shown, advance, underline) = Self::input_text((text, selected), preedit, room, &width);
         let line_height = self.metrics.line_height();
@@ -453,7 +447,7 @@ impl<'state> PalettePainter<'state> {
             self.palette.items().len()
         };
         let count = format!("{shown} / {total}");
-        self.right_text(self.layout.field(), count);
+        self.field_right(count, self.colors.gutter_text());
     }
 
     fn total(&self) -> Option<usize> {
@@ -705,14 +699,8 @@ impl<'state> PalettePainter<'state> {
 
     /// 欄の右端に、余白を空けて右に寄せた文言。
     fn field_right(&mut self, text: String, color: Color) {
-        let field = self.layout.field();
-        let right = field
-            .origin()
-            .x()
-            .saturating_add(field.size().width())
-            .saturating_sub(self.px(TEXT_INSET));
-        let left = right.saturating_sub(self.width_of(&text));
-        self.text_at(from_left(field, left), text, color);
+        let area = self.right_area(self.layout.field(), &text, TEXT_INSET);
+        self.text_at(area, text, color);
     }
 
     /// 全部の置換の内訳の行（2 行目から・注意は強調の色）。1 行目はキーの案内（件数と確かめ）。
@@ -756,14 +744,8 @@ impl<'state> PalettePainter<'state> {
         let name_left =
             left.saturating_add(CHIP_MARK_COLUMNS.saturating_mul(self.metrics.half_width()));
         self.text_at(from_left(chip, name_left), String::from(name), ink);
-        let right = chip
-            .origin()
-            .x()
-            .saturating_add(chip.size().width())
-            .saturating_sub(self.px(CHIP_PAD));
-        let key_left = right.saturating_sub(self.width_of(key));
         self.text_at(
-            from_left(chip, key_left),
+            self.right_area(chip, key, CHIP_PAD),
             String::from(key),
             self.colors.gutter_text(),
         );
@@ -1127,22 +1109,21 @@ impl<'state> PalettePainter<'state> {
 
     fn row_label(&mut self, row: PixelRect, left: u32, (name, aside): (String, String)) {
         // 名前は右の字（キー・印・点数）に重ねない。長ければ手前で切る。
-        let reserved = self
-            .width_of(&aside)
-            .saturating_add(self.px(TEXT_INSET).saturating_mul(2));
-        let name_area = from_left(row, left);
+        let area = self.right_area(row, &aside, TEXT_INSET);
+        let width = area
+            .origin()
+            .x()
+            .saturating_sub(left)
+            .saturating_sub(self.px(TEXT_INSET));
         self.text_at(
             PixelRect::new(
-                name_area.origin(),
-                PixelSize::new(
-                    name_area.size().width().saturating_sub(reserved),
-                    name_area.size().height(),
-                ),
+                PixelPoint::new(left, row.origin().y()),
+                PixelSize::new(width, row.size().height()),
             ),
             name,
             self.colors.text(),
         );
-        self.right_text(row, aside);
+        self.text_at(area, aside, self.colors.gutter_text());
     }
 
     /// 読み方の候補 `choice` が、今の読み方（読み方を選ぶ段・判別の候補を選ぶ段で印を付ける）か。
@@ -1198,15 +1179,14 @@ impl<'state> PalettePainter<'state> {
         x.saturating_add(self.px(TEXT_INSET) / 2)
     }
 
-    /// 行 `row` の右端に寄せて補助の字で書く（幅は近似）。
-    fn right_text(&mut self, row: PixelRect, text: String) {
-        let right = row
-            .origin()
-            .x()
-            .saturating_add(row.size().width())
-            .saturating_sub(self.px(TEXT_INSET));
-        let left = right.saturating_sub(self.width_of(&text));
-        self.text_at(from_left(row, left), text, self.colors.gutter_text());
+    /// 描画する文字列をまとめて測り、右の余白と左側の説明を切る位置を揃える。
+    fn right_area(&self, row: PixelRect, text: &str, inset: u32) -> PixelRect {
+        let offset = row
+            .size()
+            .width()
+            .saturating_sub(self.px(inset))
+            .saturating_sub(self.width_of(text));
+        from_left(row, row.origin().x().saturating_add(offset))
     }
 
     /// 固定の画素 `pixels` に画面の倍率を掛ける（ADR 0020 の 5）。
@@ -1263,7 +1243,11 @@ impl<'state> PalettePainter<'state> {
     }
 
     fn width_of(&self, text: &str) -> u32 {
-        display_columns(text).saturating_mul(self.metrics.half_width())
+        if text.is_empty() {
+            return 0;
+        }
+        (self.measure)(text)
+            .unwrap_or_else(|| display_columns(text).saturating_mul(self.metrics.half_width()))
     }
 
     /// 矩形 `area` の左端から縦の真ん中で書く。矩形の外は切る。
@@ -2028,6 +2012,46 @@ mod tests {
         assert!(!fills(&commands, seed.accent()).is_empty());
         let panel = PaletteLayout::new(view(), &palette).panel();
         assert!(fills(&commands, frozen.gutter()).contains(&panel));
+    }
+
+    #[test]
+    fn vim_keys_align_by_measured_width_and_leave_space_for_names() {
+        let mut palette = CommandPalette::open();
+        palette.open_vim_help();
+        let measure = |text: &str| match text {
+            "h  j  k  l" => Some(46),
+            "gg" => Some(19),
+            "Ctrl+Shift+Space" => Some(161),
+            _ => None,
+        };
+        let commands = palette.paint_measured(
+            (view(), &measure),
+            (colors(), DetailPane::Closed),
+            GuideNote {
+                text: None,
+                tone: NoteTone::Prompt,
+                lines: &[],
+            },
+        );
+        let row = PaletteLayout::new(view(), &palette).row(0);
+        let right = row.origin().x() + row.size().width() - TEXT_INSET;
+        let mut checked = 0_usize;
+        for pair in commands.windows(2) {
+            if let [
+                DrawCommand::Text { clip, .. },
+                DrawCommand::Text { baseline, text, .. },
+            ] = pair
+                && let Some(width) = measure(text)
+            {
+                assert_eq!(baseline.x() + width, right);
+                assert_eq!(
+                    clip.origin().x() + clip.size().width() + TEXT_INSET,
+                    baseline.x()
+                );
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 3);
     }
 
     #[test]
