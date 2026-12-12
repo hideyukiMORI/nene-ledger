@@ -1,6 +1,6 @@
 # Store listing (English) (ADR 0035 / GitHub Issue #342)
 
-> Copy into Partner Center → Store listings → English. Submitted as 1.0.0 and published on 2026-12-09 (<https://apps.microsoft.com/detail/9NWL80964HVB>, GitHub Issue #801). This is the copy of the submitted text; for the next version, edit here first. Say honestly what works and what does not.
+> Draft for Microsoft Store 1.1.0 (GitHub Issue #847). Pending submission.
 
 ## Product name
 
@@ -20,6 +20,8 @@ NeNe Ledger is a table editor for CSV and TSV files. Edit leading zeros, date-li
 • Check encodings before saving — locate characters that cannot be represented or may change when read back in Shift_JIS or EUC-JP. Normal saves check edited values remaining in the table; exports check the output table. Roundtrip changes require explicit confirmation. Replacement suggestions are limited to characters with a verified basis; copying a suggestion does not edit the cell.
 • Find and replace — case, full-/half-width and kana options, regular expressions. Before replacing everything it shows the change count and search/replacement terms, and warns when only part of a value changes. One Ctrl+Z undoes it all.
 • Spot broken rows — rows whose column count differs from the header are marked, and you can jump to the next or previous one.
+• Sort and filter from column headings. Copy and search follow the displayed rows. Saving keeps all rows in their underlying order.
+• Optional Vim keys. Try navigation, search and replacement in the offline F1 tutorial without changing your table.
 • Keyboard first — Ctrl+Shift+P finds every command by name. 125 color themes, light/dark and high contrast, text size.
 • No network — no account, no ads, nothing about your files leaves your PC.
 
@@ -27,17 +29,20 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 
 ## Current limitations
 
-- Sorting, row filtering and a row-by-row before/after replacement preview table are not implemented yet.
+- Numeric comparisons and statistics count leading zeros toward the 38-digit limit on the significand. Longer values are treated as nonnumeric.
+- A row-by-row preview of replacements is unavailable.
 - Normal cell edits can be undone after saving. Saves that change row or column identities reset undo/redo history.
 - Replacement suggestions are not available for every encoding problem.
 - The interface is available in Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish (it follows the Windows language and can be changed from the command palette). Text other than Japanese has not yet been checked by native speakers. In file dialogs, the title and file type names follow the display language; the rest follows the Windows language.
 
-## What's new (1.0.0)
+## What's new (1.1.0)
 
-The interface is now available in six languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish). It follows the Windows language; type "language" in the command palette to change it. Commands can be found by their names in the language shown. Added an encoding problem list with limited replacement suggestions, remembered confirmed file readings, export in another format, split and join columns, and HTML copy for spreadsheet apps. Improved value and missing-cell preservation after row/column operations, undo/redo, and cut protection when copying fails.
+Sort and filter from column headings. Select multiple values, search for text within cells or match a value exactly. Saving keeps all rows in their underlying order, including hidden rows. Switch to Vim with the button at the bottom left. Press F1 for a guide and practice on a sample table. We also improved caret and IME candidate window placement.
 
 ## Product features (up to 20, 200 characters each)
 
+- Sort and filter by column, including multiple values, text matches and numeric conditions
+- Optional Vim keys with an offline guide and interactive practice table
 - Never changes values on its own (leading zeros, dates, long numbers and scientific notation stay as written)
 - On a normal save, rows untouched by edits or row/column changes are kept byte for byte
 - Shows the table right away while rows are still being counted
