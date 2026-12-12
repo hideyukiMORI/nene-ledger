@@ -126,7 +126,9 @@ use crate::track_side::TrackSide;
 use crate::tsv::{parse_tsv, tsv_cells};
 use crate::unrepresentable_notice::UnrepresentableNotice;
 use crate::view_row::ViewRow;
+use crate::vim_grid::VimGrid;
 use crate::vim_key::VimKey;
+use crate::vim_trail::Place;
 use crate::window_view::WindowView;
 use crate::write_kind::WriteKind;
 use crate::{prepared_replacement::PreparedReplacement, replacement_outcome::ReplacementOutcome};
@@ -1294,6 +1296,7 @@ impl Document {
             );
         }
         self.view = view;
+        self.finish_vim_line();
         self.cuts.clear();
     }
 
@@ -1578,9 +1581,7 @@ impl Document {
     ) -> DocumentEffect {
         let current = self.view.first_body();
         let target = match intent {
-            Intent::Vim(VimKey::Target(to)) => {
-                self.move_to(to, SelectionMode::Collapse, (page, window))
-            }
+            Intent::Vim(key) => self.vim_target(key, page, window),
             Intent::Copy => return self.copy_request(),
             Intent::Cut => return self.cut_request(),
             // 配色・文字の大きさ・パレット・字の入力・検索の欄は合成ルートが、続けて探すのは `apply` が受ける。
@@ -1616,7 +1617,6 @@ impl Document {
             | Intent::RemoveColumns
             | Intent::InsertHere
             | Intent::RemoveHere
-            | Intent::Vim(_)
             | Intent::TrimExtraCells => current,
             Intent::SelectAll
             | Intent::SelectRows
@@ -3324,6 +3324,35 @@ impl Document {
         DocumentEffect::Stay
     }
 
+    /// 表示順で空のレコードを探す。通常の検索履歴と絞り込み範囲は保つ。
+    pub fn vim_paragraph(&mut self, forward: bool, n: u64) -> DocumentEffect {
+        let area = core::mem::replace(&mut self.find_area, FindArea::whole());
+        let query = FindQuery::new("", nene_ledger_core::find_options::FindOptions::standard());
+        let scope = self.find_scope(query).blanks();
+        self.find_area = area;
+        let line = self.line_of(self.selection.cursor().body());
+        let mut run = FindRun::new(scope, forward, (line, 0), self.next_search_stamp());
+        run.repeat(n);
+        run.set_pending(self.find_pass(&run));
+        self.finding = Some(run);
+        DocumentEffect::Find
+    }
+
+    /// Vim の回数は検索ジョブに持たせ、最後の一致だけを表示する。
+    pub fn vim_find(&mut self, query: Option<FindQuery>, forward: bool, n: u64) -> DocumentEffect {
+        let effect = if let Some(query) = query {
+            self.find(query, forward)
+        } else {
+            self.find_again(forward)
+        };
+        if matches!(effect, DocumentEffect::Find)
+            && let Some(run) = self.finding.as_mut()
+        {
+            run.repeat(n);
+        }
+        effect
+    }
+
     /// F3 / Shift+F3：前に探した問いで続けて探す。まだ探していなければ知らせる。
     fn find_again(&mut self, forward: bool) -> DocumentEffect {
         let Some(query) = self.find_query.clone() else {
@@ -3387,6 +3416,14 @@ impl Document {
             return DocumentEffect::Stay;
         }
         let best = found.cell();
+        if let Some(at) = best
+            && run.repeats()
+            && run.another(at, self.next_search_stamp())
+        {
+            run.set_pending(self.find_pass(&run));
+            self.finding = Some(run);
+            return DocumentEffect::Find;
+        }
         if let Some((line, column)) = best {
             if run.wrapped() {
                 self.notice = Some(Notice::Find(FindNotice::Wrapped));
@@ -3399,7 +3436,13 @@ impl Document {
                 self.notice = Some(Notice::Find(FindNotice::HeaderProblem(line)));
                 return self.go_to(0, self.page_rows(window));
             }
+            self.remember_jump();
             return self.reveal_found(line, column, window);
+        }
+        if run.scope().seeks_blank() {
+            let body = if run.forward() { self.last_body() } else { 0 };
+            self.remember_jump();
+            return self.reveal_found(self.line_of(body), 0, window);
         }
         if run.wrapped() {
             // 列の数の問いなら、壊れた行が無いと言う（GitHub Issue #338）。
@@ -3455,7 +3498,7 @@ impl Document {
                 FindPass::new(first, rest(first), FindBound::Before(None))
             }),
         };
-        if run.scope().problem_kind().is_some() {
+        if run.scope().problem_kind().is_some() || run.scope().seeks_blank() {
             pass
         } else {
             self.narrowed(pass)
@@ -3854,6 +3897,11 @@ impl Document {
         let Some(editor) = self.editor.take() else {
             return;
         };
+        if self.vim.enabled
+            && let Some(place) = self.vim_place()
+        {
+            self.vim.trail.mark('^', place);
+        }
         if editor.content() == EditContent::Record {
             self.commit_record(&editor);
             return;
@@ -3868,6 +3916,9 @@ impl Document {
                     String::from(editor.shown()),
                     String::from(editor.field().text()),
                 );
+                if self.vim.enabled {
+                    self.vim.trail.edited((row, column));
+                }
                 let source = editor.source().unwrap_or_default();
                 self.history.record(change, source, &mut self.edits);
             }
@@ -4791,12 +4842,332 @@ impl Document {
         if !self.vim_normal() {
             return (!matches!(intent, Intent::Vim(_))).then_some(intent);
         }
-        let last = CellPosition::new(
+        let repeat = matches!(intent, Intent::Type(';' | ',')) && self.vim.prefix.is_none();
+        let action = self.vim.input(intent)?;
+        let Intent::Vim(VimKey::Motion(first, key, count)) = action else {
+            return Some(action);
+        };
+        self.vim.pending = None;
+        let grid = self.vim_grid(window);
+        self.vim_motion((first, key, count), grid, (window, repeat))
+            .map(Intent::Vim)
+    }
+
+    fn vim_target(&mut self, key: VimKey, page: u64, window: WindowView) -> u64 {
+        if let VimKey::Scroll(to, top) = key {
+            self.move_to(to, SelectionMode::Collapse, (page, window));
+            return top;
+        }
+        if let VimKey::Target(to) = key {
+            return self.move_to(to, SelectionMode::Collapse, (page, window));
+        }
+        self.view.first_body()
+    }
+
+    fn vim_grid(&self, window: WindowView) -> VimGrid {
+        VimGrid {
+            at: self.selection.cursor(),
+            last: CellPosition::new(
+                self.last_body(),
+                self.widths.columns().len().saturating_sub(1),
+            ),
+            top: self.view.first_body(),
+            page: self.page_rows(window),
+        }
+    }
+
+    fn vim_motion(
+        &mut self,
+        (first, key, count): (char, char, u64),
+        grid: VimGrid,
+        (window, repeat): (WindowView, bool),
+    ) -> Option<VimKey> {
+        let n = count.max(1);
+        match (first, key) {
+            (' ', '%') if count == 0 => self.vim_pair(grid),
+            (' ', 'w' | 'W' | 'e' | 'E' | 'b' | 'B') | ('g', 'e' | 'E') => {
+                self.vim_next_cell(grid, n, first == 'g' || matches!(key, 'b' | 'B'))
+            }
+            ('g', 'g') | (' ', 'G' | 'H' | 'M' | 'L' | '%' | '+' | '-' | '_') => {
+                let row = grid.line(key, count)?;
+                if !matches!(key, '+' | '-' | '_') {
+                    self.remember_jump();
+                }
+                Some(VimKey::Target(self.vim_line(row, false)))
+            }
+            (' ', '^') | ('g', '_') => Some(VimKey::Target(
+                self.vim_line(grid.line('_', n)?, key == '_'),
+            )),
+            ('g', 'j' | 'k') | (' ', _) => grid.simple(key, count).map(VimKey::Target),
+            ('g', '0' | '$' | '^' | 'm' | 'M') => self.vim_screen(key, count, (grid, window)),
+            ('f' | 'F' | 't' | 'T', _) => self.vim_scan((first, key), n, repeat),
+            ('m', 'a'..='z') | ('\'' | '`', _) | ('g', ';' | ',') | ('^', 'o' | 'i') => {
+                self.vim_mark(first, key, n)
+            }
+            ('^', 'n' | 'j' | 'p') => grid
+                .simple(if key == 'p' { 'k' } else { 'j' }, count)
+                .map(VimKey::Target),
+            ('z', 'l' | 'h' | 'L' | 'H' | 's' | 'e') => {
+                Some(self.vim_horizontal(key, n, (grid, window)))
+            }
+            ('z' | '^', _) => self.vim_scroll(first, key, (count, grid)),
+            _ => None,
+        }
+    }
+
+    fn vim_pair(&mut self, grid: VimGrid) -> Option<VimKey> {
+        let row = grid.at.body();
+        let col = crate::vim_grid::pair(grid.at.column()..=grid.last.column(), |c| {
+            self.vim_value(row, c)
+        })?;
+        self.remember_jump();
+        Some(VimKey::Target(CellPosition::new(row, col)))
+    }
+
+    fn vim_next_cell(&self, grid: VimGrid, n: u64, back: bool) -> Option<VimKey> {
+        let row = grid.at.body();
+        let hit = |col: &usize| self.has_text(row, *col);
+        let i = usize::try_from(n.saturating_sub(1)).ok()?;
+        let col = if back {
+            (0..grid.at.column()).rev().filter(hit).nth(i).unwrap_or(0)
+        } else {
+            (grid.at.column().saturating_add(1)..=grid.last.column())
+                .filter(hit)
+                .nth(i)
+                .unwrap_or(grid.last.column())
+        };
+        Some(VimKey::Target(CellPosition::new(row, col)))
+    }
+
+    fn vim_scroll(
+        &mut self,
+        first: char,
+        key: char,
+        (mut count, grid): (u64, VimGrid),
+    ) -> Option<VimKey> {
+        if first == '^' && matches!(key, 'u' | 'd') {
+            if count > 0 {
+                self.vim.half = count;
+            }
+            count = if self.vim.half == 0 {
+                (grid.page / 2).max(1)
+            } else {
+                self.vim.half
+            };
+        }
+        let (row, top) = if first == 'z' {
+            grid.align(key, count)?
+        } else {
+            grid.scroll(key, count)?
+        };
+        let target = if matches!((first, key), ('z', 't' | 'z' | 'b') | ('^', 'y' | 'e')) {
+            CellPosition::new(row, grid.at.column())
+        } else {
+            self.vim_line(row, false)
+        };
+        Some(VimKey::Scroll(target, top))
+    }
+
+    fn vim_bounds(&self, window: WindowView) -> (usize, usize) {
+        let width = self.bars(window).body().size().width();
+        let layout = self.layout(self.first_column, window.content_metrics());
+        let start = self.first_column.max(self.frozen);
+        let end = layout
+            .visible_columns()
+            .take_while(|&i| layout.column_left(i).is_some_and(|x| x < width))
+            .last()
+            .unwrap_or(start);
+        (start.min(end), end)
+    }
+
+    fn vim_horizontal(
+        &mut self,
+        key: char,
+        count: u64,
+        (grid, window): (VimGrid, WindowView),
+    ) -> VimKey {
+        let (start, end) = self.vim_bounds(window);
+        let n = usize::try_from(count).unwrap_or(usize::MAX);
+        let step = if key.is_uppercase() {
+            n.saturating_mul((end.saturating_sub(start).midpoint(1)).max(1))
+        } else {
+            n
+        };
+        let left = match key {
+            's' => grid.at.column(),
+            'e' => self
+                .layout(self.frozen, window.content_metrics())
+                .first_column_showing(
+                    grid.at.column(),
+                    self.frozen,
+                    self.bars(window).body().size().width(),
+                ),
+            'h' | 'H' => start.saturating_sub(step),
+            _ => start.saturating_add(step),
+        };
+        self.first_column = left.max(self.frozen).min(grid.last.column());
+        let (first, last) = self.vim_bounds(window);
+        let col = grid.at.column().clamp(first, last);
+        VimKey::Target(CellPosition::new(grid.at.body(), col))
+    }
+
+    fn vim_screen(
+        &self,
+        key: char,
+        count: u64,
+        (grid, window): (VimGrid, WindowView),
+    ) -> Option<VimKey> {
+        let (first, last) = self.vim_bounds(window);
+        let col = match key {
+            '0' => first,
+            '^' => (first..=last)
+                .find(|&c| self.has_text(grid.at.body(), c))
+                .unwrap_or(first),
+            '$' => last,
+            'm' => first.midpoint(last),
+            _ => {
+                let n = if count == 0 { 50 } else { count.min(100) };
+                usize::try_from(crate::vim_grid::percent(
+                    u64::try_from(grid.last.column()).ok()?,
+                    n,
+                ))
+                .ok()?
+            }
+        };
+        let row = if key == '$' {
+            grid.line('$', count)?
+        } else {
+            grid.at.body()
+        };
+        Some(VimKey::Target(CellPosition::new(row, col)))
+    }
+
+    fn vim_value(&self, body: u64, display: usize) -> Option<&str> {
+        let column = self.source_column(display);
+        let row = self.view_row(body)?;
+        match self.edits.get(row.row(), self.column_id(column)) {
+            Some(CellValue::Text(text)) => Some(text.as_str()),
+            Some(CellValue::Absent) => None,
+            None => row.values().get(column),
+        }
+    }
+
+    fn has_text(&self, body: u64, column: usize) -> bool {
+        self.vim_value(body, column)
+            .is_some_and(|text| !text.trim_matches([' ', '\t']).is_empty())
+    }
+
+    fn vim_line(&mut self, row: u64, end: bool) -> CellPosition {
+        if self.view_row(row).is_none() {
+            self.vim.pending = Some((row, end));
+            return CellPosition::new(row, 0);
+        }
+        let mut range = 0..self.widths.columns().len();
+        let occupied = |c: &usize| self.has_text(row, *c);
+        let col = if end {
+            range.rfind(occupied)
+        } else {
+            range.find(occupied)
+        };
+        self.vim.pending = None;
+        CellPosition::new(row, col.unwrap_or(0))
+    }
+
+    fn finish_vim_line(&mut self) {
+        if let Some((row, end)) = self.vim.pending.take()
+            && self.selection.cursor().body() == row
+            && self.view_row(row).is_some()
+        {
+            let to = self.vim_line(row, end);
+            self.select(to, SelectionMode::Collapse);
+        }
+    }
+
+    fn vim_scan(
+        &mut self,
+        (direction, target): (char, char),
+        n: u64,
+        repeat: bool,
+    ) -> Option<VimKey> {
+        if !repeat {
+            self.vim.scan = Some((direction, target));
+        }
+        let at = self.selection.cursor();
+        let till = matches!(direction, 't' | 'T');
+        let forward = direction.is_ascii_lowercase();
+        let skip = usize::from(till && repeat);
+        let matches = |col: &usize| {
+            self.vim_value(at.body(), *col)
+                .is_some_and(|s| s.contains(target))
+        };
+        let i = usize::try_from(n.saturating_sub(1)).ok()?;
+        let hit = if forward {
+            (at.column().saturating_add(1)..self.widths.columns().len())
+                .skip(skip)
+                .filter(matches)
+                .nth(i)?
+        } else {
+            (0..at.column()).rev().skip(skip).filter(matches).nth(i)?
+        };
+        let col = if forward {
+            hit.saturating_sub(usize::from(till))
+        } else {
+            hit.saturating_add(usize::from(till))
+        };
+        Some(VimKey::Target(CellPosition::new(at.body(), col)))
+    }
+
+    fn vim_place(&self) -> Option<Place> {
+        let at = self.selection.cursor();
+        Some((
+            self.shown_row(self.line_of(at.body()))?,
+            self.column_id(self.source_column(at.column())),
+        ))
+    }
+
+    fn remember_jump(&mut self) {
+        if self.vim.enabled
+            && let Some(place) = self.vim_place()
+        {
+            self.vim.trail.remember(place);
+        }
+    }
+
+    fn vim_mark(&mut self, first: char, key: char, n: u64) -> Option<VimKey> {
+        let at = self.vim_place()?;
+        if first == 'm' {
+            self.vim.trail.mark(key, at);
+            return None;
+        }
+        let (row, col) = if matches!(first, 'g' | '^') {
+            self.vim.trail.travel(key, usize::try_from(n).ok()?, at)?
+        } else {
+            self.vim.trail.lookup(key)?
+        };
+        let body = body_of(self.shown_position(row)?, self.header_line());
+        let column = self.display_column(self.columns.position_of(col)?);
+        if matches!(first, '\'' | '`') {
+            self.remember_jump();
+        }
+        Some(VimKey::Target(if first == '\'' {
+            self.vim_line(body, false)
+        } else {
+            CellPosition::new(body, column)
+        }))
+    }
+
+    /// Ex の行だけのコマンド。元ファイルの行と列の指定は Ctrl+G が受け持つ。
+    pub fn vim_address(&mut self, input: &str) -> Option<Intent> {
+        let row = crate::vim_address::destination(
+            input,
+            self.selection.cursor().body(),
             self.last_body(),
-            self.widths.columns().len().saturating_sub(1),
-        );
-        let range = (last, self.view.first_body(), self.page_rows(window));
-        self.vim.input(intent, self.selection.cursor(), range)
+            |c| {
+                let (row, _) = self.vim.trail.lookup(c)?;
+                Some(body_of(self.shown_position(row)?, self.header_line()))
+            },
+        )?;
+        Some(Intent::Vim(VimKey::Target(self.vim_line(row, false))))
     }
 
     /// 次の n は最後に確定した検索の方向を引き継ぐ。
@@ -4819,13 +5190,8 @@ impl Document {
     #[must_use]
     pub fn vim_word(&self) -> Option<String> {
         let cursor = self.selection.cursor();
-        let column = self.source_column(cursor.column());
-        let row = self.view_row(cursor.body())?;
-        match self.edits.get(row.row(), self.column_id(column)) {
-            Some(CellValue::Text(text)) => Some(text.clone()),
-            Some(CellValue::Absent) => None,
-            None => row.values().get(column).map(String::from),
-        }
+        self.vim_value(cursor.body(), cursor.column())
+            .map(String::from)
     }
 
     /// カーソルを `step` で動かし（`mode` で畳む・広げる）、見えるように横を動かして、縦の表示の先頭を返す（1 画面 `page` 行）。

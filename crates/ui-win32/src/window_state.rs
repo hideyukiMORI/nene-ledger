@@ -175,6 +175,10 @@ impl<'session> WindowState<'session> {
         }
     }
 
+    pub(crate) fn vim_normal(&self) -> bool {
+        self.session.vim_normal()
+    }
+
     /// 意図を渡す。コピーなら文字列をクリップボードに置く。
     pub(crate) fn intent(&mut self, intent: Intent) {
         let view = self.view();

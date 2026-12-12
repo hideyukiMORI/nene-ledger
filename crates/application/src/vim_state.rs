@@ -1,5 +1,8 @@
 //! 表の上の Vim 操作。行・列は表示順、数の前置きは一度の移動にまとめる。
-use crate::{cell_position::CellPosition, intent::Intent, vim_key::VimKey};
+use crate::vim_trail::VimTrail;
+use crate::{
+    cursor_step::CursorStep, intent::Intent, selection_mode::SelectionMode, vim_key::VimKey,
+};
 use alloc::{format, string::String};
 use nene_ledger_core::language::Language;
 
@@ -9,6 +12,10 @@ pub(crate) struct VimState {
     pub forward: bool,
     pub count: u64,
     pub prefix: Option<char>,
+    pub scan: Option<(char, char)>,
+    pub trail: VimTrail,
+    pub half: u64,
+    pub pending: Option<(u64, bool)>,
 }
 
 impl VimState {
@@ -18,14 +25,18 @@ impl VimState {
             forward: true,
             count: 0,
             prefix: None,
+            scan: None,
+            trail: VimTrail::new(),
+            half: 0,
+            pending: None,
         }
     }
 
     pub(crate) fn toggle(&mut self) {
-        *self = Self {
-            enabled: !self.enabled,
-            ..Self::new()
-        };
+        self.enabled = !self.enabled;
+        self.count = 0;
+        self.prefix = None;
+        self.pending = None;
     }
 
     pub(crate) fn label(&self, editing: bool, language: Language) -> String {
@@ -49,12 +60,7 @@ impl VimState {
         format!("{mode}{count}{pending}")
     }
 
-    pub(crate) fn input(
-        &mut self,
-        intent: Intent,
-        at: CellPosition,
-        (last, top, page): (CellPosition, u64, u64),
-    ) -> Option<Intent> {
+    pub(crate) fn input(&mut self, intent: Intent) -> Option<Intent> {
         if let Intent::Type(c) = intent
             && c.is_ascii_digit()
             && (c != '0' || self.count > 0)
@@ -66,134 +72,101 @@ impl VimState {
                 .saturating_add(u64::from(c.to_digit(10)?));
             return None;
         }
-        if let Intent::Type(c @ ('g' | 'y')) = intent
+        if let Intent::Type(c) = intent
             && self.prefix.is_none()
+            && "gym'`ftFTz[]".contains(c)
         {
             self.prefix = Some(c);
             return None;
         }
         let count = core::mem::take(&mut self.count);
         let prefix = self.prefix.take();
-        if let Intent::Type(c) = intent {
-            return self.typed((c, count, prefix), at, (last, top, page));
-        }
-        if intent == (Intent::OpenFind { replace: false }) {
-            return control_motion('f', count, (at, last, page));
-        }
-        if let Intent::Vim(VimKey::Control(c)) = intent {
-            return control_motion(c, count, (at, last, page));
-        }
-        if intent == Intent::Cancel && (count != 0 || prefix.is_some()) {
+        if intent == Intent::Cancel && (prefix.is_some() || count != 0) {
             return None;
         }
-        if intent == Intent::Confirm {
-            return Some(Intent::Vim(VimKey::Insert('a')));
-        }
-        Some(intent)
+        let Some(key) = normalized(intent) else {
+            return Some(intent);
+        };
+        let Intent::Vim(VimKey::Motion(group, c, _)) = key else {
+            return Some(key);
+        };
+        self.command(prefix.unwrap_or(group), c, count)
     }
 
-    fn typed(
-        &self,
-        (c, count, prefix): (char, u64, Option<char>),
-        at: CellPosition,
-        (last, top, page): (CellPosition, u64, u64),
-    ) -> Option<Intent> {
+    fn command(&self, group: char, c: char, count: u64) -> Option<Intent> {
         let n = count.max(1);
-        let row = at.body();
-        let shifted = |amount: u64, down: bool| {
-            if down {
-                row.saturating_add(amount)
-            } else {
-                row.saturating_sub(amount)
+        let key = match (group, c) {
+            (' ', 'i' | 'I' | 'a' | 'A' | 's') => VimKey::Insert(c),
+            (' ', '\n') => VimKey::Motion(' ', '+', count),
+            (' ', '{' | '}') => VimKey::Paragraph(c == '}', n),
+            (' ', '/' | '?') => VimKey::Search(c == '/', n),
+            (' ' | 'g', '*' | '#') => VimKey::Word(c == '*', group == ' ', n),
+            (' ', 'n' | 'N') => VimKey::Repeat(self.forward == (c == 'n'), n),
+            (' ', ':') => VimKey::Command,
+            (' ', 'R') => return Some(Intent::OpenFind { replace: true }),
+            (' ', 'u') => return Some(Intent::Undo),
+            (' ', 'Y') | ('y', 'y') => return Some(Intent::Copy),
+            ('^', 'r') => return Some(Intent::Redo),
+            (' ', ';' | ',') => {
+                let (direction, target) = self.scan?;
+                let backwards = if c == ',' {
+                    reverse(direction)
+                } else {
+                    direction
+                };
+                VimKey::Motion(backwards, target, count)
             }
+            _ => VimKey::Motion(group, c, count),
         };
-        let to = |body: u64, column: usize| {
-            Some(Intent::Vim(VimKey::Target(CellPosition::new(
-                body.min(last.body()),
-                column.min(last.column()),
-            ))))
-        };
-        let vertical = |body| to(body, at.column());
-
-        if let Some(first) = prefix {
-            return match (first, c) {
-                ('g', 'g') => vertical(n.saturating_sub(1)),
-                ('g', 'j' | 'k') => vertical(shifted(n, c == 'j')),
-                ('g', '0' | '^') => to(row, 0),
-                ('g', '$' | '_') => to(row, last.column()),
-                ('y', 'y') => Some(Intent::Copy),
-                _ => None,
-            };
-        }
-        match c {
-            'j' | 'k' => vertical(shifted(n, c == 'j')),
-            'G' => vertical(if count == 0 {
-                last.body()
-            } else {
-                count.saturating_sub(1)
-            }),
-            'H' => vertical(top.saturating_add(n.saturating_sub(1))),
-            'M' => vertical(top.saturating_add(page / 2)),
-            'L' => vertical(top.saturating_add(page).saturating_sub(n)),
-            '%' if (1..=100).contains(&count) => vertical(last.body().saturating_mul(n) / 100),
-            '0' | '^' => to(row, 0),
-            '$' => to(row.saturating_add(n.saturating_sub(1)), last.column()),
-            '|' => to(
-                row,
-                usize::try_from(n.saturating_sub(1)).unwrap_or(usize::MAX),
-            ),
-            'h' | 'l' | 'w' | 'W' | 'e' | 'E' | 'b' | 'B' => to(row, horizontal(c, at.column(), n)),
-            _ => self.operation(c),
-        }
-    }
-
-    fn operation(&self, key: char) -> Option<Intent> {
-        Some(match key {
-            'i' | 'I' | 'a' | 'A' | 's' => Intent::Vim(VimKey::Insert(key)),
-            '/' | '?' => Intent::Vim(VimKey::Search(key == '/')),
-            '*' | '#' => Intent::Vim(VimKey::Word(key == '*')),
-            'n' | 'N' => Intent::FindAgain {
-                forward: self.forward == (key == 'n'),
-            },
-            ':' => Intent::Vim(VimKey::Command),
-            'R' => Intent::OpenFind { replace: true },
-            'u' => Intent::Undo,
-            'Y' => Intent::Copy,
-            _ => return None,
-        })
+        Some(Intent::Vim(key))
     }
 }
 
-fn control_motion(
-    c: char,
-    count: u64,
-    (at, last, page): (CellPosition, CellPosition, u64),
-) -> Option<Intent> {
-    if c == 'r' {
-        return Some(Intent::Redo);
-    }
-    let distance = match c {
-        'b' | 'f' => page.saturating_mul(count.max(1)),
-        'd' | 'u' if count == 0 => (page / 2).max(1),
-        'd' | 'u' => count,
-        _ => return None,
-    };
-    let row = if c == 'd' || c == 'f' {
-        at.body().saturating_add(distance)
+fn reverse(c: char) -> char {
+    if c.is_ascii_lowercase() {
+        c.to_ascii_uppercase()
     } else {
-        at.body().saturating_sub(distance)
-    };
-    Some(Intent::Vim(VimKey::Target(CellPosition::new(
-        row.min(last.body()),
-        at.column(),
-    ))))
+        c.to_ascii_lowercase()
+    }
 }
 
-fn horizontal(key: char, column: usize, count: u64) -> usize {
-    let n = usize::try_from(count).unwrap_or(usize::MAX);
-    if matches!(key, 'h' | 'b' | 'B') {
-        column.saturating_sub(n)
+fn normalized(intent: Intent) -> Option<Intent> {
+    let key = if let Intent::Type(c) = intent {
+        (' ', c)
+    } else if let Intent::Vim(VimKey::Control(c)) = intent {
+        ('^', c)
+    } else if let Intent::Move {
+        step,
+        mode: SelectionMode::Collapse,
+    } = intent
+    {
+        step_key(step)?
     } else {
-        column.saturating_add(n)
-    }
+        shortcut(intent)?
+    };
+    Some(Intent::Vim(VimKey::Motion(key.0, key.1, 0)))
+}
+
+fn shortcut(intent: Intent) -> Option<(char, char)> {
+    [
+        (Intent::Confirm, (' ', '\n')),
+        (Intent::Erase, (' ', '\u{8}')),
+        (Intent::OpenFind { replace: false }, ('^', 'f')),
+    ]
+    .into_iter()
+    .find_map(|(expected, key)| (expected == intent).then_some(key))
+}
+
+fn step_key(step: CursorStep) -> Option<(char, char)> {
+    Some(match step {
+        CursorStep::Left => (' ', 'h'),
+        CursorStep::Right => (' ', 'l'),
+        CursorStep::Up => (' ', 'k'),
+        CursorStep::Down => (' ', 'j'),
+        CursorStep::PageUp => ('^', 'b'),
+        CursorStep::PageDown => ('^', 'f'),
+        CursorStep::RowStart => (' ', '0'),
+        CursorStep::RowEnd => (' ', '$'),
+        CursorStep::Top | CursorStep::Bottom => return None,
+    })
 }

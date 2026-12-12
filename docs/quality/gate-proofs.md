@@ -2631,3 +2631,11 @@ NAV-07 / ARC-011 / QLT-013。ModeSwitch で描画と押下の範囲を共有し�
 
 - cargo test（app・application・core の search_panels、cover_、replacing_all、palette_painter::tests、nothing_found_is_said、status_line、the_table_wording、replace_guide、palette_layout::tests、theme_derivation::tests、detail_painter::tests、vim_、mode_switch）で 101 件成功。mode_switch_targets_match_the_drawn_labels と search_panels_leave_the_left_columns_visible を追加。cargo clippy、cargo fmt --all -- --check、make conformance、git diff --check が通過。
 - make build-windows 後に Windows の 900 × 530 の窓で Vim を押し、2jl、:%s/Tokyo/Edo/g、Esc で中止、i、Esc、Basic を確認。表の一致 2 件・確認欄・詳細の見出しが同時に見え、確認の文は重ならない。ほかの窓寸法で全一致セルが同時に見える保証はない。X11 の実画面は未確認。
+
+## 224. Vim の行・画面・印・検索の移動（2026-12-12・GitHub Issue #839）
+
+NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ行と列に対応させた。Ex の行範囲は末尾、Ctrl+G は見出しを含む原本の行と列。NORMAL の Enter は次行の最初の非空セル。検索の回数は FindRun に持たせ、同じ一致を一周したら剰余で残りを求める。空行は既存の検索経路で表示値を検査。印は行・列の同一性を記録し、設定ファイルに書かない。
+
+- Windows で Vim 9.1 を設定なしで起動し、先頭 3 文字と末尾 3 文字を空白にした 11 文字 × 10 行に対して位置を採取した。5G5| は (5,5)、:5, 5 は (5,4)、11% は (2,4)、2g_ は (2,8)。make build-windows の実行物で同じ配置の CSV を操作し、見出しを除いた行・列を画面で比較。ma、G、:'a も確認。再試行の一度、最初の撮影時点でセルが編集中だった。検証用の原本に変更なし。別の検証用 CSV で起動直後と切り替え直後から順に撮影し、再現しなかった。原因は未特定。X11 実画面は未確認。
+- cargo test（app・application・両 UI の vim_、key_intent::tests、command_palette::tests、find_scope::tests、find_again、going_to_、find_and_replace、row_query::tests）104 件成功。vim_coordinates_and_empty_cells_follow_the_display、vim_marks_and_jump_list_restore_exact_cells、vim_search_count_wraps_without_displaying_intermediate_hits、vim_paragraphs_respect_empty_records_and_keep_search、vim_scan_repeat_and_prefixes_do_not_edit、vim_screen_and_percentage_match_reference、vim_scrolling_changes_origin_and_keeps_cursor_visible、vim_pair_handles_nesting_and_reverse を含む。
+- Linux と Windows 対象の cargo clippy --all-targets、cargo fmt --all -- --check、make conformance、git diff --check 成功。保存形式・依存・抑制の変更なし。文字単位の Vim と異なる点は docs/VIM.md に記載。

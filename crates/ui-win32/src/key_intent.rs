@@ -88,6 +88,19 @@ impl Modifiers {
 
 /// `WM_KEYDOWN` の仮想キー `key` の意図。字を打つのは `WM_CHAR`（`typed_intent`）。
 /// 矢印・PageUp・PageDown・Home・End でカーソルを動かす。Shift で選択を広げ、Ctrl+Home / Ctrl+End は表の先頭 / 末尾。
+pub(crate) fn table_key(key: u16, mods: Modifiers, normal: bool) -> Option<Intent> {
+    if normal
+        && mods.control
+        && !mods.shift
+        && !mods.alt
+        && let Some(intent) =
+            char::from_u32(u32::from(key)).and_then(nene_ledger_application::vim_key::control)
+    {
+        return Some(intent);
+    }
+    key_intent(key, mods)
+}
+
 pub(crate) fn key_intent(key: u16, modifiers: Modifiers) -> Option<Intent> {
     let Modifiers {
         shift,
@@ -297,6 +310,27 @@ mod tests {
 
     fn control_shift() -> Modifiers {
         Modifiers::new(true, true, false)
+    }
+
+    #[test]
+    fn vim_controls_are_only_overridden_in_normal() {
+        use nene_ledger_application::vim_key::VimKey;
+        for (key, c) in [
+            (VK_O, 'o'),
+            (VK_N, 'n'),
+            (VK_Y, 'y'),
+            (0x49, 'i'),
+            (0x45, 'e'),
+        ] {
+            assert_eq!(
+                super::table_key(key, control(), true),
+                Some(Intent::Vim(VimKey::Control(c)))
+            );
+            assert_eq!(
+                super::table_key(key, control(), false),
+                key_intent(key, control())
+            );
+        }
     }
 
     #[test]

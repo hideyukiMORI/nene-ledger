@@ -11,11 +11,28 @@ pub enum VimKey {
     /// 表示順での移動先。
     Target(CellPosition),
     /// 検索欄を開く。真なら前方。
-    Search(bool),
+    Search(bool, u64),
     /// 現在のセルの値を検索する。真なら前方。
-    Word(bool),
+    Word(bool, bool, u64),
+    /// 空行区切りを探す。
+    Paragraph(bool, u64),
+    /// 直前の検索を、指定の方向と回数で繰り返す。
+    Repeat(bool, u64),
+    /// 接頭キー・末尾のキー・省略時は 0 の回数。
+    Motion(char, char, u64),
+    /// カーソルと表示先頭を一緒に変える。
+    Scroll(CellPosition, u64),
     /// コロンで始める操作。
     Command,
     /// セルの入力を始める。
     Insert(char),
+}
+
+/// NORMAL の Ctrl 操作を通常のショートカットと区別する。
+#[must_use]
+pub fn control(key: char) -> Option<crate::intent::Intent> {
+    let c = key.to_ascii_lowercase();
+    "efbduioynpjr"
+        .contains(c)
+        .then_some(crate::intent::Intent::Vim(VimKey::Control(c)))
 }

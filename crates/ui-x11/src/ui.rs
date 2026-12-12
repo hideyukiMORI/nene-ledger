@@ -275,6 +275,25 @@ impl Ui {
         Ok(())
     }
 
+    fn request_paste<S: Session>(
+        &self,
+        session: &mut S,
+        screen: &mut Screen,
+        time: u32,
+    ) -> Result<(), UiFailure> {
+        // 自分が持ち主なら、持っている文字列をそのまま貼る。そうでなければ持ち主に求め、答えを待つ（CLIP-01）。
+        if let Some(text) = screen.clipboard().map(|text| String::from(text.as_str())) {
+            session.paste(&text, screen.view());
+        } else {
+            // 前の受け取りが途中で止まっていても、新しく求める（途中の中身は捨てる）。
+            *screen.incoming_paste() = None;
+            let slot = screen.next_paste_slot();
+            self.window
+                .request_clipboard(time, self.window.paste_property(slot))?;
+        }
+        Ok(())
+    }
+
     /// キーとボタンを意図にして渡す。コピーで文字列が返れば、そのキーの時刻でクリップボードの持ち主になる。
     /// 意図にならなければ `None`。
     fn intent_event<S: Session>(
@@ -284,7 +303,11 @@ impl Ui {
         screen: &mut Screen,
     ) -> Result<Option<Step>, UiFailure> {
         let (intent, time) = if let Event::KeyPress(key) = event {
-            (self.window.key_intent(key.detail, key.state), key.time)
+            let normal = session.vim_normal();
+            (
+                self.window.key_intent(key.detail, key.state, normal),
+                key.time,
+            )
         } else if let Event::ButtonPress(button) = event {
             let intent = button_intent(button.detail, button.state, button.event_x, button.event_y);
             // 表の上の 2 度目の左の押しはダブルクリック、3 度目はトリプルクリック（Shift・Ctrl を押していないとき・
@@ -323,16 +346,7 @@ impl Ui {
             return Ok(None);
         };
         if intent == Intent::Paste {
-            // 自分が持ち主なら、持っている文字列をそのまま貼る。そうでなければ持ち主に求め、答えを待つ（CLIP-01）。
-            if let Some(text) = screen.clipboard().map(|text| String::from(text.as_str())) {
-                session.paste(&text, screen.view());
-            } else {
-                // 前の受け取りが途中で止まっていても、新しく求める（途中の中身は捨てる）。
-                *screen.incoming_paste() = None;
-                let slot = screen.next_paste_slot();
-                self.window
-                    .request_clipboard(time, self.window.paste_property(slot))?;
-            }
+            self.request_paste(session, screen, time)?;
             return Ok(Some(Step::Redraw));
         }
         if let Intent::Point { .. } | Intent::DoubleClick { .. } = intent {

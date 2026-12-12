@@ -437,7 +437,7 @@ fn keyboard(state: &mut WindowState<'_>, message: u32, wparam: WPARAM) -> Option
     match message {
         WM_KEYDOWN => {
             let key = u16::try_from(wparam.0).ok()?;
-            let intent = key_intent(key, modifiers())?;
+            let intent = crate::key_intent::table_key(key, modifiers(), state.vim_normal())?;
             state.intent(intent);
             Some(LRESULT(0))
         }
