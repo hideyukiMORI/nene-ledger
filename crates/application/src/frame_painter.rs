@@ -312,34 +312,34 @@ impl<'view> FramePainter<'view> {
             return;
         };
         self.paint_shown_cell(rect, cell, mark);
-        let center = left.saturating_add(self.metrics.px(9));
+        let end = rect
+            .origin()
+            .x()
+            .saturating_add(rect.size().width())
+            .saturating_sub(self.metrics.px(4));
+        let center = left.midpoint(end);
         let top = rect
             .origin()
             .y()
             .saturating_add(rect.size().height())
-            .saturating_sub(self.metrics.px(5));
+            .saturating_sub(self.metrics.px(6));
         let direction = self.projection.and_then(|view| view.direction(cell.2));
         let ink = if direction.is_some() {
             self.palette.cursor()
         } else {
             self.palette.gutter_text()
         };
-        for offset in 0_u32..4 {
+        let radius_max = self.metrics.px(5).min(center.saturating_sub(left));
+        for offset in 0..radius_max {
             let radius = if direction == Some(false) {
                 offset.saturating_add(1)
             } else {
-                4_u32.saturating_sub(offset)
+                radius_max.saturating_sub(offset)
             };
-            let half = self.metrics.px(radius);
-            let point = PixelPoint::new(
-                center.saturating_sub(half),
-                top.saturating_add(self.metrics.px(offset)),
-            );
+            let half = radius;
+            let point = PixelPoint::new(center.saturating_sub(half), top.saturating_add(offset));
             self.fill(
-                PixelRect::new(
-                    point,
-                    PixelSize::new(half.saturating_mul(2), self.metrics.px(1)),
-                ),
+                PixelRect::new(point, PixelSize::new(half.saturating_mul(2), 1)),
                 ink,
             );
         }

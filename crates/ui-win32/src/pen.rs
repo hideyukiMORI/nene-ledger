@@ -139,6 +139,13 @@ impl Pen {
         Ok(advances)
     }
 
+    /// 入力欄と同じ DirectWrite の配置で、末尾の空白も測る。
+    pub(crate) fn chrome_width(&self, text: &str, scale: DisplayScale) -> Option<u32> {
+        let format = Self::format(&self.words, content_size(ZoomLevel::hundred(), scale)).ok()?;
+        let (width, _, _) = self.line_metrics(&format, text).ok()?;
+        Some(to_pixels(f64::from(width)))
+    }
+
     /// フレームを描き切って窓に出す。字は画面の倍率 `scale` を掛け、中身の字はさらに拡大 `zoom` の大きさ（ADR 0020）。
     #[expect(
         unsafe_code,

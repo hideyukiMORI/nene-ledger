@@ -14,10 +14,18 @@ use crate::pointer_shape::PointerShape;
 use crate::window_view::WindowView;
 use crate::zoom_level::ZoomLevel;
 
+/// 入力欄の文字列を物理画素で測る。測定できない場合は None。
+pub type TextMeasure<'a> = &'a dyn Fn(&str) -> Option<u32>;
+
 /// 窓が描く相手の口（port）。合成ルートが組み、UI は描いて起こされたら取り込むだけ（ARC-011）。
 pub trait Session {
     /// 今の窓 `view` の画面。
-    fn frame(&self, view: WindowView) -> Frame;
+    fn frame(&self, view: WindowView) -> Frame {
+        self.frame_measured(view, &|_| None)
+    }
+
+    /// 入力欄の字を描画と同じ字体・倍率で測ってから画面を組む。
+    fn frame_measured(&self, view: WindowView, measure: crate::session::TextMeasure<'_>) -> Frame;
 
     /// 窓が前面に来た。原本が外から変わっていないかを確かめる（ADR 0039 の決定 1）。`view` は今の窓。
     fn activated(&mut self, view: WindowView);

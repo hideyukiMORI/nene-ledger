@@ -7,8 +7,9 @@ use nene_ledger_core::pixel_rect::PixelRect;
 
 pub(crate) fn button_left(rect: PixelRect, metrics: GlyphMetrics) -> Option<u32> {
     let width = rect.size().width();
-    let button = metrics.px(20);
-    (width >= button.saturating_mul(2)).then(|| {
+    // 幅変更用に右端 4px、見出し選択用に左端を残す。短い見出しでも矢印を出す。
+    let button = metrics.px(22).min(width / 2 + metrics.px(3));
+    (button >= metrics.px(14)).then(|| {
         rect.origin()
             .x()
             .saturating_add(width.saturating_sub(button))
@@ -103,6 +104,21 @@ mod tests {
     use crate::command_palette::CommandPalette;
     use crate::row_query::RowQuery;
     use nene_ledger_core::language::Language;
+
+    #[test]
+    fn narrow_header_keeps_menu_and_resize_grip() {
+        use nene_ledger_core::{
+            glyph_metrics::GlyphMetrics, pixel_point::PixelPoint, pixel_rect::PixelRect,
+            pixel_size::PixelSize,
+        };
+        let metrics = GlyphMetrics::new(12, 22, 17).with_scale(
+            nene_ledger_core::display_scale::DisplayScale::of_percent(125),
+        );
+        let rect = PixelRect::new(PixelPoint::new(46, 0), PixelSize::new(46, 35));
+        let left = super::button_left(rect, metrics).unwrap();
+        assert!(left > 46 && left < 78);
+        assert!(92 - left > metrics.px(4));
+    }
 
     #[test]
     fn row_query_header_choices_combine_and_clear() {

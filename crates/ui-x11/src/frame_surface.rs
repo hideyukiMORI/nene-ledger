@@ -43,6 +43,16 @@ pub(crate) fn paint(frame: &Frame, zoom: ZoomLevel) -> Result<ImageSurface, UiFa
     Ok(surface)
 }
 
+/// 窓の部品を描くときと同じ字体で文字列を測る。
+pub(crate) fn chrome_width(text: &str) -> Option<u32> {
+    let surface = ImageSurface::create(Format::Rgb24, 1, 1).ok()?;
+    let context = Context::new(&surface).ok()?;
+    set_font(&context, FONT_SIZE);
+    crate::cairo_text::advance(&context, text)
+        .ok()
+        .map(to_pixels)
+}
+
 /// 字体から、拡大 `zoom` の中身の字の寸法を測る（100% なら窓の部品の字と同じ）。半角の幅は `0` の送り幅。
 pub(crate) fn measure(zoom: ZoomLevel) -> Result<GlyphMetrics, UiFailure> {
     let surface = ImageSurface::create(Format::Rgb24, 1_i32, 1_i32)?;
