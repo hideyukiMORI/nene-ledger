@@ -1,6 +1,7 @@
 name: Release
 
-# タグ v* を押すと、そのソースから Windows の exe の zip を作り、GitHub Releases にプレリリースとして置く（ADR 0032）。
+# タグ v* を押すと、そのソースから Windows の exe の zip を作り、GitHub Releases に置く（ADR 0032）。
+# 版に - を含むタグ（0.1.0-preview.1 など SemVer の先行版）はプレリリース、含まないタグ（1.1.0）は通常のリリース。
 # 🔴 判定と組み立ては make dist（tools/dist.sh）にあり、ここは呼ぶだけ（QLT-005）。手元と同じ入口。
 
 on:
@@ -45,15 +46,19 @@ jobs:
           test -f "docs/release/${version}.md"
       - name: make dist
         run: make dist
-      - name: Publish the pre-release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
           name="nene-ledger-${version}-windows-x86_64"
+          case "${version}" in
+            *-*) kind="--prerelease" ;;
+            *) kind="--latest" ;;
+          esac
           gh release create "${TAG}" \
-            --prerelease \
+            "${kind}" \
             --title "NeNe Ledger ${version}" \
             --notes-file "docs/release/${version}.md" \
             "dist/${name}.zip" "dist/${name}.zip.sha256"
