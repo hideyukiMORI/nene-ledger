@@ -151,7 +151,9 @@ use nene_ledger_core::display_width::display_columns;
 use nene_ledger_core::draw_command::DrawCommand;
 use nene_ledger_core::find_query::FindQuery;
 use nene_ledger_core::formula::Formula;
-use nene_ledger_core::formula_complete::{column_candidates, column_reference, open_column};
+use nene_ledger_core::formula_complete::{
+    column_candidates, column_reference, function_candidates, open_column,
+};
 use nene_ledger_core::formula_error::FormulaError;
 use nene_ledger_core::formula_fault::FormulaFault;
 use nene_ledger_core::formula_outcome::FormulaOutcome;
@@ -4695,13 +4697,20 @@ impl Document {
         }
         let (headers, skip) = self.formula_columns(place);
         if let Some((start, mut found)) = open_candidates(text, &headers) {
-            let last = found.len().saturating_sub(1);
-            found.rotate_left(selected.min(last));
+            selected_first(&mut found, selected);
             let completion = found.first().and_then(|&index| {
                 let completed = insert_reference(text, Some(start), index, &headers)?;
                 Some((completed, found.len()))
             });
             return (self.candidate_lines(&found, &headers, limit), completion);
+        }
+        if let Some((prefix, mut names)) = function_candidates(text) {
+            selected_first(&mut names, selected);
+            let completion = names
+                .first()
+                .map(|name| (format!("{prefix}{name}("), names.len()));
+            let lines = names.iter().map(|name| format!("{name}("));
+            return (self.completion_lines(lines, limit), completion);
         }
         (self.formula_lines(text, (&headers, skip), limit), None)
     }
@@ -4773,19 +4782,25 @@ impl Document {
                 format!("[{reference}]")
             }
         };
-        let Some(first) = found.first() else {
+        self.completion_lines(found.iter().map(shown), limit)
+    }
+
+    /// 選択中の列または関数を、各言語の Tab の案内と一緒に先頭に示す。
+    fn completion_lines(
+        &self,
+        mut lines: impl Iterator<Item = String>,
+        limit: usize,
+    ) -> Vec<String> {
+        let Some(first) = lines.next() else {
             let word = Word::Palette(PaletteWord::Fault(FormulaFault::UnknownColumn));
             return Vec::from([String::from(wording::text(self.language, word))]);
         };
         let head = wording::fill(
             self.language,
             Word::Palette(PaletteWord::Formula(PaletteFormulaWord::Complete)),
-            &[&shown(first)],
+            &[&first],
         );
-        core::iter::once(head)
-            .chain(found.iter().skip(1).map(shown))
-            .take(limit)
-            .collect()
+        core::iter::once(head).chain(lines).take(limit).collect()
     }
 
     /// 見えている行 `row` の表の列 `column` の、書き換えを重ねた値。「セルが無い」所は `None`。
@@ -9272,6 +9287,11 @@ fn without<T>(mut items: Vec<T>, skip: Option<usize>) -> Vec<T> {
         items.remove(index);
     }
     items
+}
+
+fn selected_first<T>(found: &mut [T], selected: usize) {
+    let last = found.len().saturating_sub(1);
+    found.rotate_left(selected.min(last));
 }
 
 /// Tab と見出しのクリックで同じ列参照を入れる。開いた括弧があれば打ちかけの名前を置き換える。
@@ -14801,6 +14821,30 @@ mod tests {
         assert!(document.reads_formula("[計算1]*2", FormulaPlace::Beside));
         document.formula_rewrite(0, (&rows, &[]), "[単価]^2");
         assert_eq!(written_in(&document, 2, 2).get(1), Some(&Some("3601")));
+    }
+
+    #[test]
+    fn formula_function_selection_inserts_the_call_then_offers_columns() {
+        use crate::command_palette::CommandPalette;
+
+        let (document, _) = sales();
+        let mut palette = CommandPalette::open();
+        let place = FormulaPlace::Right;
+        palette.enter_formula(place, Vec::new(), "税込 = ｒＯ");
+        palette.sync_formula(&document, place, 3);
+        assert_eq!(
+            palette.preview(),
+            ["Tab で ROUND( を入れる", "ROUNDDOWN(", "ROUNDUP("]
+        );
+        palette.handle(moving(CursorStep::Down), 0);
+        palette.sync_formula(&document, place, 3);
+        let tab = Intent::Advance(CursorStep::Right);
+        palette.handle(tab, 0);
+        assert_eq!(palette.query(), "税込 = ROUNDDOWN(");
+        palette.insert_text("[単");
+        palette.sync_formula(&document, place, 3);
+        palette.handle(tab, 0);
+        assert_eq!(palette.query(), "税込 = ROUNDDOWN([単価]");
     }
 
     #[test]

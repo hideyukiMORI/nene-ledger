@@ -608,7 +608,7 @@ impl CommandPalette {
     /// 選んでいる候補の番目（候補の数に収める）。
     #[must_use]
     pub fn selected(&self) -> usize {
-        // 補完する列は見本の先頭に置いている。狭い窓でも Tab の案内を見せる。
+        // 補完する候補は見本の先頭に置いている。狭い窓でも Tab の案内を見せる。
         if self.completion.is_some() {
             return 0;
         }
@@ -746,7 +746,7 @@ impl CommandPalette {
                 })
             }),
             PaletteMode::Export { format } => self.export_intent(intent, format),
-            // 式の段の ↑ ↓ は列候補を選び、候補がなければ履歴を呼び戻す。
+            // 式の段の ↑ ↓ は列や関数の候補を選び、候補がなければ履歴を呼び戻す。
             PaletteMode::Columns {
                 task: ColumnTask::Formula(_),
             } if matches!(intent, Intent::Move { .. }) => self.recalled(intent),
@@ -940,7 +940,7 @@ impl CommandPalette {
         self.query.push_str(text);
     }
 
-    /// 式の段の ↑ ↓ は候補があれば列を選び、なければ式の履歴をたどる。
+    /// 式の段の ↑ ↓ は候補があれば列や関数を選び、なければ式の履歴をたどる。
     fn recalled(&mut self, intent: Intent) -> Option<PaletteOutcome> {
         let Intent::Move { step, .. } = intent else {
             return None;
@@ -968,7 +968,7 @@ impl CommandPalette {
         Some(PaletteOutcome::Stay)
     }
 
-    /// 段の Tab。式の段で列の名前を打っている途中なら、いちばん上の候補を欄に入れる。ほかは、分け方の種類（式なら
+    /// 段の Tab。式の段で列名や関数名を補完できれば、いちばん上の候補を欄に入れる。ほかは、分け方の種類（式なら
     /// 書く先）を替える。
     fn column_tab(&mut self, task: ColumnTask) -> PaletteOutcome {
         if let Some((text, _)) = self.completion.take() {
@@ -1004,7 +1004,7 @@ impl CommandPalette {
         Some(self.after_input())
     }
 
-    /// 選んだ列の案内と Tab の補完を一緒に更新する。入力が変わると `after_input` が先頭に戻す。
+    /// 選んだ候補の案内と Tab の補完を一緒に更新する。入力が変わると `after_input` が先頭に戻す。
     pub fn sync_formula(
         &mut self,
         document: &crate::document::Document,
