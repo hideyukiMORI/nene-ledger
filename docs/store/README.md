@@ -1,6 +1,6 @@
 # Microsoft Store への提出（ADR 0035・GitHub Issue #342）
 
-> **いまの状態（2026-12-13 19:34）: 1.1.0 が Microsoft Store で公開されている。1.2.0 は提出して認定を待っている（Submission 3）。** <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。1.0.0 の公開は 2026-12-09、1.1.0 への更新は 2026-12-13（末尾の節）。公開の経緯は「2026-12-09 の公開」の節。下の各節は日付ごとの記録で、その日の時点の「まだ」を含む。
+> **いまの状態（2026-12-13 22:14）: 1.2.0 が Microsoft Store で公開されている（Submission 3）。** <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。1.0.0 の公開は 2026-12-09、1.1.0 と 1.2.0 への更新は 2026-12-13（末尾の節）。公開の経緯は「2026-12-09 の公開」の節。下の各節は日付ごとの記録で、その日の時点の「まだ」を含む。
 
 Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と、済んだこと・施主にしてもらうことの一覧。決めごとの理由は [ADR 0035](../adr/0035-microsoft-store-msix.md)。
 
@@ -286,3 +286,9 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 - Pricing and availability・Properties・Age ratings・Submission options（認定を通ったらすぐ公開）・認定の担当への注記は Submission 2 から変えていない。
 - Partner Center の操作は、施主がサインインした Chromium を開発の席が CDP で動かして行った。サインインは施主の手で、最後のボタンは施主の「全部任せる」の下で開発の席が押した。
 - **確かめていないこと**: 認定の結果。WACK（この版では走らせていない）。パッケージ登録下の起動。ストアが署名した包みでの更新（1.1.0 → 1.2.0）。記録は gate-proofs 第 237 節。
+
+### 公開（同日・GitHub Issue #886）
+
+- 施主から「リリースされたよ」の知らせがあり、22:14（JST）に Partner Center の製品の概要を読んだ。「Congrats! Your product is now updated.」「Your latest product is now available on Microsoft Store.」で、Store presence は「Submission 3: Last modified on 12/13/2026」。提出（19:34）から 2 時間 40 分以内に認定と公開が済んだ（公開された時刻そのものは見ていない）
+- WACK はこの版では走らせていない。ADR 0035 の planned（WACK の合格）は変えていない
+- **確かめていないこと**: ストアの公開カタログの更新の時刻と掲載の文。配られている包みの版。ストアが署名した包みでの更新（1.1.0 → 1.2.0）とインストール・起動。記録は gate-proofs 第 242 節
