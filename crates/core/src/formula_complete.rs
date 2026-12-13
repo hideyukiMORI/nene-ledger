@@ -12,6 +12,56 @@ use crate::formula_scanner::FormulaScanner;
 use crate::formula_sheet;
 use crate::formula_token::FormulaToken;
 
+/// 入力中の最も内側の関数と引数の番号（1 始まり）。閉じていない文字列・列名はその手前まで読む。
+#[must_use]
+pub fn active_argument(text: &str) -> Option<(FormulaFunction, usize)> {
+    use crate::formula_fault::FormulaFault;
+
+    if !text.contains(['(', '（']) {
+        return None;
+    }
+    let (_, body) = formula_sheet::named(text);
+    let tokens = match FormulaScanner::scan(body) {
+        Ok(tokens) => tokens,
+        Err(error)
+            if matches!(
+                error.fault(),
+                FormulaFault::UnclosedText | FormulaFault::UnclosedColumn
+            ) =>
+        {
+            let (end, _) = body.char_indices().nth(error.at())?;
+            FormulaScanner::scan(body.get(..end)?).ok()?
+        }
+        Err(_) => return None,
+    };
+    open_argument(&tokens)
+}
+
+fn open_argument(tokens: &[crate::formula_scanner::Spanned]) -> Option<(FormulaFunction, usize)> {
+    let mut stack = Vec::new();
+    let mut previous = None;
+    for (_, token) in tokens {
+        if token == &FormulaToken::Open {
+            stack.push((previous, 1_usize));
+        } else if token == &FormulaToken::Close {
+            stack.pop()?;
+        } else if token == &FormulaToken::Comma {
+            let (_, position) = stack.last_mut()?;
+            *position = position.saturating_add(1);
+        }
+        previous = if let FormulaToken::Name(name) = token {
+            FormulaFunction::named(name)
+        } else {
+            None
+        };
+    }
+    let (function, position) = stack
+        .into_iter()
+        .rev()
+        .find_map(|(call, at)| Some((call?, at)))?;
+    (position <= function.arity().1).then_some((function, position))
+}
+
 /// 式の最後の名前に前方一致する関数と、補完で残す入力の先頭部分。列名と文字列の扱いは式の字句解析に従う。
 #[must_use]
 pub fn function_candidates(text: &str) -> Option<(&str, Vec<&'static str>)> {
@@ -154,6 +204,24 @@ mod tests {
         ];
         for (text, expected) in cases {
             assert_eq!(open_column(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn active_argument_tracks_nesting_and_ignores_quoted_commas() {
+        use FormulaFunction::{And, If, Left, RoundDown};
+        for (input, function, at) in [
+            ("税込 = ｉｆ（", If, 1),
+            ("IF([a,b],(1+", If, 2),
+            ("IF([a],ROUNDDOWN([b]、", RoundDown, 2),
+            ("IF(1,LEFT(＂a,b＂,2),[x,y", If, 3),
+            ("LEFT(＂a,b", Left, 1),
+            ("AND(1,2,3,4,", And, 5),
+        ] {
+            assert_eq!(active_argument(input), Some((function, at)), "{input}");
+        }
+        for text in ["IF", "IF(1,2,3)", "NOT(1,", "ABC(", "[IF(", "＂IF(", "1)"] {
+            assert_eq!(active_argument(text), None, "{text}");
         }
     }
 

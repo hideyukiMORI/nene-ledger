@@ -21,11 +21,31 @@ pub enum PaletteFormulaWord {
     BesideHint,
     /// 列の名前を打っている途中の、いちばん上の候補の案内（{0} は入れる形）。
     Complete,
+    /// {0} · 第{1}引数 · {2}。
+    Argument,
+    /// 条件。
+    Condition,
+    /// 真のときの値。
+    WhenTrue,
+    /// 偽のときの値。
+    WhenFalse,
+    /// 数値。
+    Number,
+    /// 丸める桁数。
+    Digits,
+    /// 値。
+    Value,
+    /// 空のときの値（省略可）。
+    Fallback,
+    /// 文字列。
+    TextValue,
+    /// 文字数（省略可）。
+    Characters,
 }
 
 impl PaletteFormulaWord {
     /// 全部の語。
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 19] = [
         Self::Field,
         Self::Hint,
         Self::Empty,
@@ -35,5 +55,15 @@ impl PaletteFormulaWord {
         Self::RewriteHint,
         Self::BesideHint,
         Self::Complete,
+        Self::Argument,
+        Self::Condition,
+        Self::WhenTrue,
+        Self::WhenFalse,
+        Self::Number,
+        Self::Digits,
+        Self::Value,
+        Self::Fallback,
+        Self::TextValue,
+        Self::Characters,
     ];
 }

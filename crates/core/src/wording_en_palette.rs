@@ -88,6 +88,16 @@ const fn field(word: PaletteFieldWord) -> &'static str {
 /// 式で列を作る段の文。
 const fn formula(word: PaletteFormulaWord) -> &'static str {
     match word {
+        PaletteFormulaWord::Argument => "{0} · Argument {1} · {2}",
+        PaletteFormulaWord::Condition => "Condition",
+        PaletteFormulaWord::WhenTrue => "Value if true",
+        PaletteFormulaWord::WhenFalse => "Value if false",
+        PaletteFormulaWord::Number => "Number",
+        PaletteFormulaWord::Digits => "Digits to round to",
+        PaletteFormulaWord::Value => "Value",
+        PaletteFormulaWord::Fallback => "Value if blank (optional)",
+        PaletteFormulaWord::TextValue => "Text",
+        PaletteFormulaWord::Characters => "Character count (optional)",
         PaletteFormulaWord::Complete => "Tab inserts {0}",
         PaletteFormulaWord::RewriteHint => "Enter rewrites this column · Tab: new column instead",
         PaletteFormulaWord::BesideHint => "Enter adds a new column · Tab: rewrite this column",

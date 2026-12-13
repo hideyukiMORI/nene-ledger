@@ -84,6 +84,16 @@ const fn field(word: PaletteFieldWord) -> &'static str {
 /// 式で列を作る段の文。
 const fn formula(word: PaletteFormulaWord) -> &'static str {
     match word {
+        PaletteFormulaWord::Argument => "{0} · 第 {1} 個引數 · {2}",
+        PaletteFormulaWord::Condition => "條件",
+        PaletteFormulaWord::WhenTrue => "為真時的值",
+        PaletteFormulaWord::WhenFalse => "為假時的值",
+        PaletteFormulaWord::Number => "數值",
+        PaletteFormulaWord::Digits => "捨入位數",
+        PaletteFormulaWord::Value => "值",
+        PaletteFormulaWord::Fallback => "空白時的值（選填）",
+        PaletteFormulaWord::TextValue => "文字列",
+        PaletteFormulaWord::Characters => "字元數（選填）",
         PaletteFormulaWord::Complete => "按 Tab 輸入 {0}",
         PaletteFormulaWord::RewriteHint => "Enter 重寫此欄 · Tab：改為在右側新增欄",
         PaletteFormulaWord::BesideHint => "Enter 在右側新增欄 · Tab：改為重寫此欄",

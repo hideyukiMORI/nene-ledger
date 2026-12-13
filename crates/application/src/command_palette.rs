@@ -66,6 +66,8 @@ pub struct CommandPalette {
     formulas: FormulaRecall,
     /// 式の段の Tab で欄に入れる式と候補の総数（合成ルートが、打つたびに表から作る）。
     completion: Option<(String, usize)>,
+    /// 式の見本と一緒に更新する、入力中の関数と引数の位置。
+    argument: Option<(nene_ledger_core::formula_function::FormulaFunction, usize)>,
     /// 表示言語（ADR 0011）。文言と、文言の幅で決まる当たり判定に使う。作ったばかりのパレットは日本語。
     language: Language,
     /// 検索と置換で照らす列の名札（「範囲: 販売価格」・列を選んで開いたとき・GitHub Issue #411）。
@@ -112,6 +114,7 @@ impl CommandPalette {
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
             completion: None,
+            argument: None,
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -139,6 +142,7 @@ impl CommandPalette {
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
             completion: None,
+            argument: None,
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -167,6 +171,7 @@ impl CommandPalette {
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
             completion: None,
+            argument: None,
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -353,6 +358,7 @@ impl CommandPalette {
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
             completion: None,
+            argument: None,
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -390,6 +396,7 @@ impl CommandPalette {
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
             completion: None,
+            argument: None,
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -926,6 +933,8 @@ impl CommandPalette {
 
     /// 列の分割か結合の段へ入る（ADR 0037）。欄は空から始める。
     pub fn enter_columns(&mut self, task: ColumnTask) {
+        self.argument = None;
+        self.completion = None;
         self.mode = PaletteMode::Columns { task };
         self.query.clear();
         self.preview.clear();
@@ -1011,8 +1020,18 @@ impl CommandPalette {
         place: FormulaPlace,
         limit: usize,
     ) {
+        self.argument = nene_ledger_core::formula_complete::active_argument(&self.query);
         (self.preview, self.completion) =
             document.formula_preview((&self.query, place), limit, self.selected);
+    }
+
+    /// 式の入力中は引数の位置と意味を、ほかは段の操作を案内する。
+    pub(crate) fn columns_hint(&self, task: ColumnTask) -> String {
+        if let Some((function, at)) = self.argument {
+            crate::column_task::argument_hint(self.language, function, at)
+        } else {
+            task.hint(self.language)
+        }
     }
 
     /// 列の分割の段の見本の行を替える（合成ルートが、打つたびに見えている行から作る・ADR 0037 の決定 2）。

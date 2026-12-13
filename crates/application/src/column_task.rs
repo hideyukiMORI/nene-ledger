@@ -1,6 +1,7 @@
 //! 列の分割と結合と、式で列を作る段の仕事（ADR 0037・ADR 0046）。
 
-use alloc::string::String;
+use alloc::string::{String, ToString};
+use nene_ledger_core::formula_function::FormulaFunction;
 
 use nene_ledger_core::language::Language;
 use nene_ledger_core::palette_columns_word::PaletteColumnsWord;
@@ -92,4 +93,69 @@ const fn word(word: PaletteColumnsWord) -> Word {
 /// 式で列を作る段の語 `word` を、文言の表の語にする。
 const fn formula(word: PaletteFormulaWord) -> Word {
     Word::Palette(PaletteWord::Formula(word))
+}
+
+/// 関数名は式のまま、引数の意味と語順は表示言語に合わせる。
+pub(crate) fn argument_hint(language: Language, function: FormulaFunction, at: usize) -> String {
+    use FormulaFunction as F;
+    use PaletteFormulaWord as W;
+    let meaning = match function {
+        F::If => match at {
+            1 => W::Condition,
+            2 => W::WhenTrue,
+            _ => W::WhenFalse,
+        },
+        F::And | F::Or | F::Not => W::Condition,
+        F::Round | F::RoundUp | F::RoundDown => {
+            if at == 1 {
+                W::Number
+            } else {
+                W::Digits
+            }
+        }
+        F::Nz => {
+            if at == 1 {
+                W::Value
+            } else {
+                W::Fallback
+            }
+        }
+        F::Left => {
+            if at == 1 {
+                W::TextValue
+            } else {
+                W::Characters
+            }
+        }
+    };
+    let label = wording::text(language, formula(meaning));
+    wording::fill(
+        language,
+        formula(W::Argument),
+        &[function.name(), &at.to_string(), label],
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formula_argument_hints_cover_each_language_and_function() {
+        for language in Language::ALL {
+            for function in FormulaFunction::ALL {
+                let hint = argument_hint(language, function, 1);
+                assert!(hint.contains(function.name()) && hint.contains('1'));
+                assert!(!hint.contains('{'));
+            }
+        }
+        assert_eq!(
+            argument_hint(Language::Japanese, FormulaFunction::If, 3),
+            "IF · 第3引数 · 偽のときの値"
+        );
+        assert_eq!(
+            argument_hint(Language::English, FormulaFunction::Nz, 2),
+            "NZ · Argument 2 · Value if blank (optional)"
+        );
+    }
 }

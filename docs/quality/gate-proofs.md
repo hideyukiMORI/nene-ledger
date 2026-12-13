@@ -2849,3 +2849,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - XFRM-17・FR-020・ARC-004/011・ADR 0046・QLT-008/012/013。配置の助言を受け、入力欄の既存の色と字の送りを使用。候補が入るときだけカーソルの右に描く。Tab と下の候補表示は維持し、IME の変換中は残りを描かない。
 - `cargo test --locked -j1 -p nene-ledger-application --lib -- formula_ghost input_caret_uses ime_column_filter --test-threads=1` は4件成功。途中一致の列・英字の大小・全角・送り幅・変換中の非表示を確認。`cargo clippy --locked -j1 -p nene-ledger-application --tests --no-deps` の試験の変数名と入れ子の指摘を受け、幅不足の検査を追加。閉包と関数内の補助関数では深すぎたので試験モジュールの関数に分け、同じ Clippy と `formula_ghost_keeps` 1件成功。抑制なし。
 - `cargo build --locked -j1 -p nene-ledger` 後、Xvfb 英語画面で `Total = ro` と ↓ でカーソルの右に薄く `UNDDOWN(`、下に Tab inserts ROUNDDOWN( を確認。Tab で確定し第254節と同じ入力・保存を行い cmp 一致。仮想画面終了時に接続終了の通知あり。Windows の実機と実 IME は未確認。
+
+## 256. 関数の引数の案内（2026-12-14・GitHub Issue #917・親 #885）
+
+- FR-011/034・XFRM-17・ARC-001/004/011・QLT-008/012/013・ADR 0011/0046。式の字句と関数一覧に基づき、式の見本を更新するときに引数の位置を求める。既存のヒント行を使い、各言語で文を組み立てる。
+- `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --lib -- active_argument formula_argument_hints every_language_has_the_same_holes every_word_has_a_text formula_function_selection --test-threads=1` は5件成功。全9関数の第1引数を6言語、IF の第3引数を日本語、NZ の第2引数を英語で検査。入れ子、可変長、引数過多、全角、文字列・列名内のカンマ、閉じる前後、文言の穴と補完を確認。`cargo clippy --locked -j1 -p nene-ledger-core -p nene-ledger-application --tests --no-deps` と git diff --check 成功。
+- `cargo build --locked -j1 -p nene-ledger` 後、Xvfb 英語画面で `Total = IF([b]>8,ROUNDDOWN([b]/3,` のとき ROUNDDOWN の第2引数、`0),` を続けると IF の第3引数を案内。入力途中の式のエラー表示は残る。最後に `0)` を入れて Enter、Ctrl+S。b の8と9で0と3、全体が CRLF 込みで cmp 一致。仮想画面を閉じたとき接続終了の通知あり。Windows と英語以外の画面は未確認。抑制なし。

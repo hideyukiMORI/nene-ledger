@@ -894,7 +894,7 @@ impl<'state> PalettePainter<'state> {
                 PaletteWord::Hint(PaletteHintWord::RoundtripCells),
                 &[&format!("{cells}")],
             ),
-            PaletteMode::Columns { task } => task.hint(self.palette.language()),
+            PaletteMode::Columns { task } => self.palette.columns_hint(task),
             PaletteMode::Problems { check } => {
                 crate::structure_wording::check_message(self.palette.language(), check)
             }

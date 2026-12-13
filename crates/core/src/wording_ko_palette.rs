@@ -84,6 +84,16 @@ const fn field(word: PaletteFieldWord) -> &'static str {
 /// 式で列を作る段の文。
 const fn formula(word: PaletteFormulaWord) -> &'static str {
     match word {
+        PaletteFormulaWord::Argument => "{0} · {1}번째 인수 · {2}",
+        PaletteFormulaWord::Condition => "조건",
+        PaletteFormulaWord::WhenTrue => "참일 때 값",
+        PaletteFormulaWord::WhenFalse => "거짓일 때 값",
+        PaletteFormulaWord::Number => "숫자",
+        PaletteFormulaWord::Digits => "반올림 자릿수",
+        PaletteFormulaWord::Value => "값",
+        PaletteFormulaWord::Fallback => "빈 셀일 때 값(선택 사항)",
+        PaletteFormulaWord::TextValue => "문자열",
+        PaletteFormulaWord::Characters => "문자 수(선택 사항)",
         PaletteFormulaWord::Complete => "Tab 으로 {0} 입력",
         PaletteFormulaWord::RewriteHint => "Enter 로 이 열 다시 쓰기 · Tab: 오른쪽에 새 열",
         PaletteFormulaWord::BesideHint => "Enter 로 오른쪽에 새 열 추가 · Tab: 이 열 다시 쓰기",
