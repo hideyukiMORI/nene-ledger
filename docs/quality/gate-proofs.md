@@ -2889,3 +2889,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test --locked -j1 -p nene-ledger-application -p nene-ledger-core --lib -- formula_templates formula_function_selection every_language_has_the_same_holes every_word_has_a_text the_formula_stage_recalls --test-threads=1` 6件成功。3種類の未完成と完成、名前付き・番号・不明な列・複合式・引用中・列名重複、履歴、6言語の訳と穴。両クレートの `cargo clippy --locked -j1 --tests --no-deps` 成功。
 - `cargo build --locked -j1 -p nene-ledger` 後に英語 Xvfb、F1 → formula、xclip で `[Price]?`、Tab、`10%)`、Enter、Ctrl+S。価格100と200から110と220。画面で説明まで挿入すると読めたため Tab の案内を記号だけに付け直し、application で `formula_templates formula_function_selection typing_a_column_name` の4件と Clippy、ビルド成功。次に ↓ ↓ Tab、↓ Tab で Qty をつなぎ1002と2003。保存した CSV はいずれも全バイトを cmp で確認。仮想画面終了時に接続終了の通知あり。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh formula_templates formula_function_selection typing_a_column_name every_language_has_the_same_holes every_word_has_a_text a_plain_left_side fullwidth_brackets_survive length_limit_counts_characters` で Windows 上の application 4件・core 5件成功（#924・#927 の境界を含む）。対象の rustfmt --check、git diff --check 成功。Windows の画面と IME は未確認。抑制・スキーマ変更なし。
+
+## 262. 通常置換の一致位置を順に使う（2026-12-14・GitHub Issue #931）
+
+- M2・FIND-01/02・FR-008・KEEP-01・ADR 0030・QLT-008/012/014。find_query の通常の部分置換を印や表記差と同じ visit_plain_spans_checked に直接つなぎ、最初だけなら書き込み後に走査を終了。途中取消で部分結果を返さない。ASCII だけのセルは畳んだ写しの位置をそのまま使う。
+- `cargo test --locked -j1 -p nene-ledger-core --lib find_query:: -- --test-threads=1` が逐次利用で28件、ASCII 対応後は29件成功。幅を揃える検索、後ろの原文と大小の保持、走査の早期終了、先頭・末尾近く・最後の取消を含む。`cargo test --locked -j1 -p nene-ledger-application --lib -- replacing_all_shows_the_count_first replacing_all_can_be_declined replacing_one_rewrites --test-threads=1` は各変更後3件成功。件数と Undo・拒否と中止・次の位置を確認。
+- `cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps` 各変更後、対象の rustfmt --check、git diff --check 成功。同じ 1 MiB のセルを使った18回の計測は benchmarks 第56節。Windows 未実施。抑制・スキーマ変更なし。
