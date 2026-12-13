@@ -4696,6 +4696,12 @@ impl Document {
             return (Vec::new(), None);
         }
         let (headers, skip) = self.formula_columns(place);
+        if let Some(base) = text.strip_suffix(['?', '？'])
+            && let Ok((_, formula)) = self.named_formula(base, &headers)
+            && formula.is_column()
+        {
+            return self.formula_templates(base, limit, selected);
+        }
         if let Some((start, mut found)) = open_candidates(text, &headers) {
             selected_first(&mut found, selected);
             let completion = found.first().and_then(|&index| {
@@ -4713,6 +4719,41 @@ impl Document {
             return (self.completion_lines(lines, limit), completion);
         }
         (self.formula_lines(text, (&headers, skip), limit), None)
+    }
+
+    /// 税率・掛け率・2 列目は決めず、入力を続ける所までを補完する。
+    fn formula_templates(
+        &self,
+        base: &str,
+        limit: usize,
+        selected: usize,
+    ) -> (Vec<String>, Option<(String, usize)>) {
+        let mut templates = [
+            (PaletteFormulaWord::WithTax, "*(1+"),
+            (PaletteFormulaWord::Multiply, "*"),
+            (PaletteFormulaWord::JoinColumns, "&["),
+        ];
+        selected_first(&mut templates, selected);
+        let completion = templates
+            .first()
+            .map(|(_, suffix)| (format!("{base}{suffix}"), templates.len()));
+        let lines = templates
+            .into_iter()
+            .take(limit)
+            .enumerate()
+            .map(|(index, (word, suffix))| {
+                let shown = if index == 0 {
+                    self.completion_hint(suffix)
+                } else {
+                    String::from(suffix)
+                };
+                wording::fill(
+                    self.language,
+                    Word::Palette(PaletteWord::Formula(word)),
+                    &[&shown],
+                )
+            });
+        (lines.collect(), completion)
     }
 
     /// 式の誤り、または見えている行の評価結果を件数とともに返す。
@@ -4795,12 +4836,18 @@ impl Document {
             let word = Word::Palette(PaletteWord::Fault(FormulaFault::UnknownColumn));
             return Vec::from([String::from(wording::text(self.language, word))]);
         };
-        let head = wording::fill(
+        core::iter::once(self.completion_hint(&first))
+            .chain(lines)
+            .take(limit)
+            .collect()
+    }
+
+    fn completion_hint(&self, text: &str) -> String {
+        wording::fill(
             self.language,
             Word::Palette(PaletteWord::Formula(PaletteFormulaWord::Complete)),
-            &[&first],
-        );
-        core::iter::once(head).chain(lines).take(limit).collect()
+            &[text],
+        )
     }
 
     /// 見えている行 `row` の表の列 `column` の、書き換えを重ねた値。「セルが無い」所は `None`。
@@ -14874,6 +14921,61 @@ mod tests {
         stage.sync_formula(&document, FormulaPlace::Right, 3);
         assert_eq!(stage.formula_ghost(), Some("価]"));
         assert_eq!(formula_suffix_position(&stage), None);
+    }
+
+    #[test]
+    fn formula_templates_leave_rates_and_the_other_column_to_the_writer() {
+        use crate::command_palette::CommandPalette;
+
+        let (mut document, _) = sales();
+        let place = FormulaPlace::Right;
+        let mut stage = CommandPalette::open();
+        for (steps, suffix, tail) in [
+            (0_usize, "*(1+", "10%)"),
+            (1, "*", "80%"),
+            (2, "&[", "数量]"),
+        ] {
+            stage.enter_formula(place, Vec::new(), "計 = [単価]？");
+            stage.sync_formula(&document, place, 3);
+            assert_eq!(
+                stage.preview(),
+                [
+                    "税込 · Tab で *(1+ を入れる",
+                    "掛け率 · *",
+                    "2 列をつなぐ · &["
+                ]
+            );
+            for _ in 0..steps {
+                stage.handle(moving(CursorStep::Down), 0);
+                stage.sync_formula(&document, place, 3);
+            }
+            stage.handle(Intent::Advance(CursorStep::Right), 0);
+            assert_eq!(stage.query(), format!("計 = [単価]{suffix}"));
+            assert!(!document.reads_formula(stage.query(), place));
+            stage.insert_text(tail);
+            assert!(document.reads_formula(stage.query(), place));
+        }
+    }
+
+    #[test]
+    fn formula_templates_require_one_resolved_column() {
+        let (document, _) = sales();
+        let preview = |text| {
+            document
+                .formula_preview((text, FormulaPlace::Right), 3, 0)
+                .1
+        };
+        assert_eq!(preview("[#2]?"), Some((String::from("[#2]*(1+"), 3)));
+        for text in [
+            "?",
+            "[不明]?",
+            "[単価]+[数量]?",
+            r#""[単価]?""#,
+            "[単価?",
+            "数量 = [単価]?",
+        ] {
+            assert_eq!(preview(text), None, "{text}");
+        }
     }
 
     #[test]

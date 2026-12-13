@@ -19,6 +19,12 @@ pub enum PaletteFormulaWord {
     RewriteHint,
     /// 式で作った列にいて、Tab で新しい列に替えたときの案内。
     BesideHint,
+    /// 税込のひな形（{0} は挿入する部分）。
+    WithTax,
+    /// 掛け率のひな形（{0} は挿入する部分）。
+    Multiply,
+    /// 2 列をつなぐひな形（{0} は挿入する部分）。
+    JoinColumns,
     /// 列の名前を打っている途中の、いちばん上の候補の案内（{0} は入れる形）。
     Complete,
     /// {0} · 第{1}引数 · {2}。
@@ -45,7 +51,7 @@ pub enum PaletteFormulaWord {
 
 impl PaletteFormulaWord {
     /// 全部の語。
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 22] = [
         Self::Field,
         Self::Hint,
         Self::Empty,
@@ -54,6 +60,9 @@ impl PaletteFormulaWord {
         Self::Blank,
         Self::RewriteHint,
         Self::BesideHint,
+        Self::WithTax,
+        Self::Multiply,
+        Self::JoinColumns,
         Self::Complete,
         Self::Argument,
         Self::Condition,

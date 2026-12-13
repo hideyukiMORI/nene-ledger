@@ -108,6 +108,9 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::Fallback => "Valor si está vacío (opcional)",
         PaletteFormulaWord::TextValue => "Texto",
         PaletteFormulaWord::Characters => "Caracteres (opcional)",
+        PaletteFormulaWord::WithTax => "Añadir impuesto · {0}",
+        PaletteFormulaWord::Multiply => "Multiplicar por tasa · {0}",
+        PaletteFormulaWord::JoinColumns => "Unir dos columnas · {0}",
         PaletteFormulaWord::Complete => "Tab inserta {0}",
         PaletteFormulaWord::RewriteHint => "Enter reescribe esta columna · Tab: columna nueva",
         PaletteFormulaWord::BesideHint => "Enter añade una columna nueva · Tab: reescribir esta",
@@ -116,7 +119,7 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
             "Enter añade una columna a la derecha · Vacío no es 0: NZ([Col])"
         }
         PaletteFormulaWord::Empty => {
-            "Escriba una fórmula para ver aquí las filas visibles (↑: fórmulas anteriores)"
+            "Vista previa al escribir · ↑ Historial · [Columna]? Plantillas"
         }
         PaletteFormulaWord::Name => "Cálculo {0}",
         PaletteFormulaWord::At => "En el carácter {0}: {1}",

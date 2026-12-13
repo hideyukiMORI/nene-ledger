@@ -31,6 +31,12 @@ impl Formula {
         Ok(Self { expr })
     }
 
+    /// 列参照だけの式か。ひな形を後ろに付けても、元の式の演算順が変わらない。
+    #[must_use]
+    pub fn is_column(&self) -> bool {
+        matches!(self.expr, FormulaExpr::Column(_))
+    }
+
     /// 行 `row`（「セルが無い」所は `None`）で評価する。
     #[must_use]
     pub fn evaluate(&self, row: &[Option<&str>]) -> FormulaOutcome {

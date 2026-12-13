@@ -96,14 +96,15 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::Fallback => "空のときの値（省略可）",
         PaletteFormulaWord::TextValue => "文字列",
         PaletteFormulaWord::Characters => "文字数（省略可）",
+        PaletteFormulaWord::WithTax => "税込 · {0}",
+        PaletteFormulaWord::Multiply => "掛け率 · {0}",
+        PaletteFormulaWord::JoinColumns => "2 列をつなぐ · {0}",
         PaletteFormulaWord::Complete => "Tab で {0} を入れる",
         PaletteFormulaWord::RewriteHint => "Enter でこの列を書き直す · Tab で右に新しい列",
         PaletteFormulaWord::BesideHint => "Enter で右に新しい列を足す · Tab でこの列を書き直す",
         PaletteFormulaWord::Field => "式（例: 税込 = ROUNDDOWN([単価]*110%, 0)）",
         PaletteFormulaWord::Hint => "Enter で右に列を足す · 空のセルは 0 にしない（NZ([列]) で 0）",
-        PaletteFormulaWord::Empty => {
-            "打つと、見えている行の結果をここに見せます（↑ で前に打った式）"
-        }
+        PaletteFormulaWord::Empty => "入力すると見えている行をプレビュー · ↑ 履歴 · [列]? でひな形",
         PaletteFormulaWord::Name => "計算{0}",
         PaletteFormulaWord::At => "{0} 文字目: {1}",
         PaletteFormulaWord::Blank => "（結果は空: {0}）",
