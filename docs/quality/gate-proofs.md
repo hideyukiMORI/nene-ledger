@@ -2715,3 +2715,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test -p nene-ledger` は 153 件成功（`labels_jump_from_the_palette_in_basic_mode`: 行の印と列の印で跳ぶ・Esc と当たらない鍵で動かない）。`cargo test -p nene-ledger-application` は 712 件成功、`-p nene-ledger-core` は 335 件成功。`make lint`・`make lint-windows`・`cargo fmt --all -- --check`・`make conformance`・`make doc-check` が成功。抑制追加なし。
 - QLT-013。X11（Xvfb・日本語）の通常の操作で、F1 →「easymotion」→ Enter で行番号 6 つと列見出し 6 つに印が出て、`g`・`d` で 5 行目の 3 列目へ移り、字がセルに入らないことを見た。F1 →「vim」の表の末尾に「行と列の印を出して飛ぶ」の行があることを見た。
 - 施主が Windows の実機で main `e77c4aa` の exe を触り、イージーモーション（Vim の `\\`）に「すごいいと思う」、カーソルの枠の動きに「とてもいいと思う」（2026-12-13・伝聞ではなく本人の発言。細かい項目ごとの確認ではない）。通常の操作の入口は、施主の実機ではまだ。
+
+## 236. Microsoft Store 1.2.0 更新候補（2026-12-13・GitHub Issue #869）
+
+- ADR 0035・QLT-013。製品 1.2.0 → MSIX 1.2.99.0。アプリのソースは main `c6f7814` に版の番号だけを足したもの。`make msix-check`（28 例・引数 2 例・現行版）と `make msix` が成功。MSIX の SHA-256 は `7662659eaf9922b1243106fccfc4dc51c0ad7f4be60f96c5b466cc67db8f20bb`。
+- `unzip -t` が成功。収録ファイル名 17 件は 1.1.99.0 と一致。中の exe はビルド出力とバイト単位で一致（SHA-256 `ad4ff2bd585e3bdc988f2ff84f744cf22aee7a9fa2b34d98f53258692ab75c28`）。
+- 同じ exe を Windows で起動し、日英の見本で、パレットの「印を出して飛ぶ」の印・列見出しのメニュー・数量 18 以上の絞り込み（7 / 12 行）・Vim 練習を実画面で見た（配色は `neutral-light`・`tokyo-night`・`lunaperche`・`github-dark`）。日英各 5 画像は 1366 × 768。見本 CSV の SHA-256 は撮影の前後で同じ。施主の設定は使っていない（`APPDATA` を一時のフォルダに替えた）。
+- WACK・パッケージ登録下の起動・ストアからの更新は未確認（[理由](../store/README.md)）。提出・公開はこの節の時点でまだ。抑制追加なし。
