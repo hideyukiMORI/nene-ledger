@@ -17,4 +17,12 @@ pub enum SheetNotice {
     Formula(usize, FormulaFault),
     /// 式のファイルから、右の端に列を足した（列の数）。
     Read(usize),
+    /// 式を書き出した（式の数）。
+    Written(usize),
+    /// 式のファイルに書けなかった。
+    Unwritable,
+    /// 式のファイルを読めなかった（無い・大きすぎる・UTF-8 でない）。
+    Unreadable,
+    /// 書き出す先が、開いている表のファイルそのもの（原本は保存の経路でしか書かない・ADR 0005）。
+    Source,
 }

@@ -138,6 +138,10 @@ pub enum CommandId {
     JoinColumns,
     /// 式の結果を、カーソルの列のすぐ右の新しい列に書く（ADR 0046）。
     FormulaColumn,
+    /// 式で作った列の名前と式を、テキストのファイルに書き出す（ADR 0046 の補足 3）。
+    ExportFormulas,
+    /// 式のファイルを読み、右の端に式の列を足す（ADR 0046 の補足 3）。
+    ImportFormulas,
     /// 選んだ範囲にかかる行を消す。
     RemoveRows,
     /// カーソルの列（選んだ列）の左に空の列を足す（ADR 0027）。
@@ -186,7 +190,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 ];
 
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
-const WORDS: [(CommandId, CommandWord); 63] = [
+const WORDS: [(CommandId, CommandWord); 65] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -284,6 +288,14 @@ const WORDS: [(CommandId, CommandWord); 63] = [
     (
         CommandId::FormulaColumn,
         CommandWord::RowsColumns(RowsColumnsCommandWord::FormulaColumn),
+    ),
+    (
+        CommandId::ExportFormulas,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::ExportFormulas),
+    ),
+    (
+        CommandId::ImportFormulas,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::ImportFormulas),
     ),
     (
         CommandId::RemoveRows,
@@ -469,6 +481,55 @@ impl CommandId {
         }
     }
 
+    /// 式のファイルの操作（式を書き出す・式を読み込む）の、読み・英語の検索語・日本語の別名（ADR 0046 の補足 3）。
+    fn sheet(self) -> (&'static str, Words, Words) {
+        if self == Self::ExportFormulas {
+            (
+                "しきをかきだす",
+                &["export formulas", "save formulas", "formula file"],
+                &["式の保存", "式のファイル", "数式を書き出す", "式を残す"],
+            )
+        } else {
+            (
+                "しきをよみこむ",
+                &["import formulas", "load formulas", "apply formulas"],
+                &["式の適用", "式のファイル", "数式を読み込む", "式を使い回す"],
+            )
+        }
+    }
+
+    /// 式のファイルの操作の意図（合成ルートがファイルを選ばせて読み書きする）。
+    fn sheet_intent(self) -> Intent {
+        Intent::Root(if self == Self::ExportFormulas {
+            RootCommand::ExportFormulas
+        } else {
+            RootCommand::ImportFormulas
+        })
+    }
+
+    /// ファイルの操作（開く・保存・読み直す・名前を付けて保存・新しい表）のキー。
+    fn file_key(self) -> &'static str {
+        const KEYS: [(CommandId, &str); 5] = [
+            (CommandId::OpenFile, "Ctrl+O"),
+            (CommandId::Save, "Ctrl+S"),
+            (CommandId::Reload, "F5"),
+            (CommandId::SaveAs, "Ctrl+Shift+S"),
+            (CommandId::NewTable, "Ctrl+N"),
+        ];
+        KEYS.into_iter()
+            .find_map(|(command, key)| (command == self).then_some(key))
+            .unwrap_or("")
+    }
+
+    /// 元に戻す・やり直すの意図。
+    fn history_intent(self) -> Intent {
+        if self == Self::Undo {
+            Intent::Undo
+        } else {
+            Intent::Redo
+        }
+    }
+
     /// 次・前を探す操作の、キーと意図。
     fn find_again(self) -> (&'static str, Intent) {
         let forward = self == Self::FindNext;
@@ -592,7 +653,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 64] = [
+    pub const ALL: [Self; 66] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -648,6 +709,8 @@ impl CommandId {
         Self::SplitColumn,
         Self::JoinColumns,
         Self::FormulaColumn,
+        Self::ExportFormulas,
+        Self::ImportFormulas,
         Self::RemoveRows,
         Self::InsertColumnsLeft,
         Self::InsertColumnsRight,
@@ -672,6 +735,7 @@ impl CommandId {
     /// 何も打っていない一覧での分類（GitHub Issue #420）。
     #[must_use]
     pub const fn section(self) -> PaletteHeading {
+        use PaletteHeading::Edit;
         match self {
             Self::OpenFile
             | Self::Reload
@@ -688,9 +752,7 @@ impl CommandId {
             | Self::EncodingIssues
             | Self::Problems
             | Self::GoToUnclosedQuote => PaletteHeading::Find,
-            Self::Undo | Self::Redo | Self::Copy | Self::Cut | Self::ToggleReadOnly => {
-                PaletteHeading::Edit
-            }
+            Self::Undo | Self::Redo | Self::Copy | Self::Cut | Self::ToggleReadOnly => Edit,
             Self::InsertRowsAbove
             | Self::InsertRowsBelow
             | Self::AppendRow
@@ -700,6 +762,8 @@ impl CommandId {
             | Self::SplitColumn
             | Self::JoinColumns
             | Self::FormulaColumn
+            | Self::ExportFormulas
+            | Self::ImportFormulas
             | Self::RemoveRows
             | Self::InsertColumnsLeft
             | Self::InsertColumnsRight
@@ -814,6 +878,7 @@ impl CommandId {
             Self::DuplicateColumns => "れつをふくせいする",
             Self::RenameColumn => "れつのなまえをかえる",
             Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().0,
+            Self::ExportFormulas | Self::ImportFormulas => self.sheet().0,
             Self::RemoveRows => "ぎょうをけす",
             Self::InsertColumnsLeft => "ひだりにれつをたす",
             Self::InsertColumnsRight => "みぎにれつをたす",
@@ -877,6 +942,7 @@ impl CommandId {
             Self::DuplicateColumns => &["duplicate column", "clone column", "repeat column"],
             Self::RenameColumn => &["rename column", "rename header", "column title"],
             Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().1,
+            Self::ExportFormulas | Self::ImportFormulas => self.sheet().1,
             Self::RemoveRows => &["delete row", "remove row"],
             Self::InsertColumnsLeft => &["insert column left", "add column", "new column"],
             Self::InsertColumnsRight => &["insert column right", "add column", "new column"],
@@ -945,6 +1011,7 @@ impl CommandId {
             Self::DuplicateColumns => &["列の複製", "同じ列", "写す"],
             Self::RenameColumn => &["列名の変更", "見出しの名前", "項目名", "リネーム"],
             Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().2,
+            Self::ExportFormulas | Self::ImportFormulas => self.sheet().2,
             Self::RemoveRows => &["行の削除", "削除"],
             Self::InsertColumnsLeft | Self::InsertColumnsRight => &["列の挿入", "追加"],
             Self::RemoveColumns => &["列の削除", "削除"],
@@ -999,6 +1066,8 @@ impl CommandId {
             | Self::SplitColumn
             | Self::JoinColumns
             | Self::FormulaColumn
+            | Self::ExportFormulas
+            | Self::ImportFormulas
             | Self::InsertColumnsRight
             | Self::EditRecord
             | Self::TrimExtraCells
@@ -1013,11 +1082,9 @@ impl CommandId {
             Self::PreviousRaggedRow => Some("Shift+F8"),
             Self::FindNext | Self::FindPrevious => Some(self.find_again().0),
             Self::Replace => Some("Ctrl+H"),
-            Self::OpenFile => Some("Ctrl+O"),
-            Self::Save => Some("Ctrl+S"),
-            Self::Reload => Some("F5"),
-            Self::SaveAs => Some("Ctrl+Shift+S"),
-            Self::NewTable => Some("Ctrl+N"),
+            Self::OpenFile | Self::Save | Self::Reload | Self::SaveAs | Self::NewTable => {
+                Some(self.file_key())
+            }
             Self::Undo | Self::Redo => Some(self.history_key()),
         }
     }
@@ -1105,13 +1172,13 @@ impl CommandId {
             Self::Reload => Some(Intent::Root(RootCommand::Reload)),
             Self::SaveAs => Some(Intent::SaveAs),
             Self::NewTable => Some(Intent::Root(RootCommand::NewTable)),
-            Self::Undo => Some(Intent::Undo),
-            Self::Redo => Some(Intent::Redo),
+            Self::Undo | Self::Redo => Some(self.history_intent()),
             Self::InsertRowsAbove => Some(Intent::InsertRows(RowPlace::Above)),
             Self::InsertRowsBelow => Some(Intent::InsertRows(RowPlace::Below)),
             Self::AppendRow => Some(Intent::InsertRows(RowPlace::End)),
             Self::DuplicateRows => Some(Intent::Root(RootCommand::DuplicateRows)),
             Self::DuplicateColumns => Some(Intent::Root(RootCommand::DuplicateColumns)),
+            Self::ExportFormulas | Self::ImportFormulas => Some(self.sheet_intent()),
             Self::RenameColumn => Some(Intent::Edit(EditTarget::Header)),
             Self::RemoveRows => Some(Intent::RemoveRows),
             Self::InsertColumnsLeft => Some(Intent::InsertColumns(ColumnPlace::Left)),
@@ -1153,8 +1220,11 @@ mod tests {
             assert_eq!(command.intent().is_none(), opens_a_list);
             assert!(!opens_a_list || command.keys().is_none());
             // 「…」は次に選ぶか打つものがある操作。行へ飛ぶは入力欄を開く意図を持つ。
-            let asks_more =
-                opens_a_list || command == CommandId::GoTo || command == CommandId::OpenFile;
+            // 行へ飛ぶは入力欄を、ファイルを開く・式を書き出す・式を読み込むはファイルを選ぶ画面を開く。
+            let picks_a_file = command == CommandId::OpenFile
+                || command == CommandId::ExportFormulas
+                || command == CommandId::ImportFormulas;
+            let asks_more = opens_a_list || command == CommandId::GoTo || picks_a_file;
             assert_eq!(command.name(DetailPane::Open).ends_with('…'), asks_more);
         }
     }
@@ -1199,7 +1269,7 @@ mod tests {
     }
 
     /// 文言の表へ移す前の日本語の名前（開閉で変わる「詳細ペイン」を除く 59 個）。
-    const BEFORE: [(CommandId, &str); 62] = [
+    const BEFORE: [(CommandId, &str); 64] = [
         (CommandId::OpenFile, "ファイルを開く…"),
         (CommandId::Save, "変えた所を保存する"),
         (CommandId::Reload, "ファイルを読み直す"),
@@ -1241,6 +1311,8 @@ mod tests {
         (CommandId::SplitColumn, "列を分割する…"),
         (CommandId::JoinColumns, "列を結合する…"),
         (CommandId::FormulaColumn, "式で列を作る…"),
+        (CommandId::ExportFormulas, "式を書き出す…"),
+        (CommandId::ImportFormulas, "式を読み込む…"),
         (CommandId::RemoveRows, "行を消す"),
         (CommandId::InsertColumnsLeft, "左に列を足す"),
         (CommandId::InsertColumnsRight, "右に列を足す"),

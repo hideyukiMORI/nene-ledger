@@ -20,6 +20,10 @@ pub enum RootCommand {
     DuplicateRows,
     /// 表の全部の行を読んで、選んだ列のすぐ右に同じ値の列を足す（パレット・GitHub Issue #488）。
     DuplicateColumns,
+    /// 式で作った列の名前と式を、選んだテキストのファイルに書き出す（パレット・ADR 0046 の補足 3）。
+    ExportFormulas,
+    /// 式のファイルを選んで読み、右の端に式の列を足す（パレット・ADR 0046 の補足 3）。
+    ImportFormulas,
     /// 元の1レコードを詳細ペインで直す（ADR 0038）。
     EditRecord,
     /// カーソルの枠の動きを見せるかを切り替えて、設定に残す（パレット・ADR 0045）。

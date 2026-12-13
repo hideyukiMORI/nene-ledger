@@ -3,10 +3,12 @@
 //! 段では `税込 = [単価]*1.1` と打つと、新しい列の名前が `税込` になる。式のファイルは 1 行に `列の名前 = 式`（UTF-8 の
 //! テキスト・`#` で始まる行は注）。ファイルに書くのは利用者が手で書き出したときだけで、読み書きそのものはアダプターの仕事。
 
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::formula::Formula;
+use crate::formula_complete::column_reference;
 
 /// 名前に使えない字（式の記号と、表計算ソフトが式として読む頭の字）。
 const MARKS: &str = "[]［］\"＂()（）+-*/<>&,!^%@=＝#";
@@ -32,7 +34,48 @@ pub fn named(text: &str) -> (Option<&str>, &str) {
     }
 }
 
-/// 名前と式の組 `entries`（表の列の順）を、式のファイルの形にする。名前がそのまま書けなければ `[…]` で囲む（中の `]` は
+/// 式 `text` の中の番号の参照（`[#3]`）を、名前でただ 1 つに決まる列なら名前（`[数量]`）に書き直す。`headers` は、式を
+/// 読んだときの列の名前の並び。覚える式と書き出す式を、後で列を足したり別の表で使ったりしても同じ列を指す形にする。
+/// 文字列の中と、名前で決まらない列（名前が空・同じ名前が 2 つ）と、`#3` という名前の列がある表には触らない。
+#[must_use]
+pub fn name_references(text: &str, headers: &[String]) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    let mut quoted = false;
+    while let Some(letter) = rest.chars().next() {
+        if !quoted && let Some((name, tail)) = bracketed(rest) {
+            let raw = rest
+                .get(..rest.len().saturating_sub(tail.len()))
+                .unwrap_or("");
+            out.push_str(&renamed(&name, raw, headers));
+            rest = tail;
+            continue;
+        }
+        if matches!(letter, '"' | '＂') {
+            quoted = !quoted;
+        }
+        out.push(letter);
+        rest = rest.get(letter.len_utf8()..).unwrap_or("");
+    }
+    out
+}
+
+/// `[…]` の中身 `name`（元の字は `raw`）が番号の参照で、名前に直せるなら直した参照。直せなければ元の字。
+fn renamed(name: &str, raw: &str, headers: &[String]) -> String {
+    let numbered = name
+        .strip_prefix('#')
+        .and_then(|digits| digits.parse::<usize>().ok())
+        .and_then(|number| number.checked_sub(1))
+        .filter(|index| *index < headers.len());
+    match numbered {
+        Some(index) if !headers.iter().any(|header| header == name) => {
+            format!("[{}]", column_reference(index, headers))
+        }
+        Some(_) | None => String::from(raw),
+    }
+}
+
+/// 名前と式の組 `entries`（式を作った順）を、式のファイルの形にする。名前がそのまま書けなければ `[…]` で囲む（中の `]` は
 /// `]]`）。名前と式の中の改行は空白にする（1 行に 1 つの形を保つ）。
 #[must_use]
 pub fn encode(entries: &[(String, String)]) -> String {
@@ -181,6 +224,21 @@ mod tests {
             parse("\u{feff}\r\n# 注\r\n税込 ＝ [単価]*1.1\r\n").unwrap(),
             [(3, String::from("税込"), String::from("[単価]*1.1"))]
         );
+    }
+
+    /// 番号の参照は、名前で決まる列だけ名前に直す。文字列の中・名前の無い列・同じ名前の列・範囲の外の番号はそのまま。
+    #[test]
+    fn numbered_references_become_names_when_the_name_decides_the_column() {
+        let headers = ["品名", "単価", "", "数量", "数量", "税]率"].map(String::from);
+        let cases = [
+            ("[#2]*[#4]+[#3]", "[単価]*[#4]+[#3]"),
+            ("[#6] & \"[#2]\" & [単価]", "[税]]率] & \"[#2]\" & [単価]"),
+            ("[#9]+[#0]+[#x]", "[#9]+[#0]+[#x]"),
+            ("ROUND([#2", "ROUND([#2"),
+        ];
+        for (text, kept) in cases {
+            assert_eq!(name_references(text, &headers), kept, "{text}");
+        }
     }
 
     /// `名前 = 式` の形でない行は、その行の番号で断る。

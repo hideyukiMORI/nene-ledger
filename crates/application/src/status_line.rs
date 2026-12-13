@@ -659,6 +659,10 @@ fn sheet_status(language: Language, notice: SheetNotice) -> String {
             ],
         ),
         SheetNotice::Read(count) => sheet(NoticeSheetWord::Read, &[&format!("{count}")]),
+        SheetNotice::Written(count) => sheet(NoticeSheetWord::Written, &[&format!("{count}")]),
+        SheetNotice::Unwritable => sheet(NoticeSheetWord::Unwritable, &[]),
+        SheetNotice::Unreadable => sheet(NoticeSheetWord::Unreadable, &[]),
+        SheetNotice::Source => sheet(NoticeSheetWord::Source, &[]),
     }
 }
 

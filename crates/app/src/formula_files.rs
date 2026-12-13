@@ -1,0 +1,125 @@
+//! 式のファイル（式を書き出す・式を読み込む）の置き場と読み書き（ADR 0046 の補足 3）。
+//!
+//! Windows は OS の画面でファイルを選ばせる。X11 は選ぶ画面が無いので、今のファイルのフォルダの `元の名前.formulas.txt`。
+
+use std::path::{Path, PathBuf};
+
+#[cfg(windows)]
+use nene_ledger_adapters_windows::formula_file;
+#[cfg(not(windows))]
+use nene_ledger_adapters_x11::formula_file;
+use nene_ledger_application::sheet_notice::SheetNotice;
+use nene_ledger_core::desktop_word::DesktopWord;
+use nene_ledger_core::language::Language;
+use nene_ledger_core::word::Word;
+use nene_ledger_core::wording;
+
+use crate::file_locations::same_file;
+
+/// 式のファイルの初めの名前：`元の名前.formulas.txt`。まだファイルの無い表は `無題.formulas.txt`。
+pub(crate) fn file_name(current: Option<&Path>, language: Language) -> String {
+    let stem = current.and_then(Path::file_stem).map_or_else(
+        || {
+            String::from(wording::text(
+                language,
+                Word::Desktop(DesktopWord::Untitled),
+            ))
+        },
+        |stem| stem.to_string_lossy().into_owned(),
+    );
+    format!("{stem}.formulas.txt")
+}
+
+/// 式を書き出す先を、OS の画面で選ばせる（初めは今のファイルのフォルダと [`file_name`]）。やめれば `None`。
+#[cfg(windows)]
+pub(crate) fn target(current: Option<&Path>, language: Language) -> Option<PathBuf> {
+    nene_ledger_ui_win32::desktop::choose_formula_save(
+        current.and_then(Path::parent),
+        &file_name(current, language),
+        language,
+    )
+}
+
+/// 読み込む式のファイルを、OS の画面で選ばせる。やめれば `None`。
+#[cfg(windows)]
+pub(crate) fn source(language: Language) -> Option<PathBuf> {
+    nene_ledger_ui_win32::desktop::choose_formula_file(language)
+}
+
+/// 式のファイルの道（X11・書き出す先も読み込む元も同じ）：今のファイルのフォルダの [`file_name`]。
+#[cfg(not(windows))]
+pub(crate) fn beside(current: Option<&Path>, language: Language) -> PathBuf {
+    nene_ledger_store::locating::folder_of(current).join(file_name(current, language))
+}
+
+/// 式 `count` 本の中身 `text` を道 `path` に書いて、結果の知らせを返す。開いている表のファイル `current` そのものには
+/// 書かない（原本を書くのは保存の経路だけ・ADR 0005）。
+pub(crate) fn write(
+    current: Option<&Path>,
+    path: &Path,
+    (count, text): (usize, &str),
+) -> SheetNotice {
+    if same_file(current, path) {
+        SheetNotice::Source
+    } else if formula_file::write(path, text).is_ok() {
+        SheetNotice::Written(count)
+    } else {
+        SheetNotice::Unwritable
+    }
+}
+
+/// 道 `path` の式のファイルの中身。読めなければ（無い・大きすぎる・UTF-8 でない）`None`。
+pub(crate) fn read(path: &Path) -> Option<String> {
+    formula_file::read(path).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 試しの置き場。リポジトリの `target/` の下に作る（プロジェクトの外に書かない）。
+    fn scratch(name: &str) -> PathBuf {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/app-formula-files")
+            .join(name);
+        if root.exists() {
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn the_first_name_follows_the_table_and_a_new_table_is_untitled() {
+        let table = Path::new("data").join("売上.2026.csv");
+        assert_eq!(
+            file_name(Some(&table), Language::Japanese),
+            "売上.2026.formulas.txt"
+        );
+        assert_eq!(file_name(None, Language::Japanese), "無題.formulas.txt");
+    }
+
+    /// 書いた式は読み戻せる。開いている表のファイルそのものには書かず、中身も変えない。
+    #[test]
+    fn formulas_are_written_beside_the_table_but_never_over_it() {
+        let root = scratch("write");
+        let table = root.join("売上.csv");
+        std::fs::write(&table, "単価\n100\n").unwrap();
+        let sheet = root.join(file_name(Some(&table), Language::Japanese));
+        let text = "# NeNe Ledger formulas 1\n税込 = [単価]*1.1\n";
+        assert_eq!(
+            write(Some(&table), &sheet, (1, text)),
+            SheetNotice::Written(1)
+        );
+        assert_eq!(read(&sheet).as_deref(), Some(text));
+        assert_eq!(write(Some(&table), &table, (1, text)), SheetNotice::Source);
+        assert_eq!(std::fs::read_to_string(&table).unwrap(), "単価\n100\n");
+        let missing = root.join("none").join("x.txt");
+        assert_eq!(
+            write(Some(&table), &missing, (1, text)),
+            SheetNotice::Unwritable
+        );
+        assert_eq!(read(&missing), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}

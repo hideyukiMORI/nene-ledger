@@ -76,6 +76,8 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::SplitColumn => "Split column…",
         RowsColumnsCommandWord::JoinColumns => "Join columns…",
         RowsColumnsCommandWord::FormulaColumn => "New column from formula…",
+        RowsColumnsCommandWord::ExportFormulas => "Export formulas…",
+        RowsColumnsCommandWord::ImportFormulas => "Import formulas…",
         RowsColumnsCommandWord::RemoveRows => "Delete rows",
         RowsColumnsCommandWord::InsertColumnsLeft => "Insert column to the left",
         RowsColumnsCommandWord::InsertColumnsRight => "Insert column to the right",

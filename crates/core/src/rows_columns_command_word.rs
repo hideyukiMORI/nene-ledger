@@ -21,6 +21,10 @@ pub enum RowsColumnsCommandWord {
     JoinColumns,
     /// 「式で列を作る…」（ADR 0046）。
     FormulaColumn,
+    /// 「式を書き出す…」（ADR 0046 の補足 3）。
+    ExportFormulas,
+    /// 「式を読み込む…」（ADR 0046 の補足 3）。
+    ImportFormulas,
     /// 「行を消す」。
     RemoveRows,
     /// 「左に列を足す」。
@@ -49,7 +53,7 @@ pub enum RowsColumnsCommandWord {
 
 impl RowsColumnsCommandWord {
     /// 全部の語。
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 23] = [
         Self::InsertRowsAbove,
         Self::InsertRowsBelow,
         Self::AppendRow,
@@ -59,6 +63,8 @@ impl RowsColumnsCommandWord {
         Self::SplitColumn,
         Self::JoinColumns,
         Self::FormulaColumn,
+        Self::ExportFormulas,
+        Self::ImportFormulas,
         Self::RemoveRows,
         Self::InsertColumnsLeft,
         Self::InsertColumnsRight,

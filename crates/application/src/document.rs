@@ -4859,6 +4859,7 @@ impl Document {
             return DocumentEffect::Stay;
         };
         let name = given.map_or_else(|| self.formula_name(), String::from);
+        let kept = formula_sheet::name_references(body.trim(), &self.formula_headers());
         let mut tally = FormulaTally::zero();
         let written: Vec<Vec<Option<String>>> = rows
             .iter()
@@ -4869,7 +4870,7 @@ impl Document {
             .collect();
         let at = last.saturating_add(1);
         self.write_new_columns((at, 1), first_line, &written);
-        self.formula.note(self.column_id(at), body.trim());
+        self.formula.note(self.column_id(at), &kept);
         self.notice = Some(Notice::Columns(ColumnsNotice::Formula(tally)));
         self.after_columns_changed(at, window)
     }
@@ -4908,7 +4909,8 @@ impl Document {
             .collect();
         self.history
             .record_batch(Vec::new(), cells, &mut self.edits);
-        self.formula.note(self.column_id(column), body.trim());
+        let kept = formula_sheet::name_references(body.trim(), &headers);
+        self.formula.note(self.column_id(column), &kept);
         self.counted = None;
         self.notice = Some(Notice::Columns(ColumnsNotice::Reformula(tally)));
         DocumentEffect::Read {
@@ -4939,12 +4941,15 @@ impl Document {
         )
     }
 
-    /// 式で作った列の名前と式を、式のファイルの形にする（表の列の順・ADR 0046 の補足 3）。消した列と、取り消して無くなった
-    /// 列は入らない。見出しの無い列は `計算1` のような名前で書く。式で作った列が無ければ、知らせて `None`。
-    pub fn formula_sheet(&mut self) -> Option<String> {
-        let entries: Vec<(String, String)> = (0..self.widths.columns().len())
-            .filter_map(|column| {
-                let text = self.formula.of(self.column_id(column))?;
+    /// 式で作った列の名前と式を、式のファイルの形にする（式を作った順・ADR 0046 の補足 3）。後の式が前の式の列を読めるよう、
+    /// 表の列の順ではなく作った順に並べる。消した列と、取り消して無くなった列は入らない。見出しの無い列は `計算1` のような名前で書く。式の数も返す。式で作った列が無ければ、知らせて `None`。
+    pub fn formula_sheet(&mut self) -> Option<(usize, String)> {
+        let width = self.widths.columns().len();
+        let entries: Vec<(String, String)> = self
+            .formula
+            .made()
+            .filter_map(|(made, text)| {
+                let column = (0..width).find(|&column| self.column_id(column) == made)?;
                 Some((
                     self.column_name(column).unwrap_or_default(),
                     String::from(text),
@@ -4966,7 +4971,7 @@ impl Document {
             )));
             return None;
         }
-        Some(formula_sheet::encode(&entries))
+        Some((entries.len(), formula_sheet::encode(&entries)))
     }
 
     /// 式のファイルを読み込む前に、合成ルートに読ませる行（断り方は式で列を作るときと同じ）。
@@ -5023,8 +5028,9 @@ impl Document {
             }
             let formula = Formula::parse(&body, &headers)
                 .map_err(|error| SheetNotice::Formula(line, error.fault()))?;
+            let kept = formula_sheet::name_references(&body, &headers);
             headers.push(name.clone());
-            plans.push((name, body, formula));
+            plans.push((name, kept, formula));
         }
         Ok(plans)
     }
@@ -14667,9 +14673,13 @@ mod tests {
             &document.frame(normal(), palette()),
             "式で作った列がありません",
         );
-        document.formula_column(0, (&rows, &[]), "金額 = [単価]*[数量]");
+        // 番号で書いた式は、名前に直して覚える。2 つめの列を 1 つめより左に作っても、書き出す順は作った順。
+        document.formula_column(0, (&rows, &[]), "金額 = [#2]*[#3]");
+        document.apply(moving(CursorStep::Left), normal());
         document.formula_column(0, (&rows, &[]), "税込 = ROUNDDOWN([金額]*1.1, 0)");
-        let sheet = document.formula_sheet().unwrap();
+        assert_eq!(document.column_name(2).as_deref(), Some("税込"));
+        let (count, sheet) = document.formula_sheet().unwrap();
+        assert_eq!(count, 2);
         assert_eq!(
             sheet,
             "# NeNe Ledger formulas 1\n金額 = [単価]*[数量]\n税込 = ROUNDDOWN([金額]*1.1, 0)\n"
@@ -14689,7 +14699,7 @@ mod tests {
             &other.frame(normal(), palette()),
             "式のファイルから 2 列を足しました（Ctrl+Z で戻す）",
         );
-        assert_eq!(other.formula_sheet().as_deref(), Some(sheet.as_str()));
+        assert_eq!(other.formula_sheet(), Some((2, sheet)));
         other.apply(Intent::Undo, normal());
         assert_eq!(other.widths.columns().len(), 4);
     }

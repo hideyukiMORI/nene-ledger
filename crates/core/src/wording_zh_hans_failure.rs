@@ -96,5 +96,8 @@ pub(crate) const fn desktop(word: DesktopWord) -> &'static str {
         DesktopWord::FilterAll => "所有文件",
         DesktopWord::Untitled => "无标题",
         DesktopWord::ExportSuffix => "导出",
+        DesktopWord::FormulaExportTitle => "公式导出到 — NeNe Ledger",
+        DesktopWord::FormulaImportTitle => "选择要导入的公式文件 — NeNe Ledger",
+        DesktopWord::FilterFormulas => "公式文件",
     }
 }
