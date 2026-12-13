@@ -1,6 +1,6 @@
 # Microsoft Store への提出（ADR 0035・GitHub Issue #342）
 
-> **いまの状態（2026-12-12）: 1.0.0 が Microsoft Store で公開されている。** <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。1.1.0 は末尾の更新候補。公開の経緯は「2026-12-09 の公開」の節。下の各節は日付ごとの記録で、その日の時点の「まだ」を含む。
+> **いまの状態（2026-12-13）: 1.0.0 が Microsoft Store で公開されている。** <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。1.1.0 は 2026-12-13 に更新として提出し、認定待ち（末尾の節）。公開の経緯は「2026-12-09 の公開」の節。下の各節は日付ごとの記録で、その日の時点の「まだ」を含む。
 
 Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と、済んだこと・施主にしてもらうことの一覧。決めごとの理由は [ADR 0035](../adr/0035-microsoft-store-msix.md)。
 
@@ -223,3 +223,23 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 | DPIAwarenessValidation | 必須 | WARNING | バイナリを処理できず DPI 対応を確認できなかった |
 
 判定は WACK の XML から確認した。前版の認定結果は今回の認定を保証しない。Store への提出、認定、署名済みの更新は未実施。詳細は gate-proofs 第 229 節。
+
+## 2026-12-13 の 1.1.0 の GitHub Release と Store への提出（GitHub Issue #854）
+
+施主の決定（「リリースしよう」「うん、出す」「押して」）で、WACK の WARNING を残したまま 1.1.0 を出した。
+
+### GitHub Release
+
+- `release.yml` を、先行版でないタグは通常のリリースとして置くように直した（GitHub Issue #852・ADR 0032 の補足）。その統合（main `356cda9`）にタグ `v1.1.0` を打ち、<https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.1.0> に「Latest」として出た
+- 公開された zip を落とし直し、添えられた SHA-256 と一致すること、中の exe が Windows で `NeNe Ledger 1.1.0` と返すことを確かめた。zip の exe は CI の構築で、Store の MSIX の中の exe とは別の構築。画面の操作は確かめていない
+- 1.0.0 の GitHub Release は無いまま
+
+### Store への提出（Submission 2）
+
+- 15:28:13（JST）に「Submit for certification」を押した。直後の表示は「Update in certification」。Submission 1（1.0.0）は公開されたまま
+- 包みは第 228・229 節と同じ `NeNeLedger_1.1.99.0_x64.msix`（SHA-256 `04796b579e59a8d4b2a6f7d9b0a700f81d457a4c6fcba81ce483b4ad7f3bb369`。アップロードの直前に測り直した）。Partner Center で Validated。`1.0.99.0` の包みは、版の大きい包みが同じ利用者を覆うので Partner Center の既定で外れた
+- 掲載は日本語と英語。説明・新機能・短い説明・製品の機能 18 項目・画像 4 枚を 1.1.0 の原稿と画像に差し替えた。保存の後に画面を開き直して読み戻し、文は原稿と一致、画像 8 枚はバイト列が一致した
+- **英語のキーワードは 1.0.0 の掲載では空だった。** 原稿の 7 語（`CSV, TSV, table, editor, Shift_JIS, encoding, large files`）を入れた
+- Pricing and availability・Properties・Age ratings・Submission options・認定の担当への注記は Submission 1 から変えていない。**公開の止め方は「認定を通ったらすぐ公開」**（1.0.0 の提出で聞けていなかった選択は、これだった）。注記には WACK の 2 つの指摘の説明が残っている
+- Partner Center の操作は、施主がサインインした Chromium を開発の席が CDP で動かして行った。サインインは施主の手で、最後のボタンは施主の「押して」の後に押した
+- **確かめていないこと**: 認定の結果。ストアが署名した包みでの更新（1.0.0 → 1.1.0）。ストアからのインストールと起動。記録は gate-proofs 第 230 節
