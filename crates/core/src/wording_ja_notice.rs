@@ -12,6 +12,7 @@ use crate::notice_replace_word::NoticeReplaceWord;
 use crate::notice_rows_word::NoticeRowsWord;
 use crate::notice_save_problem_word::NoticeSaveProblemWord;
 use crate::notice_save_word::NoticeSaveWord;
+use crate::notice_sheet_word::NoticeSheetWord;
 use crate::notice_totals_word::NoticeTotalsWord;
 use crate::notice_view_word::NoticeViewWord;
 use crate::notice_word::NoticeWord;
@@ -34,6 +35,7 @@ pub(crate) const fn text(word: NoticeWord) -> &'static str {
         NoticeWord::Outside(word) => outside(word),
         NoticeWord::Export(word) => export(word),
         NoticeWord::Totals(word) => totals(word),
+        NoticeWord::Sheet(word) => sheet(word),
     }
 }
 
@@ -280,6 +282,9 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
         NoticeColumnsWord::FormulaRewritten => "式の列を書き直しました（{0} 行 · Ctrl+Z で戻す）",
         NoticeColumnsWord::FormulaReason => "{0} {1}",
+        NoticeColumnsWord::FormulaNameTaken => {
+            "その名前の列は既にあります（別の名前にしてください）"
+        }
         NoticeColumnsWord::FormulaText => "式: {0}",
         NoticeColumnsWord::FormulaWritten => "式の列を右に足しました（{0} 行 · Ctrl+Z で戻す）",
         NoticeColumnsWord::FormulaBlank => "結果が空 {0} 行（{1}）",
@@ -384,5 +389,19 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Rewritten => "記号や指数を数として読んだ {0}",
         NoticeTotalsWord::NotNumbers => "数でない {0}",
         NoticeTotalsWord::Empties => "空 {0}",
+    }
+}
+
+/// 式のファイルの知らせ。
+const fn sheet(word: NoticeSheetWord) -> &'static str {
+    match word {
+        NoticeSheetWord::NoFormulas => "式で作った列がありません",
+        NoticeSheetWord::Empty => "式のファイルに式がありません",
+        NoticeSheetWord::Form => {
+            "式のファイルの {0} 行目を読めません（「名前 = 式」の形にしてください）"
+        }
+        NoticeSheetWord::Name => "式のファイルの {0} 行目: その名前の列は既にあります",
+        NoticeSheetWord::Formula => "式のファイルの {0} 行目の式を読めません: {1}",
+        NoticeSheetWord::Read => "式のファイルから {0} 列を足しました（Ctrl+Z で戻す）",
     }
 }

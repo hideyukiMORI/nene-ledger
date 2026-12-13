@@ -1,0 +1,199 @@
+//! 式に付ける名前と、式のファイルの形（ADR 0046 の補足 3）。
+//!
+//! 段では `税込 = [単価]*1.1` と打つと、新しい列の名前が `税込` になる。式のファイルは 1 行に `列の名前 = 式`（UTF-8 の
+//! テキスト・`#` で始まる行は注）。ファイルに書くのは利用者が手で書き出したときだけで、読み書きそのものはアダプターの仕事。
+
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use crate::formula::Formula;
+
+/// 名前に使えない字（式の記号と、表計算ソフトが式として読む頭の字）。
+const MARKS: &str = "[]［］\"＂()（）+-*/<>&,!^%@=＝#";
+
+/// 式のファイルの最初の行（注）。
+const HEAD: &str = "# NeNe Ledger formulas 1";
+
+/// 段に打った字 `text` を、列の名前と式に分ける。最初の `=` の左が名前として読める（式の記号を含まず、それだけで式として
+/// 読めない）ときだけ名前にする。`[単価]=[数量]` や `1=1` は、比べる式のまま。頭の `=` だけ（表計算ソフトの癖）は捨てる。
+#[must_use]
+pub fn named(text: &str) -> (Option<&str>, &str) {
+    let Some((left, body)) = split_equal(text) else {
+        return (None, text);
+    };
+    let name = left.trim();
+    if name.is_empty() {
+        return (None, body);
+    }
+    if plain(name) {
+        (Some(name), body)
+    } else {
+        (None, text)
+    }
+}
+
+/// 名前と式の組 `entries`（表の列の順）を、式のファイルの形にする。名前がそのまま書けなければ `[…]` で囲む（中の `]` は
+/// `]]`）。名前と式の中の改行は空白にする（1 行に 1 つの形を保つ）。
+#[must_use]
+pub fn encode(entries: &[(String, String)]) -> String {
+    let mut out = String::from(HEAD);
+    out.push('\n');
+    for (name, formula) in entries {
+        let name = one_line(name);
+        if plain(&name) && name.trim() == name {
+            out.push_str(&name);
+        } else {
+            out.push('[');
+            out.push_str(&name.replace(']', "]]"));
+            out.push(']');
+        }
+        out.push_str(" = ");
+        out.push_str(one_line(formula).trim());
+        out.push('\n');
+    }
+    out
+}
+
+/// 式のファイルの中身 `text` を、行の番号（1 から）・名前・式の組に読む。空の行と `#` で始まる行は飛ばす。
+///
+/// # Errors
+///
+/// `名前 = 式` の形でない行（名前か式が空・`=` が無い）の番号（1 から）。
+pub fn parse(text: &str) -> Result<Vec<(usize, String, String)>, usize> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut entries = Vec::new();
+    for (line, number) in text.lines().zip(1_usize..) {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (name, formula) = entry(line).ok_or(number)?;
+        entries.push((number, name, formula));
+    }
+    Ok(entries)
+}
+
+/// 1 行 `line` の名前と式。形が合わなければ `None`。
+fn entry(line: &str) -> Option<(String, String)> {
+    let (name, formula) = if line.starts_with(['[', '［']) {
+        let (name, rest) = bracketed(line)?;
+        let rest = rest.trim_start();
+        let body = rest.strip_prefix('=').or_else(|| rest.strip_prefix('＝'))?;
+        (name, body)
+    } else {
+        let (left, body) = split_equal(line)?;
+        (String::from(left.trim()), body)
+    };
+    let formula = formula.trim();
+    (!name.is_empty() && !formula.is_empty()).then(|| (name, String::from(formula)))
+}
+
+/// `[` で始まる行 `line` の、囲んだ名前（`]]` は `]`）と、閉じた後の残り。閉じていなければ `None`。
+fn bracketed(line: &str) -> Option<(String, &str)> {
+    let inner = line.strip_prefix('[').or_else(|| line.strip_prefix('［'))?;
+    let mut name = String::new();
+    let mut chars = inner.char_indices().peekable();
+    while let Some((at, letter)) = chars.next() {
+        if !closes(letter) {
+            name.push(letter);
+        } else if chars.next_if(|&(_, next)| closes(next)).is_some() {
+            name.push(']');
+        } else {
+            let rest = inner.get(at.saturating_add(letter.len_utf8())..)?;
+            return Some((name, rest));
+        }
+    }
+    None
+}
+
+/// 列の名前を閉じる字か。
+const fn closes(letter: char) -> bool {
+    matches!(letter, ']' | '］')
+}
+
+/// `text` を、最初の `=`（全角も）の左と右に分ける。無ければ `None`。
+fn split_equal(text: &str) -> Option<(&str, &str)> {
+    let (at, letter) = text
+        .char_indices()
+        .find(|&(_, letter)| matches!(letter, '=' | '＝'))?;
+    let left = text.get(..at)?;
+    let right = text.get(at.saturating_add(letter.len_utf8())..)?;
+    Some((left, right))
+}
+
+/// `name` が、囲まずに名前として書けるか（式の記号を含まず、それだけで式として読めない）。
+fn plain(name: &str) -> bool {
+    !name.is_empty()
+        && !name.chars().any(|letter| MARKS.contains(letter))
+        && Formula::parse(name, &[]).is_err()
+}
+
+/// 改行を空白にした `text`。
+fn one_line(text: &str) -> String {
+    text.replace(['\r', '\n'], " ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 段の字は、左が名前として読めるときだけ名前と式に分かれる。比べる式・数・頭の `=` は名前にならない。
+    #[test]
+    fn a_plain_left_side_is_the_name_and_comparisons_stay_formulas() {
+        let cases = [
+            ("税込 = [単価]*1.1", Some("税込"), " [単価]*1.1"),
+            ("税込 金額＝[単価]", Some("税込 金額"), "[単価]"),
+            ("[単価]=[数量]", None, "[単価]=[数量]"),
+            ("1 = 1", None, "1 = 1"),
+            ("=[単価]*2", None, "[単価]*2"),
+            ("[単価]*2", None, "[単価]*2"),
+            ("\"a=b\"", None, "\"a=b\""),
+            ("-x = 1", None, "-x = 1"),
+            ("税込 =", Some("税込"), ""),
+        ];
+        for (text, name, body) in cases {
+            assert_eq!(named(text), (name, body), "{text}");
+        }
+    }
+
+    /// 書いた形は読み戻せる。そのまま書けない名前は囲み、注と空の行は飛ばし、行の番号を添える。
+    #[test]
+    fn the_sheet_round_trips_and_skips_notes() {
+        let entries = [
+            (String::from("計算1"), String::from("[単価]*[数量]")),
+            (String::from("a]b=c"), String::from("[計算1]=\"x=y\"")),
+            (String::from("2 行\nの名前"), String::from(" 1+1 ")),
+            (String::from("100"), String::from("NZ([#2])")),
+        ];
+        let text = encode(&entries);
+        assert_eq!(
+            text,
+            "# NeNe Ledger formulas 1\n計算1 = [単価]*[数量]\n[a]]b=c] = [計算1]=\"x=y\"\n2 行 の名前 = 1+1\n[100] = NZ([#2])\n"
+        );
+        let read = parse(&text).unwrap();
+        assert_eq!(
+            read.iter().map(|(line, _, _)| *line).collect::<Vec<_>>(),
+            [2, 3, 4, 5]
+        );
+        assert_eq!(read.get(1).unwrap().1, "a]b=c");
+        assert_eq!(read.get(3).unwrap().1, "100");
+        assert_eq!(
+            parse("\u{feff}\r\n# 注\r\n税込 ＝ [単価]*1.1\r\n").unwrap(),
+            [(3, String::from("税込"), String::from("[単価]*1.1"))]
+        );
+    }
+
+    /// `名前 = 式` の形でない行は、その行の番号で断る。
+    #[test]
+    fn a_line_without_a_name_or_a_formula_is_refused_with_its_number() {
+        for (text, line) in [
+            ("a = 1\n[単価]*2\n", 2),
+            ("= 1\n", 1),
+            ("a =\n", 1),
+            ("\n\n[a = 1\n", 3),
+            ("[a] 1\n", 1),
+        ] {
+            assert_eq!(parse(text), Err(line), "{text}");
+        }
+    }
+}

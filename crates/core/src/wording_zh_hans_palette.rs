@@ -87,7 +87,7 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::Complete => "按 Tab 输入 {0}",
         PaletteFormulaWord::RewriteHint => "Enter 重写此列 · Tab：改为在右侧新建列",
         PaletteFormulaWord::BesideHint => "Enter 在右侧新建列 · Tab：改为重写此列",
-        PaletteFormulaWord::Field => "公式（例如 ROUNDDOWN([单价]*110%, 0)）",
+        PaletteFormulaWord::Field => "公式（例如 含税 = ROUNDDOWN([单价]*110%, 0)）",
         PaletteFormulaWord::Hint => "Enter 在右侧添加一列 · 空单元格不当作 0（可用 NZ([列])）",
         PaletteFormulaWord::Empty => "输入后，这里会显示可见行的结果（↑ 之前的公式）",
         PaletteFormulaWord::Name => "计算{0}",

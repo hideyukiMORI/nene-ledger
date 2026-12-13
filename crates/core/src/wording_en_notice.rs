@@ -12,6 +12,7 @@ use crate::notice_replace_word::NoticeReplaceWord;
 use crate::notice_rows_word::NoticeRowsWord;
 use crate::notice_save_problem_word::NoticeSaveProblemWord;
 use crate::notice_save_word::NoticeSaveWord;
+use crate::notice_sheet_word::NoticeSheetWord;
 use crate::notice_totals_word::NoticeTotalsWord;
 use crate::notice_view_word::NoticeViewWord;
 use crate::notice_word::NoticeWord;
@@ -36,6 +37,7 @@ pub(crate) const fn text(word: NoticeWord) -> &'static str {
         NoticeWord::Outside(word) => outside(word),
         NoticeWord::Export(word) => export(word),
         NoticeWord::Totals(word) => totals(word),
+        NoticeWord::Sheet(word) => sheet(word),
     }
 }
 
@@ -298,6 +300,9 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
             "Rewrote the formula column ({0} rows · Ctrl+Z to undo)"
         }
         NoticeColumnsWord::FormulaReason => "{0}: {1}",
+        NoticeColumnsWord::FormulaNameTaken => {
+            "A column with that name already exists (choose another name)"
+        }
         NoticeColumnsWord::FormulaText => "Formula: {0}",
         NoticeColumnsWord::FormulaWritten => "Added a formula column ({0} rows · Ctrl+Z to undo)",
         NoticeColumnsWord::FormulaBlank => "{0} blank results ({1})",
@@ -410,5 +415,21 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Rewritten => "With symbols or exponents {0}",
         NoticeTotalsWord::NotNumbers => "Non-numeric {0}",
         NoticeTotalsWord::Empties => "Empty {0}",
+    }
+}
+
+/// 式のファイルの知らせ。
+const fn sheet(word: NoticeSheetWord) -> &'static str {
+    match word {
+        NoticeSheetWord::NoFormulas => "No columns were made with a formula",
+        NoticeSheetWord::Empty => "The formula file has no formulas",
+        NoticeSheetWord::Form => {
+            "Cannot read line {0} of the formula file (write it as name = formula)"
+        }
+        NoticeSheetWord::Name => {
+            "Line {0} of the formula file: a column with that name already exists"
+        }
+        NoticeSheetWord::Formula => "Cannot read the formula on line {0} of the formula file: {1}",
+        NoticeSheetWord::Read => "Columns added from the formula file: {0} (Ctrl+Z to undo)",
     }
 }

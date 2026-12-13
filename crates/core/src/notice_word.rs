@@ -15,6 +15,7 @@ use crate::notice_replace_word::NoticeReplaceWord;
 use crate::notice_rows_word::NoticeRowsWord;
 use crate::notice_save_problem_word::NoticeSaveProblemWord;
 use crate::notice_save_word::NoticeSaveWord;
+use crate::notice_sheet_word::NoticeSheetWord;
 use crate::notice_totals_word::NoticeTotalsWord;
 use crate::notice_view_word::NoticeViewWord;
 
@@ -51,6 +52,8 @@ pub enum NoticeWord {
     Export(NoticeExportWord),
     /// 選んだ範囲の集計の文。
     Totals(NoticeTotalsWord),
+    /// 式のファイルの知らせ。
+    Sheet(NoticeSheetWord),
 }
 
 impl NoticeWord {
@@ -72,6 +75,7 @@ impl NoticeWord {
         all.extend(NoticeOutsideWord::ALL.map(Self::Outside));
         all.extend(NoticeExportWord::ALL.map(Self::Export));
         all.extend(NoticeTotalsWord::ALL.map(Self::Totals));
+        all.extend(NoticeSheetWord::ALL.map(Self::Sheet));
         all
     }
 }

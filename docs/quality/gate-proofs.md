@@ -2764,3 +2764,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - ADR 0035・QLT-013。施主の知らせの後、22:14（JST）に Partner Center の概要が「Congrats! Your product is now updated.」「Your latest product is now available on Microsoft Store」、Store presence が Submission 3。
 - 公開カタログ、配られている包みの版、ストア署名による更新とインストール・起動は未検証（[詳細](../store/README.md)）。WACK はこの版では走らせていない。コード変更・抑制追加なし。
+
+## 243. 式に名前を付ける・式のファイルの形（2026-12-13・GitHub Issue #888）
+
+- ADR 0046 の補足 3（施主の決定：式を別のファイルに手で出す）。段に `名前 = 式` と打つと新しい列の見出しがその名前になる。式のファイルの形（1 行に `列の名前 = 式`）と、Document の書き出す中身・読み込んで右の端に列を足す入口を置いた。画面の入口とファイルの読み書きは #889（planned）。
+- `cargo test -p nene-ledger-core` 363 件・`-p nene-ledger-application` 729 件・`-p nene-ledger` 153 件が成功。`make lint`・`make lint-windows`・`cargo fmt --all -- --check`・`make conformance`・`make doc-check` が成功。抑制追加なし。
+- 知らせの語は `NoticeSheetWord`（6 語）に分けた（列の知らせの `match` が関数の行数の上限を超えるため）。6 言語。
+- 確かめていないこと：実画面（段に名前つきの式を打つ流れは #889 の実画面の確認で一緒に見る）。式の欄の見本の文（`税込 = ` を足した）が欄の幅に収まるか。

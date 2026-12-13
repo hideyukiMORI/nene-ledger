@@ -47,11 +47,13 @@ pub enum NoticeColumnsWord {
     FormulaRewritten,
     /// 結果が空になった理由 1 つと、その行の数（{0} は理由・{1} は数。語順は言語ごと）。
     FormulaReason,
+    /// 式に付けた名前の列が既にある。
+    FormulaNameTaken,
 }
 
 impl NoticeColumnsWord {
     /// 全部の語。
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Inserted,
         Self::Removed,
         Self::Undone,
@@ -74,5 +76,6 @@ impl NoticeColumnsWord {
         Self::FormulaText,
         Self::FormulaRewritten,
         Self::FormulaReason,
+        Self::FormulaNameTaken,
     ];
 }

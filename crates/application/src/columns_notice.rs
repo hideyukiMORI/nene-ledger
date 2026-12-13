@@ -1,6 +1,7 @@
 //! 列の足し消しの知らせ（ADR 0027）。
 
 use crate::formula_tally::FormulaTally;
+use crate::sheet_notice::SheetNotice;
 
 /// 列の足し消しの知らせ。数は列の数。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,4 +42,8 @@ pub enum ColumnsNotice {
     Reformula(FormulaTally),
     /// 打った式を読めない。段は開いたまま（位置と理由は段の見本の所に出ている）。
     UnreadableFormula,
+    /// 式に付けた名前の列が既にある。段は開いたまま（ADR 0046 の補足 3）。
+    FormulaNameTaken,
+    /// 式のファイルの知らせ（ADR 0046 の補足 3）。
+    Sheet(SheetNotice),
 }

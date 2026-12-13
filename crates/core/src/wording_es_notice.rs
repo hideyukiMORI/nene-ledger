@@ -12,6 +12,7 @@ use crate::notice_replace_word::NoticeReplaceWord;
 use crate::notice_rows_word::NoticeRowsWord;
 use crate::notice_save_problem_word::NoticeSaveProblemWord;
 use crate::notice_save_word::NoticeSaveWord;
+use crate::notice_sheet_word::NoticeSheetWord;
 use crate::notice_totals_word::NoticeTotalsWord;
 use crate::notice_view_word::NoticeViewWord;
 use crate::notice_word::NoticeWord;
@@ -36,6 +37,7 @@ pub(crate) const fn text(word: NoticeWord) -> &'static str {
         NoticeWord::Outside(word) => outside(word),
         NoticeWord::Export(word) => export(word),
         NoticeWord::Totals(word) => totals(word),
+        NoticeWord::Sheet(word) => sheet(word),
     }
 }
 
@@ -310,6 +312,9 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
             "Columna con fórmula reescrita ({0} filas · Ctrl+Z para deshacer)"
         }
         NoticeColumnsWord::FormulaReason => "{0}: {1}",
+        NoticeColumnsWord::FormulaNameTaken => {
+            "Ya existe una columna con ese nombre (elija otro nombre)"
+        }
         NoticeColumnsWord::FormulaText => "Fórmula: {0}",
         NoticeColumnsWord::FormulaWritten => {
             "Columna con fórmula añadida ({0} filas · Ctrl+Z para deshacer)"
@@ -428,5 +433,25 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Rewritten => "Leídas con símbolos o exponentes: {0}",
         NoticeTotalsWord::NotNumbers => "No numéricas: {0}",
         NoticeTotalsWord::Empties => "Vacías: {0}",
+    }
+}
+
+/// 式のファイルの知らせ。
+const fn sheet(word: NoticeSheetWord) -> &'static str {
+    match word {
+        NoticeSheetWord::NoFormulas => "No hay columnas creadas con una fórmula",
+        NoticeSheetWord::Empty => "El archivo de fórmulas no contiene fórmulas",
+        NoticeSheetWord::Form => {
+            "No se puede leer la línea {0} del archivo de fórmulas (escriba nombre = fórmula)"
+        }
+        NoticeSheetWord::Name => {
+            "Línea {0} del archivo de fórmulas: ya existe una columna con ese nombre"
+        }
+        NoticeSheetWord::Formula => {
+            "No se puede leer la fórmula de la línea {0} del archivo de fórmulas: {1}"
+        }
+        NoticeSheetWord::Read => {
+            "Columnas añadidas desde el archivo de fórmulas: {0} (Ctrl+Z para deshacer)"
+        }
     }
 }

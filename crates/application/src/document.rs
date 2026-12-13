@@ -116,6 +116,7 @@ use crate::selection::Selection;
 use crate::selection_mode::SelectionMode;
 use crate::selection_stats::SelectionStats;
 use crate::selection_totals::SelectionTotals;
+use crate::sheet_notice::SheetNotice;
 use crate::status_line::{
     cursor_status, format_status, formula_counts, formula_status, group_digits, notice_status,
     ragged_totals, reading_index_status, skipped_note, totals_status, width_status,
@@ -154,6 +155,7 @@ use nene_ledger_core::formula_complete::{column_candidates, column_reference, op
 use nene_ledger_core::formula_error::FormulaError;
 use nene_ledger_core::formula_fault::FormulaFault;
 use nene_ledger_core::formula_outcome::FormulaOutcome;
+use nene_ledger_core::formula_sheet;
 use nene_ledger_core::frame::Frame;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
 use nene_ledger_core::header_rows::HeaderRows;
@@ -4644,11 +4646,19 @@ impl Document {
 
     /// 打った式 `text` を、書く先 `place` での列の名前で読めるか。読めなければ知らせて `false`（位置と理由は段の見本の所に出ている）。
     pub fn reads_formula(&mut self, text: &str, place: FormulaPlace) -> bool {
-        let readable = Formula::parse(text, &self.formula_columns(place).0).is_ok();
-        if !readable {
-            self.notice = Some(Notice::Columns(ColumnsNotice::UnreadableFormula));
+        let (name, body) = formula_sheet::named(text);
+        let headers = self.formula_columns(place).0;
+        let fault = if name.is_some_and(|name| headers.iter().any(|header| header == name)) {
+            Some(ColumnsNotice::FormulaNameTaken)
+        } else if Formula::parse(body, &headers).is_err() {
+            Some(ColumnsNotice::UnreadableFormula)
+        } else {
+            None
+        };
+        if let Some(fault) = fault {
+            self.notice = Some(Notice::Columns(fault));
         }
-        readable
+        fault.is_none()
     }
 
     /// 打った式 `text` の、段の見本の行（ADR 0046 の決定 1）。読めない式は、位置と理由の 1 行。読めれば、見えている行の
@@ -4667,9 +4677,9 @@ impl Document {
         if let Some((_, found)) = open_candidates(text, &headers) {
             return self.candidate_lines(&found, &headers, limit);
         }
-        let formula = match Formula::parse(text, &headers) {
-            Ok(formula) => formula,
-            Err(error) => return Vec::from([self.formula_fault(error)]),
+        let formula = match self.named_formula(text, &headers) {
+            Ok((_, formula)) => formula,
+            Err(line) => return Vec::from([line]),
         };
         let read = formula.columns();
         let width = self.widths.columns().len();
@@ -4692,6 +4702,27 @@ impl Document {
             .into_iter()
             .chain(lines.into_iter().take(limit))
             .collect()
+    }
+
+    /// 段の字 `text`（`名前 = 式` か、式だけ）を、列の名前 `headers` で読む。名前の列が既にあるか、式が読めなければ、
+    /// 見本の所に出す 1 行（式の誤りの位置は、欄の字の頭から数える）。
+    fn named_formula<'text>(
+        &self,
+        text: &'text str,
+        headers: &[String],
+    ) -> Result<(Option<&'text str>, Formula), String> {
+        let (name, body) = formula_sheet::named(text);
+        if name.is_some_and(|name| headers.iter().any(|header| header == name)) {
+            let taken = Notice::Columns(ColumnsNotice::FormulaNameTaken);
+            return Err(notice_status(self.language, taken));
+        }
+        let before = text.chars().count().saturating_sub(body.chars().count());
+        Formula::parse(body, headers)
+            .map(|formula| (name, formula))
+            .map_err(|error| {
+                let moved = FormulaError::new(error.at().saturating_add(before), error.fault());
+                self.formula_fault(moved)
+            })
     }
 
     /// 打ちかけの式 `text` の終わりが列の名前の途中なら、いちばん上の候補を入れて `]` を閉じた式（段の Tab で欄に入れる・
@@ -4791,15 +4822,18 @@ impl Document {
     fn formula_name(&self) -> String {
         let taken = self.formula_headers();
         (1_u32..=u32::MAX)
-            .map(|number| {
-                wording::fill(
-                    self.language,
-                    Word::Palette(PaletteWord::Formula(PaletteFormulaWord::Name)),
-                    &[&format!("{number}")],
-                )
-            })
+            .map(|number| self.numbered_name(number))
             .find(|name| !taken.contains(name))
             .unwrap_or_default()
+    }
+
+    /// 表示言語の、番号 `number` の付いた式の列の名前（`計算1`）。
+    fn numbered_name(&self, number: u32) -> String {
+        wording::fill(
+            self.language,
+            Word::Palette(PaletteWord::Formula(PaletteFormulaWord::Name)),
+            &[&format!("{number}")],
+        )
     }
 
     /// `formula_column_request` が読ませた全部の行（位置 `first_line` から `rows`・切り詰めたレコード `cuts`）で式 `text`
@@ -4812,8 +4846,11 @@ impl Document {
         (rows, cuts): (&[CellRow], &[CutRecord]),
         text: &str,
     ) -> DocumentEffect {
-        let Ok(formula) = Formula::parse(text, &self.formula_headers()) else {
-            self.notice = Some(Notice::Columns(ColumnsNotice::UnreadableFormula));
+        if !self.reads_formula(text, FormulaPlace::Right) {
+            return DocumentEffect::Stay;
+        }
+        let (given, body) = formula_sheet::named(text);
+        let Ok(formula) = Formula::parse(body, &self.formula_headers()) else {
             return DocumentEffect::Stay;
         };
         let (Some((_, last, _)), Some((window, _))) =
@@ -4821,7 +4858,7 @@ impl Document {
         else {
             return DocumentEffect::Stay;
         };
-        let name = self.formula_name();
+        let name = given.map_or_else(|| self.formula_name(), String::from);
         let mut tally = FormulaTally::zero();
         let written: Vec<Vec<Option<String>>> = rows
             .iter()
@@ -4832,7 +4869,7 @@ impl Document {
             .collect();
         let at = last.saturating_add(1);
         self.write_new_columns((at, 1), first_line, &written);
-        self.formula.note(self.column_id(at), text.trim());
+        self.formula.note(self.column_id(at), body.trim());
         self.notice = Some(Notice::Columns(ColumnsNotice::Formula(tally)));
         self.after_columns_changed(at, window)
     }
@@ -4846,9 +4883,12 @@ impl Document {
         (rows, cuts): (&[CellRow], &[CutRecord]),
         text: &str,
     ) -> DocumentEffect {
+        if !self.reads_formula(text, FormulaPlace::Rewrite) {
+            return DocumentEffect::Stay;
+        }
+        let (name, body) = formula_sheet::named(text);
         let (headers, skip) = self.formula_columns(FormulaPlace::Rewrite);
-        let Ok(formula) = Formula::parse(text, &headers) else {
-            self.notice = Some(Notice::Columns(ColumnsNotice::UnreadableFormula));
+        let Ok(formula) = Formula::parse(body, &headers) else {
             return DocumentEffect::Stay;
         };
         let (Some(skipped), Some((_, column))) = (skip, self.column_input((rows, cuts))) else {
@@ -4859,23 +4899,168 @@ impl Document {
         let cells: Vec<(CellChange, String)> = rows
             .iter()
             .zip(first_line..)
-            .filter(|&(_, line)| shown.formula_body(line))
             .filter_map(|(cells, line)| {
-                let value = shown
-                    .formula_value((&formula, Some(skipped)), (line, cells), &mut tally)
-                    .unwrap_or_default();
+                let value =
+                    shown.rewritten_cell((&formula, skipped, name), (line, cells), &mut tally)?;
                 let row = shown.rows.row_at(line).unwrap_or(RowId::Source(line));
                 shown.pasted_cell((row, column), shown.source_cell(column, cells), &value)
             })
             .collect();
         self.history
             .record_batch(Vec::new(), cells, &mut self.edits);
-        self.formula.note(self.column_id(column), text.trim());
+        self.formula.note(self.column_id(column), body.trim());
         self.counted = None;
         self.notice = Some(Notice::Columns(ColumnsNotice::Reformula(tally)));
         DocumentEffect::Read {
             first_body: self.view.first_body(),
         }
+    }
+
+    /// 書き直す列（`skipped`）の、行の並びの位置 `line` の行に書く値。見出しの最初の行は、名前 `name` を打っていればその
+    /// 名前（打っていなければ触らない）。見出しの残りの行と前書きには触らない。ほかの行は式の結果（空になる行は空の値）。
+    fn rewritten_cell(
+        &self,
+        (formula, skipped, name): (&Formula, usize, Option<&str>),
+        (line, cells): (u64, &CellRow),
+        tally: &mut FormulaTally,
+    ) -> Option<String> {
+        if self
+            .header_line()
+            .is_some_and(|header| header.first() == line)
+        {
+            return name.map(String::from);
+        }
+        if !self.formula_body(line) {
+            return None;
+        }
+        Some(
+            self.formula_value((formula, Some(skipped)), (line, cells), tally)
+                .unwrap_or_default(),
+        )
+    }
+
+    /// 式で作った列の名前と式を、式のファイルの形にする（表の列の順・ADR 0046 の補足 3）。消した列と、取り消して無くなった
+    /// 列は入らない。見出しの無い列は `計算1` のような名前で書く。式で作った列が無ければ、知らせて `None`。
+    pub fn formula_sheet(&mut self) -> Option<String> {
+        let entries: Vec<(String, String)> = (0..self.widths.columns().len())
+            .filter_map(|column| {
+                let text = self.formula.of(self.column_id(column))?;
+                Some((
+                    self.column_name(column).unwrap_or_default(),
+                    String::from(text),
+                ))
+            })
+            .zip(1_u32..=u32::MAX)
+            .map(|((name, text), number)| {
+                let name = if name.is_empty() {
+                    self.numbered_name(number)
+                } else {
+                    name
+                };
+                (name, text)
+            })
+            .collect();
+        if entries.is_empty() {
+            self.notice = Some(Notice::Columns(ColumnsNotice::Sheet(
+                SheetNotice::NoFormulas,
+            )));
+            return None;
+        }
+        Some(formula_sheet::encode(&entries))
+    }
+
+    /// 式のファイルを読み込む前に、合成ルートに読ませる行（断り方は式で列を作るときと同じ）。
+    pub fn formula_sheet_request(&mut self) -> Option<(u64, u64)> {
+        self.duplicate_columns_request()
+    }
+
+    /// 式のファイルの中身 `sheet` の式を上から順に評価し、表の右の端に、式の数だけ列を足す（ADR 0046 の補足 3）。後の式は、
+    /// 前の式で作った列を名前で読める。「名前 = 式」の形でない行・既にある名前・読めない式が 1 つでもあれば、行の番号を
+    /// 知らせて何も足さない。足した列と書き込みは 1 手の束（Ctrl+Z 1 回で戻る）。元の列には触らない。
+    pub fn formula_sheet_columns(
+        &mut self,
+        first_line: u64,
+        (rows, cuts): (&[CellRow], &[CutRecord]),
+        sheet: &str,
+    ) -> DocumentEffect {
+        let plans = match self.sheet_plans(sheet) {
+            Ok(plans) => plans,
+            Err(notice) => {
+                self.notice = Some(Notice::Columns(ColumnsNotice::Sheet(notice)));
+                return DocumentEffect::Stay;
+            }
+        };
+        let Some((window, _)) = self.column_input((rows, cuts)) else {
+            return DocumentEffect::Stay;
+        };
+        let written: Vec<Vec<Option<String>>> = rows
+            .iter()
+            .zip(first_line..)
+            .map(|(cells, line)| self.sheet_cells(&plans, (line, cells)))
+            .collect();
+        let at = self.widths.columns().len();
+        self.write_new_columns((at, plans.len()), first_line, &written);
+        for ((_, body, _), column) in plans.iter().zip(at..) {
+            self.formula.note(self.column_id(column), body);
+        }
+        let read = SheetNotice::Read(plans.len());
+        self.notice = Some(Notice::Columns(ColumnsNotice::Sheet(read)));
+        self.after_columns_changed(at, window)
+    }
+
+    /// 式のファイルの中身 `sheet` を、名前・式の字・読んだ式の組に読む。後の式は、前の行の名前を列として読める。読めなければ、
+    /// 最初に当たった行の知らせ。
+    fn sheet_plans(&self, sheet: &str) -> Result<Vec<(String, String, Formula)>, SheetNotice> {
+        let entries = formula_sheet::parse(sheet).map_err(SheetNotice::Form)?;
+        if entries.is_empty() {
+            return Err(SheetNotice::Empty);
+        }
+        let mut headers = self.formula_headers();
+        let mut plans = Vec::new();
+        for (line, name, body) in entries {
+            if headers.contains(&name) {
+                return Err(SheetNotice::Name(line));
+            }
+            let formula = Formula::parse(&body, &headers)
+                .map_err(|error| SheetNotice::Formula(line, error.fault()))?;
+            headers.push(name.clone());
+            plans.push((name, body, formula));
+        }
+        Ok(plans)
+    }
+
+    /// 行の並びの位置 `line` の行（原本の順のセル `cells`）の、式のファイルで足す列に書く値（式の順）。見出しの最初の行は
+    /// 名前、見出しの残りの行と前書きには書かない。ほかの行は式の結果（空になる行は書かない）で、後の式は前の結果を読む。
+    fn sheet_cells(
+        &self,
+        plans: &[(String, String, Formula)],
+        (line, cells): (u64, &CellRow),
+    ) -> Vec<Option<String>> {
+        if self
+            .header_line()
+            .is_some_and(|header| header.first() == line)
+        {
+            return plans
+                .iter()
+                .map(|(name, _, _)| Some(name.clone()))
+                .collect();
+        }
+        if !self.formula_body(line) {
+            return plans.iter().map(|_| None).collect();
+        }
+        let last = self.widths.columns().len().saturating_sub(1);
+        let base = self.present_cells(line, cells, 0..=last);
+        let mut made: Vec<Option<String>> = Vec::new();
+        for (_, _, formula) in plans {
+            let row: Vec<Option<&str>> = base
+                .iter()
+                .copied()
+                .chain(made.iter().map(Option::as_deref))
+                .collect();
+            let value = formula.evaluate(&row).text().map(String::from);
+            made.push(value);
+        }
+        made
     }
 
     /// 行の並びの位置 `line` が、式を評価する行か（見出しの行と、見出しより前の行でない）。
@@ -14435,6 +14620,109 @@ mod tests {
             written_in(&document, 2, 5),
             [Some("計算1"), Some("3600"), None, None, None]
         );
+    }
+
+    /// `名前 = 式` と打つと、新しい列の見出しがその名前になる。覚える式は名前を除いた式。既にある名前は断り、式の誤りの
+    /// 位置は欄の字の頭から数える。書き直すときに名前を打てば、見出しも書き直す（ADR 0046 の補足 3）。
+    #[test]
+    fn a_named_formula_names_the_column_and_a_taken_name_is_refused() {
+        let (mut document, rows) = sales();
+        document.formula_column(0, (&rows, &[]), "金額 = [単価]*[数量]");
+        assert_eq!(
+            written_in(&document, 2, 5),
+            [Some("金額"), Some("3600"), None, None, None]
+        );
+        assert_eq!(
+            document.formula_stage(),
+            (FormulaPlace::Rewrite, Some(String::from("[単価]*[数量]")))
+        );
+        let taken = ["その名前の列は既にあります（別の名前にしてください）"];
+        let beside = FormulaPlace::Beside;
+        assert_eq!(document.formula_preview(("品名 = 1", beside), 3), taken);
+        assert!(!document.reads_formula("金額 = 1", beside));
+        assert_eq!(
+            document.formula_column(0, (&rows, &[]), "金額 = 1"),
+            DocumentEffect::Stay
+        );
+        assert_eq!(document.widths.columns().len(), 5);
+        assert_eq!(
+            document.formula_preview(("x = 1+", beside), 3),
+            ["7 文字目: ここには置けない字か、式が途中で終わっています"]
+        );
+        document.formula_rewrite(0, (&rows, &[]), "税込 = [単価]*2");
+        assert_eq!(
+            written_in(&document, 2, 5),
+            [Some("税込"), Some("2400"), None, None, Some("1000")]
+        );
+        assert_eq!(document.formula_stage().1.as_deref(), Some("[単価]*2"));
+    }
+
+    /// 式で作った列の名前と式を、表の列の順に式のファイルの形で出せる。別の表でそれを読み込むと、右の端に同じ列ができ、
+    /// 後の式は前の式の列を読む。Ctrl+Z 1 回で全部戻る（ADR 0046 の補足 3）。
+    #[test]
+    fn formulas_are_written_out_and_read_back_into_another_table() {
+        let (mut document, rows) = sales();
+        assert_eq!(document.formula_sheet(), None);
+        text_at(
+            &document.frame(normal(), palette()),
+            "式で作った列がありません",
+        );
+        document.formula_column(0, (&rows, &[]), "金額 = [単価]*[数量]");
+        document.formula_column(0, (&rows, &[]), "税込 = ROUNDDOWN([金額]*1.1, 0)");
+        let sheet = document.formula_sheet().unwrap();
+        assert_eq!(
+            sheet,
+            "# NeNe Ledger formulas 1\n金額 = [単価]*[数量]\n税込 = ROUNDDOWN([金額]*1.1, 0)\n"
+        );
+        let (mut other, source) = sales();
+        other.formula_sheet_columns(0, (&source, &[]), &sheet);
+        assert_eq!(other.widths.columns().len(), 6);
+        assert_eq!(
+            written_in(&other, 4, 5),
+            [Some("金額"), Some("3600"), None, None, None]
+        );
+        assert_eq!(
+            written_in(&other, 5, 5),
+            [Some("税込"), Some("3960"), None, None, None]
+        );
+        text_at(
+            &other.frame(normal(), palette()),
+            "式のファイルから 2 列を足しました（Ctrl+Z で戻す）",
+        );
+        assert_eq!(other.formula_sheet().as_deref(), Some(sheet.as_str()));
+        other.apply(Intent::Undo, normal());
+        assert_eq!(other.widths.columns().len(), 4);
+    }
+
+    /// 式のファイルに読めない行が 1 つでもあれば、行の番号と理由を知らせて、列を 1 つも足さない（ADR 0046 の補足 3）。
+    #[test]
+    fn an_unreadable_formula_file_adds_nothing_and_names_the_line() {
+        let cases = [
+            ("# 注だけ\n", "式のファイルに式がありません"),
+            (
+                "a = 1\nbad\n",
+                "式のファイルの 2 行目を読めません（「名前 = 式」の形にしてください）",
+            ),
+            (
+                "品名 = 1\n",
+                "式のファイルの 1 行目: その名前の列は既にあります",
+            ),
+            (
+                "a = 1\na = 2\n",
+                "式のファイルの 2 行目: その名前の列は既にあります",
+            ),
+            (
+                "a = 1\n\nb = [無い]\n",
+                "式のファイルの 3 行目の式を読めません: その名前の列がありません（[#3] のように番号でも指せます）",
+            ),
+        ];
+        for (sheet, notice) in cases {
+            let (mut document, rows) = sales();
+            let effect = document.formula_sheet_columns(0, (&rows, &[]), sheet);
+            assert_eq!(effect, DocumentEffect::Stay, "{sheet}");
+            assert_eq!(document.widths.columns().len(), 4, "{sheet}");
+            text_at(&document.frame(normal(), palette()), notice);
+        }
     }
 
     /// 書き直すときは、番号で指した列を、書き直す列を除いて数える（`[#3]` は作ったときと同じ「数量」で、計算1 そのもの

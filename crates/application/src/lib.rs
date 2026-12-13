@@ -205,6 +205,7 @@ pub mod zoom_step;
 pub mod found_cell;
 pub mod prepared_replacement;
 pub mod replacement_outcome;
+pub mod sheet_notice;
 
 mod record_columns;
 

@@ -12,6 +12,7 @@ use crate::notice_replace_word::NoticeReplaceWord;
 use crate::notice_rows_word::NoticeRowsWord;
 use crate::notice_save_problem_word::NoticeSaveProblemWord;
 use crate::notice_save_word::NoticeSaveWord;
+use crate::notice_sheet_word::NoticeSheetWord;
 use crate::notice_totals_word::NoticeTotalsWord;
 use crate::notice_view_word::NoticeViewWord;
 use crate::notice_word::NoticeWord;
@@ -34,6 +35,7 @@ pub(crate) const fn text(word: NoticeWord) -> &'static str {
         NoticeWord::Outside(word) => outside(word),
         NoticeWord::Export(word) => export(word),
         NoticeWord::Totals(word) => totals(word),
+        NoticeWord::Sheet(word) => sheet(word),
     }
 }
 
@@ -278,6 +280,7 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
             "수식 열을 다시 썼습니다({0}행 · Ctrl+Z 로 되돌리기)"
         }
         NoticeColumnsWord::FormulaReason => "{0} {1}",
+        NoticeColumnsWord::FormulaNameTaken => "같은 이름의 열이 이미 있습니다(다른 이름을 쓰세요)",
         NoticeColumnsWord::FormulaText => "수식: {0}",
         NoticeColumnsWord::FormulaWritten => {
             "수식 열을 오른쪽에 추가했습니다({0}행 · Ctrl+Z 로 되돌리기)"
@@ -390,5 +393,19 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Rewritten => "기호·지수로 해석 {0}",
         NoticeTotalsWord::NotNumbers => "숫자 아님 {0}",
         NoticeTotalsWord::Empties => "빈 셀 {0}",
+    }
+}
+
+/// 式のファイルの知らせ。
+const fn sheet(word: NoticeSheetWord) -> &'static str {
+    match word {
+        NoticeSheetWord::NoFormulas => "수식으로 만든 열이 없습니다",
+        NoticeSheetWord::Empty => "수식 파일에 수식이 없습니다",
+        NoticeSheetWord::Form => {
+            "수식 파일의 {0}번째 줄을 읽을 수 없습니다(이름 = 수식 형식으로 쓰세요)"
+        }
+        NoticeSheetWord::Name => "수식 파일의 {0}번째 줄: 같은 이름의 열이 이미 있습니다",
+        NoticeSheetWord::Formula => "수식 파일의 {0}번째 줄의 수식을 읽을 수 없습니다: {1}",
+        NoticeSheetWord::Read => "수식 파일에서 {0}개 열을 추가했습니다(Ctrl+Z 로 되돌리기)",
     }
 }
