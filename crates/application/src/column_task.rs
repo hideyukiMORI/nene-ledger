@@ -10,6 +10,8 @@ use nene_ledger_core::split_kind::SplitKind;
 use nene_ledger_core::word::Word;
 use nene_ledger_core::wording;
 
+use crate::formula_place::FormulaPlace;
+
 /// 列の分割と結合の段の仕事。欄に打った文字列を、分割なら分け方（種類は `SplitKind`）、結合ならつなぐ区切りとして読む。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ColumnTask {
@@ -17,18 +19,18 @@ pub enum ColumnTask {
     Split(SplitKind),
     /// 選んだ続いた列をつなぐ。
     Join,
-    /// 式の結果を、カーソルの列のすぐ右の新しい列に書く（欄に打った文字列は式・ADR 0046）。
-    Formula,
+    /// 式の結果を、カーソルの列のすぐ右の新しい列か、式で作った列そのものに書く（欄に打った文字列は式・ADR 0046）。
+    Formula(FormulaPlace),
 }
 
 impl ColumnTask {
-    /// Tab で替えた仕事。分割は分け方の種類を次へ、結合はそのまま。
+    /// Tab で替えた仕事。分割は分け方の種類を次へ、式は書く先を替え、結合はそのまま。
     #[must_use]
     pub const fn turned(self) -> Self {
         match self {
             Self::Split(kind) => Self::Split(kind.next()),
             Self::Join => Self::Join,
-            Self::Formula => Self::Formula,
+            Self::Formula(place) => Self::Formula(place.turned()),
         }
     }
 
@@ -42,7 +44,7 @@ impl ColumnTask {
                 Self::Split(SplitKind::Pattern) => word(PaletteColumnsWord::SplitPattern),
                 Self::Split(SplitKind::Widths) => word(PaletteColumnsWord::SplitWidths),
                 Self::Join => word(PaletteColumnsWord::Join),
-                Self::Formula => formula(PaletteFormulaWord::Field),
+                Self::Formula(_) => formula(PaletteFormulaWord::Field),
             },
         )
     }
@@ -57,9 +59,14 @@ impl ColumnTask {
                 &[wording::text(language, Word::Split(kind))],
             ),
             Self::Join => String::from(wording::text(language, word(PaletteColumnsWord::JoinHint))),
-            Self::Formula => {
-                String::from(wording::text(language, formula(PaletteFormulaWord::Hint)))
-            }
+            Self::Formula(place) => String::from(wording::text(
+                language,
+                formula(match place {
+                    FormulaPlace::Right => PaletteFormulaWord::Hint,
+                    FormulaPlace::Rewrite => PaletteFormulaWord::RewriteHint,
+                    FormulaPlace::Beside => PaletteFormulaWord::BesideHint,
+                }),
+            )),
         }
     }
 
@@ -71,7 +78,7 @@ impl ColumnTask {
             match self {
                 Self::Split(_) => word(PaletteColumnsWord::SplitEmpty),
                 Self::Join => word(PaletteColumnsWord::JoinEmpty),
-                Self::Formula => formula(PaletteFormulaWord::Empty),
+                Self::Formula(_) => formula(PaletteFormulaWord::Empty),
             },
         )
     }

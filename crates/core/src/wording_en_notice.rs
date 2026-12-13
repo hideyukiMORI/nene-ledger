@@ -294,6 +294,10 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
+        NoticeColumnsWord::FormulaRewritten => {
+            "Rewrote the formula column ({0} rows · Ctrl+Z to undo)"
+        }
+        NoticeColumnsWord::FormulaReason => "{0}: {1}",
         NoticeColumnsWord::FormulaText => "Formula: {0}",
         NoticeColumnsWord::FormulaWritten => "Added a formula column ({0} rows · Ctrl+Z to undo)",
         NoticeColumnsWord::FormulaBlank => "{0} blank results ({1})",

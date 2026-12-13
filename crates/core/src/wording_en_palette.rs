@@ -88,9 +88,13 @@ const fn field(word: PaletteFieldWord) -> &'static str {
 /// 式で列を作る段の文。
 const fn formula(word: PaletteFormulaWord) -> &'static str {
     match word {
+        PaletteFormulaWord::RewriteHint => "Enter rewrites this column · Tab: new column instead",
+        PaletteFormulaWord::BesideHint => "Enter adds a new column · Tab: rewrite this column",
         PaletteFormulaWord::Field => "Formula, e.g. ROUNDDOWN([Price]*110%, 0)",
         PaletteFormulaWord::Hint => "Enter adds a column on the right · Empty is not 0: NZ([Col])",
-        PaletteFormulaWord::Empty => "Type a formula to preview the visible rows here",
+        PaletteFormulaWord::Empty => {
+            "Type a formula to preview the visible rows here (↑ for earlier formulas)"
+        }
         PaletteFormulaWord::Name => "Calc {0}",
         PaletteFormulaWord::At => "At character {0}: {1}",
         PaletteFormulaWord::Blank => "(blank: {0})",

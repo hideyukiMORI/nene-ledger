@@ -234,6 +234,8 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
+        NoticeColumnsWord::FormulaRewritten => "已重写公式列（{0} 行 · Ctrl+Z 撤销）",
+        NoticeColumnsWord::FormulaReason => "{0} {1}",
         NoticeColumnsWord::FormulaText => "公式：{0}",
         NoticeColumnsWord::FormulaWritten => "已在右侧添加公式列（{0} 行 · Ctrl+Z 撤销）",
         NoticeColumnsWord::FormulaBlank => "结果为空 {0} 行（{1}）",

@@ -84,9 +84,11 @@ const fn field(word: PaletteFieldWord) -> &'static str {
 /// 式で列を作る段の文。
 const fn formula(word: PaletteFormulaWord) -> &'static str {
     match word {
+        PaletteFormulaWord::RewriteHint => "Enter 重寫此欄 · Tab：改為在右側新增欄",
+        PaletteFormulaWord::BesideHint => "Enter 在右側新增欄 · Tab：改為重寫此欄",
         PaletteFormulaWord::Field => "公式（例如 ROUNDDOWN([單價]*110%, 0)）",
         PaletteFormulaWord::Hint => "Enter 在右側新增一欄 · 空儲存格不當作 0（可用 NZ([欄])）",
-        PaletteFormulaWord::Empty => "輸入後，這裡會顯示可見列的結果",
+        PaletteFormulaWord::Empty => "輸入後，這裡會顯示可見列的結果（↑ 之前的公式）",
         PaletteFormulaWord::Name => "計算{0}",
         PaletteFormulaWord::At => "第 {0} 個字元：{1}",
         PaletteFormulaWord::Blank => "（結果為空：{0}）",

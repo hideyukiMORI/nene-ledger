@@ -306,6 +306,10 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
+        NoticeColumnsWord::FormulaRewritten => {
+            "Columna con fórmula reescrita ({0} filas · Ctrl+Z para deshacer)"
+        }
+        NoticeColumnsWord::FormulaReason => "{0}: {1}",
         NoticeColumnsWord::FormulaText => "Fórmula: {0}",
         NoticeColumnsWord::FormulaWritten => {
             "Columna con fórmula añadida ({0} filas · Ctrl+Z para deshacer)"

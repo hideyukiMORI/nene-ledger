@@ -631,20 +631,27 @@ fn columns_status(language: Language, notice: ColumnsNotice) -> String {
         ColumnsNotice::UnreadableFormula => {
             return plain_columns(language, NoticeColumnsWord::UnreadableFormula);
         }
-        ColumnsNotice::Formula(tally) => return formula_status(language, tally, ""),
+        ColumnsNotice::Formula(tally) => return formula_status(language, (tally, false), ""),
+        ColumnsNotice::Reformula(tally) => return formula_status(language, (tally, true), ""),
     };
     counted(language, NoticeWord::Columns(word), columns)
 }
 
-/// 式で列を作った後の知らせ（ADR 0046 の決定 5）。書いた行の数に、結果が空になった行（理由ごと）・列の値の `%` を
-/// 数に読み替えた行・書いた式 `formula`（空なら添えない）を、あるものだけ続ける。
+/// 式で列を作った（`rewritten` なら、式で作った列を書き直した）後の知らせ（ADR 0046 の決定 5）。書いた行の数に、結果が
+/// 空になった行（理由ごと）・列の値の `%` を数に読み替えた行・書いた式 `formula`（空なら添えない）を、あるものだけ続ける。
 #[must_use]
-pub fn formula_status(language: Language, tally: FormulaTally, formula: &str) -> String {
+pub fn formula_status(
+    language: Language,
+    (tally, rewritten): (FormulaTally, bool),
+    formula: &str,
+) -> String {
     let columns = |word, arguments: &[&str]| say(language, NoticeWord::Columns(word), arguments);
-    let mut parts = Vec::from([columns(
-        NoticeColumnsWord::FormulaWritten,
-        &[&group_digits(tally.written())],
-    )]);
+    let done = if rewritten {
+        NoticeColumnsWord::FormulaRewritten
+    } else {
+        NoticeColumnsWord::FormulaWritten
+    };
+    let mut parts = Vec::from([columns(done, &[&group_digits(tally.written())])]);
     parts.extend(formula_counts(language, tally));
     if !formula.is_empty() {
         parts.push(columns(NoticeColumnsWord::FormulaText, &[formula]));
@@ -662,14 +669,17 @@ pub fn formula_counts(language: Language, tally: FormulaTally) -> Vec<String> {
         .filter(|&reason| tally.blank(reason) > 0)
         .map(|reason| {
             let name = wording::text(language, Word::Palette(PaletteWord::Blank(reason)));
-            format!("{name} {}", group_digits(tally.blank(reason)))
+            columns(
+                NoticeColumnsWord::FormulaReason,
+                &[name, &group_digits(tally.blank(reason))],
+            )
         })
         .collect();
     let mut parts = Vec::new();
     if !reasons.is_empty() {
         parts.push(columns(
             NoticeColumnsWord::FormulaBlank,
-            &[&group_digits(tally.blanks()), &reasons.join(", ")],
+            &[&group_digits(tally.blanks()), &reasons.join(" · ")],
         ));
     }
     if tally.percent() > 0 {

@@ -15,16 +15,22 @@ pub enum PaletteFormulaWord {
     At,
     /// 見本の行の、結果が空になる行（{0} は理由）。
     Blank,
+    /// 式で作った列にいるときの案内（Enter でその列を書き直す）。
+    RewriteHint,
+    /// 式で作った列にいて、Tab で新しい列に替えたときの案内。
+    BesideHint,
 }
 
 impl PaletteFormulaWord {
     /// 全部の語。
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Field,
         Self::Hint,
         Self::Empty,
         Self::Name,
         Self::At,
         Self::Blank,
+        Self::RewriteHint,
+        Self::BesideHint,
     ];
 }
