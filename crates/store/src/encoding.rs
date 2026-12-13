@@ -81,6 +81,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn japanese_roundtrip_warns_for_every_changed_scalar() {
+        check_roundtrip(TextEncoding::ShiftJis);
+        check_roundtrip(TextEncoding::EucJp);
+    }
+
+    fn check_roundtrip(encoding: TextEncoding) {
+        use nene_ledger_core::shift_jis_roundtrip::first_risk_in_checked;
+
+        let decoder = legacy(encoding).unwrap();
+        let mut changed = Vec::new();
+        for character in char::MIN..=char::MAX {
+            let mut buffer = [0_u8; 4];
+            let text: &str = character.encode_utf8(&mut buffer);
+            let Some(bytes) = encoded(text, encoding) else {
+                continue;
+            };
+            let (read, replaced) = decoder.decode_without_bom_handling(&bytes);
+            assert!(!replaced, "{encoding:?} {character:?}");
+            // Shift_JIS は別の写像で読み戻す場合の注意も含む（ADR 0036）。
+            if read != text || encoding == TextEncoding::EucJp {
+                assert_eq!(
+                    first_risk_in_checked(text, encoding, || false),
+                    ControlFlow::Continue((read != text).then_some(character)),
+                    "{encoding:?} {character:?}"
+                );
+            }
+            if read != text {
+                changed.push((character, read.into_owned()));
+            }
+        }
+        assert_eq!(
+            changed,
+            [
+                ('¥', "\\".to_owned()),
+                ('‾', "~".to_owned()),
+                ('−', "－".to_owned())
+            ],
+            "{encoding:?}"
+        );
+    }
+
+    #[test]
     fn encoding_check_can_stop_inside_a_large_representable_value() {
         let text = format!("{}😀", "漢".repeat(8192));
         let calls = core::cell::Cell::new(0_u32);

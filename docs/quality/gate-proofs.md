@@ -2787,3 +2787,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - FR-009・FR-010・QLT-001・QLT-012。変更前の `cargo test --locked -j1 -p nene-ledger row_query -- --test-threads=2` は4件成功。行の処理が終わっても、索引の完了を受け取るまでは `Document::copy_request` が末尾までのコピーを保留する（`CopyAwaitsIndex`）。
 - 順序を固定するため、試験の `query_table` で一時的に `refresh_row_query` だけを呼んだ。`cargo test --locked -j1 -p nene-ledger row_query_table_uses` でコピーが None になり失敗。全選択の直前に通常の refresh で索引の Finished を待つと、同じ順序で1件成功。期限は5秒で、超過時に索引の状態を表示する。
 - 順序を固定する変更を除き、冒頭のコマンドで4件成功。表示順・編集値・解除後の位置・原本の不変性の検査を維持した。`git diff --check` 成功。製品コードは変更せず、Windows は未実施。
+
+## 246. 日本語の保存で読み戻すと変わる文字（2026-12-14・GitHub Issue #895）
+
+- M2・JP-02・SAVE-04・FR-003・ADR 0036・QLT-001/012。store の `japanese_roundtrip_warns_for_every_changed_scalar` は Shift_JIS と EUC-JP それぞれで全 1,112,064 Unicode スカラー値を1字ずつ `encoded` に渡す。書けたものを同じ符号化表で復号し、置換がなく、実際に変わる字を core の `first_risk_in_checked` がすべて検出することを確かめる。
+- 両方で変わったのは U+00A5 → U+005C、U+203E → U+007E、U+2212 → U+FF0D の3つだけ。EUC-JP は書けて変わらない字への警告も0。Shift_JIS は別の写像への警告もあるのでこの制約を課さない。符号化できない文字、他のソフトでの復号、画面、Windows 実機は対象外。
+- `cargo test --locked -j1 -p nene-ledger-store japanese_roundtrip` は1件成功（2.41秒）。`cargo clippy --locked -j1 -p nene-ledger-store --tests --no-deps` で入れ子の深さを指摘され、文字コードごとの照合を関数に分けて同じ検査に合格。`cargo test --locked -j1 -p nene-ledger-store --lib japanese_roundtrip` は1件成功（2.30秒）。時間はデバッグ用試験の実行時間。製品変更・抑制なし。
