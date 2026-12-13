@@ -2680,3 +2680,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - ADR 0032・ADR 0035・QLT-013。タグ `v1.1.0`（main `356cda9`）で `release.yml` が成功（run 49071699858）。Release は「Latest」でプレリリースの印なし。落とし直した `nene-ledger-1.1.0-windows-x86_64.zip` は添付の SHA-256 と一致し、中の exe は Windows で `NeNe Ledger 1.1.0` を返した。画面の操作は未確認。
 - Partner Center の Submission 2 に第 228 節の MSIX（SHA-256 `04796b57…bb369` をアップロード直前に再照合）を上げ、Validated。日英の掲載を保存後に読み戻し、文 4 種と機能 18 項目が原稿と一致、画像 8 枚がバイト列で一致。15:28:13（JST）に提出し、表示は「Update in certification」。
 - WACK は第 229 節のまま WARNING で、合格の条件は未達。認定の結果、ストア署名による更新、ストアからの起動は未検証（[詳細](../store/README.md)）。コード変更・抑制追加なし。
+
+## 231. 1.1.0 の Store での公開（2026-12-13・GitHub Issue #857）
+
+- ADR 0035・QLT-013。15:57（JST）に Partner Center の概要が「Your latest product is now available on Microsoft Store」、Store presence が Submission 2。公開カタログの `LastUpdateDateUtc` は `2026-12-13T06:45:35Z`、日本語の掲載の文に 1.1.0 の語（Vim・見本の表）を確認。
+- 配られている包みの版、ストア署名による更新とインストール・起動は未検証（[詳細](../store/README.md)）。WACK 合格の条件は未達のまま。コード変更・抑制追加なし。
