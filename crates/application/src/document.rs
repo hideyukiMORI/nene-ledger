@@ -9221,9 +9221,6 @@ mod tests {
     }
 
     /// 索引の知らせが無い間の、1 列の表の状態の行。
-    const WAITING: &str =
-        "索引を作る準備をしています · UTF-8 · カンマ区切り · LF · 1 列 · 1 行目 · 1 列目";
-
     /// 詳細ペインを閉じた画面（表と状態の行だけの位置を確かめるテスト）。
     fn closed(mut document: Document) -> Document {
         document.detail = DetailPane::Closed;
@@ -9394,7 +9391,13 @@ mod tests {
     #[test]
     fn the_title_bar_has_the_title_and_three_buttons() {
         let frame = document().frame(normal(), palette());
-        assert_eq!(fills(&frame, palette().title_bar()).len(), 1);
+        // タイトルバーの色の塗りは、タイトルバー（高さ 28）が 1 つと、状態の行で選んでいない Vim のボタンの 2 つ。
+        let bars = fills(&frame, palette().title_bar());
+        assert_eq!(bars.len(), 3);
+        assert_eq!(
+            bars.iter().filter(|bar| bar.size().height() == 28).count(),
+            1
+        );
         let (baseline, clip) = text_at(&frame, "a.csv — NeNe Ledger");
         // 左端に「≡ 操作」（半角 9 桁＝72・字は左から半角 1.5 字）。題名はその右から半角 1.5 字。縦は 28 の余り 12 の
         // 半分 6 ＋ ascent 12。ボタン 3 つ（42 × 3）と右の縁の線の左で切る（GitHub Issue #446）。
@@ -9486,8 +9489,12 @@ mod tests {
         assert!(fills(&frame, palette().border()).is_empty());
         // 元に戻すの印は前の四角 4 本と後ろの 2 本。
         assert_eq!(line_colors(&frame).len(), 1 + 6 + 2);
-        let (_, clip) = text_at(&frame, WAITING);
-        assert_eq!(clip.origin(), PixelPoint::new(0, 275));
+        // 状態の行は窓の左端から（縁の線が無い）。左に Basic / Vim の切り替え（幅 104）があり、文はその右で、収まらない分を
+        // 「…」で切る。
+        let (_, switch) = text_at(&frame, "Basic");
+        assert_eq!(switch.origin().x(), 8);
+        let (_, clip) = text_at(&frame, "索引を作る準備をしています · …");
+        assert_eq!(clip.origin(), PixelPoint::new(104, 275));
     }
 
     #[test]
@@ -9547,11 +9554,12 @@ mod tests {
     #[test]
     fn a_tiny_window_gives_the_title_bar_all_it_has() {
         let frame = document().frame(view(100, 10, WindowPlacement::Normal), palette());
-        let (_, clip) = text_at(&frame, WAITING);
-        // タイトルバーが窓の高さ 10 を全部取り、中身の高さは 0。
+        // タイトルバーが窓の高さ 10 を全部取り、中身の高さは 0（状態の行の文は入る幅が無く、右端の「F1」だけが残る）。
+        let (_, clip) = text_at(&frame, "F1");
         assert_eq!((clip.origin().y(), clip.size().height()), (10, 0));
+        // タイトルバーの色の塗りは、状態の行の Vim のボタン（高さ 0）とタイトルバー。
         let bars = fills(&frame, palette().title_bar());
-        assert_eq!(bars.first().map(|title| title.size().height()), Some(10));
+        assert_eq!(bars.iter().map(|bar| bar.size().height()).max(), Some(10));
     }
 
     fn table(cells: &[&[&str]]) -> Vec<CellRow> {
@@ -10104,8 +10112,9 @@ mod tests {
         document.apply(moving(CursorStep::RowStart), window);
         assert_eq!(document.first_column(), 0);
         let frame = document.frame(window, palette());
-        // 1 つのセルの選択: カーソルの枠 4 辺 ＋ 選んだ範囲の外周 4 辺 ＋ 横のスクロールバーの範囲の棒。
-        assert_eq!(fills(&frame, palette().cursor()).len(), 9);
+        // 1 つのセルの選択: カーソルの枠 4 辺 ＋ 選んだ範囲の外周 4 辺 ＋ 横のスクロールバーの範囲の棒 ＋ 状態の行で選んで
+        // いる Basic のボタンの塗り 2 つ。
+        assert_eq!(fills(&frame, palette().cursor()).len(), 11);
     }
 
     /// 3 字の列が 10（`c0`〜`c9`）。
@@ -10837,9 +10846,14 @@ mod tests {
         ] {
             assert!(texts.contains(&wanted), "{wanted} が無い: {texts:?}");
         }
-        // 本文の左にカーソルの枠と同じ青の帯。
+        // 本文の左に幅 3 の帯。直していない間は控えめな線の色で、直している間だけカーソルの色になる。
         assert!(
-            fills(&frame, palette().cursor())
+            fills(&frame, palette().chrome_rule())
+                .iter()
+                .any(|rect| rect.size().width() == 3)
+        );
+        assert!(
+            !fills(&frame, palette().cursor())
                 .iter()
                 .any(|rect| rect.size().width() == 3)
         );
