@@ -4513,6 +4513,20 @@ mod tests {
             [2, 3, 1].map(nene_ledger_core::row_id::RowId::Source)
         );
         assert_eq!(viewer.document.cursor_target().record(), 2);
+        // 全選択のコピーには、並べ替えとは別に原本の索引の完了が要る（#863）。
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !matches!(
+            viewer.document.index(),
+            nene_ledger_application::job_state::JobState::Finished(_)
+        ) {
+            viewer.refresh(window());
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{:?}",
+                viewer.document.index()
+            );
+            std::thread::yield_now();
+        }
         viewer.intent(Intent::SelectAll, window());
         let text = viewer.intent(Intent::Copy, window()).unwrap();
         assert_eq!(
