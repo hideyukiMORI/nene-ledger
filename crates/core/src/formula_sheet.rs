@@ -11,7 +11,7 @@ use crate::formula::Formula;
 use crate::formula_complete::{column_reference, escape_name};
 
 /// 名前に使えない字（式の記号と、表計算ソフトが式として読む頭の字）。
-const MARKS: &str = "[]［］\"＂()（）+-*/<>&,!^%@=＝#";
+const MARKS: &str = "[]［］\"＂()（）+-*/<>＜＞&,!^%@=＝#";
 
 /// 式のファイルの最初の行（注）。
 const HEAD: &str = "# NeNe Ledger formulas 1";
@@ -189,6 +189,10 @@ mod tests {
             ("税込 金額＝[単価]", Some("税込 金額"), "[単価]"),
             ("[単価]=[数量]", None, "[単価]=[数量]"),
             ("1 = 1", None, "1 = 1"),
+            ("１＞＝２", None, "１＞＝２"),
+            ("２＜=１", None, "２＜=１"),
+            ("2>＝1", None, "2>＝1"),
+            ("比較＝１＜＝２", Some("比較"), "１＜＝２"),
             ("=[単価]*2", None, "[単価]*2"),
             ("[単価]*2", None, "[単価]*2"),
             ("\"a=b\"", None, "\"a=b\""),
@@ -243,7 +247,7 @@ mod tests {
 
     #[test]
     fn fullwidth_brackets_survive_formula_sheet_names() {
-        for name in ["税］率", "値]］", "］］", "］]a"] {
+        for name in ["税］率", "値]］", "］］", "］]a", "１＞", "＜値"] {
             let text = encode(&[(String::from(name), String::from("1"))]);
             assert_eq!(
                 parse(&text).unwrap(),

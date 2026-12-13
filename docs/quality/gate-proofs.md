@@ -2876,3 +2876,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - XFRM-17・ADR 0046・QLT-008/012/014。FormulaScanner::scan で char を集める範囲を上限に1字足したところまでにした。全角空白1,000字は受け入れ、さらに全角数字を足したときと先頭にも不正な字を足したときは、従来どおり位置1,000の TooLong。
 - Linux で `cargo build --locked -j1 -p nene-ledger-core` の開発用ライブラリに同一の小さな Rust プログラムを rustc でリンク。各回別プロセスで `"1".repeat(8*1024*1024)` を作り、Instant で black_box 経由の scan 1回を計時し、/usr/bin/time -f %M で入力も含むプロセスの最大常駐量（KiB）を採取。変更前（9f71e1e）137.708001 / 135.205801 / 128.250501 ms、42,864 / 42,808 / 42,808 KiB。変更後19.0 / 18.3 / 18.1 µs、10,236 / 10,360 / 10,360 KiB。6回とも TooLong 1000。字句解析だけの比較で、貼り付けや画面全体の時間ではない。
 - `cargo test --locked -j1 -p nene-ledger-core --lib -- formula_scanner function_candidates active_argument --test-threads=1` 6件成功。core の `cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps`、rustfmt、git diff --check 成功。Windows での再計測なし。抑制・スキーマ変更なし。
+
+## 260. 全角の比較と列名の区別（2026-12-14・GitHub Issue #927）
+
+- XFRM-17・ADR 0046・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-core --lib a_plain_left_side` で `１＞＝２` が列名 `１＞` と式 `２` に分かれて失敗。formula_sheet の名前に使えない記号に全角の大小記号も加えた。既存の名前にそれらが含まれるときは式ファイルに角括弧で囲んで書き、元の名前に読み戻す。
+- `cargo test --locked -j1 -p nene-ledger-core --lib -- formula_sheet full_width_input --test-threads=1` 7件成功。全角、幅の混在、名前付き比較、式ファイルの往復を確認。`cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps`、対象の rustfmt --check、git diff --check 成功。
+- `cargo build --locked -j1 -p nene-ledger` 後に英語の Xvfb で F1 → formula → Enter、xclip と Ctrl+V で `１＞＝２`、Enter、Ctrl+S。id,name の表の Tokyo と Osaka の2行に Calc 1 が入り、どちらも FALSE。保存した全バイトを cmp で確認。仮想画面終了時に接続終了の通知あり。Windows 画面未確認。抑制・スキーマ変更なし。
