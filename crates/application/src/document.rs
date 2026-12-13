@@ -1729,9 +1729,12 @@ impl Document {
         let notice = match blocked {
             None => return,
             Some(ReplaceFailure::Locked) => ReadOnlyNotice::OpenedLocked,
-            Some(ReplaceFailure::Denied | ReplaceFailure::Interrupted | ReplaceFailure::Other) => {
-                ReadOnlyNotice::OpenedDenied
-            }
+            Some(
+                ReplaceFailure::Denied
+                | ReplaceFailure::HardLinked(_)
+                | ReplaceFailure::Interrupted
+                | ReplaceFailure::Other,
+            ) => ReadOnlyNotice::OpenedDenied,
         };
         self.access = Access::ReadOnly;
         self.notice = Some(Notice::ReadOnly(notice));
