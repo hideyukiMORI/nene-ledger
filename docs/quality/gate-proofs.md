@@ -2811,3 +2811,11 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test --locked -j1 -p nene-ledger-application -p nene-ledger formula_candidates -- --test-threads=1` 2件成功。見本2行で4列を移動して両端・絞り込み・削除・補完後の履歴復帰を確認。app では8列の表で `2*[` に ↓ 7回、案内は [h]、Tab 後は `2*[h]`。取消後も原本は同じ。
 - `cargo clippy --locked -j1 -p nene-ledger-application -p nene-ledger --tests --no-deps` はコメントの識別子の引用、別件 #900、試験の反復回数の型を修正後に成功。型を明示した app の `cargo test --locked -j1 -p nene-ledger formula_candidates` は1件成功。3ファイルの rustfmt --check と git diff --check 成功。抑制・スキーマ変更なし。Linux の意図入力までで OS の実キー・Windows 画面は未確認。
 - アプリの試験を取消から確定と履歴の検査まで延ばし、同じ app の試験1件成功。保存前の原本一致も確認。`cargo build --locked -j1 -p nene-ledger` 後、Xvfb の Unix 接続に失敗し、TCP での初回の窓探しも期限切れ。localhost と xwininfo で窓を特定し、英語の X11 画面を xdotool で操作。F1 → formula → Enter → `Total = 2*[` → ↓ 7回 → Tab で [h]、見本に 8 → 16・9 → 18。起動直後は確定しても列が増えず、保存を2秒待っても同じ。確定直後の画面と補完なしの直接入力でも確認（#902）。先に右・左を押すと Ctrl+S で a の右に Total と 16・18 が入り、他の8列は元のまま。仮想画面を閉じたときに接続終了の通知あり。
+
+## 250. 表を開いて最初の操作で列を作る（2026-12-14・GitHub Issue #902）
+
+- XFRM-17・EDIT-08・FR-011・ARC-001/004・QLT-008/012/013・ADR 0033/0046。第249節の X11 の失敗を調査。操作前の表では窓が未設定で、パレットでの列の確定や合成ルートの複製は `Document::apply` を通らず `column_input` などが処理を終了していた。窓の記録を `Document::remember_window` に集め、列の確定と合成ルートの操作でも現在の窓を記録する。
+- アプリの試験で入力済みの表を開いた直後の表に差し替えると `cargo test --locked -j1 -p nene-ledger formula_candidates` が失敗（確定した式の履歴が空）。修正後 `cargo test --locked -j1 -p nene-ledger -- formula_candidates duplicating_columns_before_moving --test-threads=1` 2件成功。初手の列の複製と取り消し、式の確定と履歴、保存前の原本の不変性を確認。
+- `cargo clippy --locked -j1 -p nene-ledger-application -p nene-ledger --tests --no-deps` は settle が63行で失敗。窓を columns_entered に渡してその中で記録し、同じ検査と式の試験1件が成功。複製の経路は変わらず結果を再利用。対象の rustfmt --check と git diff --check 成功。抑制なし。
+- `cargo build --locked -j1 -p nene-ledger` 後、Xvfb（英語・1024×640）で第249節と同じ8列のCSVを開き、移動せず F1 → formula → Enter → `Total = 2*[` → ↓ 7回 → Tab → Enter → Ctrl+S。a の右に Total ができ、16 と18 を保存。元の8列と CRLF を含む期待バイト列と cmp で一致。仮想画面の終了時に接続終了の通知あり。Windows 実機と列結合の個別操作は未確認。
+- 同じ Xvfb で初手の操作を2種追加した。F1 → split → Enter → `-` → Enter で name の Tokyo-East と Osaka-West が2列ずつに分かれ、元の name と code の 001・002 は不変。別の表では F1 → import formulas → Enter で同名の .formulas.txt の `Total = 2*[b]` を読み、b の右に Total（16・18）を追加。各 Ctrl+S 後に CRLF 込みの期待バイト列と cmp で一致。

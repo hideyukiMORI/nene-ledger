@@ -1421,7 +1421,7 @@ impl Document {
 
     /// 原本が外から変わっていないかを見てから、意図を取り込む（`apply` の中身）。
     fn apply_guarded(&mut self, intent: Intent, window: WindowView) -> DocumentEffect {
-        self.window = Some(window);
+        self.remember_window(window);
         if self.projected()
             && matches!(
                 intent,
@@ -1474,10 +1474,15 @@ impl Document {
         effect
     }
 
+    /// 操作を受けたときの窓を覚える。表を動かす前にパレットから行や列を編集する場合にも必要（ADR 0033）。
+    pub fn remember_window(&mut self, window: WindowView) {
+        self.window = Some(window);
+    }
+
     /// 窓 `window` の大きさに合わせて、表の右の端が窓に収まるのに左へ隠れた列があれば、最初の列を、最後の列が収まる
     /// いちばん左まで戻す（狭い窓で右へ動いた後に広げると、間の列が出なくなった・GitHub Issue #265）。
     pub fn fit_columns(&mut self, window: WindowView) {
-        self.window = Some(window);
+        self.remember_window(window);
         let Some(last) = self.widths.columns().len().checked_sub(1) else {
             return;
         };
