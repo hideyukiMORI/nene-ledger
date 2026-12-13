@@ -1030,7 +1030,9 @@ impl CommandId {
         } else if self == Self::JoinColumns {
             Some(ColumnTask::Join)
         } else if self == Self::FormulaColumn {
-            Some(ColumnTask::Formula)
+            Some(ColumnTask::Formula(
+                crate::formula_place::FormulaPlace::Right,
+            ))
         } else {
             None
         }

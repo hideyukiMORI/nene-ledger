@@ -274,6 +274,10 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
+        NoticeColumnsWord::FormulaRewritten => {
+            "수식 열을 다시 썼습니다({0}행 · Ctrl+Z 로 되돌리기)"
+        }
+        NoticeColumnsWord::FormulaReason => "{0} {1}",
         NoticeColumnsWord::FormulaText => "수식: {0}",
         NoticeColumnsWord::FormulaWritten => {
             "수식 열을 오른쪽에 추가했습니다({0}행 · Ctrl+Z 로 되돌리기)"

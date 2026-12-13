@@ -16,6 +16,8 @@ use nene_ledger_application::document_effect::DocumentEffect;
 use nene_ledger_application::export_format::ExportFormat;
 use nene_ledger_application::export_notice::ExportNotice;
 use nene_ledger_application::format_summary::FormatSummary;
+use nene_ledger_application::formula_place::FormulaPlace;
+use nene_ledger_application::formula_recall::remember;
 use nene_ledger_application::guide_note::GuideNote;
 use nene_ledger_application::index_summary::IndexSummary;
 use nene_ledger_application::intent::Intent;
@@ -136,6 +138,8 @@ pub(crate) struct Viewer {
     replacement: String,
     /// パレットで最近使った操作（新しい順・この窓の間だけ・GitHub Issue #309）。
     recent_commands: Vec<CommandId>,
+    /// 書いた式の履歴（新しい順・窓を閉じるまで・式で列を作る段の ↑ ↓ で呼び戻す・ADR 0046 の補足）。
+    formula_history: Vec<String>,
     /// 検索と置換の欄が開いている間の、表の印の問い（欄の文字と条件が変わったときだけ作り直す・描くたびに正規表現を
     /// 組み立てない・GitHub Issue #189）。
     found: Option<FindQuery>,
@@ -188,6 +192,7 @@ impl Viewer {
             replacing: None,
             replacement: String::new(),
             recent_commands: Vec::new(),
+            formula_history: Vec::new(),
             found: None,
             trial: None,
             saving: None,
@@ -1854,7 +1859,16 @@ impl Viewer {
             self.palette = None;
             return;
         }
-        if let Some(open) = self.palette.as_mut() {
+        let Some(open) = self.palette.as_mut() else {
+            return;
+        };
+        if matches!(task, ColumnTask::Formula(_)) {
+            // 式で作った列にいれば、その式を入れて、その列を書き直す段として開く（書く先は表が決める）。
+            let (place, text) = self.document.formula_stage();
+            let past = self.formula_history.clone();
+            open.state_mut()
+                .enter_formula(place, past, text.as_deref().unwrap_or(""));
+        } else {
             open.state_mut().enter_columns(task);
         }
     }
@@ -1864,7 +1878,7 @@ impl Viewer {
         match task {
             ColumnTask::Split(_) => self.document.split_column_request(),
             ColumnTask::Join => self.document.join_columns_request(),
-            ColumnTask::Formula => self.document.formula_column_request(),
+            ColumnTask::Formula(_) => self.document.formula_column_request(),
         }
     }
 
@@ -1882,7 +1896,9 @@ impl Viewer {
             ColumnTask::Split(kind) => Splitter::parse(kind, typed)
                 .map(|splitter| self.document.split_preview(&splitter, PREVIEW_ROWS))
                 .unwrap_or_default(),
-            ColumnTask::Formula => self.document.formula_preview(typed, PREVIEW_ROWS),
+            ColumnTask::Formula(place) => {
+                self.document.formula_preview((typed, place), PREVIEW_ROWS)
+            }
             ColumnTask::Join => return,
         };
         open.state_mut().set_preview(lines);
@@ -1905,8 +1921,8 @@ impl Viewer {
                 splitter.map(Some).ok_or(())
             }
             ColumnTask::Join => Ok(None),
-            ColumnTask::Formula if self.document.reads_formula(typed) => Ok(None),
-            ColumnTask::Formula => Err(()),
+            ColumnTask::Formula(place) if self.document.reads_formula(typed, place) => Ok(None),
+            ColumnTask::Formula(_) => Err(()),
         }
     }
 
@@ -1936,7 +1952,12 @@ impl Viewer {
         };
         let read = (&rows[..], &cuts[..]);
         let effect = match (task, &splitter) {
-            (ColumnTask::Formula, _) => self.document.formula_column(first_line, read, &typed),
+            (ColumnTask::Formula(FormulaPlace::Rewrite), _) => {
+                self.document.formula_rewrite(first_line, read, &typed)
+            }
+            (ColumnTask::Formula(FormulaPlace::Right | FormulaPlace::Beside), _) => {
+                self.document.formula_column(first_line, read, &typed)
+            }
             (ColumnTask::Split(_) | ColumnTask::Join, Some(splitter)) => {
                 self.document.split_column(first_line, read, splitter)
             }
@@ -1944,6 +1965,10 @@ impl Viewer {
                 self.document.join_columns(first_line, read, &typed)
             }
         };
+        // 書けた式は、次に段を開いたときに ↑ で呼び戻せるよう覚える（窓を閉じるまで・ADR 0046 の補足）。
+        if matches!(task, ColumnTask::Formula(_)) && effect != DocumentEffect::Stay {
+            remember(&mut self.formula_history, &typed);
+        }
         let _clipboard = self.effect(effect);
         self.refresh_totals();
     }

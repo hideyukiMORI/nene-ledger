@@ -278,6 +278,8 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
+        NoticeColumnsWord::FormulaRewritten => "式の列を書き直しました（{0} 行 · Ctrl+Z で戻す）",
+        NoticeColumnsWord::FormulaReason => "{0} {1}",
         NoticeColumnsWord::FormulaText => "式: {0}",
         NoticeColumnsWord::FormulaWritten => "式の列を右に足しました（{0} 行 · Ctrl+Z で戻す）",
         NoticeColumnsWord::FormulaBlank => "結果が空 {0} 行（{1}）",

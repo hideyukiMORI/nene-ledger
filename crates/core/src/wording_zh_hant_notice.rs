@@ -238,6 +238,8 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
+        NoticeColumnsWord::FormulaRewritten => "已重寫公式欄（{0} 列 · Ctrl+Z 復原）",
+        NoticeColumnsWord::FormulaReason => "{0} {1}",
         NoticeColumnsWord::FormulaText => "公式：{0}",
         NoticeColumnsWord::FormulaWritten => "已在右側新增公式欄（{0} 列 · Ctrl+Z 復原）",
         NoticeColumnsWord::FormulaBlank => "結果為空 {0} 列（{1}）",

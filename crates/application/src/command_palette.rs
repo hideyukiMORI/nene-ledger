@@ -23,6 +23,8 @@ use crate::detail_pane::DetailPane;
 use crate::export_format::ExportFormat;
 use crate::export_line::ExportLine;
 use crate::find_toggle::FindToggle;
+use crate::formula_place::FormulaPlace;
+use crate::formula_recall::FormulaRecall;
 use crate::go_to_target::GoToTarget;
 use crate::guide_note::GuideNote;
 use crate::intent::Intent;
@@ -60,6 +62,8 @@ pub struct CommandPalette {
     whole_selected: bool,
     /// 最近使った操作（新しい順・多くて `RECENT` 個・GitHub Issue #309）。何も打っていない操作の一覧の上に出す。
     recent: Vec<CommandId>,
+    /// 式で列を作る段で ↑ ↓ が呼び戻す式の履歴（ADR 0046 の補足）。
+    formulas: FormulaRecall,
     /// 表示言語（ADR 0011）。文言と、文言の幅で決まる当たり判定に使う。作ったばかりのパレットは日本語。
     language: Language,
     /// 検索と置換で照らす列の名札（「範囲: 販売価格」・列を選んで開いたとき・GitHub Issue #411）。
@@ -104,6 +108,7 @@ impl CommandPalette {
             low: false,
             whole_selected: false,
             recent: Vec::new(),
+            formulas: FormulaRecall::empty(),
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -129,6 +134,7 @@ impl CommandPalette {
             low: false,
             whole_selected: !text.is_empty(),
             recent: Vec::new(),
+            formulas: FormulaRecall::empty(),
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -155,6 +161,7 @@ impl CommandPalette {
             low: false,
             whole_selected: !text.is_empty(),
             recent: Vec::new(),
+            formulas: FormulaRecall::empty(),
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -339,6 +346,7 @@ impl CommandPalette {
             low: false,
             whole_selected: false,
             recent: Vec::new(),
+            formulas: FormulaRecall::empty(),
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -374,6 +382,7 @@ impl CommandPalette {
             low: false,
             whole_selected: false,
             recent: Vec::new(),
+            formulas: FormulaRecall::empty(),
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -726,7 +735,11 @@ impl CommandPalette {
                 })
             }),
             PaletteMode::Export { format } => self.export_intent(intent, format),
-            // Tab で分け方の種類を替える（見本は合成ルートが作り直す）。
+            // 式で列を作る段の ↑ ↓ は、前に打った式を欄に呼び戻す。
+            PaletteMode::Columns {
+                task: ColumnTask::Formula(_),
+            } if matches!(intent, Intent::Move { .. }) => self.recalled(intent),
+            // Tab で分け方の種類（式なら書く先）を替える（見本は合成ルートが作り直す）。
             PaletteMode::Columns { task }
                 if matches!(
                     intent,
@@ -909,6 +922,32 @@ impl CommandPalette {
         self.query.clear();
         self.preview.clear();
         self.selected = 0;
+    }
+
+    /// 式で列を作る段へ入る（ADR 0046）。↑ ↓ で呼び戻す式の履歴 `past`（新しい順）と、欄に初めから入れる式 `text`
+    /// （式で作った列を書き直すとき。ほかは空）を受け取る。
+    pub fn enter_formula(&mut self, place: FormulaPlace, past: Vec<String>, text: &str) {
+        self.enter_columns(ColumnTask::Formula(place));
+        self.formulas = FormulaRecall::of(past);
+        self.query.push_str(text);
+    }
+
+    /// 式で列を作る段の ↑（古い式）と ↓（新しい式・いちばん下は呼び戻す前に打っていた文字列）。ほかの動きは受けない。
+    fn recalled(&mut self, intent: Intent) -> Option<PaletteOutcome> {
+        let Intent::Move { step, .. } = intent else {
+            return None;
+        };
+        let text = if step == CursorStep::Up {
+            self.formulas.older(&self.query).map(String::from)
+        } else if step == CursorStep::Down {
+            self.formulas.newer().map(String::from)
+        } else {
+            return None;
+        };
+        if let Some(text) = text {
+            self.query = text;
+        }
+        Some(PaletteOutcome::Stay)
     }
 
     /// 列の分割の段の見本の行を替える（合成ルートが、打つたびに見えている行から作る・ADR 0037 の決定 2）。
@@ -2418,21 +2457,62 @@ mod tests {
         palette.insert_text("formula");
         assert_eq!(
             palette.handle(Intent::Confirm, 0),
-            PaletteOutcome::OpenColumns(ColumnTask::Formula)
+            PaletteOutcome::OpenColumns(ColumnTask::Formula(FormulaPlace::Right))
         );
-        palette.enter_columns(ColumnTask::Formula);
+        palette.enter_formula(FormulaPlace::Right, Vec::new(), "");
         palette.insert_text("[a]*2");
         palette.handle(Intent::Advance(CursorStep::Right), 0);
         assert_eq!(
             palette.mode(),
             PaletteMode::Columns {
-                task: ColumnTask::Formula
+                task: ColumnTask::Formula(FormulaPlace::Right)
             }
         );
         assert_eq!(palette.query(), "[a]*2");
         assert_eq!(
             palette.handle(Intent::Confirm, 0),
-            PaletteOutcome::Columns(ColumnTask::Formula)
+            PaletteOutcome::Columns(ColumnTask::Formula(FormulaPlace::Right))
+        );
+    }
+
+    /// 式の段の ↑ ↓ は前に書いた式を欄に呼び戻し、いちばん下は打ちかけの文字列に戻る。式で作った列では、初めから式が
+    /// 入り、Tab で書く先（その列を書き直す・右に新しい列）が替わる（ADR 0046 の補足）。
+    #[test]
+    fn the_formula_stage_recalls_earlier_formulas_and_turns_its_place() {
+        let up = Intent::Move {
+            step: CursorStep::Up,
+            mode: SelectionMode::Collapse,
+        };
+        let down = Intent::Move {
+            step: CursorStep::Down,
+            mode: SelectionMode::Collapse,
+        };
+        let mut palette = CommandPalette::open();
+        let past = Vec::from([String::from("[b]*2"), String::from("[a]+1")]);
+        palette.enter_formula(FormulaPlace::Rewrite, past, "[a]");
+        assert_eq!(palette.query(), "[a]");
+        for (key, shown) in [
+            (up, "[b]*2"),
+            (up, "[a]+1"),
+            (up, "[a]+1"),
+            (down, "[b]*2"),
+            (down, "[a]"),
+            (down, "[a]"),
+        ] {
+            assert_eq!(palette.handle(key, 0), PaletteOutcome::Stay);
+            assert_eq!(palette.query(), shown);
+        }
+        palette.handle(Intent::Advance(CursorStep::Right), 0);
+        assert_eq!(
+            palette.mode(),
+            PaletteMode::Columns {
+                task: ColumnTask::Formula(FormulaPlace::Beside)
+            }
+        );
+        palette.handle(Intent::Advance(CursorStep::Right), 0);
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::Columns(ColumnTask::Formula(FormulaPlace::Rewrite))
         );
     }
 

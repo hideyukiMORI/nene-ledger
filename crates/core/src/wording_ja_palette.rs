@@ -86,9 +86,13 @@ const fn field(word: PaletteFieldWord) -> &'static str {
 /// 式で列を作る段の文。
 const fn formula(word: PaletteFormulaWord) -> &'static str {
     match word {
+        PaletteFormulaWord::RewriteHint => "Enter でこの列を書き直す · Tab で右に新しい列",
+        PaletteFormulaWord::BesideHint => "Enter で右に新しい列を足す · Tab でこの列を書き直す",
         PaletteFormulaWord::Field => "式（例: ROUNDDOWN([単価]*110%, 0)）",
         PaletteFormulaWord::Hint => "Enter で右に列を足す · 空のセルは 0 にしない（NZ([列]) で 0）",
-        PaletteFormulaWord::Empty => "打つと、見えている行の結果をここに見せます",
+        PaletteFormulaWord::Empty => {
+            "打つと、見えている行の結果をここに見せます（↑ で前に打った式）"
+        }
         PaletteFormulaWord::Name => "計算{0}",
         PaletteFormulaWord::At => "{0} 文字目: {1}",
         PaletteFormulaWord::Blank => "（結果は空: {0}）",

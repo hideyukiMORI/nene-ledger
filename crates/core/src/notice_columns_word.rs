@@ -43,11 +43,15 @@ pub enum NoticeColumnsWord {
     UnreadableFormula,
     /// 書いた式（{0} は式・書いた直後の知らせの終わりに添える）。
     FormulaText,
+    /// 式で作った列を書き直した（{0} は値を書いた行の数）。
+    FormulaRewritten,
+    /// 結果が空になった理由 1 つと、その行の数（{0} は理由・{1} は数。語順は言語ごと）。
+    FormulaReason,
 }
 
 impl NoticeColumnsWord {
     /// 全部の語。
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::Inserted,
         Self::Removed,
         Self::Undone,
@@ -68,5 +72,7 @@ impl NoticeColumnsWord {
         Self::FormulaPercent,
         Self::UnreadableFormula,
         Self::FormulaText,
+        Self::FormulaRewritten,
+        Self::FormulaReason,
     ];
 }

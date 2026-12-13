@@ -37,6 +37,8 @@ pub enum ColumnsNotice {
     UnreadableSplit,
     /// 式の結果を、すぐ右の新しい列に書いた（行の数の内訳・元の列は残る・ADR 0046）。
     Formula(FormulaTally),
+    /// 式で作った列を、直した式の結果で書き直した（行の数の内訳・ADR 0046 の補足）。
+    Reformula(FormulaTally),
     /// 打った式を読めない。段は開いたまま（位置と理由は段の見本の所に出ている）。
     UnreadableFormula,
 }
