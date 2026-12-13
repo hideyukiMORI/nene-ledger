@@ -148,5 +148,8 @@ pub(crate) const fn desktop(word: DesktopWord) -> &'static str {
         DesktopWord::FilterAll => "Todos los archivos",
         DesktopWord::Untitled => "Sin título",
         DesktopWord::ExportSuffix => "exportado",
+        DesktopWord::FormulaExportTitle => "Exportar fórmulas a — NeNe Ledger",
+        DesktopWord::FormulaImportTitle => "Importar fórmulas — NeNe Ledger",
+        DesktopWord::FilterFormulas => "Archivos de fórmulas",
     }
 }

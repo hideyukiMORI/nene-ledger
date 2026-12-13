@@ -134,5 +134,8 @@ pub(crate) const fn desktop(word: DesktopWord) -> &'static str {
         DesktopWord::FilterAll => "모든 파일",
         DesktopWord::Untitled => "제목 없음",
         DesktopWord::ExportSuffix => "내보내기",
+        DesktopWord::FormulaExportTitle => "수식을 내보낼 위치 — NeNe Ledger",
+        DesktopWord::FormulaImportTitle => "가져올 수식 파일 — NeNe Ledger",
+        DesktopWord::FilterFormulas => "수식 파일",
     }
 }

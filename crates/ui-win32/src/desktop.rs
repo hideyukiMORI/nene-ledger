@@ -9,6 +9,7 @@ use nene_ledger_core::language::Language;
 use nene_ledger_core::word::Word;
 use nene_ledger_core::wording;
 
+use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows::Win32::UI::Controls::Dialogs::{
     GetOpenFileNameW, GetSaveFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR,
@@ -25,25 +26,61 @@ const PATH_LIMIT: usize = 32_768;
 
 /// 「ファイルを開く」画面で、開くファイルを選ばせる（CSV・TSV・テキスト・すべてのファイル）。やめれば `None`。
 #[must_use]
+pub fn choose_file(language: Language) -> Option<PathBuf> {
+    let filter = format!(
+        "{} (*.csv;*.tsv;*.txt)\0*.csv;*.tsv;*.txt\0{} (*.*)\0*.*\0",
+        word(language, DesktopWord::FilterTables),
+        word(language, DesktopWord::FilterAll),
+    );
+    open_dialog(language, DesktopWord::OpenTitle, (&filter, HWND::default()))
+}
+
+/// 読み込む式のファイルを選ばせる（テキスト・すべてのファイル・ADR 0046 の補足 3）。やめれば `None`。持ち主は今の窓。
+#[must_use]
+#[expect(
+    unsafe_code,
+    reason = "RS-010: Win32 の GetActiveWindow を呼ぶ（ADR 0002 の 4）"
+)]
+pub fn choose_formula_file(language: Language) -> Option<PathBuf> {
+    // SAFETY: 呼んだスレッドの今の窓を尋ねるだけ。
+    let owner = unsafe { GetActiveWindow() };
+    open_dialog(
+        language,
+        DesktopWord::FormulaImportTitle,
+        (&formula_filter(language), owner),
+    )
+}
+
+/// 式のファイルの種類の名前（テキスト・すべてのファイル。ヌルで区切り、終わりのヌルは [`wide`] が足す）。
+fn formula_filter(language: Language) -> String {
+    format!(
+        "{} (*.txt)\0*.txt\0{} (*.*)\0*.*\0",
+        word(language, DesktopWord::FilterFormulas),
+        word(language, DesktopWord::FilterAll),
+    )
+}
+
+/// 開くファイルを選ばせる OS の画面（題は言語 `language` の語 `title`・種類の名前 `filter`・持ち主の窓 `owner`）。
 #[expect(
     unsafe_code,
     reason = "RS-010: Win32 の GetOpenFileNameW を呼ぶ（ADR 0002 の 4）"
 )]
-pub fn choose_file(language: Language) -> Option<PathBuf> {
+fn open_dialog(
+    language: Language,
+    title: DesktopWord,
+    (filter, owner): (&str, HWND),
+) -> Option<PathBuf> {
     let mut buffer = vec![0_u16; PATH_LIMIT];
-    let filter = wide(&format!(
-        "{} (*.csv;*.tsv;*.txt)\0*.csv;*.tsv;*.txt\0{} (*.*)\0*.*\0",
-        word(language, DesktopWord::FilterTables),
-        word(language, DesktopWord::FilterAll),
-    ));
-    let title = wide(word(language, DesktopWord::OpenTitle));
+    let filter = wide(filter);
+    let title = wide(word(language, title));
     let mut dialog = OPENFILENAMEW {
         lStructSize: u32::try_from(size_of::<OPENFILENAMEW>()).ok()?,
+        hwndOwner: owner,
         lpstrFilter: PCWSTR(filter.as_ptr()),
         lpstrFile: PWSTR(buffer.as_mut_ptr()),
         nMaxFile: u32::try_from(buffer.len()).ok()?,
         lpstrTitle: PCWSTR(title.as_ptr()),
-        Flags: OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST,
+        Flags: OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
         ..OPENFILENAMEW::default()
     };
     // SAFETY: dialog はこの関数の局所で、選んだ道を buffer（長さ nMaxFile）に書く。種類の名前 filter（ヌル 2 つで終わる）と
@@ -70,7 +107,18 @@ pub fn choose_export_file(
     save_dialog(folder, name, (language, DesktopWord::ExportTitle))
 }
 
-/// 保存先を選ばせる OS の画面（題名は言語 `language` の語 `title`）。
+/// 式を書き出す先を選ばせる（ADR 0046 の補足 3）。初めはフォルダ `folder`・名前 `name`。既にあるファイルなら OS の画面が
+/// 上書きを尋ねる。拡張子を打たなければ `.txt` を付ける。やめれば `None`。
+#[must_use]
+pub fn choose_formula_save(
+    folder: Option<&Path>,
+    name: &str,
+    language: Language,
+) -> Option<PathBuf> {
+    save_dialog(folder, name, (language, DesktopWord::FormulaExportTitle))
+}
+
+/// 保存先を選ばせる OS の画面（題名は言語 `language` の語 `title`。式を書き出す題なら、種類はテキストで拡張子は `.txt`）。
 #[expect(
     unsafe_code,
     reason = "RS-010: Win32 の GetSaveFileNameW を呼ぶ（ADR 0002 の 4・ADR 0028 の決定 4）"
@@ -81,11 +129,16 @@ fn save_dialog(
     (language, title): (Language, DesktopWord),
 ) -> Option<PathBuf> {
     let mut buffer = vec![0_u16; PATH_LIMIT];
-    let filter = wide(&format!(
-        "CSV (*.csv)\0*.csv\0{} (*.tsv;*.txt)\0*.tsv;*.txt\0{} (*.*)\0*.*\0",
-        word(language, DesktopWord::FilterTsvText),
-        word(language, DesktopWord::FilterAll),
-    ));
+    let formulas = title == DesktopWord::FormulaExportTitle;
+    let filter = wide(&if formulas {
+        formula_filter(language)
+    } else {
+        format!(
+            "CSV (*.csv)\0*.csv\0{} (*.tsv;*.txt)\0*.tsv;*.txt\0{} (*.*)\0*.*\0",
+            word(language, DesktopWord::FilterTsvText),
+            word(language, DesktopWord::FilterAll),
+        )
+    });
     let title = wide(word(language, title));
     for (slot, unit) in buffer.iter_mut().zip(name.encode_utf16()) {
         *slot = unit;
@@ -109,7 +162,7 @@ fn save_dialog(
         // SAFETY: 呼んだスレッドの今の窓を尋ねるだけ。
         hwndOwner: unsafe { GetActiveWindow() },
         lpstrTitle: PCWSTR(title.as_ptr()),
-        lpstrDefExt: w!("csv"),
+        lpstrDefExt: if formulas { w!("txt") } else { w!("csv") },
         Flags: OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
         ..OPENFILENAMEW::default()
     };

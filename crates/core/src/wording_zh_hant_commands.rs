@@ -74,6 +74,8 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::SplitColumn => "分割欄…",
         RowsColumnsCommandWord::JoinColumns => "合併欄…",
         RowsColumnsCommandWord::FormulaColumn => "用公式新增欄…",
+        RowsColumnsCommandWord::ExportFormulas => "匯出公式…",
+        RowsColumnsCommandWord::ImportFormulas => "匯入公式…",
         RowsColumnsCommandWord::RemoveRows => "刪除列",
         RowsColumnsCommandWord::InsertColumnsLeft => "在左側插入欄",
         RowsColumnsCommandWord::InsertColumnsRight => "在右側插入欄",

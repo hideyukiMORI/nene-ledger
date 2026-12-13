@@ -36,6 +36,13 @@ impl FormulaMemory {
         &self.last
     }
 
+    /// 式で作った列と式（覚えた順・書き直した列は後ろへ回る。後の式が前の式の列を読める順）。
+    pub fn made(&self) -> impl Iterator<Item = (ColumnId, &str)> {
+        self.made
+            .iter()
+            .map(|(column, text)| (*column, text.as_str()))
+    }
+
     /// 列 `column` を作った式。式で作った列でなければ `None`。
     #[must_use]
     pub fn of(&self, column: ColumnId) -> Option<&str> {

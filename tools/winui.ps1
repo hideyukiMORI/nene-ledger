@@ -20,6 +20,7 @@
 #   keys:<SendKeys の字>  窓を前面にしてキーを送る（^s ＝ Ctrl+S・^z ＝ Ctrl+Z・^+p ＝ Ctrl+Shift+P）
 #   dialog:title / dialog:ok / dialog:cancel   このプロセスが出している OS の画面（名前を付けて保存・書き出す先）の
 #                        名前を書く・既定のボタンを押す・やめる（WM_COMMAND。前面にしなくてよい）。画面が無ければ終了コード 5
+#   dialog:name=<道筋>   OS の画面のファイル名の欄に道筋を入れる（WM_SETTEXT。ASCII の道筋だけ。この後に dialog:ok）。欄が無ければ終了コード 6
 #
 # 🔴 見られないもの：マウスのカーソルの形・IME の確定前の文字列と候補の窓・手で触った手応え・画面の倍率ごとの見え。
 # これらは施主の実機の確認（QLT-013）のまま。このファイルは BOM 付きの UTF-8（Windows PowerShell 5.1 が BOM の無い
@@ -44,6 +45,17 @@ public static class NeneWin {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int max);
+  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageW")] public static extern IntPtr SendText(IntPtr hWnd, uint msg, IntPtr wParam, string text);
+  public static bool NameIn(IntPtr dialog, string name) {
+    IntPtr combo = GetDlgItem(dialog, 0x047C);
+    if (combo == IntPtr.Zero) { return false; }
+    IntPtr inner = FindWindowEx(combo, IntPtr.Zero, "ComboBox", null);
+    IntPtr edit = FindWindowEx(inner == IntPtr.Zero ? combo : inner, IntPtr.Zero, "Edit", null);
+    if (edit == IntPtr.Zero) { return false; }
+    SendText(edit, 0x000C, IntPtr.Zero, name);
+    return true;
+  }
   public static IntPtr DialogOf(uint pid) {
     IntPtr found = IntPtr.Zero;
     while ((found = FindWindowEx(IntPtr.Zero, found, "#32770", null)) != IntPtr.Zero) {
@@ -103,7 +115,10 @@ foreach ($command in $Commands) {
         'title' { $text = New-Object System.Text.StringBuilder 256; [void][NeneWin]::GetWindowText($dialog, $text, 256); Write-Output ("dialog " + $text.ToString()) }
         'ok' { [void][NeneWin]::PostMessage($dialog, 0x0111, [IntPtr]1, [IntPtr]::Zero) }
         'cancel' { [void][NeneWin]::PostMessage($dialog, 0x0111, [IntPtr]2, [IntPtr]::Zero) }
-        default { Write-Output "unknown: $command"; exit 4 }
+        default {
+          if (-not $value.StartsWith('name=')) { Write-Output "unknown: $command"; exit 4 }
+          if (-not [NeneWin]::NameIn($dialog, $value.Substring(5))) { Write-Output "no name field"; exit 6 }
+        }
       }
     }
     default { Write-Output "unknown: $command"; exit 4 }

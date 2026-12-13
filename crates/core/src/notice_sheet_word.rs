@@ -15,16 +15,28 @@ pub enum NoticeSheetWord {
     Formula,
     /// 式のファイルから列を足した（{0} は列の数）。
     Read,
+    /// 式を書き出した（{0} は式の数）。
+    Written,
+    /// 式のファイルに書けなかった。
+    Unwritable,
+    /// 式のファイルを読めなかった（無い・大きすぎる・UTF-8 でない）。
+    Unreadable,
+    /// 書き出す先が、開いている表のファイルそのもの。
+    Source,
 }
 
 impl NoticeSheetWord {
     /// 全部の語。
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 10] = [
         Self::NoFormulas,
         Self::Empty,
         Self::Form,
         Self::Name,
         Self::Formula,
         Self::Read,
+        Self::Written,
+        Self::Unwritable,
+        Self::Unreadable,
+        Self::Source,
     ];
 }

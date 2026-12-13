@@ -19,11 +19,17 @@ pub enum DesktopWord {
     Untitled,
     /// 書き出す先の初めの名前の添え字（`元の名前-添え字.拡張子`）。
     ExportSuffix,
+    /// 式を書き出す先を選ぶ画面の題（ADR 0046 の補足 3）。
+    FormulaExportTitle,
+    /// 読み込む式のファイルを選ぶ画面の題。
+    FormulaImportTitle,
+    /// ファイルの種類: 式のファイル（テキスト）。
+    FilterFormulas,
 }
 
 impl DesktopWord {
     /// 全部の語。
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 11] = [
         Self::OpenTitle,
         Self::SaveAsTitle,
         Self::ExportTitle,
@@ -32,5 +38,8 @@ impl DesktopWord {
         Self::FilterAll,
         Self::Untitled,
         Self::ExportSuffix,
+        Self::FormulaExportTitle,
+        Self::FormulaImportTitle,
+        Self::FilterFormulas,
     ];
 }

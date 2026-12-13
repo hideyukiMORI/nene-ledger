@@ -43,6 +43,7 @@ use nene_ledger_application::selection_mode::SelectionMode;
 use nene_ledger_application::selection_totals::SelectionTotals;
 use nene_ledger_application::session::Session;
 use nene_ledger_application::settings_failure::SettingsFailure;
+use nene_ledger_application::sheet_notice::SheetNotice;
 use nene_ledger_application::theme_state::ThemeState;
 use nene_ledger_application::ticker::Ticker;
 use nene_ledger_application::totals_request::TotalsRequest;
@@ -1819,6 +1820,8 @@ impl Viewer {
             RootCommand::Reload => return self.reload(view),
             RootCommand::DuplicateRows => self.duplicate(false),
             RootCommand::DuplicateColumns => self.duplicate(true),
+            RootCommand::ExportFormulas => self.export_formulas(),
+            RootCommand::ImportFormulas => self.import_formulas(),
             RootCommand::EditRecord => self.edit_record(),
             RootCommand::ToggleFocusMotion => self.toggle_focus_motion(),
         }
@@ -2000,6 +2003,58 @@ impl Viewer {
         } else {
             self.document.duplicate_rows(first_line, (&rows, &cuts))
         };
+        let _clipboard = self.effect(effect);
+        self.refresh_totals();
+    }
+
+    /// 式で作った列の名前と式を、選んだテキストのファイルに書き出す（ADR 0046 の補足 3）。表と原本と設定には触らない。
+    /// 式で作った列が無ければ知らせて、ファイルを選ばせない。
+    fn export_formulas(&mut self) {
+        self.palette = None;
+        let Some((count, text)) = self.document.formula_sheet() else {
+            return;
+        };
+        let (current, language) = (self.reader.path(), self.preferences.language());
+        #[cfg(windows)]
+        let Some(path) = crate::formula_files::target(current, language) else {
+            return;
+        };
+        #[cfg(not(windows))]
+        let path = crate::formula_files::beside(current, language);
+        let notice = crate::formula_files::write(current, &path, (count, &text));
+        self.document
+            .notify(Notice::Columns(ColumnsNotice::Sheet(notice)));
+    }
+
+    /// 式のファイルを選んで読み、表の全部の行を読んで、右の端に式の列を足す（ADR 0046 の補足 3）。読めないファイルと
+    /// 読めない行は知らせて、何も足さない。
+    fn import_formulas(&mut self) {
+        self.palette = None;
+        let language = self.preferences.language();
+        #[cfg(windows)]
+        let Some(path) = crate::formula_files::source(language) else {
+            return;
+        };
+        #[cfg(not(windows))]
+        let path = crate::formula_files::beside(self.reader.path(), language);
+        let Some(sheet) = crate::formula_files::read(&path) else {
+            let unreadable = ColumnsNotice::Sheet(SheetNotice::Unreadable);
+            self.document.notify(Notice::Columns(unreadable));
+            return;
+        };
+        let Some((first_line, count)) = self.document.formula_sheet_request() else {
+            return;
+        };
+        let lines = usize::try_from(count)
+            .ok()
+            .and_then(|count| self.read_lines(first_line, count, None).ok());
+        let Some((rows, cuts)) = lines else {
+            self.document.notify(Notice::Rows(RowsNotice::Unread));
+            return;
+        };
+        let effect = self
+            .document
+            .formula_sheet_columns(first_line, (&rows, &cuts), &sheet);
         let _clipboard = self.effect(effect);
         self.refresh_totals();
     }

@@ -19,6 +19,7 @@ mod find_fold;
 mod finding;
 mod finishing_job;
 mod focus_follow;
+mod formula_files;
 mod guessed;
 mod open_failure;
 mod open_palette;

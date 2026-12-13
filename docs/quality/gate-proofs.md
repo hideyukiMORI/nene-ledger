@@ -2771,3 +2771,13 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test -p nene-ledger-core` 363 件・`-p nene-ledger-application` 729 件・`-p nene-ledger` 153 件が成功。`make lint`・`make lint-windows`・`cargo fmt --all -- --check`・`make conformance`・`make doc-check` が成功。抑制追加なし。
 - 知らせの語は `NoticeSheetWord`（6 語）に分けた（列の知らせの `match` が関数の行数の上限を超えるため）。6 言語。
 - 確かめていないこと：実画面（段に名前つきの式を打つ流れは #889 の実画面の確認で一緒に見る）。式の欄の見本の文（`税込 = ` を足した）が欄の幅に収まるか。
+
+## 244. 式を書き出す・式を読み込む（2026-12-13・GitHub Issue #889）
+
+- ADR 0046 の補足 3。パレットの「式を書き出す…」「式を読み込む…」と、ファイルを選ぶ画面（Windows）、ファイルの読み書き（両方のアダプターの `formula_file`）を置いた。操作は 66 個。
+- 実画面で見つけて直したこと 2 つ：書き出す並びを表の列の順にすると、後の式（`Tax = …[Total]…`）が先に来て読み込めない → 式を作った順にした。`[#2]*[#3]` は列を足すと別の列を指す → 覚えるときに、名前で決まる列は名前に直す（`[単価]*[数量]`）。
+- `cargo test`：core 364 件・application 729 件・adapters-x11 10 件・app 155 件が成功。`make test-windows`：app 156 件・adapters-windows 14 件・ui-win32 27 件ほか全部成功。`make lint`・`make lint-windows`・`cargo fmt --all -- --check`・`make conformance`・`make doc-check` が成功。抑制は ui-win32 の `choose_formula_file`（`GetActiveWindow`）と、`open_dialog` へ移した `GetOpenFileNameW` の `#[expect(unsafe_code)]`（RS-010・ADR 0002 の 4）。
+- Xvfb（X11）：`Total = [#2]*[#3]` と、その左に `Tax = ROUNDDOWN([Total]*1.1, 0)` を作って「式を書き出す」→ `calc.formulas.txt` は `Total = [単価]*[数量]`・`Tax = ROUNDDOWN([Total]*1.1, 0)` の順。別のフォルダの同じ CSV で「式を読み込む」→ 右の端に Total（3600・空・空・2000・980）と Tax（3960・空・空・2200・1078）。Ctrl+S で保存した CSV は元の 4 列＋2 列で、元の列の字は同じ（`"1,200"` の引用も残る）。書き出した側の CSV は元とバイト列が同じ。
+- Windows の実画面（1200×720・日本語・`tools/winui.ps1`）：`金額 = [#2]*[#3]` と `税込 = ROUNDDOWN([金額]*1.1, 0)` を作り、「式を書き出す…」で OS の画面（題「式を書き出す先を選ぶ — NeNe Ledger」）が出て、既定の名前のまま保存 → `calc.formulas.txt` ができ、知らせは「式を 2 本書き出しました」。別の表で「式を読み込む…」（題「読み込む式のファイルを選ぶ — NeNe Ledger」）からそのファイルを選ぶ → 金額と税込が右の端にでき「式のファイルから 2 列を足しました（Ctrl+Z で戻す）」。CSV そのものを選ぶと「式のファイルの 1 行目を読めません（「名前 = 式」の形にしてください）」で、列は増えない。式の欄の見本の文（`式（例: 税込 = ROUNDDOWN([単価]*110%, 0)）`）は欄に収まった。
+- `tools/winui.ps1` に `dialog:name=<道筋>`（開く画面のファイル名の欄に道筋を入れる）を足した。保存の画面のファイル名の欄には効かない（欄の作りが違う）。
+- 確かめていないこと：施主の手での操作。Windows で、開いている表のファイルそのものを書き出す先に選んだときの画面（OS の上書きの確認が先に出る。断る所は app の単体テストで、Windows でも通った）。英語ほか 5 言語の画面の見え（文言の表の試験は通った）。1 MB を超える式のファイル（アダプターの単体テストだけ）。

@@ -453,5 +453,11 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
         NoticeSheetWord::Read => {
             "Columnas añadidas desde el archivo de fórmulas: {0} (Ctrl+Z para deshacer)"
         }
+        NoticeSheetWord::Written => "Fórmulas exportadas: {0}",
+        NoticeSheetWord::Unwritable => "No se pudo escribir el archivo de fórmulas",
+        NoticeSheetWord::Unreadable => {
+            "No se pudo leer el archivo de fórmulas (texto UTF-8, hasta 1 MB)"
+        }
+        NoticeSheetWord::Source => "No se pueden exportar fórmulas al archivo de la tabla abierta",
     }
 }

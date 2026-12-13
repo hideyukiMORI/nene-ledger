@@ -140,5 +140,8 @@ pub(crate) const fn desktop(word: DesktopWord) -> &'static str {
         DesktopWord::FilterAll => "すべてのファイル",
         DesktopWord::Untitled => "無題",
         DesktopWord::ExportSuffix => "書き出し",
+        DesktopWord::FormulaExportTitle => "式を書き出す先を選ぶ — NeNe Ledger",
+        DesktopWord::FormulaImportTitle => "読み込む式のファイルを選ぶ — NeNe Ledger",
+        DesktopWord::FilterFormulas => "式のファイル",
     }
 }
