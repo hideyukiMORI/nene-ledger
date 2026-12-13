@@ -73,9 +73,31 @@ where
     R: Replacing<Location = Path>,
     P: FnOnce(&mut dyn PlanSink) -> Result<(), SaveFailure>,
 {
+    save_streamed_checked(
+        target,
+        (encoding, expected),
+        (source, replacing),
+        (produce, &|| false),
+    )
+}
+
+/// 同期と原本の再検査が済んだ後、置き換えを始める直前にも中止を確認する。
+pub(crate) fn save_streamed_checked<S, R, P>(
+    target: &Path,
+    (encoding, expected): (TextEncoding, SaveTarget),
+    (source, replacing): (&mut S, &R),
+    (produce, stopped): (P, &dyn Fn() -> bool),
+) -> Result<FileStamp, SaveFailure>
+where
+    S: SourceBytes<Failure = ErrorKind>,
+    R: Replacing<Location = Path>,
+    P: FnOnce(&mut dyn PlanSink) -> Result<(), SaveFailure>,
+{
     let opened = match expected {
         SaveTarget::Existing(opened) => opened,
-        SaveTarget::Absent => return save_absent(target, encoding, (source, replacing), produce),
+        SaveTarget::Absent => {
+            return save_absent(target, encoding, (source, replacing), (produce, stopped));
+        }
     };
     let target =
         std::fs::canonicalize(target).map_err(|error| SaveFailure::Target(error.kind()))?;
@@ -102,6 +124,7 @@ where
     }
     let written = written_stamp(&temporary)?;
     keep_permissions(&temporary, &metadata);
+    check_before_replace(&temporary, stopped)?;
     replace_with(replacing, temporary, &target)?;
     Ok(written)
 }
@@ -121,7 +144,7 @@ fn save_absent<S, R, P>(
     target: &Path,
     encoding: TextEncoding,
     (source, replacing): (&mut S, &R),
-    produce: P,
+    (produce, stopped): (P, &dyn Fn() -> bool),
 ) -> Result<FileStamp, SaveFailure>
 where
     S: SourceBytes<Failure = ErrorKind>,
@@ -149,12 +172,21 @@ where
         return Err(failure);
     }
     let written = written_stamp(&temporary)?;
+    check_before_replace(&temporary, stopped)?;
     std::fs::rename(&temporary, &created).map_err(|_error| SaveFailure::Replace {
         failure: ReplaceFailure::Other,
         temporary,
     })?;
     sync_folder(&folder);
     Ok(written)
+}
+
+fn check_before_replace(temporary: &Path, stopped: &dyn Fn() -> bool) -> Result<(), SaveFailure> {
+    if stopped() {
+        discard(temporary);
+        return Err(SaveFailure::Cancelled);
+    }
+    Ok(())
 }
 
 /// 置き換える直前の出力の印。後でパスから取ると、外部置換後の印を採用する恐れがある。
@@ -274,7 +306,7 @@ fn hard_links(_metadata: &std::fs::Metadata) -> u64 {
 }
 
 /// 計画の文字列が、すべて文字コード `encoding` で表せるか（書き始める前に止める・SAVE-04）。
-fn encodable(plan: &SavePlan, encoding: TextEncoding) -> Result<(), SaveFailure> {
+pub(crate) fn encodable(plan: &SavePlan, encoding: TextEncoding) -> Result<(), SaveFailure> {
     for step in plan.steps() {
         if let SaveStep::Text(text) = step
             && encoded(text, encoding).is_none()

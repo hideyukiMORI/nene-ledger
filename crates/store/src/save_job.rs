@@ -18,7 +18,7 @@ use nene_ledger_core::text_encoding::TextEncoding;
 use crate::save_control::SaveControl;
 use crate::save_failure::SaveFailure;
 use crate::save_output::SaveOutput;
-use crate::saving::{save, save_streamed};
+use crate::saving::{encodable, save_streamed_checked};
 use crate::watched_sink::WatchedSink;
 use nene_ledger_core::cell_edits::CellEdits;
 
@@ -47,30 +47,26 @@ impl SaveJob {
     pub fn spawn<S, R>(
         target: PathBuf,
         (plan, encoding, expected): (SavePlan, TextEncoding, SaveTarget),
-        (mut source, replacing): (S, R),
+        (source, replacing): (S, R),
         wakeup: Arc<dyn Wakeup>,
     ) -> Result<Self, SaveFailure>
     where
         S: SourceBytes<Failure = ErrorKind> + Send + 'static,
         R: Replacing<Location = Path> + Send + 'static,
     {
-        let worker = Builder::new()
-            .name(String::from(THREAD_NAME))
-            .spawn(move || {
-                let outcome = save(
-                    &target,
-                    (&plan, encoding, expected),
-                    &mut source,
-                    &replacing,
-                );
-                wakeup.wake();
-                outcome.map(|stamp| SaveOutput::new(stamp, CellEdits::empty()))
+        let prepare = move |_: &dyn Fn() -> bool| {
+            encodable(&plan, encoding)?;
+            Ok(move |sink: &mut dyn PlanSink, _: &dyn Fn() -> bool| {
+                plan.replay(sink);
+                Ok(CellEdits::empty())
             })
-            .map_err(|error| SaveFailure::Spawn(error.kind()))?;
-        Ok(Self {
-            worker: Some(worker),
-            control: Arc::new(SaveControl::new()),
-        })
+        };
+        Self::spawn_prepared(
+            target,
+            (encoding, expected),
+            (source, replacing, prepare),
+            wakeup,
+        )
     }
 
     /// 計画を記憶に持たずに書く仕事を始める（GitHub Issue #130）。計画を作ること（`produce`）も裏のスレッドで行い、
@@ -217,10 +213,18 @@ where
     P: FnOnce(&mut dyn PlanSink, &dyn Fn() -> bool) -> Result<CellEdits, SaveFailure>,
 {
     let mut prepared = CellEdits::empty();
-    let stamp = save_streamed(target, (encoding, expected), (source, replacing), |sink| {
-        prepared = watched_produce(sink, (control, wakeup), produce)?;
-        Ok(())
-    })?;
+    let stamp = save_streamed_checked(
+        target,
+        (encoding, expected),
+        (source, replacing),
+        (
+            |sink: &mut dyn PlanSink| {
+                prepared = watched_produce(sink, (control, wakeup), produce)?;
+                Ok(())
+            },
+            &|| control.is_cancelled(),
+        ),
+    )?;
     Ok(SaveOutput::new(stamp, prepared))
 }
 
