@@ -90,6 +90,32 @@ pub fn fold_with_origins_checked<F: FnMut() -> bool>(
     ControlFlow::Continue((folded, origins))
 }
 
+/// 畳んだ写しのバイト位置を、左から順に元の字の範囲へ戻す。同じ字の途中を複数回指せる。
+pub(crate) fn forward_origins<F: FnMut() -> bool>(
+    text: &str,
+    options: FindOptions,
+) -> impl FnMut(usize, &mut F) -> ControlFlow<(), Range<usize>> + '_ {
+    let mut steps = fold_steps(text, options).enumerate();
+    let mut end = 0_usize;
+    let mut current = 0..0;
+    let mut unit = String::new();
+    move |at, stopped| {
+        while at >= end {
+            let Some((index, (character, range))) = steps.next() else {
+                return ControlFlow::Break(());
+            };
+            if index.is_multiple_of(1024) && stopped() {
+                return ControlFlow::Break(());
+            }
+            unit.clear();
+            push_folded(&mut unit, character, options);
+            end = end.saturating_add(unit.len());
+            current = range;
+        }
+        ControlFlow::Continue(current.clone())
+    }
+}
+
 /// 畳んだ字 `character` を写し `folded` に足す（大文字小文字を区別しなければ小文字にして）。
 fn push_folded(folded: &mut String, character: char, options: FindOptions) {
     if options.match_case() {
