@@ -2701,3 +2701,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `make lint`・`make lint-windows`・`cargo fmt --all -- --check`・`make conformance`（722 ファイル）・`make doc-check` が成功。抑制は Windows の `SystemParametersInfoW` の `#[expect(unsafe_code)]` 1 つ（RS-010・adapters-windows）。関数の長さと真偽の項目の数の上限は、動きの状態を `FocusTrack` に切り出し、切り替えを合成ルートの意図（`RootCommand`）にして守った。
 - QLT-013。動きをオン・300 ミリ秒にした専用の設定（X11 は `XDG_CONFIG_HOME`、Windows は `APPDATA` を確認用のフォルダへ向けた）と架空の CSV で、X11（Xvfb）と Windows の exe（release）の両方で、End・Ctrl+Home・↑ の直後の画面を撮り、枠が 2 つのセルの間に伸びていること、行番号の強調が 2 行にまたがる途中にあること、列見出しの強調が枠と同じ幅にあること、0.6 秒後にはいつもの描き方に戻ることを見た。X11 では、空の設定から F1 →「animation」→ Enter で「カーソルの枠の動き: オン」と知らせが出て設定ファイルが版 5（`focus_motion = on`・`focus_motion_time = 120`）になり、もう一度選ぶと版 1 に戻ることも見た。開発機の実際の設定ファイルは変えていない（試験の後も `version = 1` のまま）。
 - 見ていないこと: 手で触った滑らかさ・押し続けのときの見え・Windows の「アニメーション効果」をオフにした実機（試験は試しの時計）・Windows の実画面でパレットから切り替えること・1.1.0 の exe が版 5 の設定を読めないときの知らせの文面。
+
+## 234. main で落ちていた application の試験 5 件（2026-12-13・GitHub Issue #862）
+
+- QLT-001・QLT-012。`cargo test -p nene-ledger-application` が main で 5 件落ちていた。別の作業木で 3 つのコミットを走らせて絞った: `1466937`（12-08）は 672 件成功、`abe08c4`（12-12）は 691 件成功、`b90f0f9`（12-12・左下の Basic / Vim の切り替え・GitHub Issue #838 の変更）から 5 件失敗。
+- 原因は試験の期待が古いこと（製品の描画は意図どおり）。切り替えが状態の行の左の幅 104 を使い、選んでいるボタンをカーソルの色、選んでいないボタンをタイトルバーの色で塗る。同じ変更で、詳細ペインの本文の左の帯は、直している間だけカーソルの色になった。試験 5 件の期待（状態の行の文の位置と「…」・塗りの数・帯の色）を今の画面に合わせた。製品のコードは変えていない。
+- 直した後は `cargo test -p nene-ledger-application` が 712 件成功・失敗 0。`make lint`・`cargo fmt --all -- --check`・`make conformance` が成功。
+- 気づかれなかった理由: CI の必須 check（`validate-git`）は試験を走らせず、12-12 の PR は対象を絞った試験だけを走らせていた。
