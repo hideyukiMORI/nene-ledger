@@ -73,6 +73,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::RenameColumn => "열 이름 바꾸기(머리글을 바로 편집)",
         RowsColumnsCommandWord::SplitColumn => "열 나누기…",
         RowsColumnsCommandWord::JoinColumns => "열 합치기…",
+        RowsColumnsCommandWord::FormulaColumn => "수식으로 열 만들기…",
         RowsColumnsCommandWord::RemoveRows => "행 삭제",
         RowsColumnsCommandWord::InsertColumnsLeft => "왼쪽에 열 삽입",
         RowsColumnsCommandWord::InsertColumnsRight => "오른쪽에 열 삽입",

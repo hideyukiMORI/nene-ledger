@@ -19,6 +19,8 @@ pub enum RowsColumnsCommandWord {
     SplitColumn,
     /// 「列を結合する…」。
     JoinColumns,
+    /// 「式で列を作る…」（ADR 0046）。
+    FormulaColumn,
     /// 「行を消す」。
     RemoveRows,
     /// 「左に列を足す」。
@@ -47,7 +49,7 @@ pub enum RowsColumnsCommandWord {
 
 impl RowsColumnsCommandWord {
     /// 全部の語。
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::InsertRowsAbove,
         Self::InsertRowsBelow,
         Self::AppendRow,
@@ -56,6 +58,7 @@ impl RowsColumnsCommandWord {
         Self::RenameColumn,
         Self::SplitColumn,
         Self::JoinColumns,
+        Self::FormulaColumn,
         Self::RemoveRows,
         Self::InsertColumnsLeft,
         Self::InsertColumnsRight,

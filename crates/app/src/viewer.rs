@@ -1864,29 +1864,54 @@ impl Viewer {
         match task {
             ColumnTask::Split(_) => self.document.split_column_request(),
             ColumnTask::Join => self.document.join_columns_request(),
+            ColumnTask::Formula => self.document.formula_column_request(),
         }
     }
 
-    /// 列の分割の段が開いていれば、欄に打った分け方で、見えている行の見本を作り直す（ADR 0037 の決定 2）。読めない
-    /// 分け方なら見本は空。
+    /// 列の分割か、式で列を作る段が開いていれば、欄に打った文字列で、見えている行の見本を作り直す（ADR 0037 の決定 2・
+    /// ADR 0046 の決定 1）。読めない分け方なら見本は空。読めない式なら、位置と理由の 1 行。
     fn sync_preview(&mut self) {
         let Some(open) = self.palette.as_mut() else {
             return;
         };
-        let PaletteMode::Columns {
-            task: ColumnTask::Split(kind),
-        } = open.state().mode()
-        else {
+        let PaletteMode::Columns { task } = open.state().mode() else {
             return;
         };
-        let lines = Splitter::parse(kind, open.state().query())
-            .map(|splitter| self.document.split_preview(&splitter, PREVIEW_ROWS))
-            .unwrap_or_default();
+        let typed = open.state().query();
+        let lines = match task {
+            ColumnTask::Split(kind) => Splitter::parse(kind, typed)
+                .map(|splitter| self.document.split_preview(&splitter, PREVIEW_ROWS))
+                .unwrap_or_default(),
+            ColumnTask::Formula => self.document.formula_preview(typed, PREVIEW_ROWS),
+            ColumnTask::Join => return,
+        };
         open.state_mut().set_preview(lines);
     }
 
-    /// 段の欄に打った文字列で、列を分ける・つなぐ（ADR 0037）。表の全部の行を読み、すぐ右に列を足して値を書く。読めない
-    /// 分け方なら、段を開いたまま知らせる。
+    /// 段の欄に打った `typed` を、仕事 `task` として読めるか確かめる。分割なら分け方を返す。読めなければ、段を開いたまま
+    /// 知らせて `Err`。
+    fn read_columns_input(
+        &mut self,
+        task: ColumnTask,
+        typed: &str,
+    ) -> Result<Option<Splitter>, ()> {
+        match task {
+            ColumnTask::Split(kind) => {
+                let splitter = Splitter::parse(kind, typed);
+                if splitter.is_none() {
+                    self.document
+                        .notify(Notice::Columns(ColumnsNotice::UnreadableSplit));
+                }
+                splitter.map(Some).ok_or(())
+            }
+            ColumnTask::Join => Ok(None),
+            ColumnTask::Formula if self.document.reads_formula(typed) => Ok(None),
+            ColumnTask::Formula => Err(()),
+        }
+    }
+
+    /// 段の欄に打った文字列で、列を分ける・つなぐ・式の結果の列を作る（ADR 0037・ADR 0046）。表の全部の行を読み、すぐ
+    /// 右に列を足して値を書く。読めない分け方や式なら、段を開いたまま知らせる。
     fn columns_entered(&mut self, task: ColumnTask) {
         let Some(typed) = self
             .palette
@@ -1895,16 +1920,8 @@ impl Viewer {
         else {
             return;
         };
-        let splitter = match task {
-            ColumnTask::Split(kind) => {
-                let Some(splitter) = Splitter::parse(kind, &typed) else {
-                    self.document
-                        .notify(Notice::Columns(ColumnsNotice::UnreadableSplit));
-                    return;
-                };
-                Some(splitter)
-            }
-            ColumnTask::Join => None,
+        let Ok(splitter) = self.read_columns_input(task, &typed) else {
+            return;
         };
         self.palette = None;
         let Some((first_line, count)) = self.columns_request(task) else {
@@ -1917,13 +1934,15 @@ impl Viewer {
             self.document.notify(Notice::Rows(RowsNotice::Unread));
             return;
         };
-        let effect = match &splitter {
-            Some(splitter) => self
-                .document
-                .split_column(first_line, (&rows, &cuts), splitter),
-            None => self
-                .document
-                .join_columns(first_line, (&rows, &cuts), &typed),
+        let read = (&rows[..], &cuts[..]);
+        let effect = match (task, &splitter) {
+            (ColumnTask::Formula, _) => self.document.formula_column(first_line, read, &typed),
+            (ColumnTask::Split(_) | ColumnTask::Join, Some(splitter)) => {
+                self.document.split_column(first_line, read, splitter)
+            }
+            (ColumnTask::Split(_) | ColumnTask::Join, None) => {
+                self.document.join_columns(first_line, read, &typed)
+            }
         };
         let _clipboard = self.effect(effect);
         self.refresh_totals();

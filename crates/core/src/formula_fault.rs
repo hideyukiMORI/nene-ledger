@@ -1,7 +1,7 @@
 //! 式が読めなかった理由（ADR 0046 の決定 2・3）。
 
 /// 式を読む時点で断る理由。どれも、打った人に位置と一緒に伝える。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FormulaFault {
     /// 式が空。
     Empty,
@@ -35,4 +35,26 @@ pub enum FormulaFault {
     Truth,
     /// 比べられない組（文字列と数・文字列どうしの大小）。
     Compare,
+}
+
+impl FormulaFault {
+    /// 全部の理由。
+    pub const ALL: [Self; 16] = [
+        Self::Empty,
+        Self::TooLong,
+        Self::TooDeep,
+        Self::Unexpected,
+        Self::UnclosedText,
+        Self::UnclosedColumn,
+        Self::UnknownColumn,
+        Self::AmbiguousColumn,
+        Self::UnknownFunction,
+        Self::Arguments,
+        Self::BadNumber,
+        Self::Percent,
+        Self::Power,
+        Self::Chain,
+        Self::Truth,
+        Self::Compare,
+    ];
 }

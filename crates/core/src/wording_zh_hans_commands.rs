@@ -73,6 +73,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::RenameColumn => "重命名列（直接编辑表头）",
         RowsColumnsCommandWord::SplitColumn => "拆分列…",
         RowsColumnsCommandWord::JoinColumns => "合并列…",
+        RowsColumnsCommandWord::FormulaColumn => "用公式新建列…",
         RowsColumnsCommandWord::RemoveRows => "删除行",
         RowsColumnsCommandWord::InsertColumnsLeft => "在左侧插入列",
         RowsColumnsCommandWord::InsertColumnsRight => "在右侧插入列",

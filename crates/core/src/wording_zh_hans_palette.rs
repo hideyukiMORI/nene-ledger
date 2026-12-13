@@ -1,5 +1,7 @@
 //! 文言の表: 简体中文のパレット（見出し・欄の案内・段の文）（ADR 0011 の決定 2）。
 
+use crate::formula_blank::FormulaBlank;
+use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
@@ -7,6 +9,7 @@ use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
+use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -24,6 +27,9 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
         PaletteWord::Columns(word) => columns(word),
+        PaletteWord::Formula(word) => formula(word),
+        PaletteWord::Fault(word) => fault(word),
+        PaletteWord::Blank(word) => blank(word),
         PaletteWord::Find(word) => find(word),
         PaletteWord::Hint(word) => hint(word),
         PaletteWord::Vim(word) => vim_help(word),
@@ -72,6 +78,53 @@ const fn field(word: PaletteFieldWord) -> &'static str {
         PaletteFieldWord::EncodingIssues => "字符编码问题（Enter 跳转，Esc 中止）",
         PaletteFieldWord::Themes => "用英文字母输入配色名称（例：solarized）",
         PaletteFieldWord::Candidates => "用英文字母筛选（例：tab, comma）。按检测得分从高到低",
+    }
+}
+
+/// 式で列を作る段の文。
+const fn formula(word: PaletteFormulaWord) -> &'static str {
+    match word {
+        PaletteFormulaWord::Field => "公式（例如 ROUNDDOWN([单价]*110%, 0)）",
+        PaletteFormulaWord::Hint => "Enter 在右侧添加一列 · 空单元格不当作 0（可用 NZ([列])）",
+        PaletteFormulaWord::Empty => "输入后，这里会显示可见行的结果",
+        PaletteFormulaWord::Name => "计算{0}",
+        PaletteFormulaWord::At => "第 {0} 个字符：{1}",
+        PaletteFormulaWord::Blank => "（结果为空：{0}）",
+    }
+}
+
+/// 式が読めなかった理由。
+const fn fault(word: FormulaFault) -> &'static str {
+    match word {
+        FormulaFault::Empty => "请输入公式",
+        FormulaFault::TooLong => "公式太长（最多 1,000 个字符）",
+        FormulaFault::TooDeep => "括号或函数嵌套过深（最多 32 层）",
+        FormulaFault::Unexpected => "此处不能有该字符，或公式不完整",
+        FormulaFault::UnclosedText => "文本缺少结尾的 \"",
+        FormulaFault::UnclosedColumn => "列缺少结尾的 ]",
+        FormulaFault::UnknownColumn => "没有该名称的列（也可以写 [#3] 按序号指定）",
+        FormulaFault::AmbiguousColumn => "有多个同名的列（请写 [#3] 按序号指定）",
+        FormulaFault::UnknownFunction => {
+            "未知的函数（IF, AND, OR, NOT, ROUND, ROUNDDOWN, ROUNDUP, NZ, LEFT）"
+        }
+        FormulaFault::Arguments => "函数的参数个数不对",
+        FormulaFault::BadNumber => "不是有效的数字",
+        FormulaFault::Percent => "% 只能跟在数字后面，例如 110%",
+        FormulaFault::Power => "不支持 ^（乘方）",
+        FormulaFault::Chain => "比较不能连写（请使用 AND）",
+        FormulaFault::Truth => "条件（TRUE/FALSE）不能当作数字或文本；条件的位置请写比较",
+        FormulaFault::Compare => "无法比较（文本与数字，或文本之间比大小）",
+    }
+}
+
+/// 式の結果が空になる理由の呼び名。
+const fn blank(word: FormulaBlank) -> &'static str {
+    match word {
+        FormulaBlank::Empty => "空单元格",
+        FormulaBlank::Unreadable => "无法读作数字的值",
+        FormulaBlank::DivideByZero => "除以零",
+        FormulaBlank::Overflow => "位数溢出",
+        FormulaBlank::Argument => "参数不符",
     }
 }
 

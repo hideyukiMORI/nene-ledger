@@ -1,5 +1,7 @@
 //! 列の足し消しの知らせ（ADR 0027）。
 
+use crate::formula_tally::FormulaTally;
+
 /// 列の足し消しの知らせ。数は列の数。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnsNotice {
@@ -33,4 +35,8 @@ pub enum ColumnsNotice {
     NothingSplits,
     /// 打った分け方を読めない（空・切れない正規表現・数字でない幅）。段は開いたまま。
     UnreadableSplit,
+    /// 式の結果を、すぐ右の新しい列に書いた（行の数の内訳・元の列は残る・ADR 0046）。
+    Formula(FormulaTally),
+    /// 打った式を読めない。段は開いたまま（位置と理由は段の見本の所に出ている）。
+    UnreadableFormula,
 }

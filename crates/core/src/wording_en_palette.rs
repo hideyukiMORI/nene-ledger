@@ -1,5 +1,7 @@
 //! 文言の表: Englishのパレット（見出し・欄の案内・段の文）（ADR 0011 の決定 2）。
 
+use crate::formula_blank::FormulaBlank;
+use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
@@ -7,6 +9,7 @@ use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
+use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -24,6 +27,9 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
         PaletteWord::Columns(word) => columns(word),
+        PaletteWord::Formula(word) => formula(word),
+        PaletteWord::Fault(word) => fault(word),
+        PaletteWord::Blank(word) => blank(word),
         PaletteWord::Find(word) => find(word),
         PaletteWord::Hint(word) => hint(word),
         PaletteWord::Vim(word) => vim_help(word),
@@ -76,6 +82,57 @@ const fn field(word: PaletteFieldWord) -> &'static str {
         PaletteFieldWord::EncodingIssues => "Encoding problems (Enter to go, Esc to stop)",
         PaletteFieldWord::Themes => "Type a theme name (e.g. solarized)",
         PaletteFieldWord::Candidates => "Type to filter (e.g. tab, comma). Best score first",
+    }
+}
+
+/// 式で列を作る段の文。
+const fn formula(word: PaletteFormulaWord) -> &'static str {
+    match word {
+        PaletteFormulaWord::Field => "Formula, e.g. ROUNDDOWN([Price]*110%, 0)",
+        PaletteFormulaWord::Hint => "Enter adds a column on the right · Empty is not 0: NZ([Col])",
+        PaletteFormulaWord::Empty => "Type a formula to preview the visible rows here",
+        PaletteFormulaWord::Name => "Calc {0}",
+        PaletteFormulaWord::At => "At character {0}: {1}",
+        PaletteFormulaWord::Blank => "(blank: {0})",
+    }
+}
+
+/// 式が読めなかった理由。
+const fn fault(word: FormulaFault) -> &'static str {
+    match word {
+        FormulaFault::Empty => "Type a formula",
+        FormulaFault::TooLong => "The formula is too long (up to 1,000 characters)",
+        FormulaFault::TooDeep => "Too many nested parentheses or functions (up to 32)",
+        FormulaFault::Unexpected => "Unexpected character, or the formula ends too early",
+        FormulaFault::UnclosedText => "The text is missing its closing \"",
+        FormulaFault::UnclosedColumn => "The column is missing its closing ]",
+        FormulaFault::UnknownColumn => "No column has that name (you can also write [#3])",
+        FormulaFault::AmbiguousColumn => "More than one column has that name (write [#3] instead)",
+        FormulaFault::UnknownFunction => {
+            "Unknown function (IF, AND, OR, NOT, ROUND, ROUNDDOWN, ROUNDUP, NZ, LEFT)"
+        }
+        FormulaFault::Arguments => "Wrong number of arguments",
+        FormulaFault::BadNumber => "Not a valid number",
+        FormulaFault::Percent => "% can only follow a number, as in 110%",
+        FormulaFault::Power => "^ (power) is not supported",
+        FormulaFault::Chain => "Comparisons cannot be chained (use AND)",
+        FormulaFault::Truth => {
+            "A condition (TRUE/FALSE) cannot be a number or text; put a comparison where a condition goes"
+        }
+        FormulaFault::Compare => {
+            "These cannot be compared (text with a number, or text by < and >)"
+        }
+    }
+}
+
+/// 式の結果が空になる理由の呼び名。
+const fn blank(word: FormulaBlank) -> &'static str {
+    match word {
+        FormulaBlank::Empty => "empty cells",
+        FormulaBlank::Unreadable => "not a number",
+        FormulaBlank::DivideByZero => "divided by zero",
+        FormulaBlank::Overflow => "too many digits",
+        FormulaBlank::Argument => "bad argument",
     }
 }
 

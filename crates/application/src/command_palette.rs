@@ -2411,6 +2411,31 @@ mod tests {
         );
     }
 
+    /// 操作の一覧の「式で列を作る…」は式の段を開かせ、Tab では仕事が替わらず、Enter で打った式を渡す（ADR 0046）。
+    #[test]
+    fn the_formula_stage_hands_over_the_typed_formula() {
+        let mut palette = CommandPalette::open();
+        palette.insert_text("formula");
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::OpenColumns(ColumnTask::Formula)
+        );
+        palette.enter_columns(ColumnTask::Formula);
+        palette.insert_text("[a]*2");
+        palette.handle(Intent::Advance(CursorStep::Right), 0);
+        assert_eq!(
+            palette.mode(),
+            PaletteMode::Columns {
+                task: ColumnTask::Formula
+            }
+        );
+        assert_eq!(palette.query(), "[a]*2");
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::Columns(ColumnTask::Formula)
+        );
+    }
+
     /// 操作の一覧の「形式を変えて書き出す…」は、書き出しの段を開かせる（形式は合成ルートが渡す）。
     #[test]
     fn the_export_command_asks_the_root_to_open_the_stage() {

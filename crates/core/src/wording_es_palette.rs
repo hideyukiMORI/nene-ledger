@@ -1,5 +1,7 @@
 //! 文言の表: Españolのパレット（見出し・欄の案内・段の文）（ADR 0011 の決定 2）。
 
+use crate::formula_blank::FormulaBlank;
+use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
@@ -7,6 +9,7 @@ use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
+use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -24,6 +27,9 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
         PaletteWord::Columns(word) => columns(word),
+        PaletteWord::Formula(word) => formula(word),
+        PaletteWord::Fault(word) => fault(word),
+        PaletteWord::Blank(word) => blank(word),
         PaletteWord::Find(word) => find(word),
         PaletteWord::Hint(word) => hint(word),
         PaletteWord::Vim(word) => vim_help(word),
@@ -86,6 +92,59 @@ const fn field(word: PaletteFieldWord) -> &'static str {
         PaletteFieldWord::Candidates => {
             "Filtrar con letras latinas (p. ej.: tab, comma). Mejor puntuación primero"
         }
+    }
+}
+
+/// 式で列を作る段の文。
+const fn formula(word: PaletteFormulaWord) -> &'static str {
+    match word {
+        PaletteFormulaWord::Field => "Fórmula, p. ej. ROUNDDOWN([Precio]*110%, 0)",
+        PaletteFormulaWord::Hint => {
+            "Enter añade una columna a la derecha · Vacío no es 0: NZ([Col])"
+        }
+        PaletteFormulaWord::Empty => {
+            "Escriba una fórmula para ver aquí el resultado de las filas visibles"
+        }
+        PaletteFormulaWord::Name => "Cálculo {0}",
+        PaletteFormulaWord::At => "En el carácter {0}: {1}",
+        PaletteFormulaWord::Blank => "(vacío: {0})",
+    }
+}
+
+/// 式が読めなかった理由。
+const fn fault(word: FormulaFault) -> &'static str {
+    match word {
+        FormulaFault::Empty => "Escriba una fórmula",
+        FormulaFault::TooLong => "La fórmula es demasiado larga (hasta 1000 caracteres)",
+        FormulaFault::TooDeep => "Demasiados niveles de paréntesis o funciones (hasta 32)",
+        FormulaFault::Unexpected => "Carácter inesperado o fórmula incompleta",
+        FormulaFault::UnclosedText => "Falta la \" de cierre del texto",
+        FormulaFault::UnclosedColumn => "Falta el ] de cierre de la columna",
+        FormulaFault::UnknownColumn => "No hay ninguna columna con ese nombre (también vale [#3])",
+        FormulaFault::AmbiguousColumn => "Hay más de una columna con ese nombre (escriba [#3])",
+        FormulaFault::UnknownFunction => {
+            "Función desconocida (IF, AND, OR, NOT, ROUND, ROUNDDOWN, ROUNDUP, NZ, LEFT)"
+        }
+        FormulaFault::Arguments => "Número de argumentos incorrecto",
+        FormulaFault::BadNumber => "No es un número válido",
+        FormulaFault::Percent => "% solo puede ir tras un número, como 110%",
+        FormulaFault::Power => "^ (potencia) no está disponible",
+        FormulaFault::Chain => "Las comparaciones no se pueden encadenar (use AND)",
+        FormulaFault::Truth => {
+            "Una condición (TRUE/FALSE) no puede ser número ni texto; donde va una condición, ponga una comparación"
+        }
+        FormulaFault::Compare => "No se pueden comparar (texto con número, o texto con < y >)",
+    }
+}
+
+/// 式の結果が空になる理由の呼び名。
+const fn blank(word: FormulaBlank) -> &'static str {
+    match word {
+        FormulaBlank::Empty => "celdas vacías",
+        FormulaBlank::Unreadable => "no numérico",
+        FormulaBlank::DivideByZero => "división entre cero",
+        FormulaBlank::Overflow => "demasiados dígitos",
+        FormulaBlank::Argument => "argumento no válido",
     }
 }
 

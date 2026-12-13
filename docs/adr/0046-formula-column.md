@@ -133,11 +133,12 @@
   - 断る書き方は読む時点で位置と理由つきで断る（`formulas_that_cannot_be_read_name_the_place_and_the_reason`・27 例）
   - 入れ子 32 段の上限と、乱数の字の並び 4,000 本で落ちない（`deep_and_random_input_never_panics`）
   - 全角の入力が半角と同じ字句になる（`formula_scanner` の `full_width_input_reads_like_half_width`）
-- **planned**（段と配線の Issue で active にする）:
-  - 段の見本と書く値は、同じ評価の関数を通る
-  - 式を書いた後も、元の列のセルの書き換えは 0。Ctrl+Z 1 回で、足した列とその値が全部消える
-  - 数として読めない行は空のまま書かれ、件数が合う
-  - 新しい列の見出しが `=` `+` `-` `@` で始まらない
+- **active**（application のテスト・GitHub Issue #877）:
+  - 段の見本と書く値は、同じ評価の関数を通る（`document` の `the_formula_preview_shows_what_will_be_written`）
+  - 式を書いた後も、元の列のセルの書き換えは 0。Ctrl+Z 1 回で、足した列とその値が全部消える（`a_formula_writes_one_column_to_the_right_and_keeps_the_originals`）
+  - 数として読めない行と空のセルの行は書かれず、理由ごとの件数と `%` を読み替えた件数が合う（同じ試験と `formulas_count_percent_cells_and_number_the_new_columns`）
+  - 新しい列の見出しが、6 言語のどれでも `=` `+` `-` `@` で始まらない（`the_new_column_name_never_starts_like_a_formula`）
+  - 読めない式は列を足さず、位置と理由を見本の所に出す（`an_unreadable_formula_adds_nothing_and_says_where`）
 - **active**: `unsafe_code`・外部依存の許可制（ARC-013・式のための依存は足さない）・CNF-012（計算の経路が時刻・環境を読まない）・CNF-016（通信しない）
 - **不能（レビュー事項）**: 式がどこにも保存されないこと（ADR 0022 の planned のまま）
 

@@ -2,8 +2,10 @@
 
 use alloc::format;
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use nene_ledger_core::dialect::Dialect;
+use nene_ledger_core::formula_blank::FormulaBlank;
 use nene_ledger_core::header_rows::HeaderRows;
 use nene_ledger_core::language::Language;
 use nene_ledger_core::language_choice::LanguageChoice;
@@ -23,6 +25,7 @@ use nene_ledger_core::notice_save_word::NoticeSaveWord;
 use nene_ledger_core::notice_totals_word::NoticeTotalsWord;
 use nene_ledger_core::notice_view_word::NoticeViewWord;
 use nene_ledger_core::notice_word::NoticeWord;
+use nene_ledger_core::palette_word::PaletteWord;
 use nene_ledger_core::quoting::Quoting;
 use nene_ledger_core::status_word::StatusWord;
 use nene_ledger_core::text_encoding::TextEncoding;
@@ -35,6 +38,7 @@ use crate::document::MAX_COPY_ROWS;
 use crate::export_notice::ExportNotice;
 use crate::find_notice::FindNotice;
 use crate::format_summary::FormatSummary;
+use crate::formula_tally::FormulaTally;
 use crate::job_state::JobState;
 use crate::notice::Notice;
 use crate::outside_change::OutsideChange;
@@ -624,8 +628,57 @@ fn columns_status(language: Language, notice: ColumnsNotice) -> String {
         ColumnsNotice::NothingSplits => {
             return plain_columns(language, NoticeColumnsWord::NothingSplits);
         }
+        ColumnsNotice::UnreadableFormula => {
+            return plain_columns(language, NoticeColumnsWord::UnreadableFormula);
+        }
+        ColumnsNotice::Formula(tally) => return formula_status(language, tally, ""),
     };
     counted(language, NoticeWord::Columns(word), columns)
+}
+
+/// 式で列を作った後の知らせ（ADR 0046 の決定 5）。書いた行の数に、結果が空になった行（理由ごと）・列の値の `%` を
+/// 数に読み替えた行・書いた式 `formula`（空なら添えない）を、あるものだけ続ける。
+#[must_use]
+pub fn formula_status(language: Language, tally: FormulaTally, formula: &str) -> String {
+    let columns = |word, arguments: &[&str]| say(language, NoticeWord::Columns(word), arguments);
+    let mut parts = Vec::from([columns(
+        NoticeColumnsWord::FormulaWritten,
+        &[&group_digits(tally.written())],
+    )]);
+    parts.extend(formula_counts(language, tally));
+    if !formula.is_empty() {
+        parts.push(columns(NoticeColumnsWord::FormulaText, &[formula]));
+    }
+    parts.join(" · ")
+}
+
+/// 式の結果の数 `tally` のうち、結果が空になった行（理由ごと）と、`%` を数に読み替えた行の文（無ければ出さない）。
+/// 段の見本の上と、書いた後の知らせの両方に出す。
+#[must_use]
+pub fn formula_counts(language: Language, tally: FormulaTally) -> Vec<String> {
+    let columns = |word, arguments: &[&str]| say(language, NoticeWord::Columns(word), arguments);
+    let reasons: Vec<String> = FormulaBlank::ALL
+        .into_iter()
+        .filter(|&reason| tally.blank(reason) > 0)
+        .map(|reason| {
+            let name = wording::text(language, Word::Palette(PaletteWord::Blank(reason)));
+            format!("{name} {}", group_digits(tally.blank(reason)))
+        })
+        .collect();
+    let mut parts = Vec::new();
+    if !reasons.is_empty() {
+        parts.push(columns(
+            NoticeColumnsWord::FormulaBlank,
+            &[&group_digits(tally.blanks()), &reasons.join(", ")],
+        ));
+    }
+    if tally.percent() > 0 {
+        parts.push(columns(
+            NoticeColumnsWord::FormulaPercent,
+            &[&group_digits(tally.percent())],
+        ));
+    }
+    parts
 }
 
 /// 列の知らせのうち、数を含まない文。

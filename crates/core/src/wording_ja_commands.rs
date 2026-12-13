@@ -73,6 +73,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::RenameColumn => "列の名前を変える（見出しをその場で直す）",
         RowsColumnsCommandWord::SplitColumn => "列を分割する…",
         RowsColumnsCommandWord::JoinColumns => "列を結合する…",
+        RowsColumnsCommandWord::FormulaColumn => "式で列を作る…",
         RowsColumnsCommandWord::RemoveRows => "行を消す",
         RowsColumnsCommandWord::InsertColumnsLeft => "左に列を足す",
         RowsColumnsCommandWord::InsertColumnsRight => "右に列を足す",

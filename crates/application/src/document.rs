@@ -65,6 +65,7 @@ use crate::find_scope::FindScope;
 use crate::fixed_parts::FixedParts;
 use crate::focus_track::FocusTrack;
 use crate::format_summary::FormatSummary;
+use crate::formula_tally::FormulaTally;
 use crate::found_cell::FoundCell;
 use crate::frame_drag::FrameDrag;
 use crate::frame_painter::FramePainter;
@@ -114,8 +115,8 @@ use crate::selection_mode::SelectionMode;
 use crate::selection_stats::SelectionStats;
 use crate::selection_totals::SelectionTotals;
 use crate::status_line::{
-    cursor_status, format_status, group_digits, notice_status, ragged_totals, reading_index_status,
-    skipped_note, totals_status, width_status,
+    cursor_status, format_status, formula_counts, formula_status, group_digits, notice_status,
+    ragged_totals, reading_index_status, skipped_note, totals_status, width_status,
 };
 use crate::structure_check::StructureCheck;
 use crate::structure_counts::StructureCounts;
@@ -146,6 +147,9 @@ use nene_ledger_core::column_widths::{ColumnWidths, MAX_RESIZED_COLUMNS, MIN_COL
 use nene_ledger_core::display_width::display_columns;
 use nene_ledger_core::draw_command::DrawCommand;
 use nene_ledger_core::find_query::FindQuery;
+use nene_ledger_core::formula::Formula;
+use nene_ledger_core::formula_error::FormulaError;
+use nene_ledger_core::formula_outcome::FormulaOutcome;
 use nene_ledger_core::frame::Frame;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
 use nene_ledger_core::header_rows::HeaderRows;
@@ -154,6 +158,8 @@ use nene_ledger_core::line_ending::LineEnding;
 use nene_ledger_core::line_ending_counts::LineEndingCounts;
 use nene_ledger_core::order_run::OrderRun;
 use nene_ledger_core::palette::Palette;
+use nene_ledger_core::palette_formula_word::PaletteFormulaWord;
+use nene_ledger_core::palette_word::PaletteWord;
 use nene_ledger_core::pixel_point::PixelPoint;
 use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
@@ -192,6 +198,8 @@ pub struct Document {
     /// 表示言語（ADR 0011）。文言と、文言の幅で決まる当たり判定の両方に使う。
     language: Language,
     notice: Option<Notice>,
+    /// 最後に列へ書いた式（書いた直後の知らせに添える・ADR 0046 の決定 5）。ファイルにも設定にも保存しない。
+    formula: String,
     /// 見えている行のうち、上限で切り詰めたレコード（GitHub Issue #36）。
     cuts: Vec<CutRecord>,
     totals: SelectionTotals,
@@ -341,15 +349,16 @@ impl Document {
         rows: Vec<CellRow>,
     ) -> Self {
         let header = header_rows_in(header, &rows);
-        Self::open_rows((title, format), header, rows)
+        let shape = initial_shape(&header, rows);
+        Self::open_rows((title, format), header, shape)
     }
 
+    /// 題名と読み方の要約・見出しの行・`initial_shape` が決めた形（原本の幅・初めの選択・見えている行）から始める。
     fn open_rows(
         (title, format): (String, FormatSummary),
         header: Vec<ViewRow>,
-        rows: Vec<CellRow>,
+        (source_width, selection, view): (usize, Selection, TableView),
     ) -> Self {
-        let (source_width, selection, view) = initial_shape(&header, rows);
         Self {
             title,
             format,
@@ -366,6 +375,7 @@ impl Document {
             detail: DetailPane::Open,
             language: Language::Japanese,
             notice: None,
+            formula: String::new(),
             cuts: Vec::new(),
             totals: SelectionTotals::Hidden,
             structure: StructureState::unasked(),
@@ -4581,6 +4591,197 @@ impl Document {
         self.after_columns_changed(at, window)
     }
 
+    /// 知らせ `notice` の文言。式で列を作った後の知らせには、書いた式を添える（ADR 0046 の決定 5）。
+    fn notice_text(&self, notice: Notice) -> String {
+        if let Notice::Columns(ColumnsNotice::Formula(tally)) = notice {
+            formula_status(self.language, tally, &self.formula)
+        } else {
+            notice_status(self.language, notice)
+        }
+    }
+
+    /// 式で読む列の名前（表の列の順・見出しが無い列は空の名前・ADR 0046 の決定 2）。
+    fn formula_headers(&self) -> Vec<String> {
+        (0..self.widths.columns().len())
+            .map(|column| self.column_name(column).unwrap_or_default())
+            .collect()
+    }
+
+    /// 式で列を作る（パレット・ADR 0046 の決定 1）前に、合成ルートに読ませる行。断り方は列の複製と同じ（索引の前・
+    /// 行が多い・入れ替えた列が離れている）。断るときは知らせて `None`。
+    pub fn formula_column_request(&mut self) -> Option<(u64, u64)> {
+        self.duplicate_columns_request()
+    }
+
+    /// 打った式 `text` を今の列の名前で読めるか。読めなければ知らせて `false`（位置と理由は段の見本の所に出ている）。
+    pub fn reads_formula(&mut self, text: &str) -> bool {
+        let readable = Formula::parse(text, &self.formula_headers()).is_ok();
+        if !readable {
+            self.notice = Some(Notice::Columns(ColumnsNotice::UnreadableFormula));
+        }
+        readable
+    }
+
+    /// 打った式 `text` の、段の見本の行（ADR 0046 の決定 1）。読めない式は、位置と理由の 1 行。読めれば、見えている行の
+    /// 「読んだ列の値 → 結果」を多くて `limit` 行。見えている行に、結果が空になる行か `%` を読み替えた行があれば、その数を
+    /// 先頭の行（理由ごとの数と、`%` の数で 1 行ずつ）に出す。書く値と同じ評価（`Formula::evaluate`）を通る。空の式なら空。
+    #[must_use]
+    pub fn formula_preview(&self, text: &str, limit: usize) -> Vec<String> {
+        if text.trim().is_empty() {
+            return Vec::new();
+        }
+        let formula = match Formula::parse(text, &self.formula_headers()) {
+            Ok(formula) => formula,
+            Err(error) => return Vec::from([self.formula_fault(error)]),
+        };
+        let read = formula.columns();
+        let width = self.widths.columns().len();
+        let mut tally = FormulaTally::zero();
+        let lines: Vec<String> = self
+            .view
+            .rows()
+            .iter()
+            .map(|row| {
+                let cells: Vec<Option<&str>> = (0..width)
+                    .map(|column| self.seen_cell(row, column))
+                    .collect();
+                let outcome = formula.evaluate(&cells);
+                tally.note(&outcome);
+                self.formula_line(&read, &cells, &outcome)
+            })
+            .collect();
+        formula_counts(self.language, tally)
+            .into_iter()
+            .chain(lines.into_iter().take(limit))
+            .collect()
+    }
+
+    /// 見えている行 `row` の表の列 `column` の、書き換えを重ねた値。「セルが無い」所は `None`。
+    fn seen_cell<'cell>(&'cell self, row: &'cell ViewRow, column: usize) -> Option<&'cell str> {
+        match self.edits.get(row.row(), self.column_id(column)) {
+            Some(CellValue::Text(text)) => Some(text.as_str()),
+            Some(CellValue::Absent) => None,
+            None => row.cells().get(column),
+        }
+    }
+
+    /// 式が読めなかった位置と理由 `error` の 1 行（位置は 1 から数える）。
+    fn formula_fault(&self, error: FormulaError) -> String {
+        wording::fill(
+            self.language,
+            Word::Palette(PaletteWord::Formula(PaletteFormulaWord::At)),
+            &[
+                &format!("{}", error.at().saturating_add(1)),
+                wording::text(
+                    self.language,
+                    Word::Palette(PaletteWord::Fault(error.fault())),
+                ),
+            ],
+        )
+    }
+
+    /// 段の見本の 1 行。式が読んだ列 `read`（多くて 3 つ）の、行 `cells` の値と、結果 `outcome`（空になる行は理由）。
+    fn formula_line(
+        &self,
+        read: &[usize],
+        cells: &[Option<&str>],
+        outcome: &FormulaOutcome,
+    ) -> String {
+        let result = match (outcome.text(), outcome.blank()) {
+            (Some(text), _) => String::from(text),
+            (None, Some(reason)) => wording::fill(
+                self.language,
+                Word::Palette(PaletteWord::Formula(PaletteFormulaWord::Blank)),
+                &[wording::text(
+                    self.language,
+                    Word::Palette(PaletteWord::Blank(reason)),
+                )],
+            ),
+            (None, None) => String::new(),
+        };
+        let values: Vec<&str> = read
+            .iter()
+            .take(3)
+            .map(|&column| cells.get(column).copied().flatten().unwrap_or(""))
+            .collect();
+        if values.is_empty() {
+            result
+        } else {
+            format!("{} → {result}", values.join(" ｜ "))
+        }
+    }
+
+    /// 新しい列の見出し（表示言語の語 ＋ 番号。同じ名前の列があれば次の番号・ADR 0046 の決定 1）。式そのものは見出しに
+    /// しない（`=` や `-` で始まる見出しを、表計算ソフトが式として読むため）。
+    fn formula_name(&self) -> String {
+        let taken = self.formula_headers();
+        (1_u32..=u32::MAX)
+            .map(|number| {
+                wording::fill(
+                    self.language,
+                    Word::Palette(PaletteWord::Formula(PaletteFormulaWord::Name)),
+                    &[&format!("{number}")],
+                )
+            })
+            .find(|name| !taken.contains(name))
+            .unwrap_or_default()
+    }
+
+    /// `formula_column_request` が読ませた全部の行（位置 `first_line` から `rows`・切り詰めたレコード `cuts`）で式 `text`
+    /// を評価し、カーソルの列（列全体を選んでいれば選んだ最後の列）のすぐ右に 1 列を足して結果を書く（ADR 0046 の決定 1）。
+    /// 元の列には触らない。見出しの行には `計算1` のような名前を書き、見出しより前の行と、結果が空になる行には書かない。
+    /// 足した列と書き込みは 1 手の束。書いた行・空になった行（理由ごと）・`%` を読み替えた行の数を知らせる。
+    pub fn formula_column(
+        &mut self,
+        first_line: u64,
+        (rows, cuts): (&[CellRow], &[CutRecord]),
+        text: &str,
+    ) -> DocumentEffect {
+        let Ok(formula) = Formula::parse(text, &self.formula_headers()) else {
+            self.notice = Some(Notice::Columns(ColumnsNotice::UnreadableFormula));
+            return DocumentEffect::Stay;
+        };
+        let (Some((_, last, _)), Some((window, _))) =
+            (self.chosen_columns(), self.column_input((rows, cuts)))
+        else {
+            return DocumentEffect::Stay;
+        };
+        let name = self.formula_name();
+        let mut tally = FormulaTally::zero();
+        let written: Vec<Vec<Option<String>>> = rows
+            .iter()
+            .zip(first_line..)
+            .map(|(cells, line)| {
+                Vec::from([self.formula_cell((&formula, &name), (line, cells), &mut tally)])
+            })
+            .collect();
+        let at = last.saturating_add(1);
+        self.write_new_columns((at, 1), first_line, &written);
+        self.formula = String::from(text.trim());
+        self.notice = Some(Notice::Columns(ColumnsNotice::Formula(tally)));
+        self.after_columns_changed(at, window)
+    }
+
+    /// 行の並びの位置 `line` の行（原本の順のセル `cells`）の、新しい列に書く値。見出しの最初の行は名前 `name`、見出しの
+    /// 残りの行と、見出しより前の行（前書き）は書かない。ほかの行は式 `formula` の結果（空になる行は書かない）で、
+    /// `tally` に数える。
+    fn formula_cell(
+        &self,
+        (formula, name): (&Formula, &str),
+        (line, cells): (u64, &CellRow),
+        tally: &mut FormulaTally,
+    ) -> Option<String> {
+        match self.header_line() {
+            Some(header) if header.first() == line => return Some(String::from(name)),
+            Some(header) if line < header.end() => return None,
+            Some(_) | None => {}
+        }
+        let last = self.widths.columns().len().saturating_sub(1);
+        let outcome = formula.evaluate(&self.present_cells(line, cells, 0..=last));
+        tally.note(&outcome);
+        outcome.text().map(String::from)
+    }
+
     /// 読ませた全部の行が使えるか（窓・足し消しできる列・索引・切り詰めた行が無い・行の数が合う）を確かめ、窓と、
     /// 選んだ最初の列を返す。原本幅を観測し、値は複製しない。使えなければ `None`。
     fn column_input(
@@ -8472,7 +8673,7 @@ impl Document {
             return self.hint_text(TableHintWord::DragSize, &[&rows, &format!("{columns}")]);
         }
         if let Some(notice) = self.notice {
-            return notice_status(self.language, notice);
+            return self.notice_text(notice);
         }
         // 外からの変更は、読み直すまで言い続ける（次の操作で消えない）。
         if let Some(change) = self.outside.change() {
@@ -13900,6 +14101,151 @@ mod tests {
             &document.frame(normal(), palette()),
             "分けるのは 1 列だけです（列を 1 つ選んでください）",
         );
+    }
+
+    /// 式の見本の表（見出し 1 行 ＋ 4 行。値が空・数でない・列が足りない行を含む）。索引は作り終えてある。
+    fn sales() -> (Document, Vec<CellRow>) {
+        let rows = table(&[
+            &["品名", "単価", "数量", "税率"],
+            &["りんご", "1,200", "3", "10%"],
+            &["みかん", "", "2", "8%"],
+            &["なし", "abc", "1", "10%"],
+            &["もも", "500"],
+        ]);
+        let mut document = closed(Document::open(
+            String::from("t"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            rows.clone(),
+        ));
+        document.report(JobReport::Finished(IndexSummary::new(5, None)));
+        document.apply(moving(CursorStep::Right), normal());
+        (document, rows)
+    }
+
+    /// 式で列を作ると、カーソルの列のすぐ右に 1 列を足して結果を書く。見出しは `計算1`。空のセル・数として読めない値の
+    /// 行は書かず、理由ごとに数えて、式と一緒に知らせる。元の列には触らない。Ctrl+Z 1 回で列ごと戻る（ADR 0046 の決定 1・5）。
+    #[test]
+    fn a_formula_writes_one_column_to_the_right_and_keeps_the_originals() {
+        let (mut document, rows) = sales();
+        let (first_line, count) = document.formula_column_request().unwrap();
+        assert_eq!((first_line, count), (0, 5));
+        document.formula_column(first_line, (&rows, &[]), " [単価]*[数量] ");
+        assert_eq!(document.widths.columns().len(), 5);
+        assert_eq!(
+            written_in(&document, 2, 5),
+            [Some("計算1"), Some("3600"), None, None, None]
+        );
+        // 元の列（品名・単価と、右へずれた数量・税率）には何も書いていない。
+        for column in [0, 1, 3, 4] {
+            assert_eq!(written_in(&document, column, 5), [None; 5], "{column}");
+        }
+        text_at(
+            &document.frame(normal(), palette()),
+            "式の列を右に足しました（1 行 · Ctrl+Z で戻す） · 結果が空 3 行（空のセル 2, 数として読めない値 1） · 式: [単価]*[数量]",
+        );
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.widths.columns().len(), 4);
+        assert!(document.edits().is_empty());
+    }
+
+    /// 段の見本は、書く値と同じ評価を通る。見えている行に結果が空になる行があれば、その数を先頭に出す（ADR 0046 の
+    /// 決定 1・5）。
+    #[test]
+    fn the_formula_preview_shows_what_will_be_written() {
+        let (mut document, rows) = sales();
+        let preview = document.formula_preview("[単価]*[数量]", 6);
+        assert_eq!(
+            preview,
+            [
+                "結果が空 3 行（空のセル 2, 数として読めない値 1）",
+                "1,200 ｜ 3 → 3600",
+                " ｜ 2 → （結果は空: 空のセル）",
+                "abc ｜ 1 → （結果は空: 数として読めない値）",
+                "500 ｜  → （結果は空: 空のセル）",
+            ]
+        );
+        // 見本の行の数は上限まで。数の行は、その上に 1 行ずつ足す。空の式には見本が無い。
+        assert_eq!(document.formula_preview("[#1]", 2).len(), 2);
+        assert!(document.formula_preview("  ", 6).is_empty());
+        assert_eq!(
+            document.formula_preview("[単価]*[税率]", 1),
+            [
+                "結果が空 3 行（空のセル 2, 数として読めない値 1）",
+                "% を数に読み替えた 1 行",
+                "1,200 ｜ 10% → 120",
+            ]
+        );
+        document.formula_column(0, (&rows, &[]), "[単価]*[数量]");
+        let written = written_in(&document, 2, 5);
+        for (line, value) in preview.iter().skip(1).zip(written.iter().skip(1)) {
+            let shown = line.rsplit(" → ").next().unwrap();
+            assert_eq!(value.is_none(), shown.starts_with('（'), "{line}");
+            assert!(value.is_none_or(|value| value == shown), "{line}");
+        }
+    }
+
+    /// 列の値の `%` は式の中でだけ数に読み替え、その行の数を知らせる。続けて作った列は次の番号の名前になり、前に作った
+    /// 列を式で読める（ADR 0046 の決定 1・4）。
+    #[test]
+    fn formulas_count_percent_cells_and_number_the_new_columns() {
+        let (mut document, rows) = sales();
+        document.formula_column(0, (&rows, &[]), "[単価]*[税率]");
+        assert_eq!(
+            written_in(&document, 2, 5),
+            [Some("計算1"), Some("120"), None, None, None]
+        );
+        text_at(
+            &document.frame(normal(), palette()),
+            "式の列を右に足しました（1 行 · Ctrl+Z で戻す） · 結果が空 3 行（空のセル 2, 数として読めない値 1） · % を数に読み替えた 1 行 · 式: [単価]*[税率]",
+        );
+        document.formula_column(0, (&rows, &[]), "ROUNDDOWN([計算1]*110%, 0) & \"円\"");
+        assert_eq!(document.widths.columns().len(), 6);
+        assert_eq!(
+            written_in(&document, 3, 5),
+            [Some("計算2"), Some("132円"), None, None, None]
+        );
+    }
+
+    /// 読めない式は、位置と理由を見本の所に出し、Enter では列を足さずに知らせる（ADR 0046 の決定 1）。
+    #[test]
+    fn an_unreadable_formula_adds_nothing_and_says_where() {
+        let (mut document, rows) = sales();
+        assert_eq!(
+            document.formula_preview("[単価]^2", 6),
+            ["5 文字目: ^（累乗）は使えません"]
+        );
+        assert_eq!(
+            document.formula_preview("[金額]*2", 6),
+            ["1 文字目: その名前の列がありません（[#3] のように番号でも指せます）"]
+        );
+        assert!(!document.reads_formula("[単価]^2"));
+        text_at(
+            &document.frame(normal(), palette()),
+            "式を読めません（欄の下の案内を見てください）",
+        );
+        document.formula_column(0, (&rows, &[]), "[単価]^2");
+        assert_eq!(document.widths.columns().len(), 4);
+        assert!(document.edits().is_empty());
+        assert!(document.reads_formula("[単価]*2"));
+    }
+
+    /// 新しい列の見出しは、どの表示言語でも `=` `+` `-` `@` で始まらない（表計算ソフトが式として読まない・SEC-01）。
+    #[test]
+    fn the_new_column_name_never_starts_like_a_formula() {
+        for language in Language::ALL {
+            let (mut document, rows) = sales();
+            document.set_language(language);
+            document.formula_column(0, (&rows, &[]), "1+1");
+            let name = written_in(&document, 2, 1)
+                .first()
+                .copied()
+                .flatten()
+                .unwrap();
+            assert!(!name.starts_with(['=', '+', '-', '@']), "{language:?}");
+            assert!(name.ends_with('1'), "{language:?} {name}");
+            assert_eq!(written_in(&document, 2, 2).get(1), Some(&Some("2")));
+        }
     }
 
     /// 列の結合は、選んだ続いた列の値を区切りでつないで、すぐ右の 1 列に書く。「セルが無い」所は飛ばし、空のセルは空の値

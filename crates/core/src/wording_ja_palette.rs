@@ -1,5 +1,7 @@
 //! 文言の表: 日本語のパレット（見出し・欄の案内・段の文）（ADR 0011 の決定 2）。
 
+use crate::formula_blank::FormulaBlank;
+use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
@@ -7,6 +9,7 @@ use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
+use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -24,6 +27,9 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
         PaletteWord::Columns(word) => columns(word),
+        PaletteWord::Formula(word) => formula(word),
+        PaletteWord::Fault(word) => fault(word),
+        PaletteWord::Blank(word) => blank(word),
         PaletteWord::Find(word) => find(word),
         PaletteWord::Hint(word) => hint(word),
         PaletteWord::Vim(word) => vim_help(word),
@@ -74,6 +80,57 @@ const fn field(word: PaletteFieldWord) -> &'static str {
         PaletteFieldWord::EncodingIssues => "文字コードの問題（Enter で移動・Esc でやめる）",
         PaletteFieldWord::Themes => "配色の名前を英字で（例: solarized）",
         PaletteFieldWord::Candidates => "英字で絞る（例: tab, comma）。上から確からしい順",
+    }
+}
+
+/// 式で列を作る段の文。
+const fn formula(word: PaletteFormulaWord) -> &'static str {
+    match word {
+        PaletteFormulaWord::Field => "式（例: ROUNDDOWN([単価]*110%, 0)）",
+        PaletteFormulaWord::Hint => "Enter で右に列を足す · 空のセルは 0 にしない（NZ([列]) で 0）",
+        PaletteFormulaWord::Empty => "打つと、見えている行の結果をここに見せます",
+        PaletteFormulaWord::Name => "計算{0}",
+        PaletteFormulaWord::At => "{0} 文字目: {1}",
+        PaletteFormulaWord::Blank => "（結果は空: {0}）",
+    }
+}
+
+/// 式が読めなかった理由。
+const fn fault(word: FormulaFault) -> &'static str {
+    match word {
+        FormulaFault::Empty => "式を打ってください",
+        FormulaFault::TooLong => "式が長すぎます（1,000 字まで）",
+        FormulaFault::TooDeep => "括弧や関数の入れ子が深すぎます（32 段まで）",
+        FormulaFault::Unexpected => "ここには置けない字か、式が途中で終わっています",
+        FormulaFault::UnclosedText => "文字列の \" が閉じていません",
+        FormulaFault::UnclosedColumn => "列の ] が閉じていません",
+        FormulaFault::UnknownColumn => "その名前の列がありません（[#3] のように番号でも指せます）",
+        FormulaFault::AmbiguousColumn => {
+            "同じ名前の列が 2 つ以上あります（[#3] のように番号で指してください）"
+        }
+        FormulaFault::UnknownFunction => {
+            "知らない関数です（IF, AND, OR, NOT, ROUND, ROUNDDOWN, ROUNDUP, NZ, LEFT）"
+        }
+        FormulaFault::Arguments => "関数の引数の数が合いません",
+        FormulaFault::BadNumber => "数として読めません",
+        FormulaFault::Percent => "% は 110% のように数の後ろにだけ付けられます",
+        FormulaFault::Power => "^（累乗）は使えません",
+        FormulaFault::Chain => "比較は続けて書けません（AND で分けてください）",
+        FormulaFault::Truth => {
+            "条件（TRUE / FALSE）は数や文字列として使えません。条件の場所には比較を置きます"
+        }
+        FormulaFault::Compare => "その組は比べられません（文字列と数・文字列どうしの大小）",
+    }
+}
+
+/// 式の結果が空になる理由の呼び名。
+const fn blank(word: FormulaBlank) -> &'static str {
+    match word {
+        FormulaBlank::Empty => "空のセル",
+        FormulaBlank::Unreadable => "数として読めない値",
+        FormulaBlank::DivideByZero => "0 で割った",
+        FormulaBlank::Overflow => "桁あふれ",
+        FormulaBlank::Argument => "引数が合わない",
     }
 }
 

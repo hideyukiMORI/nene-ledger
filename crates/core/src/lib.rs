@@ -117,6 +117,7 @@ pub mod palette_encoding_word;
 pub mod palette_export_word;
 pub mod palette_field_word;
 pub mod palette_find_word;
+pub mod palette_formula_word;
 pub mod palette_heading_word;
 pub mod palette_hint_word;
 pub mod palette_key_word;

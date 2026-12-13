@@ -90,6 +90,7 @@ pub mod fixed_parts;
 pub mod focus_motion;
 mod focus_track;
 pub mod format_summary;
+pub mod formula_tally;
 mod frame_drag;
 mod frame_painter;
 pub mod go_to_target;

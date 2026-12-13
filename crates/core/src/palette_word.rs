@@ -5,6 +5,8 @@
 
 use alloc::vec::Vec;
 
+use crate::formula_blank::FormulaBlank;
+use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
@@ -12,6 +14,7 @@ use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
+use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -32,6 +35,12 @@ pub enum PaletteWord {
     Field(PaletteFieldWord),
     /// 列の分割と結合の段の文。
     Columns(PaletteColumnsWord),
+    /// 式で列を作る段の文（ADR 0046）。
+    Formula(PaletteFormulaWord),
+    /// 式が読めなかった理由。
+    Fault(FormulaFault),
+    /// 式の結果が空になる理由の呼び名。
+    Blank(FormulaBlank),
     /// 探す段と置換の段の文。
     Find(PaletteFindWord),
     /// 欄の下の案内と、候補の所に出す 1 行。
@@ -66,6 +75,9 @@ impl PaletteWord {
         all.extend(PaletteHeadingWord::ALL.map(Self::Heading));
         all.extend(PaletteFieldWord::ALL.map(Self::Field));
         all.extend(PaletteColumnsWord::ALL.map(Self::Columns));
+        all.extend(PaletteFormulaWord::ALL.map(Self::Formula));
+        all.extend(FormulaFault::ALL.map(Self::Fault));
+        all.extend(FormulaBlank::ALL.map(Self::Blank));
         all.extend(PaletteFindWord::ALL.map(Self::Find));
         all.extend(VimHelpWord::ALL.map(Self::Vim));
         all.extend(PaletteHintWord::ALL.map(Self::Hint));
