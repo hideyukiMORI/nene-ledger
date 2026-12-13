@@ -171,16 +171,23 @@ impl FindQuery {
             return ControlFlow::Continue(Some(result));
         }
         let mut kept = 0_usize;
-        for original in self.plain_spans_checked(cell, stopped)? {
+        let mut finished = false;
+        let flow = self.visit_plain_spans_checked(cell, stopped, &mut |original, cancel| {
             let Some(prefix) = cell.get(kept..original.start) else {
-                return ControlFlow::Continue(None);
+                return ControlFlow::Break(());
             };
-            append_checked(&mut result, prefix, stopped)?;
-            append_checked(&mut result, replacement, stopped)?;
+            append_checked(&mut result, prefix, cancel)?;
+            append_checked(&mut result, replacement, cancel)?;
             kept = original.end;
             if self.first_only {
-                break;
+                // 最初の書き込みを終えたときだけ、走査の終了を取消と区別する。
+                finished = true;
+                return ControlFlow::Break(());
             }
+            ControlFlow::Continue(())
+        });
+        if !finished {
+            flow?;
         }
         let Some(tail) = cell.get(kept..) else {
             return ControlFlow::Continue(None);
@@ -232,7 +239,7 @@ impl FindQuery {
             };
         }
         let mut kept = Vec::new();
-        let _flow = self.visit_plain_spans_checked(cell, &mut || false, &mut |range| {
+        let _flow = self.visit_plain_spans_checked(cell, &mut || false, &mut |range, _| {
             kept.push(range);
             if kept.len() == limit {
                 ControlFlow::Break(())
@@ -241,19 +248,6 @@ impl FindQuery {
             }
         });
         kept
-    }
-
-    fn plain_spans_checked<F: FnMut() -> bool>(
-        &self,
-        cell: &str,
-        stopped: &mut F,
-    ) -> ControlFlow<(), Vec<Range<usize>>> {
-        let mut kept = Vec::new();
-        self.visit_plain_spans_checked(cell, stopped, &mut |range| {
-            kept.push(range);
-            ControlFlow::Continue(())
-        })?;
-        ControlFlow::Continue(kept)
     }
 
     /// 通常検索の表記差で当たった最初の元範囲。結果が決まった後の範囲は生成しない。
@@ -273,7 +267,7 @@ impl FindQuery {
                 .map_continue(|matches| (matches && different).then_some(0..cell.len()));
         }
         let mut variant = None;
-        let flow = self.visit_plain_spans_checked(cell, stopped, &mut |range| {
+        let flow = self.visit_plain_spans_checked(cell, stopped, &mut |range, _| {
             if cell
                 .get(range.clone())
                 .is_some_and(|found| found != self.text)
@@ -299,9 +293,15 @@ impl FindQuery {
     ) -> ControlFlow<()>
     where
         F: FnMut() -> bool,
-        V: FnMut(Range<usize>) -> ControlFlow<()>,
+        V: FnMut(Range<usize>, &mut F) -> ControlFlow<()>,
     {
-        let (folded, origins) = fold_with_origins_checked(cell, self.options, stopped)?;
+        // ASCII は畳んでも各バイトの位置が変わらず、元位置の表を持つ必要がない。
+        let (folded, origins) = if ascii_checked(cell, stopped)? {
+            (fold_for_find_checked(cell, self.options, stopped)?, None)
+        } else {
+            let (copy, ranges) = fold_with_origins_checked(cell, self.options, stopped)?;
+            (copy, Some(ranges))
+        };
         let mut last_end = 0_usize;
         let mut start = 0_usize;
         while let Some(rest) = folded.get(start..) {
@@ -309,11 +309,16 @@ impl FindQuery {
                 break;
             };
             let end = start.saturating_add(found.end);
-            if let Some(original) = original_range(&origins, start.saturating_add(found.start)..end)
+            let span = start.saturating_add(found.start)..end;
+            let mapped = match &origins {
+                Some(ranges) => original_range(ranges, span),
+                None => Some(span),
+            };
+            if let Some(original) = mapped
                 && last_end <= original.start
             {
                 last_end = original.end;
-                visit(original)?;
+                visit(original, stopped)?;
             }
             if end <= start {
                 break;
@@ -819,6 +824,40 @@ mod tests {
             query(&needle).replaced(&cell, "X"),
             Some(alloc::format!("{}X終", "a".repeat(32 * 1024)))
         );
+    }
+
+    #[test]
+    fn ascii_positions_keep_original_case_and_match_folded_queries() {
+        let text = "aBaB-AbAb";
+        let find = query("ＡＢ");
+        assert_eq!(find.spans(text), [0..2, 2..4, 5..7, 7..9]);
+        assert_eq!(find.replaced(text, "字").as_deref(), Some("字字-字字"));
+        assert_eq!(
+            find.replacing_first(true).replaced(text, "字").as_deref(),
+            Some("字aB-AbAb")
+        );
+    }
+
+    #[test]
+    fn first_replacement_stops_visiting_and_keeps_the_original_tail() {
+        let cell = "Ａa".repeat(4096);
+        let first = query("a").replacing_first(true);
+        let mut calls = 0_usize;
+        let actual = first.replaced_checked(&cell, "漢", &mut || {
+            calls += 1;
+            false
+        });
+        let expected = cell.replacen('Ａ', "漢", 1);
+        assert_eq!(actual, ControlFlow::Continue(Some(expected)));
+        assert!(calls < 4096);
+        for stop in [1, calls.saturating_sub(1), calls] {
+            let mut checks = 0_usize;
+            let cancelled = first.replaced_checked(&cell, "漢", &mut || {
+                checks += 1;
+                checks == stop
+            });
+            assert_eq!(cancelled, ControlFlow::Break(()));
+        }
     }
 
     #[test]
