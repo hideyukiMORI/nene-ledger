@@ -2901,3 +2901,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・FIND-01/02・FR-008・KEEP-01・ADR 0030・QLT-008/012/013/014。通常検索の範囲は順に現れるので、find_folding の fold_steps と push_folded で元の文字を当たりの終わりまでたどる。正規表現の組は順に現れる限りでないので従来の対応表を残す。非 ASCII の通常部分置換では先に一致を調べる畳み込みを省き、ASCII では不一致のとき写しを作らない。試作の遅れと改善は benchmarks 第57節。
 - `cargo test --locked -j1 -p nene-ledger-core --lib -- find_query:: find_folding:: --test-threads=1` 34件、事前照合を省いて find_query 29件、ASCII の照合と空セルの取消を整えて同30件成功。通常部分一致も従来の元位置表から独立に求めた範囲と照合。小文字化で複数の文字になる İ、濁点、末尾までの走査中止を含む。各段階の core の Clippy、対象の rustfmt --check、git diff --check 成功。第262節の application 3件も変更後に成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh plain_replacement_can_stop ascii_positions_keep first_replacement_stops bounded_spans_preserve the_first_plain_variant checked_replacement_discards replacing_all_shows_the_count_first replacing_all_can_be_declined replacing_one_rewrites` は Windows 上で core 6件・application 3件成功。画面は未実施。抑制・スキーマ変更なし。
+
+## 264. Windows で編集中に削除共有を拒まれたときの保存（2026-12-14・GitHub Issue #935）
+
+- M2・SAVE-01・FILE-04・FR-007/019・ADR 0025・QLT-008/012/013。app の Viewer の試験で、先頭データセルを 001 から x に変え、読み書きは共有し削除を共有しないハンドルを別に開く。write_blocker は Locked、背景保存終了時に元の全バイトと未保存の編集を維持し、外部変更の確認は出ない。ハンドル解放後は制限なしとなり、同じ表からもう一度保存。見出し・隣の Tokyo・CRLF を保って x だけを反映し、未保存状態が消える。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh saving_after_a_delete_share_lock a_file_opened_without_sharing a_file_held_without_sharing an_unheld_file_is_replaced` は Windows 上で app 1件、store の write_access 1件、adapters-windows 2件成功。共有なしのときの再試行と解放後の置換も確認。
+- `cargo clippy --locked -j1 --target x86_64-pc-windows-gnu -p nene-ledger --tests --no-deps`、対象の rustfmt --check、git diff --check 成功。Windows の実ファイルと OS の共有制限を使用。Excel 本体・画面・IME は未実施。製品コード・スキーマ変更、抑制なし。

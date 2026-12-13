@@ -3092,6 +3092,40 @@ mod tests {
         clean_memory_files(&path, &settings);
     }
 
+    /// 編集後に削除共有だけを拒まれても、元の表と編集を保ち、解放後に同じ編集を保存できる。
+    #[cfg(windows)]
+    #[test]
+    fn saving_after_a_delete_share_lock_keeps_the_edit_for_retry() {
+        use nene_ledger_application::replace_failure::ReplaceFailure;
+        use nene_ledger_store::write_access::write_blocker;
+        use std::os::windows::fs::OpenOptionsExt;
+
+        const SHARE_READ_WRITE: u32 = 0x0001 | 0x0002;
+        let original = b"id,name\r\n001,Tokyo\r\n";
+        let path = fixture("save-delete-share", original);
+        let mut viewer = edited_viewer(&path);
+        assert!(viewer.document.has_unsaved());
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ_WRITE)
+            .open(&path)
+            .unwrap();
+        assert_eq!(write_blocker(&path), Some(ReplaceFailure::Locked));
+        viewer.start_saving();
+        finish_memory_save(&mut viewer);
+        assert!(viewer.document.has_unsaved());
+        assert!(!viewer.document.outside_question());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        drop(held);
+        assert_eq!(write_blocker(&path), None);
+        viewer.start_saving();
+        finish_memory_save(&mut viewer);
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), b"id,name\r\nx,Tokyo\r\n");
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn save_start_failure_opens_outside_question_without_activation() {
         let path = fixture("save-start", b"id,n\n1,old\n");
