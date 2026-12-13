@@ -1760,7 +1760,7 @@ impl Viewer {
                 let _copied = self.effect(effect);
             }
             PaletteOutcome::OpenColumns(task) => self.open_columns(task),
-            PaletteOutcome::Columns(task) => self.columns_entered(task),
+            PaletteOutcome::Columns(task) => self.columns_entered(task, view),
             PaletteOutcome::Preview(position) => {
                 self.preferences.preview_theme(ThemeState::at(position));
             }
@@ -1804,6 +1804,8 @@ impl Viewer {
 
     /// 合成ルートだけが受ける意図（新しい表・ファイルを開く・壊れた行へ・GitHub Issue #377）。
     fn root_command(&mut self, command: RootCommand, view: WindowView) -> Option<ClipboardText> {
+        // 合成ルートで受ける操作は Document::apply を通らない（#902）。
+        self.document.remember_window(view);
         match command {
             RootCommand::NewTable => self.open_new_window(),
             RootCommand::OpenFile => self.open_chosen_file(),
@@ -1933,7 +1935,8 @@ impl Viewer {
 
     /// 段の欄に打った文字列で、列を分ける・つなぐ・式の結果の列を作る（ADR 0037・ADR 0046）。表の全部の行を読み、すぐ
     /// 右に列を足して値を書く。読めない分け方や式なら、段を開いたまま知らせる。
-    fn columns_entered(&mut self, task: ColumnTask) {
+    fn columns_entered(&mut self, task: ColumnTask, view: WindowView) {
+        self.document.remember_window(view);
         let Some(typed) = self
             .palette
             .as_ref()
@@ -4114,12 +4117,30 @@ mod tests {
         std::fs::remove_file(parked).unwrap();
     }
     #[test]
+    fn duplicating_columns_before_moving_changes_only_the_open_table() {
+        let bytes = b"id,name\n1,Tokyo\n";
+        let path = fixture("first-duplicate", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::Root(RootCommand::DuplicateColumns), window());
+        assert!(viewer.document.has_unsaved());
+        viewer.intent(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        drop(viewer);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn formula_candidates_beyond_the_preview_can_be_inserted() {
         use nene_ledger_application::cursor_step::CursorStep;
 
         let bytes = b"a,b,c,d,e,f,g,h\n1,2,3,4,5,6,7,8\n";
         let path = fixture("formula-candidates", bytes);
         let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
         finish_index(&mut viewer);
         viewer.intent(Intent::OpenPalette, window());
         viewer.open_columns(ColumnTask::Formula(FormulaPlace::Right));
@@ -4140,6 +4161,7 @@ mod tests {
         assert_eq!(viewer.palette.as_ref().unwrap().state().query(), "2*[h]");
         viewer.intent(Intent::Confirm, window());
         assert_eq!(viewer.formula_history, ["2*[h]"]);
+        assert!(viewer.document.has_unsaved());
         drop(viewer);
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         std::fs::remove_file(path).unwrap();
