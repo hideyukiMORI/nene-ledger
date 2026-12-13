@@ -62,7 +62,11 @@ impl FormulaScanner {
     ///
     /// 長すぎる・閉じていない文字列や列・置けない字があれば、その位置と理由。
     pub fn scan(text: &str) -> Result<Vec<Spanned>, FormulaError> {
-        let characters: Vec<char> = text.chars().collect();
+        // 上限を超えたことが分かる 1 字だけ余分に読み、長い貼り付けを丸ごと複製しない。
+        let characters: Vec<char> = text
+            .chars()
+            .take(MAX_FORMULA_CHARS.saturating_add(1))
+            .collect();
         if characters.len() > MAX_FORMULA_CHARS {
             return Err(FormulaError::new(MAX_FORMULA_CHARS, FormulaFault::TooLong));
         }
@@ -224,6 +228,16 @@ mod tests {
                 FormulaToken::Caret,
             ]
         );
+    }
+
+    #[test]
+    fn length_limit_counts_characters_before_reporting_syntax() {
+        let mut text = "　".repeat(MAX_FORMULA_CHARS);
+        assert!(tokens(&text).is_empty());
+        text.push('１');
+        assert_eq!(fault(&text), (MAX_FORMULA_CHARS, FormulaFault::TooLong));
+        text.insert(0, '#');
+        assert_eq!(fault(&text), (MAX_FORMULA_CHARS, FormulaFault::TooLong));
     }
 
     #[test]

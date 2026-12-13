@@ -2870,3 +2870,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh row_query_table_uses japanese_roundtrip short_reads formula_candidates typing_a_column_name tab_takes_the_column formula_header fullwidth_brackets numbered_candidates function_candidates formula_function_selection formula_ghost active_argument formula_argument_hints every_language_has_the_same_holes every_word_has_a_text duplicating_columns_before_moving malformed_after_sample a_display_cut_or_explicit decoding_into confident_encodings encoding_and_dialect_uncertainty encoding_uncertainty`。組み立て54.87秒。Windows 上で app 9、saving 1、store 1、scan 1、application 10、core 7 の計28件成功（第245〜257節に関連する試験）。
 - `bash -n tools/windows-tests.sh` 成功。引数を `'bad name'` にすると開始前に終了2、`definitely_missing_923` にすると全バイナリで一致なしのため終了1。各実行後の専用一時フォルダと subst の割り当ては0件。git diff --check 成功。
 - ビルドと exe の転送は対象一式。全件実行、同時実行の競合試験、実画面・IME・倍率・Excel は未実施。抑制・スキーマ変更なし。
+
+## 259. 長すぎる式の字句解析（2026-12-14・GitHub Issue #924）
+
+- XFRM-17・ADR 0046・QLT-008/012/014。FormulaScanner::scan で char を集める範囲を上限に1字足したところまでにした。全角空白1,000字は受け入れ、さらに全角数字を足したときと先頭にも不正な字を足したときは、従来どおり位置1,000の TooLong。
+- Linux で `cargo build --locked -j1 -p nene-ledger-core` の開発用ライブラリに同一の小さな Rust プログラムを rustc でリンク。各回別プロセスで `"1".repeat(8*1024*1024)` を作り、Instant で black_box 経由の scan 1回を計時し、/usr/bin/time -f %M で入力も含むプロセスの最大常駐量（KiB）を採取。変更前（9f71e1e）137.708001 / 135.205801 / 128.250501 ms、42,864 / 42,808 / 42,808 KiB。変更後19.0 / 18.3 / 18.1 µs、10,236 / 10,360 / 10,360 KiB。6回とも TooLong 1000。字句解析だけの比較で、貼り付けや画面全体の時間ではない。
+- `cargo test --locked -j1 -p nene-ledger-core --lib -- formula_scanner function_candidates active_argument --test-threads=1` 6件成功。core の `cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps`、rustfmt、git diff --check 成功。Windows での再計測なし。抑制・スキーマ変更なし。
