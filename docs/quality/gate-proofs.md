@@ -2803,3 +2803,11 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 ## 248. 索引待ちの切り出し（2026-12-14・GitHub Issue #900）
 
 第245節の試験が #899 の Clippy で複雑度11（上限10・RS-011）と判明。5秒の期限と失敗時の状態表示を含む待ちを `finish_index` に分けた。`cargo test --locked -j1 -p nene-ledger row_query_table_uses` 1件と `cargo clippy --locked -j1 -p nene-ledger --tests --no-deps` が成功。製品変更・抑制なし。第245節の順序固定実験は待ちの内容が同じため再利用した（QLT-012）。
+
+## 249. 式の列候補を上下キーで選ぶ（2026-12-14・GitHub Issue #899・親 #885）
+
+- FR-011・XFRM-17・ARC-001/004/011・RS-018・QLT-008/012/013・ADR 0046。候補検索を見本と補完で共有し、候補の総数までパレットの選択を動かす。表示枠の先頭には選んだ列と Tab の案内を置く。候補がないときの履歴、Tab で書く先を替える操作は維持。
+- 編集時に置換範囲が構造体の欄まで広がりコンパイルに失敗。元のファイルから対象のメソッドに絞り直した。`cargo test --locked -j1 -p nene-ledger-application --lib formula -- --test-threads=1` 16件、同じ対象の `-- candidate --test-threads=1` 10件成功。後者には他の候補の試験も含む。
+- `cargo test --locked -j1 -p nene-ledger-application -p nene-ledger formula_candidates -- --test-threads=1` 2件成功。見本2行で4列を移動して両端・絞り込み・削除・補完後の履歴復帰を確認。app では8列の表で `2*[` に ↓ 7回、案内は [h]、Tab 後は `2*[h]`。取消後も原本は同じ。
+- `cargo clippy --locked -j1 -p nene-ledger-application -p nene-ledger --tests --no-deps` はコメントの識別子の引用、別件 #900、試験の反復回数の型を修正後に成功。型を明示した app の `cargo test --locked -j1 -p nene-ledger formula_candidates` は1件成功。3ファイルの rustfmt --check と git diff --check 成功。抑制・スキーマ変更なし。Linux の意図入力までで OS の実キー・Windows 画面は未確認。
+- アプリの試験を取消から確定と履歴の検査まで延ばし、同じ app の試験1件成功。保存前の原本一致も確認。`cargo build --locked -j1 -p nene-ledger` 後、Xvfb の Unix 接続に失敗し、TCP での初回の窓探しも期限切れ。localhost と xwininfo で窓を特定し、英語の X11 画面を xdotool で操作。F1 → formula → Enter → `Total = 2*[` → ↓ 7回 → Tab で [h]、見本に 8 → 16・9 → 18。起動直後は確定しても列が増えず、保存を2秒待っても同じ。確定直後の画面と補完なしの直接入力でも確認（#902）。先に右・左を押すと Ctrl+S で a の右に Total と 16・18 が入り、他の8列は元のまま。仮想画面を閉じたときに接続終了の通知あり。

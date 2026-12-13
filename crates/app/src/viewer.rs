@@ -4114,6 +4114,38 @@ mod tests {
         std::fs::remove_file(parked).unwrap();
     }
     #[test]
+    fn formula_candidates_beyond_the_preview_can_be_inserted() {
+        use nene_ledger_application::cursor_step::CursorStep;
+
+        let bytes = b"a,b,c,d,e,f,g,h\n1,2,3,4,5,6,7,8\n";
+        let path = fixture("formula-candidates", bytes);
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.open_columns(ColumnTask::Formula(FormulaPlace::Right));
+        viewer.commit_text("2*[", window());
+        for _ in 0_usize..7 {
+            viewer.intent(
+                Intent::Move {
+                    step: CursorStep::Down,
+                    mode: SelectionMode::Collapse,
+                },
+                window(),
+            );
+        }
+        let palette = viewer.palette.as_ref().unwrap().state();
+        assert_eq!(palette.query(), "2*[");
+        assert!(palette.preview()[0].contains("[h]"));
+        viewer.intent(Intent::Advance(CursorStep::Right), window());
+        assert_eq!(viewer.palette.as_ref().unwrap().state().query(), "2*[h]");
+        viewer.intent(Intent::Confirm, window());
+        assert_eq!(viewer.formula_history, ["2*[h]"]);
+        drop(viewer);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn ime_palette_tracks_preedit_and_commits_once() {
         let path = fixture("ime-palette", b"name\nTokyo\n");
         let mut viewer = edited_viewer(&path);
