@@ -2831,3 +2831,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - FR-003・XFRM-17・ARC-001・QLT-008/012・ADR 0046。半角だけを二重にしていた2箇所を escape_name にまとめた。式ファイルの囲んだ名前でも、式の字句解析と同じく二重の閉じ括弧の2字目を残す。
 - 変更前の `cargo test --locked -j1 -p nene-ledger-core --lib fullwidth_brackets` は2件失敗。税］率の参照が Unexpected、書いた式ファイルが2行目で読めなかった。変更後の `cargo test --locked -j1 -p nene-ledger-core --lib -- formula_sheet formula_complete quoted_content_is_kept_as_typed --test-threads=1` は9件成功。税]率と税］率の区別、番号から名前への変換、幅の混在・連続・末尾の括弧の往復を確認。`cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps` と git diff --check 成功。
 - ファイルの版と CSV の保存経路は不変。旧版が不正な形で書いた名前の自動修復はしない。画面・Windows は未実施。抑制なし。
+
+## 253. 見出しと列番号が同じときの参照（2026-12-14・GitHub Issue #909）
+
+- XFRM-17・FR-011・ARC-001・QLT-008/012/013・ADR 0046。見出しが `#2`、空、`#02` の順のとき、2列目の補完が1列目を読むことを `cargo test --locked -j1 -p nene-ledger-core --lib numbered_candidates` で再現。column_reference が番号を作るときは同名の見出しがなくなるまで 0 を先頭に足す。手入力と読み込みの文法は変えない。
+- `cargo test --locked -j1 -p nene-ledger-core --lib -- formula_complete numbered_references fullwidth_brackets --test-threads=1` 6件成功。重なる名前・空の名前・同じ番号名の重複を含む7列それぞれで、補完と記憶する式が選んだ列を指すことを解析して確認。`cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps` と git diff --check 成功。
+- `cargo build --locked -j1 -p nene-ledger` 後、Xvfb の英語画面で `#2,,code` の表を開き、式の段で `Total = 2*[` → 2列目をクリック → Enter → Ctrl+S。2列目の8と9から16と18ができ、元の列と CRLF を含む期待出力に cmp で一致。仮想画面終了時に接続終了の通知あり。Windows 未確認。既存の式や列順の異なる表の参照は変更しない。抑制なし。

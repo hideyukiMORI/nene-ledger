@@ -67,7 +67,12 @@ pub fn column_reference(index: usize, headers: &[String]) -> String {
     if alone && plain {
         escape_name(name)
     } else {
-        format!("#{}", index.saturating_add(1))
+        // 式は番号より同じ名前の見出しを優先する。番号の値を保ったまま衝突を避ける。
+        let mut reference = format!("#{}", index.saturating_add(1));
+        while headers.contains(&reference) {
+            reference.insert(1, '0');
+        }
+        reference
     }
 }
 
@@ -112,6 +117,24 @@ mod tests {
         ];
         for (text, expected) in cases {
             assert_eq!(open_column(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn numbered_candidates_cannot_be_shadowed_by_headers() {
+        use crate::formula::Formula;
+        use crate::formula_sheet::name_references;
+
+        let headers = ["#2", "", "#02", "item", "item", "#4", "#4"].map(String::from);
+        // 手入力では完全一致する見出しが優先される。
+        assert_eq!(Formula::parse("[#2]", &headers).unwrap().columns(), [0]);
+        for index in 0..headers.len() {
+            let text = format!("[{}]", column_reference(index, &headers));
+            let kept = name_references(&text, &headers);
+            for reference in [&text, &kept] {
+                let parsed = Formula::parse(reference, &headers).unwrap();
+                assert_eq!(parsed.columns(), [index], "{reference}");
+            }
         }
     }
 

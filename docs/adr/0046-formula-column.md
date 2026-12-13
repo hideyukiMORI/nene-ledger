@@ -255,6 +255,8 @@
 - **active**（テスト）: core の `formula_complete` の 2 つ（開いた `[` の検出・候補の順と番号）、`document` の
   `typing_a_column_name_offers_candidates`、`command_palette` の `tab_takes_the_column_candidate_before_turning_the_place`。
 
+見出しそのものが `#2` などの場合、手入力した `[#2]` はこれまでどおり名前を優先する。位置を示す番号が同じ名前の見出しに当たる場合だけ、補完では `[#02]` のように先頭に 0 を足して区別する（#909）。別の表ではその表の見出しと列順を使う。
+
 ### 列候補の選択（2026-12-14・GitHub Issue #899）
 
 - 候補が1件以上ある間は ↑ ↓ で前後の列を選ぶ。先頭と末尾で止まり、入力や削除で先頭に戻る。選んだ列から順に見本に並べ、末尾の次には先頭から残りを示す。Tab は先頭の案内どおりに補完する。
