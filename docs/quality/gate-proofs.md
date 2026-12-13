@@ -2759,3 +2759,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test -p nene-ledger-application` 726 件・`-p nene-ledger-core` 360 件・`-p nene-ledger` 153 件が成功。`make lint`・`make lint-windows`・`cargo fmt --all -- --check`・`make conformance`・`make doc-check` が成功。抑制追加なし。
 - Windows の実画面（1200×720・日本語・`tools/winui.ps1`）：段で `[` を送ると「Tab で [品名] を入れる」「[単価]」「[数量]」「[税率]」。`価` を送って Tab で欄が `[単価]`、続けて `*[数` と Tab で `[単価]*[数量]` になり、見本が「1,200 ｜ 3 → 3600」に戻った。Enter で `計算1` が足された。
 - 確かめていないこと：施主の手での操作（IME の確定前の字では候補は動かない。確定した字で絞る）。X11 の実画面（同じ core と application を通る。試験は通った）。列が多い表（候補は見本と同じ 6 行まで）。
+
+## 242. 1.2.0 の Store での公開（2026-12-13・GitHub Issue #886）
+
+- ADR 0035・QLT-013。施主の知らせの後、22:14（JST）に Partner Center の概要が「Congrats! Your product is now updated.」「Your latest product is now available on Microsoft Store」、Store presence が Submission 3。
+- 公開カタログ、配られている包みの版、ストア署名による更新とインストール・起動は未検証（[詳細](../store/README.md)）。WACK はこの版では走らせていない。コード変更・抑制追加なし。
