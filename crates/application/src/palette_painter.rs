@@ -378,6 +378,7 @@ impl<'state> PalettePainter<'state> {
         }
         if active {
             let x = left.saturating_add(advance);
+            self.draw_ghost(field, x, room.saturating_sub(advance));
             self.input_area = Some(PixelRect::new(
                 PixelPoint::new(x, field.origin().y()),
                 PixelSize::new(self.px(2), field.size().height()),
@@ -388,6 +389,20 @@ impl<'state> PalettePainter<'state> {
                     PixelSize::new(self.px(2), line_height),
                 ),
                 self.colors.cursor(),
+            );
+        }
+    }
+
+    /// 収まる候補だけをカーソルの右に描き、入力の送りと IME の位置には含めない。
+    fn draw_ghost(&mut self, field: PixelRect, x: u32, remaining: u32) {
+        let Some(suffix) = self.palette.formula_ghost() else {
+            return;
+        };
+        if self.width_of(suffix) <= remaining {
+            self.text_at(
+                from_left(field, x.saturating_add(self.px(2))),
+                String::from(suffix),
+                self.colors.gutter_text(),
             );
         }
     }

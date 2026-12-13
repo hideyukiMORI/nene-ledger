@@ -14823,6 +14823,59 @@ mod tests {
         assert_eq!(written_in(&document, 2, 2).get(1), Some(&Some("3601")));
     }
 
+    fn formula_suffix_position(
+        panel: &crate::command_palette::CommandPalette,
+    ) -> Option<(nene_ledger_core::color::Color, u32)> {
+        panel
+            .paint(normal(), palette(), DetailPane::Closed)
+            .into_iter()
+            .find_map(|command| {
+                let DrawCommand::Text {
+                    text,
+                    color,
+                    baseline,
+                    ..
+                } = command
+                else {
+                    return None;
+                };
+                (text == "価]").then_some((color, baseline.x()))
+            })
+    }
+
+    #[test]
+    fn formula_ghost_keeps_the_caret_and_hides_during_composition() {
+        use crate::command_palette::CommandPalette;
+        use nene_ledger_core::preedit::Preedit;
+
+        let (document, _) = sales();
+        let mut stage = CommandPalette::open();
+        stage.enter_formula(FormulaPlace::Right, Vec::new(), "[単");
+        let caret = |panel: &CommandPalette| panel.input_area(normal(), palette(), &|_| None);
+        let before = caret(&stage).unwrap();
+        stage.sync_formula(&document, FormulaPlace::Right, 3);
+        assert_eq!(caret(&stage), Some(before));
+        assert_eq!(
+            formula_suffix_position(&stage),
+            Some((
+                palette().gutter_text(),
+                before.origin().x() + before.size().width()
+            ))
+        );
+        stage.compose(Some(Preedit::new("か", 1)));
+        assert_eq!(formula_suffix_position(&stage), None);
+        stage.compose(None);
+        assert!(formula_suffix_position(&stage).is_some());
+        stage.enter_formula(
+            FormulaPlace::Right,
+            Vec::new(),
+            &format!("{}[単", "1+".repeat(80)),
+        );
+        stage.sync_formula(&document, FormulaPlace::Right, 3);
+        assert_eq!(stage.formula_ghost(), Some("価]"));
+        assert_eq!(formula_suffix_position(&stage), None);
+    }
+
     #[test]
     fn formula_function_selection_inserts_the_call_then_offers_columns() {
         use crate::command_palette::CommandPalette;

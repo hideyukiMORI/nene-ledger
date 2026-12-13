@@ -2843,3 +2843,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - XFRM-17・FR-011・ARC-001/004/011・QLT-008/012/013・ADR 0046。FormulaScanner と FormulaFunction::ALL が名前の判定と候補の正本。列と関数は同じ選択と案内を通る。入力済みの接頭部分を残し、大文字の関数名と開き括弧を入れる。
 - `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --lib -- function_candidates formula_function_selection formula_candidates typing_a_column_name --test-threads=1` 4件成功。全9関数、全角・小文字・入れ子・式名・文字列・列名・関数から列の補完への切替を確認。`cargo clippy --locked -j1 -p nene-ledger-core -p nene-ledger-application --tests --no-deps` は試験の変数名の重複を直して成功。core の function_candidates 1件も再確認。対象の rustfmt --check と git diff --check 成功。
 - `cargo build --locked -j1 -p nene-ledger` 後、Xvfb の英語画面で F1 → formula → Enter → `Total = ro` → ↓ → Tab → `[b]/3,0)` → Enter → Ctrl+S。8と9から2と3になり、他の列・CRLF 込みで cmp 一致。仮想画面終了時に接続終了の通知あり。Windows 実機・残りの言語の画面は未確認。引数案内とゴーストは #885 に残す。抑制・スキーマ変更なし。
+
+## 255. 式の補完の残りの表示（2026-12-14・GitHub Issue #915・親 #885）
+
+- XFRM-17・FR-020・ARC-004/011・ADR 0046・QLT-008/012/013。配置の助言を受け、入力欄の既存の色と字の送りを使用。候補が入るときだけカーソルの右に描く。Tab と下の候補表示は維持し、IME の変換中は残りを描かない。
+- `cargo test --locked -j1 -p nene-ledger-application --lib -- formula_ghost input_caret_uses ime_column_filter --test-threads=1` は4件成功。途中一致の列・英字の大小・全角・送り幅・変換中の非表示を確認。`cargo clippy --locked -j1 -p nene-ledger-application --tests --no-deps` の試験の変数名と入れ子の指摘を受け、幅不足の検査を追加。閉包と関数内の補助関数では深すぎたので試験モジュールの関数に分け、同じ Clippy と `formula_ghost_keeps` 1件成功。抑制なし。
+- `cargo build --locked -j1 -p nene-ledger` 後、Xvfb 英語画面で `Total = ro` と ↓ でカーソルの右に薄く `UNDDOWN(`、下に Tab inserts ROUNDDOWN( を確認。Tab で確定し第254節と同じ入力・保存を行い cmp 一致。仮想画面終了時に接続終了の通知あり。Windows の実機と実 IME は未確認。
