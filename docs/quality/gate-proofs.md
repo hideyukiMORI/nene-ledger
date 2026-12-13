@@ -2855,3 +2855,11 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - FR-011/034・XFRM-17・ARC-001/004/011・QLT-008/012/013・ADR 0011/0046。式の字句と関数一覧に基づき、式の見本を更新するときに引数の位置を求める。既存のヒント行を使い、各言語で文を組み立てる。
 - `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --lib -- active_argument formula_argument_hints every_language_has_the_same_holes every_word_has_a_text formula_function_selection --test-threads=1` は5件成功。全9関数の第1引数を6言語、IF の第3引数を日本語、NZ の第2引数を英語で検査。入れ子、可変長、引数過多、全角、文字列・列名内のカンマ、閉じる前後、文言の穴と補完を確認。`cargo clippy --locked -j1 -p nene-ledger-core -p nene-ledger-application --tests --no-deps` と git diff --check 成功。
 - `cargo build --locked -j1 -p nene-ledger` 後、Xvfb 英語画面で `Total = IF([b]>8,ROUNDDOWN([b]/3,` のとき ROUNDDOWN の第2引数、`0),` を続けると IF の第3引数を案内。入力途中の式のエラー表示は残る。最後に `0)` を入れて Enter、Ctrl+S。b の8と9で0と3、全体が CRLF 込みで cmp 一致。仮想画面を閉じたとき接続終了の通知あり。Windows と英語以外の画面は未確認。抑制なし。
+
+## 257. 標本の後ろで読めないバイトを見つけたときの案内（2026-12-14・GitHub Issue #920）
+
+- OPEN-09/10・FR-002/003/023・ARC-001・ADR 0015/0033・QLT-008/012/013。benchmarks 第55節から調査。scan の decode_into で復号器が返していたエラーの有無を Rows で集め、自動で開いた最初の窓で見つけたら既存の ReadingUnsure で知らせる。推定する文字コード、表示の文字、原本、--dump の判定は変えない。追加の原本読み込みなし。
+- 変更前 `cargo test --locked -j1 -p nene-ledger malformed_after_sample` で CP932 の通知が None になり失敗。変更後 `cargo test --locked -j1 -p nene-ledger-scan --lib decoding_into` 1件、`cargo test --locked -j1 -p nene-ledger -- malformed_after_sample confident_encodings encoding_uncertainty encoding_and_dialect_uncertainty records_cut_at --test-threads=1` 6件成功。標本後の CP932・EUC-JP・Windows-1252 と、正しい UTF-8（U+FFFD 自体を含む）を区別。バイナリ通知の優先と方言通知の併記も維持。
+- `cargo test --locked -j1 -p nene-ledger a_display_cut_or_explicit` 1件成功。1 MiB の表示上限で字が切れる場合と記憶した明示設定では通知を追加しない。`cargo clippy --locked -j1 -p nene-ledger-scan -p nene-ledger --tests --no-deps` と追加後の app の Clippy、対象の rustfmt --check、git diff --check 成功。
+- `cargo build --locked -j1 -p nene-ledger` 後、Xvfb 英語画面で ASCII の x を65,536バイト並べてから CP932 の「あいう東京」を置いた CSV に、UTF-8 で開いたことと Ctrl+Shift+P から encoding で選び直せることを確認。仮想画面終了時に接続終了の通知あり。
+- 最初の200行で実際に読んだ列だけ。切り詰めた行、後続の行、別の文字コードでも復号エラーにならない誤読は検出しない。Windows 未実施。抑制・スキーマ変更なし。

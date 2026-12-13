@@ -26,11 +26,12 @@ pub fn decode(encoding: TextEncoding, bytes: &[u8]) -> DecodedText {
     DecodedText::new(text.into_owned(), malformed)
 }
 
-/// [`decode`] と同じ復号で、字を `out` の後ろに書き足す（読めたかは返さない）。窓の行を 1 本の文字列で作るとき、セルごとの
+/// [`decode`] と同じ復号で、字を `out` の後ろに書き足し、読めないバイトがあれば true を返す。窓の行を 1 本の文字列で作るとき、セルごとの
 /// `String` を作らずに済む（GitHub Issue #22）。
-pub fn decode_into(encoding: TextEncoding, bytes: &[u8], out: &mut String) {
-    let (text, _malformed) = table(encoding).decode_without_bom_handling(bytes);
+pub fn decode_into(encoding: TextEncoding, bytes: &[u8], out: &mut String) -> bool {
+    let (text, malformed) = table(encoding).decode_without_bom_handling(bytes);
     out.push_str(&text);
+    malformed
 }
 
 #[cfg(test)]
@@ -61,10 +62,12 @@ mod tests {
             let mut out = String::from("前,");
             for bytes in inputs {
                 let before = out.len();
-                decode_into(encoding, bytes, &mut out);
+                let malformed = decode_into(encoding, bytes, &mut out);
+                let expected = decode(encoding, bytes);
+                assert_eq!(malformed, expected.malformed());
                 assert_eq!(
                     out.get(before..),
-                    Some(decode(encoding, bytes).text()),
+                    Some(expected.text()),
                     "{encoding:?} {bytes:?}"
                 );
             }

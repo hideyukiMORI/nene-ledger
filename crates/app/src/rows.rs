@@ -25,9 +25,15 @@ pub(crate) const WINDOW_RECORDS: usize = 200;
 pub(crate) struct Rows {
     cells: Vec<CellRow>,
     cuts: Vec<CutRecord>,
+    malformed: bool,
 }
 
 impl Rows {
+    /// 切り詰めていない行の読み取ったセルに、復号できないバイトがあったか。
+    pub(crate) fn malformed(&self) -> bool {
+        self.malformed
+    }
+
     /// 行の値。
     pub(crate) fn cells(&self) -> &[CellRow] {
         &self.cells
@@ -85,6 +91,7 @@ pub(crate) fn read_first_window(
         };
         if rows.cells.get(at).is_some_and(|row| !row.is_whole()) {
             let whole = read_rows(source, &index, format, RecordRange::new(record, 1))?;
+            rows.malformed |= whole.malformed;
             if let (Some(slot), Some(row)) =
                 (rows.cells.get_mut(at), whole.cells.into_iter().next())
             {
@@ -105,8 +112,11 @@ pub(crate) fn read_columns(
     let mut cells = Vec::new();
     let mut cuts = Vec::new();
     let mut number = range.first();
+    let mut malformed = false;
     visit_records(source, (index, format), range, |record: WindowRecord| {
-        let mut row = decoded_row(&record, format, columns);
+        let (mut row, invalid) = decoded_row(&record, format, columns);
+        // 表示上限で複数バイトの字が途中で切れることがある（#920）。
+        malformed |= invalid && !record.is_truncated();
         row.shrink_to_fit();
         cells.push(row);
         if record.is_truncated() {
@@ -119,7 +129,11 @@ pub(crate) fn read_columns(
         number = number.saturating_add(1);
         ControlFlow::Continue(())
     })?;
-    Ok(Rows { cells, cuts })
+    Ok(Rows {
+        cells,
+        cuts,
+        malformed,
+    })
 }
 
 /// レコード `record` の、列の範囲 `columns` のセル（`None` なら全部）を復号した行。セルの字は行の文字列に直接書き足す。
@@ -127,19 +141,22 @@ fn decoded_row(
     record: &WindowRecord,
     format: TextFormat,
     columns: Option<&[Range<usize>]>,
-) -> CellRow {
+) -> (CellRow, bool) {
     let dialect = format.dialect();
     let fields = record.record().fields();
-    let push = |row: &mut CellRow, field| {
+    let mut malformed = false;
+    let mut push = |row: &mut CellRow, field| {
         let raw = value(record.bytes(), field, &dialect);
-        row.push_with(|text| decode_into(format.encoding(), &raw, text));
+        row.push_with(|text| {
+            malformed |= decode_into(format.encoding(), &raw, text);
+        });
     };
     let Some(spans) = columns else {
         let mut row = CellRow::with_capacity(fields.len(), record.bytes().len());
         for &field in fields {
             push(&mut row, field);
         }
-        return row;
+        return (row, malformed);
     };
     let mut row = CellRow::empty();
     let held = spans
@@ -149,7 +166,7 @@ fn decoded_row(
     for &field in held {
         push(&mut row, field);
     }
-    row.holding(fields.len(), spans)
+    (row.holding(fields.len(), spans), malformed)
 }
 
 #[cfg(test)]
