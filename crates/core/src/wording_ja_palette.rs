@@ -86,6 +86,16 @@ const fn field(word: PaletteFieldWord) -> &'static str {
 /// 式で列を作る段の文。
 const fn formula(word: PaletteFormulaWord) -> &'static str {
     match word {
+        PaletteFormulaWord::Argument => "{0} · 第{1}引数 · {2}",
+        PaletteFormulaWord::Condition => "条件",
+        PaletteFormulaWord::WhenTrue => "真のときの値",
+        PaletteFormulaWord::WhenFalse => "偽のときの値",
+        PaletteFormulaWord::Number => "数値",
+        PaletteFormulaWord::Digits => "丸める桁数",
+        PaletteFormulaWord::Value => "値",
+        PaletteFormulaWord::Fallback => "空のときの値（省略可）",
+        PaletteFormulaWord::TextValue => "文字列",
+        PaletteFormulaWord::Characters => "文字数（省略可）",
         PaletteFormulaWord::Complete => "Tab で {0} を入れる",
         PaletteFormulaWord::RewriteHint => "Enter でこの列を書き直す · Tab で右に新しい列",
         PaletteFormulaWord::BesideHint => "Enter で右に新しい列を足す · Tab でこの列を書き直す",
