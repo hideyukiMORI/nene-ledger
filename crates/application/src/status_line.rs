@@ -22,6 +22,7 @@ use nene_ledger_core::notice_replace_word::NoticeReplaceWord;
 use nene_ledger_core::notice_rows_word::NoticeRowsWord;
 use nene_ledger_core::notice_save_problem_word::NoticeSaveProblemWord;
 use nene_ledger_core::notice_save_word::NoticeSaveWord;
+use nene_ledger_core::notice_sheet_word::NoticeSheetWord;
 use nene_ledger_core::notice_totals_word::NoticeTotalsWord;
 use nene_ledger_core::notice_view_word::NoticeViewWord;
 use nene_ledger_core::notice_word::NoticeWord;
@@ -51,6 +52,7 @@ use crate::rows_notice::RowsNotice;
 use crate::save_problem::SaveProblem;
 use crate::selection_stats::SelectionStats;
 use crate::selection_totals::SelectionTotals;
+use crate::sheet_notice::SheetNotice;
 use crate::unrepresentable_notice::UnrepresentableNotice;
 use nene_ledger_core::decimal::Decimal;
 
@@ -631,10 +633,33 @@ fn columns_status(language: Language, notice: ColumnsNotice) -> String {
         ColumnsNotice::UnreadableFormula => {
             return plain_columns(language, NoticeColumnsWord::UnreadableFormula);
         }
+        ColumnsNotice::FormulaNameTaken => {
+            return plain_columns(language, NoticeColumnsWord::FormulaNameTaken);
+        }
+        ColumnsNotice::Sheet(notice) => return sheet_status(language, notice),
         ColumnsNotice::Formula(tally) => return formula_status(language, (tally, false), ""),
         ColumnsNotice::Reformula(tally) => return formula_status(language, (tally, true), ""),
     };
     counted(language, NoticeWord::Columns(word), columns)
+}
+
+/// 式のファイルの知らせ（ADR 0046 の補足 3）。行の番号は 1 から数える。
+fn sheet_status(language: Language, notice: SheetNotice) -> String {
+    let sheet = |word, arguments: &[&str]| say(language, NoticeWord::Sheet(word), arguments);
+    match notice {
+        SheetNotice::NoFormulas => sheet(NoticeSheetWord::NoFormulas, &[]),
+        SheetNotice::Empty => sheet(NoticeSheetWord::Empty, &[]),
+        SheetNotice::Form(line) => sheet(NoticeSheetWord::Form, &[&format!("{line}")]),
+        SheetNotice::Name(line) => sheet(NoticeSheetWord::Name, &[&format!("{line}")]),
+        SheetNotice::Formula(line, fault) => sheet(
+            NoticeSheetWord::Formula,
+            &[
+                &format!("{line}"),
+                wording::text(language, Word::Palette(PaletteWord::Fault(fault))),
+            ],
+        ),
+        SheetNotice::Read(count) => sheet(NoticeSheetWord::Read, &[&format!("{count}")]),
+    }
 }
 
 /// 式で列を作った（`rewritten` なら、式で作った列を書き直した）後の知らせ（ADR 0046 の決定 5）。書いた行の数に、結果が

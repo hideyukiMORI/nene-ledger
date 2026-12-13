@@ -87,7 +87,7 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::Complete => "Tab 으로 {0} 입력",
         PaletteFormulaWord::RewriteHint => "Enter 로 이 열 다시 쓰기 · Tab: 오른쪽에 새 열",
         PaletteFormulaWord::BesideHint => "Enter 로 오른쪽에 새 열 추가 · Tab: 이 열 다시 쓰기",
-        PaletteFormulaWord::Field => "수식(예: ROUNDDOWN([단가]*110%, 0))",
+        PaletteFormulaWord::Field => "수식(예: 합계 = ROUNDDOWN([단가]*110%, 0))",
         PaletteFormulaWord::Hint => "Enter 로 오른쪽에 열 추가 · 빈 셀은 0 이 아님(NZ([열]) 로 0)",
         PaletteFormulaWord::Empty => "입력하면 보이는 행의 결과를 여기에 표시합니다(↑ 이전 수식)",
         PaletteFormulaWord::Name => "계산{0}",

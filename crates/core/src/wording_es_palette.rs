@@ -101,7 +101,7 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::Complete => "Tab inserta {0}",
         PaletteFormulaWord::RewriteHint => "Enter reescribe esta columna · Tab: columna nueva",
         PaletteFormulaWord::BesideHint => "Enter añade una columna nueva · Tab: reescribir esta",
-        PaletteFormulaWord::Field => "Fórmula, p. ej. ROUNDDOWN([Precio]*110%, 0)",
+        PaletteFormulaWord::Field => "Fórmula, p. ej. Total = ROUNDDOWN([Precio]*110%, 0)",
         PaletteFormulaWord::Hint => {
             "Enter añade una columna a la derecha · Vacío no es 0: NZ([Col])"
         }

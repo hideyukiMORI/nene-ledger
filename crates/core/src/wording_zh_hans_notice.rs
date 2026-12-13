@@ -12,6 +12,7 @@ use crate::notice_replace_word::NoticeReplaceWord;
 use crate::notice_rows_word::NoticeRowsWord;
 use crate::notice_save_problem_word::NoticeSaveProblemWord;
 use crate::notice_save_word::NoticeSaveWord;
+use crate::notice_sheet_word::NoticeSheetWord;
 use crate::notice_totals_word::NoticeTotalsWord;
 use crate::notice_view_word::NoticeViewWord;
 use crate::notice_word::NoticeWord;
@@ -34,6 +35,7 @@ pub(crate) const fn text(word: NoticeWord) -> &'static str {
         NoticeWord::Outside(word) => outside(word),
         NoticeWord::Export(word) => export(word),
         NoticeWord::Totals(word) => totals(word),
+        NoticeWord::Sheet(word) => sheet(word),
     }
 }
 
@@ -236,6 +238,7 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
         NoticeColumnsWord::FormulaRewritten => "已重写公式列（{0} 行 · Ctrl+Z 撤销）",
         NoticeColumnsWord::FormulaReason => "{0} {1}",
+        NoticeColumnsWord::FormulaNameTaken => "已有同名的列（请换一个名称）",
         NoticeColumnsWord::FormulaText => "公式：{0}",
         NoticeColumnsWord::FormulaWritten => "已在右侧添加公式列（{0} 行 · Ctrl+Z 撤销）",
         NoticeColumnsWord::FormulaBlank => "结果为空 {0} 行（{1}）",
@@ -322,5 +325,17 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Rewritten => "含符号或指数 {0}",
         NoticeTotalsWord::NotNumbers => "非数值 {0}",
         NoticeTotalsWord::Empties => "空值 {0}",
+    }
+}
+
+/// 式のファイルの知らせ。
+const fn sheet(word: NoticeSheetWord) -> &'static str {
+    match word {
+        NoticeSheetWord::NoFormulas => "没有用公式创建的列",
+        NoticeSheetWord::Empty => "公式文件中没有公式",
+        NoticeSheetWord::Form => "无法读取公式文件的第 {0} 行（请写成“名称 = 公式”）",
+        NoticeSheetWord::Name => "公式文件第 {0} 行：已有同名的列",
+        NoticeSheetWord::Formula => "无法读取公式文件第 {0} 行的公式：{1}",
+        NoticeSheetWord::Read => "已从公式文件添加 {0} 列（Ctrl+Z 撤销）",
     }
 }

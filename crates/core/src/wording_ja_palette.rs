@@ -89,7 +89,7 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::Complete => "Tab で {0} を入れる",
         PaletteFormulaWord::RewriteHint => "Enter でこの列を書き直す · Tab で右に新しい列",
         PaletteFormulaWord::BesideHint => "Enter で右に新しい列を足す · Tab でこの列を書き直す",
-        PaletteFormulaWord::Field => "式（例: ROUNDDOWN([単価]*110%, 0)）",
+        PaletteFormulaWord::Field => "式（例: 税込 = ROUNDDOWN([単価]*110%, 0)）",
         PaletteFormulaWord::Hint => "Enter で右に列を足す · 空のセルは 0 にしない（NZ([列]) で 0）",
         PaletteFormulaWord::Empty => {
             "打つと、見えている行の結果をここに見せます（↑ で前に打った式）"
