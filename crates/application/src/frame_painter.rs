@@ -71,6 +71,10 @@ pub(crate) struct FramePainter<'view> {
     header_line: Option<u64>,
     /// 今描いている行が前書きか（字を薄くする・GitHub Issue #273）。
     preamble: bool,
+    /// 行番号の欄に出す跳び先の印（表示順の行と印・ADR 0044）。
+    row_labels: Vec<(u64, String)>,
+    /// 列の見出しに出す跳び先の印（表示の列と印・ADR 0044）。
+    column_labels: Vec<(usize, String)>,
     commands: Vec<DrawCommand>,
     overlays: Vec<DrawCommand>,
 }
@@ -89,6 +93,8 @@ const CUT_LINE: u32 = 2;
 const CUT_DASH: u32 = 4;
 /// 左に固定した列と横に動く列の境の線の太さ（画素・100% のとき・VIEW-01）。
 const FROZEN_LINE: u32 = 2;
+/// 列の見出しに重ねる跳び先の札の、いちばん狭い幅（画素・100% のとき・列のメニューの矢印と同じ・ADR 0044）。
+const BADGE_WIDTH: u32 = 28;
 /// 編集の欄のカーソルの棒の太さ（論理の画素）。
 const CARET_WIDTH: u32 = 2;
 /// 印を付けるセルの値の長さの上限（バイト）。これより長い値は描くたびに照らさない（GitHub Issue #189）。
@@ -129,6 +135,8 @@ impl<'view> FramePainter<'view> {
             row_bands: true,
             header_line: None,
             preamble: false,
+            row_labels: Vec::new(),
+            column_labels: Vec::new(),
             commands: Vec::new(),
             overlays: Vec::new(),
         }
@@ -149,6 +157,19 @@ impl<'view> FramePainter<'view> {
     /// 枠のドラッグで落とす先の範囲 `drop` の外周を、実線で囲う（EDIT-17）。
     pub(crate) fn with_drop(self, drop: Option<Selection>) -> Self {
         Self { drop, ..self }
+    }
+
+    /// 跳び先の印を、行番号の欄と列の見出しに描く（イージーモーション・ADR 0044）。
+    pub(crate) fn with_easy(self, easy: Option<&crate::easy_motion::EasyMotion>) -> Self {
+        Self {
+            row_labels: easy
+                .map(crate::easy_motion::EasyMotion::row_labels)
+                .unwrap_or_default(),
+            column_labels: easy
+                .map(crate::easy_motion::EasyMotion::column_labels)
+                .unwrap_or_default(),
+            ..self
+        }
     }
 
     pub(crate) fn with_order(self, order: &'view [usize]) -> Self {
@@ -505,7 +526,7 @@ impl<'view> FramePainter<'view> {
             ),
         );
         self.fill(band, self.palette.grid());
-        self.paint_gutter(gutter, row, style);
+        self.gutter(gutter, row, style);
         let mut cursor = None;
         for column in self.layout.visible_columns() {
             let Some(rect) = self.layout.cell_rect(index, column) else {
@@ -535,6 +556,7 @@ impl<'view> FramePainter<'view> {
             if mark == CellMark::Cursor || field.is_some() {
                 cursor = Some(rect);
             }
+            self.column_badge(rect, (index, style), column);
         }
         if let Some(rect) = cursor {
             let outlined = self.editing_wide.take().unwrap_or(rect);
@@ -890,6 +912,72 @@ impl<'view> FramePainter<'view> {
         }
     }
 
+    /// 行番号の欄。跳び先の印があれば印を、無ければ行番号を描く。
+    fn gutter(&mut self, gutter: PixelRect, row: &ViewRow, style: RowStyle) {
+        if !self.gutter_label(gutter, style) {
+            self.paint_gutter(gutter, row, style);
+        }
+    }
+
+    /// `style` の行に跳び先の印があれば、行番号の代わりに、欄 `gutter` の全体を強調の色にして印を出す（番号は跳ぶ間だけ
+    /// 隠れる・ADR 0044）。出したら真。
+    fn gutter_label(&mut self, gutter: PixelRect, style: RowStyle) -> bool {
+        let RowStyle::Body(body) = style else {
+            return false;
+        };
+        let Some(label) = label_of(&self.row_labels, body).map(String::from) else {
+            return false;
+        };
+        self.fill(gutter, self.palette.cursor());
+        self.text(gutter, &label, self.palette.background());
+        true
+    }
+
+    /// いちばん上の固定の行のセル `rect`（表示の列 `column`）の右端に、跳び先の印を札として重ねる（ADR 0044）。
+    fn column_badge(&mut self, rect: PixelRect, (index, style): (usize, RowStyle), column: usize) {
+        if index != 0 || matches!(style, RowStyle::Body(_)) {
+            return;
+        }
+        let Some(label) = label_of(&self.column_labels, column) else {
+            return;
+        };
+        let text = String::from(label);
+        let letters = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
+        // 札は見出しの右端（列のメニューの矢印の所）に置く。列の名前は隠さない。字は省略せず、札の中ほどに書く。
+        let (left, top) = (rect.origin().x(), rect.origin().y());
+        // 窓の右にはみ出す列は、見えている所の右端に札を置く（札が窓の外に出ないように）。
+        let wide = rect
+            .size()
+            .width()
+            .min(self.size.width().saturating_sub(left));
+        let height = rect.size().height();
+        let ink = self.metrics.half_width().saturating_mul(letters);
+        let width = ink
+            .saturating_add(self.layout.padding().saturating_mul(2))
+            .max(self.metrics.px(BADGE_WIDTH))
+            .min(wide);
+        let badge = PixelRect::new(
+            PixelPoint::new(left.saturating_add(wide.saturating_sub(width)), top),
+            PixelSize::new(width, height),
+        );
+        let baseline = PixelPoint::new(
+            badge
+                .origin()
+                .x()
+                .saturating_add(width.saturating_sub(ink) / 2),
+            top.saturating_add(height.saturating_sub(self.metrics.line_height()) / 2)
+                .saturating_add(self.metrics.ascent()),
+        );
+        self.overlay(badge);
+        self.overlays.push(DrawCommand::Text {
+            baseline,
+            text,
+            color: self.palette.background(),
+            clip: badge,
+            role: TextRole::Content,
+        });
+    }
+
     /// カーソルの色の矩形を、後から重ねる命令に積む。
     fn overlay(&mut self, rect: PixelRect) {
         let color = self.palette.cursor();
@@ -1125,6 +1213,14 @@ impl<'view> FramePainter<'view> {
         };
         (shown, baseline)
     }
+}
+
+/// 跳び先 `target` の印（無ければ `None`）。
+fn label_of<T: Copy + PartialEq>(labels: &[(T, String)], target: T) -> Option<&str> {
+    labels
+        .iter()
+        .find(|(at, _)| *at == target)
+        .map(|(_, label)| label.as_str())
 }
 
 /// 欄の文字列 `text` を、カーソル（左の字の数 `caret`）が幅 `room` 画素の内に見えるよう、頭の字を飛ばした残りと、
@@ -1696,6 +1792,102 @@ mod tests {
     #[test]
     fn an_empty_table_is_only_the_background() {
         assert_eq!(paint(PixelSize::new(100, 100), None, &[]).len(), 1);
+    }
+
+    /// 字の命令の字と基準線の左端（`color` があればその色の字だけ）。
+    fn texts_of(commands: &[DrawCommand], color: Option<Color>) -> Vec<(&str, u32, u32)> {
+        commands
+            .iter()
+            .filter_map(|command| match command {
+                DrawCommand::Text {
+                    text,
+                    color: ink,
+                    baseline,
+                    ..
+                } if color.is_none_or(|wanted| wanted == *ink) => {
+                    Some((text.as_str(), baseline.x(), baseline.y()))
+                }
+                DrawCommand::Text { .. }
+                | DrawCommand::Fill { .. }
+                | DrawCommand::Line { .. }
+                | DrawCommand::TextSpan { .. } => None,
+            })
+            .collect()
+    }
+
+    /// 跳び先の印は、行番号の欄（番号の代わり）と列の見出しの右端（札）にだけ出る。セルの上には出ない（ADR 0044）。
+    #[test]
+    fn jump_labels_go_to_the_gutter_and_the_header() {
+        use crate::easy_motion::EasyMotion;
+        let header = row(0, &["id", "name"]);
+        let rows = [
+            row(1, &["1", "x"]),
+            row(2, &["3", "y"]),
+            row(3, &["5", "z"]),
+        ];
+        let owned: Vec<Vec<String>> = core::iter::once(&header)
+            .chain(&rows)
+            .map(|row| row.cells().to_strings())
+            .collect();
+        let cells: Vec<&[String]> = owned.iter().map(Vec::as_slice).collect();
+        let layout = TableLayout::new(&ColumnWidths::fit(&cells), 0, 4, metrics());
+        // 行は 2 と 3（近い順）、列は 1 と 0。
+        let easy = EasyMotion::new(vec![2, 3], vec![1, 0]);
+        let commands = FramePainter::new(&layout, metrics(), palette(), PixelSize::new(800, 600))
+            .with_easy(Some(&easy))
+            .paint(core::slice::from_ref(&header), None, &view(&rows));
+        let labels = texts_of(&commands, Some(palette().background()));
+        let gutter = layout.gutter_width();
+        // 行の印 2 つは行番号の欄の中、列の印 2 つは見出しの行（いちばん上）で行番号の欄より右。
+        let in_gutter: Vec<&str> = labels
+            .iter()
+            .filter(|(_, x, _)| *x < gutter)
+            .map(|(text, _, _)| *text)
+            .collect();
+        assert_eq!(in_gutter, ["a", "s"]);
+        let row_height = layout.row_height();
+        let in_header: Vec<&str> = labels
+            .iter()
+            .filter(|(_, x, y)| *x >= gutter && *y < row_height)
+            .map(|(text, _, _)| *text)
+            .collect();
+        assert_eq!(in_header, ["s", "a"]);
+        assert_eq!(labels.len(), 4);
+        // 印の付いた行（レコード 2 と 3）の行番号「3」「4」は描かない。付いていない行の「2」は残る。
+        let numbers: Vec<&str> = texts_of(&commands, None)
+            .into_iter()
+            .filter(|(_, x, y)| *x < gutter && *y > row_height)
+            .map(|(text, _, _)| text)
+            .collect();
+        assert_eq!(numbers, ["2", "a", "s"]);
+    }
+
+    /// 窓の右にはみ出す列の札は、窓の中（見えている所の右端）に置く（ADR 0044）。
+    #[test]
+    fn a_label_of_a_cut_off_column_stays_inside_the_window() {
+        use crate::easy_motion::EasyMotion;
+        let header = row(0, &["id", "a long name of a column"]);
+        let rows = [row(1, &["1", "x"])];
+        let owned: Vec<Vec<String>> = core::iter::once(&header)
+            .chain(&rows)
+            .map(|row| row.cells().to_strings())
+            .collect();
+        let cells: Vec<&[String]> = owned.iter().map(Vec::as_slice).collect();
+        let layout = TableLayout::new(&ColumnWidths::fit(&cells), 0, 2, metrics());
+        // 2 列目の途中で切れる幅の窓。
+        let width = layout.column_left(1).unwrap() + 60;
+        let easy = EasyMotion::new(Vec::new(), vec![0, 1]);
+        let commands = FramePainter::new(&layout, metrics(), palette(), PixelSize::new(width, 200))
+            .with_easy(Some(&easy))
+            .paint(core::slice::from_ref(&header), None, &view(&rows));
+        let badges = fills_of(&commands, palette().cursor());
+        assert_eq!(badges.len(), 2);
+        assert!(
+            badges
+                .iter()
+                .all(|badge| badge.origin().x() + badge.size().width() <= width)
+        );
+        assert_eq!(texts_of(&commands, Some(palette().background())).len(), 2);
     }
 
     #[test]

@@ -49,6 +49,8 @@ pub mod detail_pane;
 mod detail_place;
 pub mod document;
 pub mod document_effect;
+mod easy_motion;
+mod easy_step;
 pub mod edit_commit;
 pub mod edit_content;
 pub mod edit_history;

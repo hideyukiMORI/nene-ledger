@@ -4,7 +4,11 @@ use crate::{
     cursor_step::CursorStep, intent::Intent, selection_mode::SelectionMode, vim_key::VimKey,
 };
 use alloc::{format, string::String};
+
 use nene_ledger_core::language::Language;
+
+/// `\\` を 2 回打った後の待ち（イージーモーションの動作の鍵を待つ・ADR 0044）。打てない字を接頭の印に使う。
+pub(crate) const EASY: char = '\u{1c}';
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct VimState {
@@ -16,6 +20,8 @@ pub(crate) struct VimState {
     pub trail: VimTrail,
     pub half: u64,
     pub pending: Option<(u64, bool)>,
+    /// 行番号と列見出しに印を出して跳び先を待っている間の状態（ADR 0044）。
+    pub easy: Option<crate::easy_motion::EasyMotion>,
 }
 
 impl VimState {
@@ -29,6 +35,7 @@ impl VimState {
             trail: VimTrail::new(),
             half: 0,
             pending: None,
+            easy: None,
         }
     }
 
@@ -37,6 +44,7 @@ impl VimState {
         self.count = 0;
         self.prefix = None;
         self.pending = None;
+        self.easy = None;
     }
 
     pub(crate) fn label(&self, editing: bool, language: Language) -> String {
@@ -54,9 +62,11 @@ impl VimState {
         } else {
             format!(" {}", self.count)
         };
-        let pending = self
-            .prefix
-            .map_or_else(String::new, |key| format!(" {key}"));
+        let pending = match self.prefix {
+            Some(EASY) => String::from(" \\\\"),
+            Some(key) => format!(" {key}"),
+            None => String::new(),
+        };
         format!("{mode}{count}{pending}")
     }
 
@@ -72,9 +82,14 @@ impl VimState {
                 .saturating_add(u64::from(c.to_digit(10)?));
             return None;
         }
+        if intent == Intent::Type('\\') && self.prefix == Some('\\') {
+            self.count = 0;
+            self.prefix = Some(EASY);
+            return None;
+        }
         if let Intent::Type(c) = intent
             && self.prefix.is_none()
-            && "gym'`ftFTz[]".contains(c)
+            && "gym'`ftFTz[]\\".contains(c)
         {
             self.prefix = Some(c);
             return None;
