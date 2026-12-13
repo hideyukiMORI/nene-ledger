@@ -12,7 +12,7 @@ A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files,
 
 Without the Store: the last zip on GitHub is the third preview, [0.1.0-preview.3](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v0.1.0-preview.3) (2026-11-15). It is older than 1.0.0 (Japanese interface only), needs no installer, and is not code-signed (SmartScreen: **More info** → **Run anyway**). There is no 1.0.0 zip on GitHub Releases yet. What changed since that preview is in [docs/release/1.0.0.md](docs/release/1.0.0.md) (Japanese).
 
-The Store version was updated to 1.1.0 on 2026-12-13 ([notes, Japanese](docs/release/1.1.0.md): table views and optional Vim controls). [1.2.0 notes (Japanese)](docs/release/1.2.0.md) cover jump labels and the optional cursor animation; a zip of each is on [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases).
+The Store version was updated to 1.1.0 on 2026-12-13 ([notes, Japanese](docs/release/1.1.0.md): table views and optional Vim controls). [1.2.0 notes (Japanese)](docs/release/1.2.0.md) cover jump labels and the optional cursor animation (submitted to the Store on 2026-12-13, in certification); a zip of each is on [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases).
 
 ## What works in 1.0.0
 

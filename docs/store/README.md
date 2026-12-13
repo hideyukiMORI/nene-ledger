@@ -1,6 +1,6 @@
 # Microsoft Store への提出（ADR 0035・GitHub Issue #342）
 
-> **いまの状態（2026-12-13）: 1.1.0 が Microsoft Store で公開されている。** <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。1.0.0 の公開は 2026-12-09、1.1.0 への更新は 2026-12-13（末尾の節）。公開の経緯は「2026-12-09 の公開」の節。下の各節は日付ごとの記録で、その日の時点の「まだ」を含む。
+> **いまの状態（2026-12-13 19:34）: 1.1.0 が Microsoft Store で公開されている。1.2.0 は提出して認定を待っている（Submission 3）。** <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。1.0.0 の公開は 2026-12-09、1.1.0 への更新は 2026-12-13（末尾の節）。公開の経緯は「2026-12-09 の公開」の節。下の各節は日付ごとの記録で、その日の時点の「まだ」を含む。
 
 Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と、済んだこと・施主にしてもらうことの一覧。決めごとの理由は [ADR 0035](../adr/0035-microsoft-store-msix.md)。
 
@@ -268,3 +268,21 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 
 - 撮影は設定を一時のフォルダに替えて行い（施主の設定は変えていない）、見本の CSV は撮影の前後で同じ SHA-256 だった。
 - **確かめていないこと**: WACK（管理者の昇格が要り、開発の席からは走らせられない。パッケージの登録は施主の機械の Store 版と同居できない）。パッケージ登録下の起動。ストアが署名した包みでの更新。前の版の WACK の判定はこの版に流用しない。検証記録は gate-proofs 第 236 節。
+
+## 2026-12-13 の 1.2.0 の GitHub Release と Store への提出
+
+施主の決定（「出す」「全部任せる」）で、WACK を走らせずに 1.2.0 を出した。
+
+### GitHub Release
+
+- main `a7834cd` にタグ `v1.2.0` を打ち、<https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.2.0> に zip と SHA-256 が置かれた（Latest）。
+- 公開された zip を落とし直し、添えられた SHA-256 と一致すること、中の exe が Windows で `NeNe Ledger 1.2.0` と返すことを確かめた。zip の exe は CI の構築で、Store の MSIX の中の exe とは別の構築。画面の操作は MSIX の側の exe で見た（前節）。
+
+### Store への提出（Submission 3）
+
+- 19:34:41（JST）に「Submit for certification」を押した。直後の表示は「Update in certification」。Submission 2（1.1.0）は公開されたまま。
+- 包みは前節と同じ `NeNeLedger_1.2.99.0_x64.msix`（SHA-256 `7662659eaf9922b1243106fccfc4dc51c0ad7f4be60f96c5b466cc67db8f20bb`。アップロードの直前に測り直した）。Partner Center で Validated。`1.1.99.0` の包みは、版が上の包みがあるので保存のときに外れた。
+- 掲載は日本語と英語。説明・新機能・短い説明・製品の機能 20 項目・画像 5 枚を 1.2.0 の原稿と画像に差し替えた。保存の後に画面を開き直して読み戻し、文は原稿と一致、画像 10 枚はバイト単位で一致した。キーワードは 1.1.0 のまま（日英 7 語ずつ）。
+- Pricing and availability・Properties・Age ratings・Submission options（認定を通ったらすぐ公開）・認定の担当への注記は Submission 2 から変えていない。
+- Partner Center の操作は、施主がサインインした Chromium を開発の席が CDP で動かして行った。サインインは施主の手で、最後のボタンは施主の「全部任せる」の下で開発の席が押した。
+- **確かめていないこと**: 認定の結果。WACK（この版では走らせていない）。パッケージ登録下の起動。ストアが署名した包みでの更新（1.1.0 → 1.2.0）。記録は gate-proofs 第 237 節。

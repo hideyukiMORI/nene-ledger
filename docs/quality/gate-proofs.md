@@ -2722,3 +2722,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `unzip -t` が成功。収録ファイル名 17 件は 1.1.99.0 と一致。中の exe はビルド出力とバイト単位で一致（SHA-256 `ad4ff2bd585e3bdc988f2ff84f744cf22aee7a9fa2b34d98f53258692ab75c28`）。
 - 同じ exe を Windows で起動し、日英の見本で、パレットの「印を出して飛ぶ」の印・列見出しのメニュー・数量 18 以上の絞り込み（7 / 12 行）・Vim 練習を実画面で見た（配色は `neutral-light`・`tokyo-night`・`lunaperche`・`github-dark`）。日英各 5 画像は 1366 × 768。見本 CSV の SHA-256 は撮影の前後で同じ。施主の設定は使っていない（`APPDATA` を一時のフォルダに替えた）。
 - WACK・パッケージ登録下の起動・ストアからの更新は未確認（[理由](../store/README.md)）。提出・公開はこの節の時点でまだ。抑制追加なし。
+
+## 237. 1.2.0 の GitHub Release と Store への提出（2026-12-13）
+
+- ADR 0032・ADR 0035・QLT-013。タグ `v1.2.0`（main `a7834cd`）で `release.yml` が成功し、GitHub Release が Latest になった。落とし直した zip は添えられた SHA-256 と一致し、中の exe は Windows で `NeNe Ledger 1.2.0` と返した。
+- Partner Center の Submission 3。包み `NeNeLedger_1.2.99.0_x64.msix`（SHA-256 は第 236 節と同じ・アップロードの直前に再測定）が Validated。日英の掲載の文（説明・新機能・短い説明・製品の機能 20 項目）と画像各 5 枚を、保存の後に開き直したページから読み戻して原稿・ファイルと照合し、全部一致した。
+- 2026-12-13 19:34:41（JST）に提出し、表示は「Update in certification」。認定の結果・WACK・ストアからの更新は未確認（[詳細](../store/README.md)）。コード変更・抑制追加なし。
