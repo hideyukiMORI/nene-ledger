@@ -982,6 +982,28 @@ impl CommandPalette {
         PaletteOutcome::Stay
     }
 
+    /// 式の段でパレットの外の見出しを押したときだけ、段を閉じずに列を入れる。
+    pub fn click_formula_header(
+        &mut self,
+        document: &crate::document::Document,
+        at: nene_ledger_core::pixel_point::PixelPoint,
+        view: WindowView,
+    ) -> Option<PaletteOutcome> {
+        let PaletteMode::Columns {
+            task: ColumnTask::Formula(place),
+        } = self.mode
+        else {
+            return None;
+        };
+        let text = document.formula_header((&self.query, place), at, view)?;
+        if text == self.query {
+            return Some(PaletteOutcome::Stay);
+        }
+        self.preedit = None;
+        self.query = text;
+        Some(self.after_input())
+    }
+
     /// 選んだ列の案内と Tab の補完を一緒に更新する。入力が変わると `after_input` が先頭に戻す。
     pub fn sync_formula(
         &mut self,

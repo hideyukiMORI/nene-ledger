@@ -2819,3 +2819,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo clippy --locked -j1 -p nene-ledger-application -p nene-ledger --tests --no-deps` は settle が63行で失敗。窓を columns_entered に渡してその中で記録し、同じ検査と式の試験1件が成功。複製の経路は変わらず結果を再利用。対象の rustfmt --check と git diff --check 成功。抑制なし。
 - `cargo build --locked -j1 -p nene-ledger` 後、Xvfb（英語・1024×640）で第249節と同じ8列のCSVを開き、移動せず F1 → formula → Enter → `Total = 2*[` → ↓ 7回 → Tab → Enter → Ctrl+S。a の右に Total ができ、16 と18 を保存。元の8列と CRLF を含む期待バイト列と cmp で一致。仮想画面の終了時に接続終了の通知あり。Windows 実機と列結合の個別操作は未確認。
 - 同じ Xvfb で初手の操作を2種追加した。F1 → split → Enter → `-` → Enter で name の Tokyo-East と Osaka-West が2列ずつに分かれ、元の name と code の 001・002 は不変。別の表では F1 → import formulas → Enter で同名の .formulas.txt の `Total = 2*[b]` を読み、b の右に Total（16・18）を追加。各 Ctrl+S 後に CRLF 込みの期待バイト列と cmp で一致。
+
+## 251. 見出しを押して式に列を入れる（2026-12-14・GitHub Issue #905・親 #885）
+
+- XFRM-17・FR-011・ARC-001/004/011・QLT-008/012/013・ADR 0046。段の外の見出しを header_cell_at で判定し、表示順を表の列へ戻し、式の書き直しで除く列を反映。Tab と同じ insert_reference で末尾への追加と打ちかけの補完を行う。
+- `cargo test --locked -j1 -p nene-ledger-application --lib formula_header` 2件成功。共通化とアプリ試験の追加後、`cargo test --locked -j1 -p nene-ledger-application -p nene-ledger -- formula_header formula_candidates typing_a_column_name --test-threads=1` は application 4件・app 2件成功。表示順・重複名の番号・書き直す列・全角括弧・見出しと本体の押し分け・Tab を確認。`cargo clippy --locked -j1 -p nene-ledger-application -p nene-ledger --tests --no-deps` は共通化の前後で成功。対象の rustfmt --check と git diff --check 成功。
+- 各版で `cargo build --locked -j1 -p nene-ledger` 後、Xvfb（英語・1024×640）で F1 → formula → Enter → `Total = 2*[` → b の見出しをクリック → Enter → Ctrl+S。a,Total,b,c の順で Total が16・18、元の3列と CRLF を含め期待バイト列と cmp で一致。仮想画面を終了すると接続終了の通知あり。Windows の実機と IME の変換中は未確認。抑制・スキーマ変更なし。
