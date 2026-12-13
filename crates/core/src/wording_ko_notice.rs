@@ -274,6 +274,15 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
+        NoticeColumnsWord::FormulaText => "수식: {0}",
+        NoticeColumnsWord::FormulaWritten => {
+            "수식 열을 오른쪽에 추가했습니다({0}행 · Ctrl+Z 로 되돌리기)"
+        }
+        NoticeColumnsWord::FormulaBlank => "빈 결과 {0}행({1})",
+        NoticeColumnsWord::FormulaPercent => "% 를 숫자로 읽은 {0}행",
+        NoticeColumnsWord::UnreadableFormula => {
+            "수식을 읽을 수 없습니다(입력란 아래의 안내를 확인하세요)"
+        }
         NoticeColumnsWord::Inserted => "열 {0}개를 추가했습니다",
         NoticeColumnsWord::Removed => "열 {0}개를 지웠습니다(Ctrl+Z로 실행 취소)",
         NoticeColumnsWord::Undone => "실행 취소했습니다(열 {0}개)",

@@ -33,11 +33,21 @@ pub enum NoticeColumnsWord {
     UnreadableSplit,
     /// その分け方では、どの行の値も分かれない。
     NothingSplits,
+    /// 式の結果を右の新しい列に書いた（{0} は行の数・ADR 0046）。
+    FormulaWritten,
+    /// 式の結果が空になった行（{0} は行の数・{1} は理由ごとの内訳）。
+    FormulaBlank,
+    /// 式の中で列の値の `%` を数に読み替えた行（{0} は行の数）。
+    FormulaPercent,
+    /// 打った式を読めない。段は開いたまま。
+    UnreadableFormula,
+    /// 書いた式（{0} は式・書いた直後の知らせの終わりに添える）。
+    FormulaText,
 }
 
 impl NoticeColumnsWord {
     /// 全部の語。
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 20] = [
         Self::Inserted,
         Self::Removed,
         Self::Undone,
@@ -53,5 +63,10 @@ impl NoticeColumnsWord {
         Self::JoinNeedsTwo,
         Self::UnreadableSplit,
         Self::NothingSplits,
+        Self::FormulaWritten,
+        Self::FormulaBlank,
+        Self::FormulaPercent,
+        Self::UnreadableFormula,
+        Self::FormulaText,
     ];
 }

@@ -136,6 +136,8 @@ pub enum CommandId {
     SplitColumn,
     /// 選んだ続いた列をつないで、右に 1 列を足す（ADR 0037）。
     JoinColumns,
+    /// 式の結果を、カーソルの列のすぐ右の新しい列に書く（ADR 0046）。
+    FormulaColumn,
     /// 選んだ範囲にかかる行を消す。
     RemoveRows,
     /// カーソルの列（選んだ列）の左に空の列を足す（ADR 0027）。
@@ -184,7 +186,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 ];
 
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
-const WORDS: [(CommandId, CommandWord); 62] = [
+const WORDS: [(CommandId, CommandWord); 63] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -278,6 +280,10 @@ const WORDS: [(CommandId, CommandWord); 62] = [
     (
         CommandId::JoinColumns,
         CommandWord::RowsColumns(RowsColumnsCommandWord::JoinColumns),
+    ),
+    (
+        CommandId::FormulaColumn,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::FormulaColumn),
     ),
     (
         CommandId::RemoveRows,
@@ -440,6 +446,36 @@ impl CommandId {
         }
     }
 
+    /// 列の段を開く操作（分割・結合・式で列を作る）の、読み・英語の検索語・日本語の別名。
+    fn stage(self) -> (&'static str, Words, Words) {
+        if self == Self::SplitColumn {
+            (
+                "れつをぶんかつする",
+                &["split column", "text to columns", "divide"],
+                &["区切り位置", "分ける", "姓名を分ける"],
+            )
+        } else if self == Self::JoinColumns {
+            (
+                "れつをけつごうする",
+                &["join columns", "merge columns", "concatenate"],
+                &["つなぐ", "連結", "まとめる"],
+            )
+        } else {
+            (
+                "しきでれつをつくる",
+                &["formula", "calculate", "computed column", "calc"],
+                &["計算", "数式", "計算列", "掛け算", "税込"],
+            )
+        }
+    }
+
+    /// 次・前を探す操作の、キーと意図。
+    fn find_again(self) -> (&'static str, Intent) {
+        let forward = self == Self::FindNext;
+        let key = if forward { "F3" } else { "Shift+F3" };
+        (key, Intent::FindAgain { forward })
+    }
+
     /// 飛ぶ操作の意図（行へ飛ぶ・印を出して飛ぶ）。
     fn jump_intent(self) -> Intent {
         if self == Self::JumpByLabels {
@@ -556,7 +592,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -611,6 +647,7 @@ impl CommandId {
         Self::RenameColumn,
         Self::SplitColumn,
         Self::JoinColumns,
+        Self::FormulaColumn,
         Self::RemoveRows,
         Self::InsertColumnsLeft,
         Self::InsertColumnsRight,
@@ -662,6 +699,7 @@ impl CommandId {
             | Self::RenameColumn
             | Self::SplitColumn
             | Self::JoinColumns
+            | Self::FormulaColumn
             | Self::RemoveRows
             | Self::InsertColumnsLeft
             | Self::InsertColumnsRight
@@ -775,8 +813,7 @@ impl CommandId {
             Self::DuplicateRows => "ぎょうをふくせいする",
             Self::DuplicateColumns => "れつをふくせいする",
             Self::RenameColumn => "れつのなまえをかえる",
-            Self::SplitColumn => "れつをぶんかつする",
-            Self::JoinColumns => "れつをけつごうする",
+            Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().0,
             Self::RemoveRows => "ぎょうをけす",
             Self::InsertColumnsLeft => "ひだりにれつをたす",
             Self::InsertColumnsRight => "みぎにれつをたす",
@@ -839,8 +876,7 @@ impl CommandId {
             Self::DuplicateRows => &["duplicate row", "clone row", "repeat row"],
             Self::DuplicateColumns => &["duplicate column", "clone column", "repeat column"],
             Self::RenameColumn => &["rename column", "rename header", "column title"],
-            Self::SplitColumn => &["split column", "text to columns", "divide"],
-            Self::JoinColumns => &["join columns", "merge columns", "concatenate"],
+            Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().1,
             Self::RemoveRows => &["delete row", "remove row"],
             Self::InsertColumnsLeft => &["insert column left", "add column", "new column"],
             Self::InsertColumnsRight => &["insert column right", "add column", "new column"],
@@ -908,8 +944,7 @@ impl CommandId {
             Self::DuplicateRows => &["行の複製", "同じ行", "写す"],
             Self::DuplicateColumns => &["列の複製", "同じ列", "写す"],
             Self::RenameColumn => &["列名の変更", "見出しの名前", "項目名", "リネーム"],
-            Self::SplitColumn => &["区切り位置", "分ける", "姓名を分ける"],
-            Self::JoinColumns => &["つなぐ", "連結", "まとめる"],
+            Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().2,
             Self::RemoveRows => &["行の削除", "削除"],
             Self::InsertColumnsLeft | Self::InsertColumnsRight => &["列の挿入", "追加"],
             Self::RemoveColumns => &["列の削除", "削除"],
@@ -963,6 +998,7 @@ impl CommandId {
             | Self::RenameColumn
             | Self::SplitColumn
             | Self::JoinColumns
+            | Self::FormulaColumn
             | Self::InsertColumnsRight
             | Self::EditRecord
             | Self::TrimExtraCells
@@ -975,8 +1011,7 @@ impl CommandId {
             Self::Find => Some("Ctrl+F"),
             Self::NextRaggedRow => Some("F8"),
             Self::PreviousRaggedRow => Some("Shift+F8"),
-            Self::FindNext => Some("F3"),
-            Self::FindPrevious => Some("Shift+F3"),
+            Self::FindNext | Self::FindPrevious => Some(self.find_again().0),
             Self::Replace => Some("Ctrl+H"),
             Self::OpenFile => Some("Ctrl+O"),
             Self::Save => Some("Ctrl+S"),
@@ -987,13 +1022,15 @@ impl CommandId {
         }
     }
 
-    /// 列の分割と結合の段の仕事（その 2 つの操作だけ・ADR 0037）。分割は文字どおりの区切りから始める。
+    /// 列の分割と結合と、式で列を作る段の仕事（その 3 つの操作だけ・ADR 0037・ADR 0046）。分割は文字どおりの区切りから始める。
     #[must_use]
     pub fn column_task(self) -> Option<ColumnTask> {
         if self == Self::SplitColumn {
             Some(ColumnTask::Split(SplitKind::Literal))
         } else if self == Self::JoinColumns {
             Some(ColumnTask::Join)
+        } else if self == Self::FormulaColumn {
+            Some(ColumnTask::Formula)
         } else {
             None
         }
@@ -1046,6 +1083,7 @@ impl CommandId {
             | Self::ExportAs
             | Self::SplitColumn
             | Self::JoinColumns
+            | Self::FormulaColumn
             | Self::ShowAbout => None,
             Self::MoveColumnsLeft => Some(Intent::MoveColumns(ColumnShift::Left)),
             Self::MoveColumnsRight => Some(Intent::MoveColumns(ColumnShift::Right)),
@@ -1056,8 +1094,7 @@ impl CommandId {
             Self::Copy => Some(Intent::Copy),
             Self::Cut => Some(Intent::Cut),
             Self::Find => Some(Intent::OpenFind { replace: false }),
-            Self::FindNext => Some(Intent::FindAgain { forward: true }),
-            Self::FindPrevious => Some(Intent::FindAgain { forward: false }),
+            Self::FindNext | Self::FindPrevious => Some(self.find_again().1),
             Self::Replace => Some(Intent::OpenFind { replace: true }),
             Self::GoToUnclosedQuote => Some(Intent::Root(RootCommand::GoToUnclosedQuote)),
             Self::NextRaggedRow | Self::PreviousRaggedRow => Some(self.ragged_intent()),
@@ -1160,7 +1197,7 @@ mod tests {
     }
 
     /// 文言の表へ移す前の日本語の名前（開閉で変わる「詳細ペイン」を除く 59 個）。
-    const BEFORE: [(CommandId, &str); 61] = [
+    const BEFORE: [(CommandId, &str); 62] = [
         (CommandId::OpenFile, "ファイルを開く…"),
         (CommandId::Save, "変えた所を保存する"),
         (CommandId::Reload, "ファイルを読み直す"),
@@ -1201,6 +1238,7 @@ mod tests {
         ),
         (CommandId::SplitColumn, "列を分割する…"),
         (CommandId::JoinColumns, "列を結合する…"),
+        (CommandId::FormulaColumn, "式で列を作る…"),
         (CommandId::RemoveRows, "行を消す"),
         (CommandId::InsertColumnsLeft, "左に列を足す"),
         (CommandId::InsertColumnsRight, "右に列を足す"),

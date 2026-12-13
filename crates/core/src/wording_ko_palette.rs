@@ -1,5 +1,7 @@
 //! 文言の表: 한국어のパレット（見出し・欄の案内・段の文）（ADR 0011 の決定 2）。
 
+use crate::formula_blank::FormulaBlank;
+use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
@@ -7,6 +9,7 @@ use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
+use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -24,6 +27,9 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
         PaletteWord::Columns(word) => columns(word),
+        PaletteWord::Formula(word) => formula(word),
+        PaletteWord::Fault(word) => fault(word),
+        PaletteWord::Blank(word) => blank(word),
         PaletteWord::Find(word) => find(word),
         PaletteWord::Hint(word) => hint(word),
         PaletteWord::Vim(word) => vim_help(word),
@@ -72,6 +78,57 @@ const fn field(word: PaletteFieldWord) -> &'static str {
         PaletteFieldWord::EncodingIssues => "인코딩 문제(Enter 이동, Esc 중지)",
         PaletteFieldWord::Themes => "색 테마 이름을 영문자로 입력(예: solarized)",
         PaletteFieldWord::Candidates => "영문자로 좁히기(예: tab, comma). 감지 점수가 높은 순",
+    }
+}
+
+/// 式で列を作る段の文。
+const fn formula(word: PaletteFormulaWord) -> &'static str {
+    match word {
+        PaletteFormulaWord::Field => "수식(예: ROUNDDOWN([단가]*110%, 0))",
+        PaletteFormulaWord::Hint => "Enter 로 오른쪽에 열 추가 · 빈 셀은 0 이 아님(NZ([열]) 로 0)",
+        PaletteFormulaWord::Empty => "입력하면 보이는 행의 결과를 여기에 표시합니다",
+        PaletteFormulaWord::Name => "계산{0}",
+        PaletteFormulaWord::At => "{0}번째 문자: {1}",
+        PaletteFormulaWord::Blank => "(빈 결과: {0})",
+    }
+}
+
+/// 式が読めなかった理由。
+const fn fault(word: FormulaFault) -> &'static str {
+    match word {
+        FormulaFault::Empty => "수식을 입력하세요",
+        FormulaFault::TooLong => "수식이 너무 깁니다(1,000자까지)",
+        FormulaFault::TooDeep => "괄호나 함수가 너무 깊게 중첩되었습니다(32단계까지)",
+        FormulaFault::Unexpected => "여기에 올 수 없는 문자이거나 수식이 중간에 끝났습니다",
+        FormulaFault::UnclosedText => "문자열의 닫는 \" 가 없습니다",
+        FormulaFault::UnclosedColumn => "열의 닫는 ] 가 없습니다",
+        FormulaFault::UnknownColumn => "그 이름의 열이 없습니다([#3] 처럼 번호로도 됩니다)",
+        FormulaFault::AmbiguousColumn => {
+            "같은 이름의 열이 둘 이상 있습니다([#3] 처럼 번호로 지정하세요)"
+        }
+        FormulaFault::UnknownFunction => {
+            "알 수 없는 함수입니다(IF, AND, OR, NOT, ROUND, ROUNDDOWN, ROUNDUP, NZ, LEFT)"
+        }
+        FormulaFault::Arguments => "함수의 인수 개수가 맞지 않습니다",
+        FormulaFault::BadNumber => "숫자로 읽을 수 없습니다",
+        FormulaFault::Percent => "% 는 110% 처럼 숫자 뒤에만 붙일 수 있습니다",
+        FormulaFault::Power => "^(거듭제곱)는 사용할 수 없습니다",
+        FormulaFault::Chain => "비교는 이어서 쓸 수 없습니다(AND 를 사용하세요)",
+        FormulaFault::Truth => {
+            "조건(TRUE/FALSE)은 숫자나 문자열로 쓸 수 없습니다. 조건 자리에는 비교를 넣습니다"
+        }
+        FormulaFault::Compare => "이 조합은 비교할 수 없습니다(문자열과 숫자, 문자열끼리의 대소)",
+    }
+}
+
+/// 式の結果が空になる理由の呼び名。
+const fn blank(word: FormulaBlank) -> &'static str {
+    match word {
+        FormulaBlank::Empty => "빈 셀",
+        FormulaBlank::Unreadable => "숫자로 읽을 수 없는 값",
+        FormulaBlank::DivideByZero => "0 으로 나눔",
+        FormulaBlank::Overflow => "자릿수 초과",
+        FormulaBlank::Argument => "잘못된 인수",
     }
 }
 

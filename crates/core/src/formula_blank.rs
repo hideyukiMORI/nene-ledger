@@ -1,7 +1,7 @@
 //! 行の結果が空になる理由（ADR 0046 の決定 5）。
 
 /// 式を評価した行の結果を空にする理由。誤りの字（`#DIV/0!`）は書かず、理由ごとに行を数える。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum FormulaBlank {
     /// 空のセル（「セルが無い」所・空白だけのセルを含む）を数として使った。
     Empty,

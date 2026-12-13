@@ -33,3 +33,27 @@ pub enum FormulaExpr {
     /// 関数と引数。
     Call(FormulaFunction, Vec<FormulaExpr>),
 }
+
+impl FormulaExpr {
+    /// この木が読む列の番号を、初めて出た順に `seen` へ足す（同じ列は 1 度だけ）。
+    pub(crate) fn columns_into(&self, seen: &mut Vec<usize>) {
+        match self {
+            Self::Column(column) => {
+                if !seen.contains(column) {
+                    seen.push(*column);
+                }
+            }
+            Self::Number(_) | Self::Text(_) | Self::Truth(_) => {}
+            Self::Negate(inner) => inner.columns_into(seen),
+            Self::Binary(_, left, right) | Self::Compare(_, left, right) => {
+                left.columns_into(seen);
+                right.columns_into(seen);
+            }
+            Self::Call(_, arguments) => {
+                for argument in arguments {
+                    argument.columns_into(seen);
+                }
+            }
+        }
+    }
+}

@@ -294,6 +294,13 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
+        NoticeColumnsWord::FormulaText => "Formula: {0}",
+        NoticeColumnsWord::FormulaWritten => "Added a formula column ({0} rows · Ctrl+Z to undo)",
+        NoticeColumnsWord::FormulaBlank => "{0} blank results ({1})",
+        NoticeColumnsWord::FormulaPercent => "{0} rows with % read as a rate",
+        NoticeColumnsWord::UnreadableFormula => {
+            "The formula cannot be read (see the note under the field)"
+        }
         NoticeColumnsWord::Inserted => "Columns added: {0}",
         NoticeColumnsWord::Removed => "Columns deleted: {0} (Ctrl+Z to undo)",
         NoticeColumnsWord::Undone => "Undone (columns: {0})",

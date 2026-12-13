@@ -4,6 +4,7 @@
 //! [`Formula::evaluate`] を通る。
 
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use crate::formula_error::FormulaError;
 use crate::formula_eval::{evaluate, written};
@@ -37,6 +38,14 @@ impl Formula {
         let value = evaluate(&self.expr, row, &mut percent).and_then(written);
         FormulaOutcome::new(value, percent)
     }
+
+    /// 式が読む列の番号（0 始まり・初めて出た順・同じ列は 1 度だけ）。段の見本で、結果の横に元の値を見せるのに使う。
+    #[must_use]
+    pub fn columns(&self) -> Vec<usize> {
+        let mut seen = Vec::new();
+        self.expr.columns_into(&mut seen);
+        seen
+    }
 }
 
 #[cfg(test)]
@@ -45,7 +54,6 @@ mod tests {
     use crate::formula_blank::FormulaBlank;
     use crate::formula_fault::FormulaFault;
     use alloc::borrow::ToOwned;
-    use alloc::vec::Vec;
 
     const HEADERS: [&str; 8] = [
         "単価",
@@ -171,6 +179,19 @@ mod tests {
             || Ok(outcome.text().unwrap_or("<値も理由も無い>").to_owned()),
             Err,
         )
+    }
+
+    #[test]
+    fn the_columns_a_formula_reads_come_in_the_order_of_first_use() {
+        let formula =
+            Formula::parse(r#"IF([数量]>0, [単価]*[数量], -[#3]) & "円""#, &headers()).unwrap();
+        assert_eq!(formula.columns(), [1, 0, 2]);
+        assert!(
+            Formula::parse("1+2", &headers())
+                .unwrap()
+                .columns()
+                .is_empty()
+        );
     }
 
     #[test]

@@ -1,9 +1,10 @@
-//! 列の分割と結合の段の仕事（ADR 0037）。
+//! 列の分割と結合と、式で列を作る段の仕事（ADR 0037・ADR 0046）。
 
 use alloc::string::String;
 
 use nene_ledger_core::language::Language;
 use nene_ledger_core::palette_columns_word::PaletteColumnsWord;
+use nene_ledger_core::palette_formula_word::PaletteFormulaWord;
 use nene_ledger_core::palette_word::PaletteWord;
 use nene_ledger_core::split_kind::SplitKind;
 use nene_ledger_core::word::Word;
@@ -16,6 +17,8 @@ pub enum ColumnTask {
     Split(SplitKind),
     /// 選んだ続いた列をつなぐ。
     Join,
+    /// 式の結果を、カーソルの列のすぐ右の新しい列に書く（欄に打った文字列は式・ADR 0046）。
+    Formula,
 }
 
 impl ColumnTask {
@@ -25,6 +28,7 @@ impl ColumnTask {
         match self {
             Self::Split(kind) => Self::Split(kind.next()),
             Self::Join => Self::Join,
+            Self::Formula => Self::Formula,
         }
     }
 
@@ -33,12 +37,13 @@ impl ColumnTask {
     pub const fn placeholder(self, language: Language) -> &'static str {
         wording::text(
             language,
-            word(match self {
-                Self::Split(SplitKind::Literal) => PaletteColumnsWord::SplitLiteral,
-                Self::Split(SplitKind::Pattern) => PaletteColumnsWord::SplitPattern,
-                Self::Split(SplitKind::Widths) => PaletteColumnsWord::SplitWidths,
-                Self::Join => PaletteColumnsWord::Join,
-            }),
+            match self {
+                Self::Split(SplitKind::Literal) => word(PaletteColumnsWord::SplitLiteral),
+                Self::Split(SplitKind::Pattern) => word(PaletteColumnsWord::SplitPattern),
+                Self::Split(SplitKind::Widths) => word(PaletteColumnsWord::SplitWidths),
+                Self::Join => word(PaletteColumnsWord::Join),
+                Self::Formula => formula(PaletteFormulaWord::Field),
+            },
         )
     }
 
@@ -52,6 +57,9 @@ impl ColumnTask {
                 &[wording::text(language, Word::Split(kind))],
             ),
             Self::Join => String::from(wording::text(language, word(PaletteColumnsWord::JoinHint))),
+            Self::Formula => {
+                String::from(wording::text(language, formula(PaletteFormulaWord::Hint)))
+            }
         }
     }
 
@@ -60,10 +68,11 @@ impl ColumnTask {
     pub const fn empty_note(self, language: Language) -> &'static str {
         wording::text(
             language,
-            word(match self {
-                Self::Split(_) => PaletteColumnsWord::SplitEmpty,
-                Self::Join => PaletteColumnsWord::JoinEmpty,
-            }),
+            match self {
+                Self::Split(_) => word(PaletteColumnsWord::SplitEmpty),
+                Self::Join => word(PaletteColumnsWord::JoinEmpty),
+                Self::Formula => formula(PaletteFormulaWord::Empty),
+            },
         )
     }
 }
@@ -71,4 +80,9 @@ impl ColumnTask {
 /// 列の分割と結合の段の語 `word` を、文言の表の語にする。
 const fn word(word: PaletteColumnsWord) -> Word {
     Word::Palette(PaletteWord::Columns(word))
+}
+
+/// 式で列を作る段の語 `word` を、文言の表の語にする。
+const fn formula(word: PaletteFormulaWord) -> Word {
+    Word::Palette(PaletteWord::Formula(word))
 }

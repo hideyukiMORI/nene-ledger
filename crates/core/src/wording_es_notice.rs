@@ -306,6 +306,15 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
+        NoticeColumnsWord::FormulaText => "Fórmula: {0}",
+        NoticeColumnsWord::FormulaWritten => {
+            "Columna con fórmula añadida ({0} filas · Ctrl+Z para deshacer)"
+        }
+        NoticeColumnsWord::FormulaBlank => "{0} resultados vacíos ({1})",
+        NoticeColumnsWord::FormulaPercent => "{0} filas con % leído como tasa",
+        NoticeColumnsWord::UnreadableFormula => {
+            "No se puede leer la fórmula (vea la nota bajo el campo)"
+        }
         NoticeColumnsWord::Inserted => "Columnas insertadas: {0}",
         NoticeColumnsWord::Removed => "Columnas eliminadas: {0} (Ctrl+Z para deshacer)",
         NoticeColumnsWord::Undone => "Deshecho (columnas: {0})",

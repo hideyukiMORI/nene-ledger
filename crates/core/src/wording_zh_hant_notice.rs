@@ -238,6 +238,11 @@ const fn rows(word: NoticeRowsWord) -> &'static str {
 /// 列の足し消しの知らせ。
 const fn columns(word: NoticeColumnsWord) -> &'static str {
     match word {
+        NoticeColumnsWord::FormulaText => "公式：{0}",
+        NoticeColumnsWord::FormulaWritten => "已在右側新增公式欄（{0} 列 · Ctrl+Z 復原）",
+        NoticeColumnsWord::FormulaBlank => "結果為空 {0} 列（{1}）",
+        NoticeColumnsWord::FormulaPercent => "將 % 讀作數字 {0} 列",
+        NoticeColumnsWord::UnreadableFormula => "無法讀取公式（請看輸入框下方的說明）",
         NoticeColumnsWord::Inserted => "已新增 {0} 欄",
         NoticeColumnsWord::Removed => "已刪除 {0} 欄（按 Ctrl+Z 復原）",
         NoticeColumnsWord::Undone => "已復原（{0} 欄）",
