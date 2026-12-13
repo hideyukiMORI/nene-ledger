@@ -1,4 +1,4 @@
-//! 式を打っている途中の、列の名前の補完（ADR 0046 の補足 1）。
+//! 式を打っている途中の、列の名前と関数名の補完（ADR 0046 の補足 1）。
 //!
 //! 絞り込みは打った字そのもので行う（前から当たる列が先、途中に含む列が後・大文字小文字は区別しない）。特定の言語の
 //! 読み（かな・ローマ字）には頼らない。
@@ -6,6 +6,43 @@
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+
+use crate::formula_function::FormulaFunction;
+use crate::formula_scanner::FormulaScanner;
+use crate::formula_sheet;
+use crate::formula_token::FormulaToken;
+
+/// 式の最後の名前に前方一致する関数と、補完で残す入力の先頭部分。列名と文字列の扱いは式の字句解析に従う。
+#[must_use]
+pub fn function_candidates(text: &str) -> Option<(&str, Vec<&'static str>)> {
+    if !text.chars().next_back()?.is_alphabetic() {
+        return None;
+    }
+    let (_, body) = formula_sheet::named(text);
+    let mut tokens = FormulaScanner::scan(body).ok()?;
+    let (_, FormulaToken::Name(name)) = tokens.pop()? else {
+        return None;
+    };
+    if let Some((
+        _,
+        FormulaToken::Number(..)
+        | FormulaToken::Column(_)
+        | FormulaToken::Close
+        | FormulaToken::Text(_)
+        | FormulaToken::Name(_),
+    )) = tokens.last()
+    {
+        return None;
+    }
+    let found: Vec<_> = FormulaFunction::ALL
+        .into_iter()
+        .map(FormulaFunction::name)
+        .filter(|function| function.starts_with(&name))
+        .collect();
+    // 字句の英字は半角になっているので、元の入力は文字数でさかのぼる。
+    let (start, _) = text.char_indices().rev().nth(name.len().checked_sub(1)?)?;
+    (!found.is_empty()).then_some((text.get(..start)?, found))
+}
 
 /// 打ちかけの式 `text` の終わりが、閉じていない `[` の中なら、その `[` の次のバイトの位置。文字列（`"…"`）の中の `[` と、
 /// 閉じた列（`[…]`・名前の中の `]]`）は数えない。全角の `［` `］` `＂` も同じに読む。
@@ -117,6 +154,22 @@ mod tests {
         ];
         for (text, expected) in cases {
             assert_eq!(open_column(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn function_candidates_follow_the_scanner_and_keep_the_prefix() {
+        let (before, rounding) = function_candidates("税込 = IF([数]>0, ｒＯ").unwrap();
+        assert_eq!(before, "税込 = IF([数]>0, ");
+        assert_eq!(rounding, ["ROUND", "ROUNDDOWN", "ROUNDUP"]);
+        for function in FormulaFunction::ALL {
+            let (_, names) = function_candidates(&function.name().to_ascii_lowercase()).unwrap();
+            assert!(names.contains(&function.name()));
+        }
+        for text in [
+            "", "[RO", "[RO]", "＂RO", "1RO", "RO ", "IF(", "[a]RO", "TRUE", "XX",
+        ] {
+            assert_eq!(function_candidates(text), None, "{text}");
         }
     }
 

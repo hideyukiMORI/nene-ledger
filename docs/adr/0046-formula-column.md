@@ -269,6 +269,12 @@
 - 列の表示順を表の順に戻し、書き直す列を除いてから名前か番号で参照する。書き直す列自身を押しても欄は変えない。見出し以外の段の外を押すと従来どおり閉じる。
 - **active**（テスト）: application と app の `formula_header` 3件（gate-proofs 第251節）。
 
+### 関数名の補完（2026-12-14・GitHub Issue #913）
+
+- 式の末尾で英字を打つと、式の字句解析を通して、関数の一覧から名前の前方一致で候補を出す。関数の名前は翻訳しない。文字列や列名の中では出さない。
+- 列と同じ ↑ ↓ と Tab で選び、関数名と開き括弧まで入れる。案内の文は既存の各言語の表を使う。
+- **active**（テスト）: `function_candidates_follow_the_scanner_and_keep_the_prefix`、`formula_function_selection_inserts_the_call_then_offers_columns`（gate-proofs 第254節）。
+
 ## 補足 3：式に名前を付ける・式を別のファイルに残す（2026-12-13・GitHub Issue #888・#889）
 
 施主の決定（2026-12-13）：「やっぱり式は後日使いたいケースある気がする。別ファイルとして式情報だけ出力するのはどう？」→

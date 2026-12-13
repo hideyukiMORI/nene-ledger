@@ -2837,3 +2837,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - XFRM-17・FR-011・ARC-001・QLT-008/012/013・ADR 0046。見出しが `#2`、空、`#02` の順のとき、2列目の補完が1列目を読むことを `cargo test --locked -j1 -p nene-ledger-core --lib numbered_candidates` で再現。column_reference が番号を作るときは同名の見出しがなくなるまで 0 を先頭に足す。手入力と読み込みの文法は変えない。
 - `cargo test --locked -j1 -p nene-ledger-core --lib -- formula_complete numbered_references fullwidth_brackets --test-threads=1` 6件成功。重なる名前・空の名前・同じ番号名の重複を含む7列それぞれで、補完と記憶する式が選んだ列を指すことを解析して確認。`cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps` と git diff --check 成功。
 - `cargo build --locked -j1 -p nene-ledger` 後、Xvfb の英語画面で `#2,,code` の表を開き、式の段で `Total = 2*[` → 2列目をクリック → Enter → Ctrl+S。2列目の8と9から16と18ができ、元の列と CRLF を含む期待出力に cmp で一致。仮想画面終了時に接続終了の通知あり。Windows 未確認。既存の式や列順の異なる表の参照は変更しない。抑制なし。
+
+## 254. 入力中の関数名を補完する（2026-12-14・GitHub Issue #913・親 #885）
+
+- XFRM-17・FR-011・ARC-001/004/011・QLT-008/012/013・ADR 0046。FormulaScanner と FormulaFunction::ALL が名前の判定と候補の正本。列と関数は同じ選択と案内を通る。入力済みの接頭部分を残し、大文字の関数名と開き括弧を入れる。
+- `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --lib -- function_candidates formula_function_selection formula_candidates typing_a_column_name --test-threads=1` 4件成功。全9関数、全角・小文字・入れ子・式名・文字列・列名・関数から列の補完への切替を確認。`cargo clippy --locked -j1 -p nene-ledger-core -p nene-ledger-application --tests --no-deps` は試験の変数名の重複を直して成功。core の function_candidates 1件も再確認。対象の rustfmt --check と git diff --check 成功。
+- `cargo build --locked -j1 -p nene-ledger` 後、Xvfb の英語画面で F1 → formula → Enter → `Total = ro` → ↓ → Tab → `[b]/3,0)` → Enter → Ctrl+S。8と9から2と3になり、他の列・CRLF 込みで cmp 一致。仮想画面終了時に接続終了の通知あり。Windows 実機・残りの言語の画面は未確認。引数案内とゴーストは #885 に残す。抑制・スキーマ変更なし。
