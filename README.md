@@ -2,7 +2,7 @@
 
 A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files, and it never changes your data on its own.
 
-> **Status (2026-12-09):** **1.0.0 is on the Microsoft Store**: **[NeNe Ledger](https://apps.microsoft.com/detail/9NWL80964HVB)** (free; Store ID `9NWL80964HVB`). It is the first full release and the interface comes in six languages. Viewing (M1) and most of editing and saving (M2) work; sorting, filtering, transforms and validation (M3–M4) are not started, so 1.0.0 is not feature-complete. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
+> **Status (2026-12-13):** **1.2.0 is on the Microsoft Store**: **[NeNe Ledger](https://apps.microsoft.com/detail/9NWL80964HVB)** (free; Store ID `9NWL80964HVB`), and as a zip on [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest). The interface comes in six languages. Viewing (M1), most of editing and saving (M2), and sorting and filtering work; column statistics, most transforms and validation (M3–M4) are not done, so 1.2.0 is not feature-complete. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
 
 ## Download (Windows)
 
@@ -10,11 +10,11 @@ A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files,
 2. Start it and choose a file (`Ctrl+O` opens another one), or use **Open with** on a `.csv`, `.tsv` or `.tab` file.
 3. The **≡** button in the title bar (or `Ctrl+Shift+P` / `F1`) opens the command palette, with the key list and **About** (version and license). Commands can be searched by their names in the language shown; type `language` to change the display language.
 
-Without the Store: the last zip on GitHub is the third preview, [0.1.0-preview.3](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v0.1.0-preview.3) (2026-11-15). It is older than 1.0.0 (Japanese interface only), needs no installer, and is not code-signed (SmartScreen: **More info** → **Run anyway**). There is no 1.0.0 zip on GitHub Releases yet. What changed since that preview is in [docs/release/1.0.0.md](docs/release/1.0.0.md) (Japanese).
+Without the Store: [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) has a zip of 1.2.0. It needs no installer and is not code-signed (SmartScreen: **More info** → **Run anyway**).
 
-The Store version was updated to 1.2.0 on 2026-12-13 ([notes, Japanese](docs/release/1.2.0.md): jump labels and the optional cursor animation; [1.1.0 notes](docs/release/1.1.0.md): table views and optional Vim controls). A zip of each is on [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases).
+Release notes (Japanese): [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13.
 
-## What works in 1.0.0
+## What works in 1.2.0
 
 - **Huge files, at once.** A 1 GB / 12-million-row CSV shows its first screen immediately; the row index is built in the background. Delimiter, encoding (UTF-8, Shift_JIS, UTF-16, EUC-JP and others) and line endings are detected and can be changed from the palette, with a preview of the first rows. A reading you confirmed is remembered for that file.
 - **Your data stays as it is.** `00123` stays `00123`; dates, long numbers and exponents are never reinterpreted. On a normal save, rows unaffected by edits or row/column changes are written back byte for byte.
@@ -23,13 +23,15 @@ The Store version was updated to 1.2.0 on 2026-12-13 ([notes, Japanese](docs/rel
 - **Paste, cut and copy.** Paste a multi-cell range from Excel (rows and columns are added past the edge; one `Ctrl+Z` undoes it). Cut (`Ctrl+X`) empties the source when you paste. Copy goes out as TSV and as HTML marked as text, so leading zeros are less likely to be dropped by the receiving app.
 - **Find and replace.** `Ctrl+F` finds in the shown values and marks the matches (full-/half-width and case folded by default; 1 GB to the last row in about 1.6 s, in parallel). `Ctrl+H` replaces one by one, or all at once after showing the count and the terms — cells where only a part of the value changes are flagged — as one undo step. Select a column or a range of cells first to find and replace only there. `Alt+R` switches to regular expressions; `$1` keeps the original characters.
 - **Broken rows are visible.** Rows whose number of cells differs from the header are marked and counted in the status line; structural problems (wrong cell count, unclosed quotes and others) are listed and can be walked by kind, and `F8` / `Shift+F8` jumps to the next / previous one. Missing cells are drawn apart from empty cells.
+- **Sort and filter.** From the arrow in a column heading, or with a query in the palette (below). The file itself keeps its row order.
+- **Move fast.** Jump labels on the row numbers and column headings take you to any visible cell in two or three keys; optional Vim keys (below); an optional animation shows where the cursor went.
 - **Look.** Six interface languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish), frozen columns, column reordering, a resizable detail pane, sum and count of the selection, 125 colour themes, zoom, high contrast.
 
-Not yet: sorting, filtering, column statistics, column transforms, validation against rules, isolating broken rows, and a row-by-row before/after preview for replace-all. Interface text other than Japanese has not been checked by native speakers. Known bug: in the find box the caret overlaps the last Latin letter on Windows ([#819](https://github.com/hideyukiMORI/nene-ledger/issues/819)).
+Not yet: column statistics, validation against rules, isolating broken rows, and a row-by-row before/after preview for replace-all. Interface text other than Japanese has not been checked by native speakers.
 
 Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issues).
 
-## Sort and filter in a source build
+## Sort and filter
 
 Click the arrow at the right of a column heading. Choose ascending or descending text or number order, or select empty cells. To filter, type a value in the field and choose contains, exact match, numeric minimum or numeric maximum. Filters on different columns combine. Choosing a new sort keeps the filters.
 
@@ -48,11 +50,20 @@ Results appear directly in the table. Headers stay fixed and row numbers refer t
 
 Copy and search follow the displayed rows. Editing a cell keeps it in place until you run the query again. **Ctrl+S saves all rows in their underlying order**, including hidden rows. Clear the view before inserting, deleting or duplicating rows or columns, splitting or joining columns, editing raw records or pasting beyond the table.
 
-A query stops if estimated result storage exceeds 128 MiB or a record cannot be read in full. This feature is available in source builds after 1.0.0.
+A query stops if estimated result storage exceeds 128 MiB or a record cannot be read in full. Available since 1.1.0.
 
-## Optional Vim keys in a source build
+## Optional Vim keys
 
 Press **Ctrl+Shift+Space** to switch between standard editing and Vim keys. Try `10j`, `/Tokyo`, `n` and `:s/Tokyo/Edo/`. Press **F1**, type `vim` and press **Enter** for an offline reference. Select the first entry to practise on three sample rows without editing your file. See the [Vim guide (Japanese)](docs/VIM.md).
+
+## In a source build (after 1.2.0): columns from formulas
+
+Open the palette (**F1**), choose **New column from formula…** and type a formula such as `Total = ROUNDDOWN([Price]*[Qty]*110%, 0)`. The visible rows are previewed as you type, `[` lists the column names (**Tab** inserts the first), and **Enter** adds a column on the right. The results are written as plain values: the CSV stays a CSV, and the original columns are not touched. An empty cell is not treated as 0 (use `NZ([Col])`), and rows that cannot be calculated stay empty and are counted with the reason.
+
+- On a column made this way, the same command reopens its formula; **Enter** rewrites that column. **↑** recalls earlier formulas.
+- **Export formulas…** writes the names and formulas of those columns to a small text file (`name = formula`, one per line). **Import formulas…** on another table adds the same columns. Formulas are saved nowhere else.
+
+Not in a release yet. The decisions are in [ADR 0046](docs/adr/0046-formula-column.md) (Japanese).
 
 ## Where it is going
 
