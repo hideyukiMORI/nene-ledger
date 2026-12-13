@@ -30,6 +30,31 @@ impl Replacing for FileReplacing {
     type Location = Path;
 
     fn replace(&self, replacement: &Path, target: &Path) -> Result<(), ReplaceFailure> {
+        self.replace_waiting(replacement, target, std::thread::sleep)
+    }
+
+    fn check_links(&self, target: &Path) -> Result<(), ReplaceFailure> {
+        use std::os::windows::fs::OpenOptionsExt;
+        // 内容の読み書き権限は要求せず、属性を照会する間も他の読み書き・削除を妨げない。
+        let file = std::fs::OpenOptions::new()
+            .access_mode(0)
+            .open(target)
+            .map_err(|_open_error| ReplaceFailure::Other)?;
+        nene_ledger_application::replacing::check_link_count(links_of(&file)?)
+    }
+
+    fn free_space(&self, folder: &Path) -> Option<u64> {
+        free_bytes(&HSTRING::from(folder))
+    }
+}
+
+impl FileReplacing {
+    fn replace_waiting(
+        self,
+        replacement: &Path,
+        target: &Path,
+        mut pause: impl FnMut(Duration),
+    ) -> Result<(), ReplaceFailure> {
         let replaced = HSTRING::from(target);
         let replacing = HSTRING::from(replacement);
         let mut wait = FIRST_WAIT;
@@ -42,15 +67,32 @@ impl Replacing for FileReplacing {
             if failure != ReplaceFailure::Locked || attempt == RETRIES {
                 return Err(failure);
             }
-            std::thread::sleep(wait);
+            pause(wait);
+            self.check_links(target)?;
             wait = wait.saturating_mul(2);
             attempt = attempt.saturating_add(1);
         }
     }
+}
 
-    fn free_space(&self, folder: &Path) -> Option<u64> {
-        free_bytes(&HSTRING::from(folder))
-    }
+/// ハンドルが指すファイルのハードリンク数。
+#[expect(
+    unsafe_code,
+    reason = "RS-010: Win32 の GetFileInformationByHandle でリンク数を読む（ADR 0002 の 4・ADR 0025 の決定 5）"
+)]
+fn links_of(file: &std::fs::File) -> Result<u64, ReplaceFailure> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+    };
+
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: file は呼び出し中借用しているためハンドルは有効。info は書き込み可能な構造体で、
+    // 関数はポインターを保持しない。失敗時は出力を使わない。
+    unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &raw mut info) }
+        .map_err(|error| failure_of(error.code()))?;
+    Ok(u64::from(info.nNumberOfLinks))
 }
 
 /// フォルダ `folder` のあるボリュームの、今の利用者が使える空きのバイト数（割り当ての上限があればその内・SAVE-02・
@@ -133,6 +175,31 @@ mod tests {
             FileReplacing.free_space(&folder.join("no-such-folder")),
             None
         );
+    }
+
+    #[test]
+    fn a_hard_link_added_during_retry_prevents_replacement() {
+        let folder = folder("link-during-retry");
+        let target = folder.join("t.csv");
+        let replacement = folder.join("t.tmp");
+        let alias = folder.join("alias.csv");
+        fs::write(&target, b"old").unwrap();
+        fs::write(&replacement, b"new").unwrap();
+        let mut held = Some(
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&target)
+                .unwrap(),
+        );
+        let result = FileReplacing.replace_waiting(&replacement, &target, |_delay| {
+            drop(held.take());
+            fs::hard_link(&target, &alias).unwrap();
+        });
+        assert_eq!(result, Err(ReplaceFailure::HardLinked(2)));
+        assert_eq!(fs::read(&target).unwrap(), b"old");
+        assert_eq!(fs::read(&alias).unwrap(), b"old");
+        assert_eq!(fs::read(&replacement).unwrap(), b"new");
     }
 
     /// 掴まれていない原本は、一時ファイルの中身に置き換わり、一時ファイルは無くなる（ADR 0025 の決定 4）。

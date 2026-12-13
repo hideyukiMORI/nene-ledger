@@ -396,6 +396,9 @@ pub(crate) fn problem_of(failure: &SavingFailure, encoding: TextEncoding) -> Sav
                 ..
             },
         ) => SaveProblem::Interrupted,
+        SavingFailure::Save(SaveFailure::HardLinked(_) | SaveFailure::Replace {
+            failure: ReplaceFailure::HardLinked(_), ..
+        }) => SaveProblem::HardLinked,
         SavingFailure::Save(SaveFailure::Blocked(_) | SaveFailure::Replace { .. }) => {
             SaveProblem::Locked
         }
@@ -403,7 +406,6 @@ pub(crate) fn problem_of(failure: &SavingFailure, encoding: TextEncoding) -> Sav
             nene_ledger_store::encoding::first_unrepresentable(text, encoding)
                 .map_or(SaveProblem::Other, SaveProblem::Unrepresentable)
         }
-        SavingFailure::Save(SaveFailure::HardLinked(_)) => SaveProblem::HardLinked,
         SavingFailure::Save(SaveFailure::NoSpace { needed, free }) => SaveProblem::NoSpace {
             needed: *needed,
             free: *free,
@@ -801,6 +803,90 @@ mod tests {
         assert!(!target.exists());
         drop(bytes);
         drop(reader);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn hard_link_before_retry_preserves_the_temporary_file() {
+        let path = fixture("linked-retry.csv", b"old");
+        let temporary = fixture("linked-retry.tmp", b"new");
+        let alias = path.with_extension("alias");
+        std::fs::hard_link(&path, &alias).unwrap();
+        #[cfg(windows)]
+        let replacing = nene_ledger_adapters_windows::file_replacing::FileReplacing;
+        #[cfg(not(windows))]
+        let replacing = nene_ledger_store::rename_replacing::RenameReplacing;
+        let failure =
+            nene_ledger_store::saving::retry_replace(&replacing, temporary.clone(), &path)
+                .unwrap_err();
+        assert_eq!(
+            failure,
+            SaveFailure::Replace {
+                failure: ReplaceFailure::HardLinked(2),
+                temporary: temporary.clone()
+            }
+        );
+        assert_eq!(
+            problem_of(&SavingFailure::Save(failure), TextEncoding::Utf8),
+            SaveProblem::HardLinked
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"old");
+        assert_eq!(std::fs::read(&alias).unwrap(), b"old");
+        assert_eq!(std::fs::read(&temporary).unwrap(), b"new");
+        std::fs::remove_file(alias).unwrap();
+        nene_ledger_store::saving::retry_replace(&replacing, temporary, &path).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn hard_link_before_writing_preserves_both_names() {
+        let original = b"id,name\r\n1,Tokyo\r\n";
+        let path = fixture("linked-before.csv", original);
+        let link = path.with_extension("alias");
+        std::fs::hard_link(&path, &link).unwrap();
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(1), ColumnId::Source(1), text("Kyoto"));
+        let result = save_edited(&path, &edits);
+        assert!(matches!(
+            result,
+            Err(SavingFailure::Save(SaveFailure::HardLinked(2)))
+        ));
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(std::fs::read(&link).unwrap(), original);
+        std::fs::remove_file(link).unwrap();
+        save_edited(&path, &edits).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"id,name\r\n1,Kyoto\r\n");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn hard_link_added_while_writing_preserves_both_names() {
+        let original = b"a,b\r\n";
+        let path = fixture("linked-during.csv", original);
+        let link = path.with_extension("alias");
+        let expected = SaveTarget::Existing(nene_ledger_store::stamping::stamp_of(&path).unwrap());
+        let mut bytes = ScanBytes::new(nene_ledger_scan::source::Source::open(&path).unwrap());
+        #[cfg(windows)]
+        let replacing = nene_ledger_adapters_windows::file_replacing::FileReplacing;
+        #[cfg(not(windows))]
+        let replacing = nene_ledger_store::rename_replacing::RenameReplacing;
+        let result = nene_ledger_store::saving::save_streamed(
+            &path,
+            (TextEncoding::Utf8, expected),
+            (&mut bytes, &replacing),
+            |sink| {
+                sink.text("new");
+                std::fs::hard_link(&path, &link)
+                    .map_err(|error| SaveFailure::Write(error.kind()))?;
+                Ok(())
+            },
+        );
+        assert_eq!(result, Err(SaveFailure::HardLinked(2)));
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(std::fs::read(&link).unwrap(), original);
+        drop(bytes);
+        std::fs::remove_file(link).unwrap();
         std::fs::remove_file(path).unwrap();
     }
 

@@ -17,7 +17,7 @@ use nene_ledger_core::text_encoding::TextEncoding;
 use crate::encoding::encoded;
 use crate::file_sink::FileSink;
 use crate::save_failure::SaveFailure;
-use crate::stamping::stamp_of;
+use crate::stamping::{stamp_of, stamp_of_metadata};
 use crate::temporary_file::create_beside;
 
 /// 保存の計画 `plan`（書き換えた文字列は原本の文字コード `encoding` で書く）を、`target` と同じフォルダの一時ファイルに書き、同期してから `replacing` で置き換える。
@@ -101,9 +101,7 @@ where
     };
     let target =
         std::fs::canonicalize(target).map_err(|error| SaveFailure::Target(error.kind()))?;
-    let metadata = std::fs::metadata(&target).map_err(|error| SaveFailure::Target(error.kind()))?;
-    unchanged_since(&target, opened)?;
-    refuse_hard_links(&metadata)?;
+    let metadata = checked_target(&target, opened, replacing)?;
     // Unix では、開いているほかのプロセスがあっても `rename` で置き換えられる（確かめることは無い）。
     #[cfg(windows)]
     crate::lock_probe::probe(&target).map_err(SaveFailure::Blocked)?;
@@ -123,7 +121,7 @@ where
     }
     let written = written_stamp(&temporary)?;
     keep_permissions(&temporary, &metadata);
-    check_before_replace(&temporary, (&target, expected), stopped)?;
+    check_before_replace(&temporary, (&target, expected), replacing, stopped)?;
     replace_with(replacing, temporary, &target)?;
     Ok(written)
 }
@@ -170,7 +168,12 @@ where
         return Err(failure);
     }
     let written = written_stamp(&temporary)?;
-    check_before_replace(&temporary, (&created, SaveTarget::Absent), stopped)?;
+    check_before_replace(
+        &temporary,
+        (&created, SaveTarget::Absent),
+        replacing,
+        stopped,
+    )?;
     std::fs::rename(&temporary, &created).map_err(|_error| SaveFailure::Replace {
         failure: ReplaceFailure::Other,
         temporary,
@@ -180,13 +183,14 @@ where
 }
 
 /// 別名保存の原本を調べている間にも保存先は変わり得る。保存先の確認を最後に行う。
-fn check_before_replace(
+fn check_before_replace<R: Replacing<Location = Path>>(
     temporary: &Path,
     (target, expected): (&Path, SaveTarget),
+    replacing: &R,
     stopped: &dyn Fn() -> bool,
 ) -> Result<(), SaveFailure> {
     let checked = match expected {
-        SaveTarget::Existing(opened) => unchanged_since(target, opened),
+        SaveTarget::Existing(opened) => checked_target(target, opened, replacing).map(drop),
         SaveTarget::Absent => still_absent(target),
     };
     checked
@@ -267,6 +271,12 @@ pub fn retry_replace<R: Replacing<Location = Path>>(
     temporary: PathBuf,
     target: &Path,
 ) -> Result<(), SaveFailure> {
+    let checked = std::fs::metadata(target)
+        .map_err(|_metadata_error| ReplaceFailure::Other)
+        .and_then(|metadata| check_links(&metadata, target, replacing));
+    if let Err(failure) = checked {
+        return Err(SaveFailure::Replace { failure, temporary });
+    }
     replace_with(replacing, temporary, target)
 }
 
@@ -286,34 +296,39 @@ fn replace_with<R: Replacing<Location = Path>>(
 }
 
 /// 原本が、開く前に取った印 `opened` のままか（書く前と置き換えの直前に確かめる・FILE-01）。
-fn unchanged_since(target: &Path, opened: FileStamp) -> Result<(), SaveFailure> {
-    let now = stamp_of(target).map_err(SaveFailure::Target)?;
-    if now == opened {
-        Ok(())
-    } else {
-        Err(SaveFailure::ChangedOutside)
+fn checked_target<R: Replacing<Location = Path>>(
+    target: &Path,
+    opened: FileStamp,
+    replacing: &R,
+) -> Result<std::fs::Metadata, SaveFailure> {
+    let metadata = std::fs::metadata(target).map_err(|error| SaveFailure::Target(error.kind()))?;
+    if stamp_of_metadata(&metadata) != opened {
+        return Err(SaveFailure::ChangedOutside);
     }
+    check_links(&metadata, target, replacing).map_err(link_failure)?;
+    Ok(metadata)
 }
 
-/// ハードリンクのあるファイル（リンクの数が 2 以上）を拒む（施主の判断 2）。
-fn refuse_hard_links(metadata: &std::fs::Metadata) -> Result<(), SaveFailure> {
-    let links = hard_links(metadata);
-    if links > 1 {
-        return Err(SaveFailure::HardLinked(links));
+/// リンクを追加しても大きさや更新日時は変わらない。書き始めと置き換え・再試行の直前に数える。
+fn check_links<R: Replacing<Location = Path>>(
+    metadata: &std::fs::Metadata,
+    target: &Path,
+    replacing: &R,
+) -> Result<(), ReplaceFailure> {
+    #[cfg(unix)]
+    nene_ledger_application::replacing::check_link_count(std::os::unix::fs::MetadataExt::nlink(
+        metadata,
+    ))?;
+    #[cfg(not(unix))]
+    let _: &std::fs::Metadata = metadata;
+    replacing.check_links(target)
+}
+
+fn link_failure(failure: ReplaceFailure) -> SaveFailure {
+    if let ReplaceFailure::HardLinked(links) = failure {
+        return SaveFailure::HardLinked(links);
     }
-    Ok(())
-}
-
-/// リンクの数（Unix）。
-#[cfg(unix)]
-fn hard_links(metadata: &std::fs::Metadata) -> u64 {
-    std::os::unix::fs::MetadataExt::nlink(metadata)
-}
-
-/// リンクの数。🔴 Windows の数え方（`GetFileInformationByHandle`）はまだ無い。1 とみなす（実機の確かめと合わせて足す）。
-#[cfg(not(unix))]
-fn hard_links(_metadata: &std::fs::Metadata) -> u64 {
-    1
+    SaveFailure::Blocked(failure)
 }
 
 /// 計画の文字列が、すべて文字コード `encoding` で表せるか（書き始める前に止める・SAVE-04）。
