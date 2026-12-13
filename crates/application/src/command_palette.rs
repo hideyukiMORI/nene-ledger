@@ -1172,6 +1172,18 @@ impl CommandPalette {
         self.preedit.as_ref()
     }
 
+    /// Tab でそのまま末尾に足せる部分。関数名だけは英字の大小を区別しない。
+    pub(crate) fn formula_ghost(&self) -> Option<&str> {
+        if self.preedit.is_some() || self.whole_selected || self.query.is_empty() {
+            return None;
+        }
+        let (completed, _) = self.completion.as_ref()?;
+        let (prefix, suffix) = completed.split_at_checked(self.query.len())?;
+        let extends = prefix == self.query
+            || (completed.ends_with('(') && prefix.eq_ignore_ascii_case(&self.query));
+        (extends && !suffix.is_empty()).then_some(suffix)
+    }
+
     /// 候補窓の基準となる入力位置。描画と同じ欄・字の送り・省略を使う。
     #[must_use]
     pub fn input_area(
@@ -2513,6 +2525,23 @@ mod tests {
             palette.handle(Intent::Confirm, 0),
             PaletteOutcome::Columns(ColumnTask::Join)
         );
+    }
+
+    #[test]
+    fn formula_ghost_never_suggests_a_replacement_as_an_append() {
+        let mut palette = CommandPalette::open();
+        for (typed, completed, expected) in [
+            ("[単", "[単価]", Some("価]")),
+            ("[価", "[単価]", None),
+            ("[a", "[A1]", None),
+            ("ro", "ROUND(", Some("UND(")),
+            ("ＲＯ", "ROUND(", None),
+        ] {
+            palette.enter_formula(FormulaPlace::Right, Vec::new(), typed);
+            palette.completion = Some((String::from(completed), 1));
+            assert_eq!(palette.formula_ghost(), expected);
+            assert_eq!(palette.query(), typed);
+        }
     }
 
     /// 操作の一覧の「式で列を作る…」は式の段を開かせ、Tab では仕事が替わらず、Enter で打った式を渡す（ADR 0046）。
