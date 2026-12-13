@@ -64,8 +64,8 @@ pub struct CommandPalette {
     recent: Vec<CommandId>,
     /// 式で列を作る段で ↑ ↓ が呼び戻す式の履歴（ADR 0046 の補足）。
     formulas: FormulaRecall,
-    /// 式の段で列の名前を打っている途中の、Tab で欄に入れる式（合成ルートが、打つたびに表から作る）。
-    completion: Option<String>,
+    /// 式の段の Tab で欄に入れる式と候補の総数（合成ルートが、打つたびに表から作る）。
+    completion: Option<(String, usize)>,
     /// 表示言語（ADR 0011）。文言と、文言の幅で決まる当たり判定に使う。作ったばかりのパレットは日本語。
     language: Language,
     /// 検索と置換で照らす列の名札（「範囲: 販売価格」・列を選んで開いたとき・GitHub Issue #411）。
@@ -608,6 +608,10 @@ impl CommandPalette {
     /// 選んでいる候補の番目（候補の数に収める）。
     #[must_use]
     pub fn selected(&self) -> usize {
+        // 補完する列は見本の先頭に置いている。狭い窓でも Tab の案内を見せる。
+        if self.completion.is_some() {
+            return 0;
+        }
         let items = self.items();
         let index = self.selected.min(items.len().saturating_sub(1));
         // 見出しは選べない。見出しを指していれば、その下の最初の候補（GitHub Issue #420）。
@@ -742,7 +746,7 @@ impl CommandPalette {
                 })
             }),
             PaletteMode::Export { format } => self.export_intent(intent, format),
-            // 式で列を作る段の ↑ ↓ は、前に打った式を欄に呼び戻す。
+            // 式の段の ↑ ↓ は列候補を選び、候補がなければ履歴を呼び戻す。
             PaletteMode::Columns {
                 task: ColumnTask::Formula(_),
             } if matches!(intent, Intent::Move { .. }) => self.recalled(intent),
@@ -936,11 +940,21 @@ impl CommandPalette {
         self.query.push_str(text);
     }
 
-    /// 式で列を作る段の ↑（古い式）と ↓（新しい式・いちばん下は呼び戻す前に打っていた文字列）。ほかの動きは受けない。
+    /// 式の段の ↑ ↓ は候補があれば列を選び、なければ式の履歴をたどる。
     fn recalled(&mut self, intent: Intent) -> Option<PaletteOutcome> {
         let Intent::Move { step, .. } = intent else {
             return None;
         };
+        if let Some((_, count)) = &self.completion {
+            self.selected = if step == CursorStep::Up {
+                self.selected.saturating_sub(1)
+            } else if step == CursorStep::Down {
+                self.selected.saturating_add(1).min(count.saturating_sub(1))
+            } else {
+                return None;
+            };
+            return Some(PaletteOutcome::Stay);
+        }
         let text = if step == CursorStep::Up {
             self.formulas.older(&self.query).map(String::from)
         } else if step == CursorStep::Down {
@@ -957,7 +971,8 @@ impl CommandPalette {
     /// 段の Tab。式の段で列の名前を打っている途中なら、いちばん上の候補を欄に入れる。ほかは、分け方の種類（式なら
     /// 書く先）を替える。
     fn column_tab(&mut self, task: ColumnTask) -> PaletteOutcome {
-        if let Some(text) = self.completion.take() {
+        if let Some((text, _)) = self.completion.take() {
+            self.selected = 0;
             self.query = text;
         } else {
             self.mode = PaletteMode::Columns {
@@ -967,9 +982,15 @@ impl CommandPalette {
         PaletteOutcome::Stay
     }
 
-    /// 式の段の Tab で欄に入れる式を替える（列の名前を打っている途中でなければ `None`）。
-    pub fn set_completion(&mut self, text: Option<String>) {
-        self.completion = text;
+    /// 選んだ列の案内と Tab の補完を一緒に更新する。入力が変わると `after_input` が先頭に戻す。
+    pub fn sync_formula(
+        &mut self,
+        document: &crate::document::Document,
+        place: FormulaPlace,
+        limit: usize,
+    ) {
+        (self.preview, self.completion) =
+            document.formula_preview((&self.query, place), limit, self.selected);
     }
 
     /// 列の分割の段の見本の行を替える（合成ルートが、打つたびに見えている行から作る・ADR 0037 の決定 2）。
@@ -2543,7 +2564,7 @@ mod tests {
     fn tab_takes_the_column_candidate_before_turning_the_place() {
         let mut palette = CommandPalette::open();
         palette.enter_formula(FormulaPlace::Rewrite, Vec::new(), "[a");
-        palette.set_completion(Some(String::from("[abc]")));
+        palette.completion = Some((String::from("[abc]"), 1));
         palette.handle(Intent::Advance(CursorStep::Right), 0);
         assert_eq!(palette.query(), "[abc]");
         assert_eq!(

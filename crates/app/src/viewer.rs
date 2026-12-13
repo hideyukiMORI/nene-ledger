@@ -1900,10 +1900,9 @@ impl Viewer {
                 .map(|splitter| self.document.split_preview(&splitter, PREVIEW_ROWS))
                 .unwrap_or_default(),
             ColumnTask::Formula(place) => {
-                let completion = self.document.formula_completion((typed, place));
-                let lines = self.document.formula_preview((typed, place), PREVIEW_ROWS);
-                open.state_mut().set_completion(completion);
-                lines
+                open.state_mut()
+                    .sync_formula(&self.document, place, PREVIEW_ROWS);
+                return;
             }
             ColumnTask::Join => return,
         };

@@ -4661,23 +4661,37 @@ impl Document {
         fault.is_none()
     }
 
-    /// 打った式 `text` の、段の見本の行（ADR 0046 の決定 1）。読めない式は、位置と理由の 1 行。読めれば、見えている行の
-    /// 「読んだ列の値 → 結果」を多くて `limit` 行。見えている行に、結果が空になる行か `%` を読み替えた行があれば、その数を
-    /// 先頭の行（理由ごとの数と、`%` の数で 1 行ずつ）に出す。書く値と同じ評価（`Formula::evaluate`）を通る。空の式なら空。
-    #[must_use]
-    pub fn formula_preview(
+    /// 式の段に出す行と、Tab で入れる式・候補の総数。案内と補完には同じ候補を使う（ADR 0046）。
+    pub(crate) fn formula_preview(
         &self,
         (text, place): (&str, FormulaPlace),
         limit: usize,
-    ) -> Vec<String> {
+        selected: usize,
+    ) -> (Vec<String>, Option<(String, usize)>) {
         if text.trim().is_empty() {
-            return Vec::new();
+            return (Vec::new(), None);
         }
         let (headers, skip) = self.formula_columns(place);
-        if let Some((_, found)) = open_candidates(text, &headers) {
-            return self.candidate_lines(&found, &headers, limit);
+        if let Some((start, mut found)) = open_candidates(text, &headers) {
+            let last = found.len().saturating_sub(1);
+            found.rotate_left(selected.min(last));
+            let completion = found.first().and_then(|&index| {
+                let reference = column_reference(index, &headers);
+                Some((format!("{}{reference}]", text.get(..start)?), found.len()))
+            });
+            return (self.candidate_lines(&found, &headers, limit), completion);
         }
-        let formula = match self.named_formula(text, &headers) {
+        (self.formula_lines(text, (&headers, skip), limit), None)
+    }
+
+    /// 式の誤り、または見えている行の評価結果を件数とともに返す。
+    fn formula_lines(
+        &self,
+        text: &str,
+        (headers, skip): (&[String], Option<usize>),
+        limit: usize,
+    ) -> Vec<String> {
+        let formula = match self.named_formula(text, headers) {
             Ok((_, formula)) => formula,
             Err(line) => return Vec::from([line]),
         };
@@ -4723,16 +4737,6 @@ impl Document {
                 let moved = FormulaError::new(error.at().saturating_add(before), error.fault());
                 self.formula_fault(moved)
             })
-    }
-
-    /// 打ちかけの式 `text` の終わりが列の名前の途中なら、いちばん上の候補を入れて `]` を閉じた式（段の Tab で欄に入れる・
-    /// ADR 0046 の補足 1）。途中でないか、当たる列が無ければ `None`。
-    #[must_use]
-    pub fn formula_completion(&self, (text, place): (&str, FormulaPlace)) -> Option<String> {
-        let (headers, _) = self.formula_columns(place);
-        let (start, found) = open_candidates(text, &headers)?;
-        let reference = column_reference(*found.first()?, &headers);
-        Some(format!("{}{reference}]", text.get(..start)?))
     }
 
     /// 列の候補 `found`（列の番号）の、段の見本の所に出す行（多くて `limit` 行）。いちばん上は「Tab で [単価] を入れる」。
@@ -14496,7 +14500,9 @@ mod tests {
     #[test]
     fn the_formula_preview_shows_what_will_be_written() {
         let (mut document, rows) = sales();
-        let preview = document.formula_preview(("[単価]*[数量]", FormulaPlace::Right), 6);
+        let preview = document
+            .formula_preview(("[単価]*[数量]", FormulaPlace::Right), 6, 0)
+            .0;
         assert_eq!(
             preview,
             [
@@ -14510,17 +14516,21 @@ mod tests {
         // 見本の行の数は上限まで。数の行は、その上に 1 行ずつ足す。空の式には見本が無い。
         assert_eq!(
             document
-                .formula_preview(("[#1]", FormulaPlace::Right), 2)
+                .formula_preview(("[#1]", FormulaPlace::Right), 2, 0)
+                .0
                 .len(),
             2
         );
         assert!(
             document
-                .formula_preview(("  ", FormulaPlace::Right), 6)
+                .formula_preview(("  ", FormulaPlace::Right), 6, 0)
+                .0
                 .is_empty()
         );
         assert_eq!(
-            document.formula_preview(("[単価]*[税率]", FormulaPlace::Right), 1),
+            document
+                .formula_preview(("[単価]*[税率]", FormulaPlace::Right), 1, 0)
+                .0,
             [
                 "結果が空 3 行（空のセル 2 · 数として読めない値 1）",
                 "% を数に読み替えた 1 行",
@@ -14563,11 +14573,15 @@ mod tests {
     fn an_unreadable_formula_adds_nothing_and_says_where() {
         let (mut document, rows) = sales();
         assert_eq!(
-            document.formula_preview(("[単価]^2", FormulaPlace::Right), 6),
+            document
+                .formula_preview(("[単価]^2", FormulaPlace::Right), 6, 0)
+                .0,
             ["5 文字目: ^（累乗）は使えません"]
         );
         assert_eq!(
-            document.formula_preview(("[金額]*2", FormulaPlace::Right), 6),
+            document
+                .formula_preview(("[金額]*2", FormulaPlace::Right), 6, 0)
+                .0,
             ["1 文字目: その名前の列がありません（[#3] のように番号でも指せます）"]
         );
         assert!(!document.reads_formula("[単価]^2", FormulaPlace::Right));
@@ -14644,7 +14658,10 @@ mod tests {
         );
         let taken = ["その名前の列は既にあります（別の名前にしてください）"];
         let beside = FormulaPlace::Beside;
-        assert_eq!(document.formula_preview(("品名 = 1", beside), 3), taken);
+        assert_eq!(
+            document.formula_preview(("品名 = 1", beside), 3, 0).0,
+            taken
+        );
         assert!(!document.reads_formula("金額 = 1", beside));
         assert_eq!(
             document.formula_column(0, (&rows, &[]), "金額 = 1"),
@@ -14652,7 +14669,7 @@ mod tests {
         );
         assert_eq!(document.widths.columns().len(), 5);
         assert_eq!(
-            document.formula_preview(("x = 1+", beside), 3),
+            document.formula_preview(("x = 1+", beside), 3, 0).0,
             ["7 文字目: ここには置けない字か、式が途中で終わっています"]
         );
         document.formula_rewrite(0, (&rows, &[]), "税込 = [単価]*2");
@@ -14749,6 +14766,51 @@ mod tests {
         assert_eq!(written_in(&document, 2, 2).get(1), Some(&Some("3601")));
     }
 
+    #[test]
+    fn formula_candidates_take_priority_over_history_and_reset_after_input() {
+        use crate::command_palette::CommandPalette;
+
+        let (document, _) = sales();
+        let mut palette = CommandPalette::open();
+        let place = FormulaPlace::Right;
+        palette.enter_formula(place, Vec::from([String::from("42")]), "[");
+        palette.sync_formula(&document, place, 2);
+        let up = moving(CursorStep::Up);
+        let down = moving(CursorStep::Down);
+        for (key, name) in [
+            (up, "品名"),
+            (down, "単価"),
+            (down, "数量"),
+            (down, "税率"),
+            (down, "税率"),
+            (up, "数量"),
+        ] {
+            palette.handle(key, 0);
+            palette.sync_formula(&document, place, 2);
+            assert_eq!(palette.query(), "[");
+            assert_eq!(palette.selected(), 0);
+            assert_eq!(
+                palette.preview()[0],
+                alloc::format!("Tab で [{name}] を入れる")
+            );
+        }
+        palette.insert_text("単");
+        palette.sync_formula(&document, place, 2);
+        assert_eq!(palette.preview()[0], "Tab で [単価] を入れる");
+        palette.handle(Intent::Erase, 0);
+        palette.sync_formula(&document, place, 2);
+        assert_eq!(palette.preview()[0], "Tab で [品名] を入れる");
+        palette.handle(down, 0);
+        palette.sync_formula(&document, place, 2);
+        palette.handle(Intent::Advance(CursorStep::Right), 0);
+        palette.sync_formula(&document, place, 2);
+        assert_eq!(palette.query(), "[単価]");
+        palette.handle(up, 0);
+        assert_eq!(palette.query(), "42");
+        palette.handle(down, 0);
+        assert_eq!(palette.query(), "[単価]");
+    }
+
     /// 列の名前を打っている途中は、見本の所に列の候補が出て、いちばん上の候補を入れた式が返る。書き直すときは、その列を
     /// 候補に出さない（ADR 0046 の補足 1）。
     #[test]
@@ -14756,32 +14818,38 @@ mod tests {
         let (mut document, rows) = sales();
         let right = FormulaPlace::Right;
         assert_eq!(
-            document.formula_preview(("[単価]*[", right), 3),
+            document.formula_preview(("[単価]*[", right), 3, 0).0,
             ["Tab で [品名] を入れる", "[単価]", "[数量]"]
         );
         assert_eq!(
-            document.formula_preview(("[単価]*[数", right), 6),
+            document.formula_preview(("[単価]*[数", right), 6, 0).0,
             ["Tab で [数量] を入れる"]
         );
         assert_eq!(
             document
-                .formula_completion(("[単価]*[数", right))
+                .formula_preview(("[単価]*[数", right), 6, 0)
+                .1
+                .map(|(text, _)| text)
                 .as_deref(),
             Some("[単価]*[数量]")
         );
         assert_eq!(
-            document.formula_preview(("[金", right), 6),
+            document.formula_preview(("[金", right), 6, 0).0,
             ["その名前の列がありません（[#3] のように番号でも指せます）"]
         );
-        assert_eq!(document.formula_completion(("[金", right)), None);
-        assert_eq!(document.formula_completion(("[単価]*2", right)), None);
+        assert_eq!(document.formula_preview(("[金", right), 6, 0).1, None);
+        assert_eq!(document.formula_preview(("[単価]*2", right), 6, 0).1, None);
         document.formula_column(0, (&rows, &[]), "[単価]*2");
         assert_eq!(
-            document.formula_preview(("[計", FormulaPlace::Beside), 6),
+            document
+                .formula_preview(("[計", FormulaPlace::Beside), 6, 0)
+                .0,
             ["Tab で [計算1] を入れる"]
         );
         assert_eq!(
-            document.formula_completion(("[計", FormulaPlace::Rewrite)),
+            document
+                .formula_preview(("[計", FormulaPlace::Rewrite), 6, 0)
+                .1,
             None
         );
     }
