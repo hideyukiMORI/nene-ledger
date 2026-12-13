@@ -4666,6 +4666,23 @@ impl Document {
         fault.is_none()
     }
 
+    /// 見出しを押して列を式に入れる。書き直す列自身なら式を保ち、見出し以外なら受けない。
+    pub(crate) fn formula_header(
+        &self,
+        (text, place): (&str, FormulaPlace),
+        at: PixelPoint,
+        window: WindowView,
+    ) -> Option<String> {
+        let (_, display) = self.header_cell_at(at, window)?;
+        let column = self.source_column(display);
+        let (headers, skip) = self.formula_columns(place);
+        if skip == Some(column) {
+            return Some(String::from(text));
+        }
+        let index = column.saturating_sub(usize::from(skip.is_some_and(|i| i < column)));
+        insert_reference(text, open_column(text), index, &headers)
+    }
+
     /// 式の段に出す行と、Tab で入れる式・候補の総数。案内と補完には同じ候補を使う（ADR 0046）。
     pub(crate) fn formula_preview(
         &self,
@@ -4681,8 +4698,8 @@ impl Document {
             let last = found.len().saturating_sub(1);
             found.rotate_left(selected.min(last));
             let completion = found.first().and_then(|&index| {
-                let reference = column_reference(index, &headers);
-                Some((format!("{}{reference}]", text.get(..start)?), found.len()))
+                let completed = insert_reference(text, Some(start), index, &headers)?;
+                Some((completed, found.len()))
             });
             return (self.candidate_lines(&found, &headers, limit), completion);
         }
@@ -9255,6 +9272,21 @@ fn without<T>(mut items: Vec<T>, skip: Option<usize>) -> Vec<T> {
         items.remove(index);
     }
     items
+}
+
+/// Tab と見出しのクリックで同じ列参照を入れる。開いた括弧があれば打ちかけの名前を置き換える。
+fn insert_reference(
+    text: &str,
+    start: Option<usize>,
+    index: usize,
+    headers: &[String],
+) -> Option<String> {
+    headers.get(index)?;
+    let reference = column_reference(index, headers);
+    match start {
+        Some(start) => Some(format!("{}{reference}]", text.get(..start)?)),
+        None => Some(format!("{text}[{reference}]")),
+    }
 }
 
 /// 打ちかけの式 `text` の終わりが列の名前の途中なら、その `[` の次の位置と、当たる列（`headers` の番号）。
@@ -14769,6 +14801,46 @@ mod tests {
         assert!(document.reads_formula("[計算1]*2", FormulaPlace::Beside));
         document.formula_rewrite(0, (&rows, &[]), "[単価]^2");
         assert_eq!(written_in(&document, 2, 2).get(1), Some(&Some("3601")));
+    }
+
+    #[test]
+    fn formula_header_uses_visible_order_and_completes_open_brackets() {
+        let mut document = three();
+        document.apply(Intent::MoveColumns(ColumnShift::Right), normal());
+        let at = inside_cell(&document, 0, 0);
+        for (input, expected) in [("2*", "2*[b]"), ("2*[a", "2*[b]"), ("［", "［b]")] {
+            assert_eq!(
+                document
+                    .formula_header((input, FormulaPlace::Right), at, normal())
+                    .as_deref(),
+                Some(expected)
+            );
+        }
+        assert_eq!(
+            document.formula_header(
+                ("", FormulaPlace::Right),
+                inside_cell(&document, 1, 0),
+                normal()
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn formula_header_renumbers_duplicates_after_the_rewritten_column() {
+        let rows = table(&[&["a", "b", "b"], &["1", "2", "3"]]);
+        let document = closed(Document::open(
+            String::from("t"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            rows,
+        ));
+        let clicked = |place, column| {
+            document.formula_header(("1+", place), inside_cell(&document, 0, column), normal())
+        };
+        assert_eq!(clicked(FormulaPlace::Right, 2).as_deref(), Some("1+[#3]"));
+        assert_eq!(clicked(FormulaPlace::Rewrite, 2).as_deref(), Some("1+[#2]"));
+        assert_eq!(clicked(FormulaPlace::Rewrite, 0).as_deref(), Some("1+"));
     }
 
     #[test]

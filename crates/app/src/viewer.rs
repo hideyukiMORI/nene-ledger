@@ -1661,7 +1661,7 @@ impl Viewer {
         open.state_mut().set_language(language);
         let before = open.state().find_options();
         let menu = open.state().choosing_column_query();
-        let outcome = palette_outcome(open, intent, view, current);
+        let outcome = palette_outcome(open, intent, (view, current), &self.document);
         if menu
             && (open.state().querying()
                 || (open.state().loading_column().is_some()
@@ -2758,8 +2758,8 @@ fn rebuilt(
 fn palette_outcome(
     open: &mut OpenPalette,
     intent: Intent,
-    view: WindowView,
-    current: usize,
+    (view, current): (WindowView, usize),
+    document: &Document,
 ) -> PaletteOutcome {
     let state = open.state_mut();
     if let Intent::Point { at, .. } = intent {
@@ -2774,8 +2774,10 @@ fn palette_outcome(
         match layout.item_at(at) {
             Some(index) => state.click(index, current),
             None if layout.contains(at) => PaletteOutcome::Stay,
-            // パレットの外のクリックは Esc と同じ（試した配色も戻す）。
-            None => state.handle(Intent::Cancel, current),
+            // 式の列を入れる見出しを除き、外のクリックは Esc と同じ。
+            None => state
+                .click_formula_header(document, at, view)
+                .unwrap_or_else(|| state.handle(Intent::Cancel, current)),
         }
     } else {
         state.handle(intent, current)
@@ -4130,6 +4132,26 @@ mod tests {
         assert!(!viewer.document.has_unsaved());
         drop(viewer);
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn formula_header_click_keeps_the_palette_open_but_a_body_click_closes_it() {
+        let path = fixture("formula-header", b"id,name\n1,Tokyo\n");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.open_columns(ColumnTask::Formula(FormulaPlace::Right));
+        let point = |y| Intent::Point {
+            at: PixelPoint::new(47, y),
+            mode: SelectionMode::Collapse,
+        };
+        viewer.intent(point(35), window());
+        viewer.intent(Intent::Release, window());
+        assert_eq!(viewer.palette.as_ref().unwrap().state().query(), "[id]");
+        viewer.intent(point(100), window());
+        assert!(viewer.palette.is_none());
+        drop(viewer);
         std::fs::remove_file(path).unwrap();
     }
 
