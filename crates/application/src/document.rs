@@ -150,7 +150,9 @@ use nene_ledger_core::display_width::display_columns;
 use nene_ledger_core::draw_command::DrawCommand;
 use nene_ledger_core::find_query::FindQuery;
 use nene_ledger_core::formula::Formula;
+use nene_ledger_core::formula_complete::{column_candidates, column_reference, open_column};
 use nene_ledger_core::formula_error::FormulaError;
+use nene_ledger_core::formula_fault::FormulaFault;
 use nene_ledger_core::formula_outcome::FormulaOutcome;
 use nene_ledger_core::frame::Frame;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
@@ -4662,6 +4664,9 @@ impl Document {
             return Vec::new();
         }
         let (headers, skip) = self.formula_columns(place);
+        if let Some((_, found)) = open_candidates(text, &headers) {
+            return self.candidate_lines(&found, &headers, limit);
+        }
         let formula = match Formula::parse(text, &headers) {
             Ok(formula) => formula,
             Err(error) => return Vec::from([self.formula_fault(error)]),
@@ -4686,6 +4691,43 @@ impl Document {
         formula_counts(self.language, tally)
             .into_iter()
             .chain(lines.into_iter().take(limit))
+            .collect()
+    }
+
+    /// 打ちかけの式 `text` の終わりが列の名前の途中なら、いちばん上の候補を入れて `]` を閉じた式（段の Tab で欄に入れる・
+    /// ADR 0046 の補足 1）。途中でないか、当たる列が無ければ `None`。
+    #[must_use]
+    pub fn formula_completion(&self, (text, place): (&str, FormulaPlace)) -> Option<String> {
+        let (headers, _) = self.formula_columns(place);
+        let (start, found) = open_candidates(text, &headers)?;
+        let reference = column_reference(*found.first()?, &headers);
+        Some(format!("{}{reference}]", text.get(..start)?))
+    }
+
+    /// 列の候補 `found`（列の番号）の、段の見本の所に出す行（多くて `limit` 行）。いちばん上は「Tab で [単価] を入れる」。
+    /// 番号で入れる列（名前が無い・同じ名前がある）には、名前を添える。当たる列が無ければ、その理由の 1 行。
+    fn candidate_lines(&self, found: &[usize], headers: &[String], limit: usize) -> Vec<String> {
+        let shown = |&index: &usize| {
+            let reference = column_reference(index, headers);
+            let name = headers.get(index).map_or("", String::as_str);
+            if reference.starts_with('#') && !name.is_empty() {
+                format!("[{reference}] {name}")
+            } else {
+                format!("[{reference}]")
+            }
+        };
+        let Some(first) = found.first() else {
+            let word = Word::Palette(PaletteWord::Fault(FormulaFault::UnknownColumn));
+            return Vec::from([String::from(wording::text(self.language, word))]);
+        };
+        let head = wording::fill(
+            self.language,
+            Word::Palette(PaletteWord::Formula(PaletteFormulaWord::Complete)),
+            &[&shown(first)],
+        );
+        core::iter::once(head)
+            .chain(found.iter().skip(1).map(shown))
+            .take(limit)
             .collect()
     }
 
@@ -9013,6 +9055,12 @@ fn without<T>(mut items: Vec<T>, skip: Option<usize>) -> Vec<T> {
         items.remove(index);
     }
     items
+}
+
+/// 打ちかけの式 `text` の終わりが列の名前の途中なら、その `[` の次の位置と、当たる列（`headers` の番号）。
+fn open_candidates(text: &str, headers: &[String]) -> Option<(usize, Vec<usize>)> {
+    let start = open_column(text)?;
+    Some((start, column_candidates(text.get(start..)?, headers)))
 }
 
 fn initial_shape(header: &[ViewRow], rows: Vec<CellRow>) -> (usize, Selection, TableView) {
@@ -14401,6 +14449,43 @@ mod tests {
         assert!(document.reads_formula("[計算1]*2", FormulaPlace::Beside));
         document.formula_rewrite(0, (&rows, &[]), "[単価]^2");
         assert_eq!(written_in(&document, 2, 2).get(1), Some(&Some("3601")));
+    }
+
+    /// 列の名前を打っている途中は、見本の所に列の候補が出て、いちばん上の候補を入れた式が返る。書き直すときは、その列を
+    /// 候補に出さない（ADR 0046 の補足 1）。
+    #[test]
+    fn typing_a_column_name_offers_candidates() {
+        let (mut document, rows) = sales();
+        let right = FormulaPlace::Right;
+        assert_eq!(
+            document.formula_preview(("[単価]*[", right), 3),
+            ["Tab で [品名] を入れる", "[単価]", "[数量]"]
+        );
+        assert_eq!(
+            document.formula_preview(("[単価]*[数", right), 6),
+            ["Tab で [数量] を入れる"]
+        );
+        assert_eq!(
+            document
+                .formula_completion(("[単価]*[数", right))
+                .as_deref(),
+            Some("[単価]*[数量]")
+        );
+        assert_eq!(
+            document.formula_preview(("[金", right), 6),
+            ["その名前の列がありません（[#3] のように番号でも指せます）"]
+        );
+        assert_eq!(document.formula_completion(("[金", right)), None);
+        assert_eq!(document.formula_completion(("[単価]*2", right)), None);
+        document.formula_column(0, (&rows, &[]), "[単価]*2");
+        assert_eq!(
+            document.formula_preview(("[計", FormulaPlace::Beside), 6),
+            ["Tab で [計算1] を入れる"]
+        );
+        assert_eq!(
+            document.formula_completion(("[計", FormulaPlace::Rewrite)),
+            None
+        );
     }
 
     /// 新しい列の見出しは、どの表示言語でも `=` `+` `-` `@` で始まらない（表計算ソフトが式として読まない・SEC-01）。

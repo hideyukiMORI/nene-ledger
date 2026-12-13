@@ -19,11 +19,13 @@ pub enum PaletteFormulaWord {
     RewriteHint,
     /// 式で作った列にいて、Tab で新しい列に替えたときの案内。
     BesideHint,
+    /// 列の名前を打っている途中の、いちばん上の候補の案内（{0} は入れる形）。
+    Complete,
 }
 
 impl PaletteFormulaWord {
     /// 全部の語。
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Field,
         Self::Hint,
         Self::Empty,
@@ -32,5 +34,6 @@ impl PaletteFormulaWord {
         Self::Blank,
         Self::RewriteHint,
         Self::BesideHint,
+        Self::Complete,
     ];
 }

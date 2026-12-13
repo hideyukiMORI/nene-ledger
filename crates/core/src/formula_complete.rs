@@ -1,0 +1,130 @@
+//! 式を打っている途中の、列の名前の補完（ADR 0046 の補足 1）。
+//!
+//! 絞り込みは打った字そのもので行う（前から当たる列が先、途中に含む列が後・大文字小文字は区別しない）。特定の言語の
+//! 読み（かな・ローマ字）には頼らない。
+
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+/// 打ちかけの式 `text` の終わりが、閉じていない `[` の中なら、その `[` の次のバイトの位置。文字列（`"…"`）の中の `[` と、
+/// 閉じた列（`[…]`・名前の中の `]]`）は数えない。全角の `［` `］` `＂` も同じに読む。
+#[must_use]
+pub fn open_column(text: &str) -> Option<usize> {
+    let mut inside: Option<usize> = None;
+    let mut quoted = false;
+    let mut characters = text.char_indices().peekable();
+    while let Some((index, character)) = characters.next() {
+        let next = characters.peek().map(|&(_, next)| next);
+        match (character, inside) {
+            ('"' | '＂', None) => quoted = !quoted,
+            ('[' | '［', None) if !quoted => {
+                inside = Some(index.saturating_add(character.len_utf8()));
+            }
+            (']' | '］', Some(_)) if matches!(next, Some(']' | '］')) => {
+                characters.next();
+            }
+            (']' | '］', Some(_)) => inside = None,
+            _ => {}
+        }
+    }
+    inside
+}
+
+/// 列の名前 `headers`（表の列の順）のうち、打ちかけの字 `typed`（`[` の後ろ）に当たる列の番号（0 始まり）。前から当たる
+/// 列が先、途中に含む列が後。`#` や `@#` で始まる打ちかけ（番号を打っている）には候補を出さない。
+#[must_use]
+pub fn column_candidates(typed: &str, headers: &[String]) -> Vec<usize> {
+    let typed = typed.strip_prefix(['@', '＠']).unwrap_or(typed);
+    if typed.starts_with(['#', '＃']) {
+        return Vec::new();
+    }
+    let wanted = typed.to_lowercase();
+    let lowered: Vec<String> = headers.iter().map(|name| name.to_lowercase()).collect();
+    let from_start = |name: &String| name.starts_with(&wanted);
+    let starting = lowered
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| from_start(name));
+    let holding = lowered
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| !from_start(name) && name.contains(&wanted));
+    starting.chain(holding).map(|(index, _)| index).collect()
+}
+
+/// `index` 番目（0 始まり）の列を式に書く形（`[` `]` の中身）。名前でただ 1 つに決まれば名前（中の `]` は `]]`）、
+/// 決まらなければ `#` と 1 始まりの番号。
+#[must_use]
+pub fn column_reference(index: usize, headers: &[String]) -> String {
+    let name = headers.get(index).map_or("", String::as_str);
+    let alone = headers
+        .iter()
+        .filter(|other| other.as_str() == name)
+        .count()
+        == 1;
+    let plain = !name.trim().is_empty() && !name.starts_with(['#', '@', '＃', '＠']);
+    if alone && plain {
+        name.replace(']', "]]")
+    } else {
+        format!("#{}", index.saturating_add(1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::borrow::ToOwned;
+
+    fn headers() -> Vec<String> {
+        ["単価", "数量", "Price", "", "数量", "税[率]", "price2"]
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn the_open_bracket_is_found_only_outside_texts_and_closed_columns() {
+        let cases = [
+            ("", None),
+            ("[", Some(1)),
+            ("[単", Some(1)),
+            ("[単価]*[数", Some(10)),
+            ("[単価]*", None),
+            ("\"[\" & [", Some(7)),
+            ("\"[a", None),
+            ("[a]]b", Some(1)),
+            ("[a]]]", None),
+            ("ROUND(［", Some(9)),
+            ("［単価］+1", None),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(open_column(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn candidates_come_prefix_first_then_inside_in_column_order() {
+        let headers = headers();
+        let found = |typed: &str| -> Vec<String> {
+            column_candidates(typed, &headers)
+                .into_iter()
+                .map(|index| column_reference(index, &headers))
+                .collect()
+        };
+        // 何も打たなければ全部の列。名前が無い列と、同じ名前の列は番号。名前の中の ] は ]]。
+        assert_eq!(
+            found(""),
+            ["単価", "#2", "Price", "#4", "#5", "税[率]]", "price2"]
+        );
+        // 前から当たる列が先、途中に含む列が後。大文字小文字は区別しない。
+        assert_eq!(found("p"), ["Price", "price2"]);
+        assert_eq!(found("価"), ["単価"]);
+        assert_eq!(found("率"), ["税[率]]"]);
+        assert_eq!(found("@数"), ["#2", "#5"]);
+        assert!(found("無い").is_empty());
+        // 番号を打っている間は出さない。
+        assert!(found("#").is_empty());
+        assert!(found("@#2").is_empty());
+    }
+}
