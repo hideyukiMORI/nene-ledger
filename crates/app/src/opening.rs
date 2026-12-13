@@ -152,6 +152,7 @@ pub(crate) fn open_source(
         guessed.line_endings()
     };
     let rows = read_first_window(source, format, header)?;
+    let malformed = rows.malformed();
     Ok(Opened {
         rows,
         title: title_of(path),
@@ -166,7 +167,9 @@ pub(crate) fn open_source(
         encoding_doubt: if remembered.is_some() {
             None
         } else {
-            guessed.encoding_doubt()
+            guessed
+                .encoding_doubt()
+                .or_else(|| malformed.then_some(format.encoding()))
         },
     })
 }
@@ -263,6 +266,48 @@ mod tests {
             );
             assert_eq!(std::fs::read(&path).unwrap(), bytes, "{name}");
         }
+    }
+
+    #[test]
+    fn malformed_after_sample_warns_without_changing_the_guess_or_source() {
+        for (name, tail, warn) in [
+            ("cp932", &b"\x82\xa0\x82\xa2"[..], true),
+            ("euc", &b"\xa4\xa2\xa4\xa4"[..], true),
+            ("western", &b"\xe9cole"[..], true),
+            ("literal", "�".as_bytes(), false),
+            ("valid", "東京".as_bytes(), false),
+        ] {
+            let mut bytes = b"id,name\n1,".to_vec();
+            bytes.resize(READ_LIMIT + 1, b'x');
+            bytes.extend_from_slice(tail);
+            bytes.extend_from_slice(b"\n2,ok\n");
+            let path = written(&format!("late-{name}.csv"), &bytes);
+            let opened = open(&path).unwrap();
+            assert_eq!(opened.summary().format().encoding(), TextEncoding::Utf8);
+            assert_eq!(
+                opened.encoding_doubt,
+                warn.then_some(TextEncoding::Utf8),
+                "{name}"
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn a_display_cut_or_explicit_profile_does_not_add_an_encoding_guess_warning() {
+        let mut bytes = b"id,name\n1,".to_vec();
+        bytes.resize(8 + 1_048_576 - 1, b'x');
+        bytes.extend_from_slice("東\n2,ok\n".as_bytes());
+        let path = written("cut-utf8.csv", &bytes);
+        let opened = open(&path).unwrap();
+        assert_eq!(opened.cuts().len(), 1);
+        assert_eq!(opened.encoding_doubt, None);
+
+        let profile = ReadingProfile::new(opened.summary().format(), opened.header());
+        let explicit = written("explicit-utf8.csv", b"id,name\n1,\xff\n");
+        let source = Source::open(&explicit).unwrap();
+        let chosen = open_source(&explicit, &source, Some(profile)).unwrap();
+        assert_eq!(chosen.encoding_doubt, None);
     }
 
     #[test]
