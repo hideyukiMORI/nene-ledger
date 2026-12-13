@@ -251,9 +251,15 @@
 - Tab で、いちばん上の候補を入れて `]` を閉じる。名前が無い列と、同じ名前が 2 つ以上ある列は `[#3]` で入れ、候補には
   名前を添える。名前の中の `]` は `]]`。補完の間だけ Tab は補完に使い、ほかのときは今までどおり（書く先の切り替え）。
 - 文字列（`"…"`）の中の `[` と、番号を打っている途中（`[#`）には候補を出さない。書き直すときは、その列を候補に出さない。
-- 候補を ↑ ↓ で選ぶこと、欄の中に薄い字で出すこと（ゴースト）、見出しを押して入れることは、まだ無い（次の Issue）。
+- 欄の中に薄い字で出すこと（ゴースト）、見出しを押して入れることは、まだ無い（次の Issue）。
 - **active**（テスト）: core の `formula_complete` の 2 つ（開いた `[` の検出・候補の順と番号）、`document` の
   `typing_a_column_name_offers_candidates`、`command_palette` の `tab_takes_the_column_candidate_before_turning_the_place`。
+
+### 列候補の選択（2026-12-14・GitHub Issue #899）
+
+- 候補が1件以上ある間は ↑ ↓ で前後の列を選ぶ。先頭と末尾で止まり、入力や削除で先頭に戻る。選んだ列から順に見本に並べ、末尾の次には先頭から残りを示す。Tab は先頭の案内どおりに補完する。
+- 候補がないときは補足 1 の履歴を使う。選択位置はパレットが持ち、表は一度の候補検索で見本と補完する式を作る。案内は既存の各言語の文を使う。
+- **active**（テスト）: `formula_candidates_take_priority_over_history_and_reset_after_input` と `formula_candidates_beyond_the_preview_can_be_inserted`（gate-proofs 第249節）。
 
 ## 補足 3：式に名前を付ける・式を別のファイルに残す（2026-12-13・GitHub Issue #888・#889）
 
