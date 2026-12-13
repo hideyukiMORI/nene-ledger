@@ -2685,3 +2685,11 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - ADR 0035・QLT-013。15:57（JST）に Partner Center の概要が「Your latest product is now available on Microsoft Store」、Store presence が Submission 2。公開カタログの `LastUpdateDateUtc` は `2026-12-13T06:45:35Z`、日本語の掲載の文に 1.1.0 の語（Vim・見本の表）を確認。
 - 配られている包みの版、ストア署名による更新とインストール・起動は未検証（[詳細](../store/README.md)）。WACK 合格の条件は未達のまま。コード変更・抑制追加なし。
+
+## 232. 行番号と列見出しの印で跳ぶ（イージーモーション・2026-12-13・GitHub Issue #861）
+
+- NAV-07・FR-026・ADR 0044・ARC-011。Vim の NORMAL で `\\` の後に `j` `k` `w` `b` `l`。印はセルに出さず、行番号の欄と列見出しの右端にだけ出す。行 → 列の順に選ぶ。
+- `cargo test -p nene-ledger-application -- easy_motion jump_labels a_label_of` は 7 件成功（印が重ならず頭も重ならない・近い順に短い・行の後に列・2 文字の絞り・当たらない鍵・1 つなら即跳ぶ・印がセルに出ない・はみ出す列の札が窓の中）。`cargo test -p nene-ledger vim_easy` は 1 件成功（`\\js` `\\ks` `\\w` `\\lgs`・当たらない鍵・Esc・行だけで止める・`` ` ` `` で戻る）で、単独 40 回の繰り返しでも全部成功。
+- `make lint`・`make lint-windows`・`cargo fmt --all -- --check`・`make conformance`（714 ファイル）・`make doc-check` が成功。抑制追加なし。関数の長さと複雑さの上限は、関数を分けて守った。
+- application の全試験は 703 成功・5 失敗、`make test-windows` も application は同じ 5 失敗。この 5 件は変更前の main でも落ちる（別の作業木で確かめた・GitHub Issue #862）。`nene-ledger` の `row_query_table_uses_edits_and_returns_to_original_order` はときどき落ちる（GitHub Issue #863）。どちらもこの変更の外。
+- QLT-013。X11（Xvfb）と Windows の exe（release・専用の設定と架空の CSV）で、`\\l` の印（行番号 6 つ・列見出し 6 つ）、行の印の後に列の印だけが残ること、列の印で右端の列へ跳ぶこと、`\\j` の印、Esc で消えることを画面で見た。終了後の CSV は開く前とバイト列が同じ。最初の X11 の画面で、見出しの左に置いた札が列の名前の頭を隠し、札の字が「…」になったので、札を右端に移して字を省略しない形に直した。Windows で右端の列の札が窓の外に出たので、窓の中に収めた。人の手での使い心地と IME がオンのときの鍵は未確認。

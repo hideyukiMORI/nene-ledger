@@ -4051,6 +4051,36 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    /// `\\` の後の動作で行番号と列見出しに印が出て、印の鍵で跳ぶ（ADR 0044）。印は近い順に a s d g…。
+    #[test]
+    fn vim_easy_motion_jumps_by_row_and_column_labels() {
+        let (mut viewer, path) = vim_fixture("vim-easy");
+        for (keys, value) in [
+            // 下の 3 行（2・3・4）に a s d。s は 2 つ下。
+            ("\\\\js", "3"),
+            // 上の 2 行は近い順（2 が a・1 が s）。
+            ("\\\\ks", "1"),
+            // 右の列は 1 つだけなので、印を出さずに跳ぶ。
+            ("\\\\w", "TokyoTokyo"),
+            // 全部：行（近い順に 1 2 3 4 = a s d g）を選んでから、列（近い順に name id = a s）。
+            ("\\\\lgs", "4"),
+            // 当たらない鍵と Esc はやめる（動かない）。次の j はふつうの移動に戻る。
+            ("\\\\k!", "4"),
+            ("\\\\k\u{1b}", "4"),
+            ("k", "3"),
+            // 行だけ選んで Esc で止められる。
+            ("\\\\ls\u{1b}", "2"),
+        ] {
+            vim_keys(&mut viewer, keys);
+            assert_eq!(viewer.document.vim_word().as_deref(), Some(value), "{keys}");
+        }
+        // 跳ぶ前の所へ戻れる（ジャンプとして覚える）。
+        vim_keys(&mut viewer, "gg\\\\jd``");
+        assert_eq!(viewer.document.vim_word().as_deref(), Some("1"));
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn vim_marks_and_jump_list_restore_exact_cells() {
         use nene_ledger_application::vim_key::VimKey;

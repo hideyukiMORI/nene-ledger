@@ -43,6 +43,8 @@ use crate::detail_painter::{DetailPainter, body_extent, pane_char_at, pane_index
 use crate::detail_pane::DetailPane;
 use crate::detail_place::DetailPlace;
 use crate::document_effect::DocumentEffect;
+use crate::easy_motion::EasyMotion;
+use crate::easy_step::EasyStep;
 use crate::edit_commit::EditCommit;
 use crate::edit_content::EditContent;
 use crate::edit_history::EditHistory;
@@ -4839,6 +4841,15 @@ impl Document {
             self.toggle_vim();
             return None;
         }
+        // 印を出している間は、文字の鍵は印を選び、ほかの操作は印を消してからふつうに扱う（ADR 0044）。
+        if let Some(easy) = self.vim.easy.take() {
+            if let Intent::Type(key) = intent {
+                return self.easy_key(easy, key);
+            }
+            if intent == Intent::Cancel {
+                return None;
+            }
+        }
         if !self.vim_normal() {
             return (!matches!(intent, Intent::Vim(_))).then_some(intent);
         }
@@ -4911,7 +4922,65 @@ impl Document {
                 Some(self.vim_horizontal(key, n, (grid, window)))
             }
             ('z' | '^', _) => self.vim_scroll(first, key, (count, grid)),
+            (crate::vim_state::EASY, _) => self.easy_start(key, grid, window),
             _ => None,
+        }
+    }
+
+    /// `\\` の後の動作 `key` で、見えている行と列を跳び先にして印を出す（ADR 0044）。`j` `k` は同じ列の下・上の行、
+    /// `w` `b` は同じ行の右・左の列、`l` は見えている行と列の全部（行、列の順に選ぶ）。跳び先が 1 つなら印を出さずに跳ぶ。
+    fn easy_start(&mut self, key: char, grid: VimGrid, window: WindowView) -> Option<VimKey> {
+        let at = grid.at;
+        let bottom = grid
+            .top
+            .saturating_add(grid.page.saturating_sub(1))
+            .min(grid.last.body());
+        let (first, last) = self.vim_bounds(window);
+        let rows: Vec<u64> = (grid.top..=bottom)
+            .filter(|row| match key {
+                'j' => *row > at.body(),
+                'k' => *row < at.body(),
+                _ => key == 'l',
+            })
+            .collect();
+        let columns: Vec<usize> = (0..self.frozen.min(first))
+            .chain(first..=last)
+            .filter(|column| match key {
+                'w' => *column > at.column(),
+                'b' => *column < at.column(),
+                _ => key == 'l',
+            })
+            .collect();
+        let easy = EasyMotion::new(
+            crate::easy_motion::nearest(rows, |row| row.abs_diff(at.body())),
+            crate::easy_motion::nearest(columns, |column| column.abs_diff(at.column())),
+        );
+        if easy.finished() {
+            return None;
+        }
+        self.remember_jump();
+        if let Some(step) = easy.only() {
+            return self.easy_target(step);
+        }
+        self.vim.easy = Some(easy);
+        None
+    }
+
+    /// 印を出している間の文字の鍵。当たれば跳び、まだ選ぶ軸が残っていれば印を残す。
+    fn easy_key(&mut self, mut easy: EasyMotion, key: char) -> Option<Intent> {
+        let step = easy.key(key);
+        if step == EasyStep::Wait || (step != EasyStep::Miss && !easy.finished()) {
+            self.vim.easy = Some(easy);
+        }
+        self.easy_target(step).map(Intent::Vim)
+    }
+
+    fn easy_target(&self, step: EasyStep) -> Option<VimKey> {
+        let at = self.selection.cursor();
+        match step {
+            EasyStep::Row(row) => Some(VimKey::Target(CellPosition::new(row, at.column()))),
+            EasyStep::Column(column) => Some(VimKey::Target(CellPosition::new(at.body(), column))),
+            EasyStep::Wait | EasyStep::Miss => None,
         }
     }
 
@@ -8415,6 +8484,7 @@ impl Document {
             .with_expected(self.expected_columns())
             .with_cut_records(&self.cuts)
             .with_row_bands(!self.columns_selected())
+            .with_easy(self.vim.easy.as_ref())
             .paint(self.header(), self.column_numbers().as_ref(), &self.view)
     }
 
