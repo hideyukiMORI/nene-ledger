@@ -98,13 +98,16 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::Fallback => "Value if blank (optional)",
         PaletteFormulaWord::TextValue => "Text",
         PaletteFormulaWord::Characters => "Character count (optional)",
+        PaletteFormulaWord::WithTax => "Add tax · {0}",
+        PaletteFormulaWord::Multiply => "Multiply by a rate · {0}",
+        PaletteFormulaWord::JoinColumns => "Join two columns · {0}",
         PaletteFormulaWord::Complete => "Tab inserts {0}",
         PaletteFormulaWord::RewriteHint => "Enter rewrites this column · Tab: new column instead",
         PaletteFormulaWord::BesideHint => "Enter adds a new column · Tab: rewrite this column",
         PaletteFormulaWord::Field => "Formula, e.g. Total = ROUNDDOWN([Price]*110%, 0)",
         PaletteFormulaWord::Hint => "Enter adds a column on the right · Empty is not 0: NZ([Col])",
         PaletteFormulaWord::Empty => {
-            "Type a formula to preview the visible rows here (↑ for earlier formulas)"
+            "Type to preview visible rows · ↑ History · [Column]? Templates"
         }
         PaletteFormulaWord::Name => "Calc {0}",
         PaletteFormulaWord::At => "At character {0}: {1}",

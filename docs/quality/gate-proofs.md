@@ -2882,3 +2882,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - XFRM-17・ADR 0046・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-core --lib a_plain_left_side` で `１＞＝２` が列名 `１＞` と式 `２` に分かれて失敗。formula_sheet の名前に使えない記号に全角の大小記号も加えた。既存の名前にそれらが含まれるときは式ファイルに角括弧で囲んで書き、元の名前に読み戻す。
 - `cargo test --locked -j1 -p nene-ledger-core --lib -- formula_sheet full_width_input --test-threads=1` 7件成功。全角、幅の混在、名前付き比較、式ファイルの往復を確認。`cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps`、対象の rustfmt --check、git diff --check 成功。
 - `cargo build --locked -j1 -p nene-ledger` 後に英語の Xvfb で F1 → formula → Enter、xclip と Ctrl+V で `１＞＝２`、Enter、Ctrl+S。id,name の表の Tokyo と Osaka の2行に Calc 1 が入り、どちらも FALSE。保存した全バイトを cmp で確認。仮想画面終了時に接続終了の通知あり。Windows 画面未確認。抑制・スキーマ変更なし。
+
+## 261. 列から続ける式のひな形（2026-12-14・GitHub Issue #929・親 #885）
+
+- XFRM-17・FR-034・ADR 0011/0046・QLT-008/012/013。デザイン相談で Canvas は利用できず、文章で見本の明示呼び出しと率を決めない案を検討。入力を減らすため、実在する列を式の木で特定し、疑問符と Tab で未完成の式を入れる。空欄の履歴や Tab を奪わない。履歴の永続化と保存済みの式の呼び出しは対象外。
+- `cargo test --locked -j1 -p nene-ledger-application -p nene-ledger-core --lib -- formula_templates formula_function_selection every_language_has_the_same_holes every_word_has_a_text the_formula_stage_recalls --test-threads=1` 6件成功。3種類の未完成と完成、名前付き・番号・不明な列・複合式・引用中・列名重複、履歴、6言語の訳と穴。両クレートの `cargo clippy --locked -j1 --tests --no-deps` 成功。
+- `cargo build --locked -j1 -p nene-ledger` 後に英語 Xvfb、F1 → formula、xclip で `[Price]?`、Tab、`10%)`、Enter、Ctrl+S。価格100と200から110と220。画面で説明まで挿入すると読めたため Tab の案内を記号だけに付け直し、application で `formula_templates formula_function_selection typing_a_column_name` の4件と Clippy、ビルド成功。次に ↓ ↓ Tab、↓ Tab で Qty をつなぎ1002と2003。保存した CSV はいずれも全バイトを cmp で確認。仮想画面終了時に接続終了の通知あり。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh formula_templates formula_function_selection typing_a_column_name every_language_has_the_same_holes every_word_has_a_text a_plain_left_side fullwidth_brackets_survive length_limit_counts_characters` で Windows 上の application 4件・core 5件成功（#924・#927 の境界を含む）。対象の rustfmt --check、git diff --check 成功。Windows の画面と IME は未確認。抑制・スキーマ変更なし。
