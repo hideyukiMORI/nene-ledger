@@ -47,6 +47,7 @@ lint-windows:
 
 ## test-windows — Windows のターゲットの単体テストを、WSL の相互運用で Windows で直に走らせる（WSL の上でだけ・GitHub Issue #211）。
 ## 単体テストを Windows の OS で走らせるだけで、窓・IME・倍率の実機の確かめ（QLT-013）の代わりではない。
+## 対象を絞るときは bash tools/windows-tests.sh 試験名の一部 ... （いずれかを含む試験だけを直列実行）。
 test-windows:
 	bash tools/windows-tests.sh
 

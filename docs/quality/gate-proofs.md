@@ -2863,3 +2863,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test --locked -j1 -p nene-ledger a_display_cut_or_explicit` 1件成功。1 MiB の表示上限で字が切れる場合と記憶した明示設定では通知を追加しない。`cargo clippy --locked -j1 -p nene-ledger-scan -p nene-ledger --tests --no-deps` と追加後の app の Clippy、対象の rustfmt --check、git diff --check 成功。
 - `cargo build --locked -j1 -p nene-ledger` 後、Xvfb 英語画面で ASCII の x を65,536バイト並べてから CP932 の「あいう東京」を置いた CSV に、UTF-8 で開いたことと Ctrl+Shift+P から encoding で選び直せることを確認。仮想画面終了時に接続終了の通知あり。
 - 最初の200行で実際に読んだ列だけ。切り詰めた行、後続の行、別の文字コードでも復号エラーにならない誤読は検出しない。Windows 未実施。抑制・スキーマ変更なし。
+
+## 258. 対象を絞った Windows での実行（2026-12-14・GitHub Issue #923）
+
+- QLT-001/012/013。tools/windows-tests.sh の引数を試験名の部分一致（いずれか）として渡し、指定時だけ直列にした。引数なしの対象は従来通り。作業場所を実行ごとに作り、割り当てに成功したドライブだけ外す。組み立て失敗も伝える。Makefile に使い方を追記。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh row_query_table_uses japanese_roundtrip short_reads formula_candidates typing_a_column_name tab_takes_the_column formula_header fullwidth_brackets numbered_candidates function_candidates formula_function_selection formula_ghost active_argument formula_argument_hints every_language_has_the_same_holes every_word_has_a_text duplicating_columns_before_moving malformed_after_sample a_display_cut_or_explicit decoding_into confident_encodings encoding_and_dialect_uncertainty encoding_uncertainty`。組み立て54.87秒。Windows 上で app 9、saving 1、store 1、scan 1、application 10、core 7 の計28件成功（第245〜257節に関連する試験）。
+- `bash -n tools/windows-tests.sh` 成功。引数を `'bad name'` にすると開始前に終了2、`definitely_missing_923` にすると全バイナリで一致なしのため終了1。各実行後の専用一時フォルダと subst の割り当ては0件。git diff --check 成功。
+- ビルドと exe の転送は対象一式。全件実行、同時実行の競合試験、実画面・IME・倍率・Excel は未実施。抑制・スキーマ変更なし。
