@@ -65,10 +65,22 @@ pub fn column_reference(index: usize, headers: &[String]) -> String {
         == 1;
     let plain = !name.trim().is_empty() && !name.starts_with(['#', '@', '＃', '＠']);
     if alone && plain {
-        name.replace(']', "]]")
+        escape_name(name)
     } else {
         format!("#{}", index.saturating_add(1))
     }
+}
+
+/// 列参照と式ファイルの名前で、閉じ括弧を元の字のまま二重にする。
+pub(crate) fn escape_name(name: &str) -> String {
+    let mut escaped = String::with_capacity(name.len());
+    for letter in name.chars() {
+        if matches!(letter, ']' | '］') {
+            escaped.push(letter);
+        }
+        escaped.push(letter);
+    }
+    escaped
 }
 
 #[cfg(test)]

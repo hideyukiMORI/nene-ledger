@@ -8,7 +8,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::formula::Formula;
-use crate::formula_complete::column_reference;
+use crate::formula_complete::{column_reference, escape_name};
 
 /// 名前に使えない字（式の記号と、表計算ソフトが式として読む頭の字）。
 const MARKS: &str = "[]［］\"＂()（）+-*/<>&,!^%@=＝#";
@@ -87,7 +87,7 @@ pub fn encode(entries: &[(String, String)]) -> String {
             out.push_str(&name);
         } else {
             out.push('[');
-            out.push_str(&name.replace(']', "]]"));
+            out.push_str(&escape_name(&name));
             out.push(']');
         }
         out.push_str(" = ");
@@ -139,8 +139,9 @@ fn bracketed(line: &str) -> Option<(String, &str)> {
     while let Some((at, letter)) = chars.next() {
         if !closes(letter) {
             name.push(letter);
-        } else if chars.next_if(|&(_, next)| closes(next)).is_some() {
-            name.push(']');
+        } else if let Some((_, escaped)) = chars.next_if(|&(_, next)| closes(next)) {
+            // 式の字句解析と同じく、幅が混ざっている場合も2文字目を採る。
+            name.push(escaped);
         } else {
             let rest = inner.get(at.saturating_add(letter.len_utf8())..)?;
             return Some((name, rest));
@@ -224,6 +225,32 @@ mod tests {
             parse("\u{feff}\r\n# 注\r\n税込 ＝ [単価]*1.1\r\n").unwrap(),
             [(3, String::from("税込"), String::from("[単価]*1.1"))]
         );
+    }
+
+    #[test]
+    fn fullwidth_brackets_keep_the_referenced_column() {
+        let headers = ["税]率", "税］率", "値]］"].map(String::from);
+        for (index, header) in headers.iter().enumerate() {
+            let reference = format!("[{}]", column_reference(index, &headers));
+            let expression = Formula::parse(&reference, &headers).unwrap();
+            assert_eq!(expression.columns(), [index], "{header}");
+            assert_eq!(
+                name_references(&format!("[#{}]", index + 1), &headers),
+                reference
+            );
+        }
+    }
+
+    #[test]
+    fn fullwidth_brackets_survive_formula_sheet_names() {
+        for name in ["税］率", "値]］", "］］", "］]a"] {
+            let text = encode(&[(String::from(name), String::from("1"))]);
+            assert_eq!(
+                parse(&text).unwrap(),
+                [(2, String::from(name), String::from("1"))]
+            );
+        }
+        assert_eq!(parse("[a]］b] = 1").unwrap()[0].1, "a］b");
     }
 
     /// 番号の参照は、名前で決まる列だけ名前に直す。文字列の中・名前の無い列・同じ名前の列・範囲の外の番号はそのまま。
