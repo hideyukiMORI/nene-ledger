@@ -830,6 +830,142 @@ mod saving {
         assert_eq!(std::fs::read(&target).unwrap(), b"keep");
         assert!(leftovers(&dir).is_empty());
     }
+    struct Rechecking {
+        entered: std::sync::mpsc::Sender<()>,
+        resume: std::sync::mpsc::Receiver<()>,
+    }
+
+    impl SourceBytes for Rechecking {
+        type Failure = ErrorKind;
+
+        fn read_at(&mut self, _: u64, _: &mut [u8]) -> Result<usize, ErrorKind> {
+            Ok(0)
+        }
+
+        fn unchanged(&mut self) -> bool {
+            self.entered.send(()).unwrap();
+            self.resume
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
+            true
+        }
+    }
+
+    fn cancel_at_recheck(name: &str, existing: bool, planned: bool) {
+        use nene_ledger_store::save_job::SaveJob;
+        use std::sync::{Arc, mpsc};
+
+        let dir = folder(name);
+        let target = dir.join("t.csv");
+        let expected = if existing {
+            std::fs::write(&target, b"keep").unwrap();
+            SaveTarget::Existing(stamp_of(&target).unwrap())
+        } else {
+            SaveTarget::Absent
+        };
+        let (entered, wait) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        let source = Rechecking { entered, resume };
+        let job = if planned {
+            let mut plan = SavePlan::empty();
+            plan.text("new");
+            SaveJob::spawn(
+                target.clone(),
+                (plan, TextEncoding::Utf8, expected),
+                (source, RenameReplacing),
+                Arc::new(Quiet),
+            )
+        } else {
+            SaveJob::spawn_streamed(
+                target.clone(),
+                (TextEncoding::Utf8, expected),
+                (
+                    source,
+                    RenameReplacing,
+                    |sink: &mut dyn PlanSink, _: &dyn Fn() -> bool| {
+                        sink.text("new");
+                        Ok(nene_ledger_core::cell_edits::CellEdits::empty())
+                    },
+                ),
+                Arc::new(Quiet),
+            )
+        }
+        .unwrap();
+        wait.recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        job.cancel();
+        release.send(()).unwrap();
+        assert_eq!(job.wait(), Err(SaveFailure::Cancelled));
+        if existing {
+            assert_eq!(std::fs::read(&target).unwrap(), b"keep");
+        } else {
+            assert!(!target.exists());
+        }
+        assert!(leftovers(&dir).is_empty());
+    }
+
+    #[test]
+    fn cancel_before_replacement_preserves_the_target() {
+        cancel_at_recheck("cancel-existing", true, false);
+    }
+
+    #[test]
+    fn cancel_before_creation_leaves_the_target_absent() {
+        cancel_at_recheck("cancel-absent", false, false);
+    }
+
+    #[test]
+    fn cancel_before_a_planned_replacement_preserves_the_target() {
+        cancel_at_recheck("cancel-plan", true, true);
+    }
+
+    /// 置き換え済みで、結果を返す前に中止要求が届いたときは、保存の成功を返す。
+    #[test]
+    fn cancel_after_replacement_does_not_hide_a_committed_save() {
+        use nene_ledger_store::save_job::SaveJob;
+        use std::sync::{Arc, mpsc};
+
+        struct Committed(mpsc::Sender<()>, mpsc::Receiver<()>);
+
+        impl Replacing for Committed {
+            type Location = Path;
+
+            fn replace(&self, temporary: &Path, target: &Path) -> Result<(), ReplaceFailure> {
+                RenameReplacing.replace(temporary, target)?;
+                self.0
+                    .send(())
+                    .map_err(|_channel_error| ReplaceFailure::Other)?;
+                self.1
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .map_err(|_channel_error| ReplaceFailure::Other)?;
+                Ok(())
+            }
+        }
+
+        let dir = folder("cancel-committed");
+        let target = dir.join("t.csv");
+        std::fs::write(&target, b"old").unwrap();
+        let expected = SaveTarget::Existing(stamp_of(&target).unwrap());
+        let (done, wait) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        let mut plan = SavePlan::empty();
+        plan.text("new");
+        let job = SaveJob::spawn(
+            target.clone(),
+            (plan, TextEncoding::Utf8, expected),
+            (Bytes(Vec::new()), Committed(done, resume)),
+            Arc::new(Quiet),
+        )
+        .unwrap();
+        wait.recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        job.cancel();
+        release.send(()).unwrap();
+        assert_eq!(job.wait().unwrap().stamp(), stamp_of(&target).unwrap());
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        assert!(leftovers(&dir).is_empty());
+    }
+
     type PreparedProducer = fn(
         &mut dyn PlanSink,
         &dyn Fn() -> bool,
