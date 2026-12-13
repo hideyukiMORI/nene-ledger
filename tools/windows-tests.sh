@@ -14,6 +14,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 CARGO="${CARGO:-cargo}"
 
+# bash tools/windows-tests.sh <試験名の一部> ... は、どれかに当たる試験だけを直列に走らせる。
+# cmd.exe に渡す前に Rust の試験名に使う字だけに限る。引数なしでは従来の全件。
+filters=""
+for pattern in "$@"; do
+  if [[ ! "$pattern" =~ ^[a-zA-Z0-9_:]+$ ]]; then
+    echo "test-windows: 試験名は英数字・下線・コロンだけで指定する" >&2
+    exit 2
+  fi
+  filters+=" $pattern"
+done
+if [ -n "$filters" ]; then
+  filters+=" --test-threads=1"
+fi
+
 if ! command -v cmd.exe >/dev/null || ! command -v wslpath >/dev/null; then
   echo "test-windows: WSL の相互運用（cmd.exe・wslpath）が無い。WSL の上でだけ走らせられる" >&2
   exit 2
@@ -24,10 +38,17 @@ win() { { cmd.exe /c "$1" 2>/dev/null || true; } | iconv -f CP932 -t UTF-8 -c | 
 
 repo="$(pwd)"
 temp_win="$(win 'echo %TEMP%' | tail -1)"
-work="$(wslpath "${temp_win}")/nene-ledger-tests"
+work="$(mktemp -d "$(wslpath "${temp_win}")/nene-ledger-tests.XXXXXXXX")"
+drive=""
+cleanup() {
+  if [ -n "$drive" ]; then
+    win "subst ${drive}: /d" >/dev/null
+  fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
 root="${work}/root"
 bin="${work}/bin"
-rm -rf "${work}"
 # 🔴 ターゲットを指して組み立てたテストの `CARGO_TARGET_TMPDIR` は `<組み立て先>/<ターゲット>/tmp`（`target/tmp` ではない）。
 # 無いと、そこへ書くテストが「道筋が無い」で落ちる（ほかのテストが先に作れば通るので、走らせる順で結果が変わった）。
 # 組み立て先は `CARGO_TARGET_DIR` で替えられるので、cargo に聞く。
@@ -35,11 +56,10 @@ target_dir="$("$CARGO" metadata --format-version 1 --no-deps | python3 -I -c 'im
 mkdir -p "${bin}" "${root}${target_dir}/x86_64-pc-windows-gnu/tmp"
 
 # テストの exe を作る（X11 のクレートは除く）。
-mapfile -t exes < <(
-  "$CARGO" test --no-run --locked --workspace \
-    --exclude nene-ledger-ui-x11 --exclude nene-ledger-adapters-x11 \
-    --target x86_64-pc-windows-gnu --message-format=json 2>/dev/null |
-    python3 -I -c '
+"$CARGO" test --no-run --locked --workspace \
+  --exclude nene-ledger-ui-x11 --exclude nene-ledger-adapters-x11 \
+  --target x86_64-pc-windows-gnu --message-format=json |
+  python3 -I -c '
 import json, sys
 for line in sys.stdin:
     try:
@@ -49,8 +69,8 @@ for line in sys.stdin:
     if message.get("reason") == "compiler-artifact" and message.get("executable") \
             and message.get("profile", {}).get("test"):
         print(message["executable"])
-'
-)
+' > "$work/exes"
+mapfile -t exes < "$work/exes"
 if [ "${#exes[@]}" -eq 0 ]; then
   echo "test-windows: テストの exe を作れなかった（cargo test --no-run --target x86_64-pc-windows-gnu を見る）" >&2
   exit 1
@@ -62,10 +82,12 @@ while IFS= read -r fixtures; do
   cp -r "${fixtures}/." "${root}${repo}/${fixtures}/"
 done < <(find crates -maxdepth 3 -type d -name fixtures)
 
-# 空いているドライブの文字を選んで、一時フォルダの根に当てる。
-drive=""
+root_win="$(wslpath -w "${root}")"
+# 🔴 相互運用は cmd.exe へ渡す引用符を崩す（`"C:\...` が `\C:\...` になる）ので、空白の無い道筋だけを受ける。
+case "${root_win}" in *" "*) echo "test-windows: 一時フォルダの道筋に空白がある（${root_win}）" >&2; exit 1 ;; esac
+# 実際に割り当てに成功した文字だけを使い、他の実行が先に取った文字は外さない。
 for letter in N O P Q R S T U V W X Y; do
-  if [ "$(win "if exist ${letter}:\\ (echo used) else (echo free)" | tail -1)" = "free" ]; then
+  if [ "$(win "subst ${letter}: ${root_win} && echo assigned" | tail -1)" = "assigned" ]; then
     drive="${letter}"
     break
   fi
@@ -74,24 +96,26 @@ if [ -z "${drive}" ]; then
   echo "test-windows: 空いているドライブの文字が無い" >&2
   exit 1
 fi
-root_win="$(wslpath -w "${root}")"
-# 🔴 相互運用は cmd.exe へ渡す引用符を崩す（`"C:\...` が `\C:\...` になる）ので、空白の無い道筋だけを受ける。
-case "${root_win}" in *" "*) echo "test-windows: 一時フォルダの道筋に空白がある（${root_win}）" >&2; exit 1 ;; esac
-win "subst ${drive}: ${root_win}" >/dev/null
-trap 'win "subst ${drive}: /d" >/dev/null' EXIT
 
+matched=0
 failed=0
 for exe in "${exes[@]}"; do
   name="$(basename "${exe}")"
   # xtask はリポジトリそのもの（git・文書）を読むので、Windows では走らせない。
   case "${name}" in xtask-*) continue ;; esac
   cp "${exe}" "${bin}/${name}"
-  output="$(win "${drive}: && cd \\ && $(wslpath -w "${bin}/${name}")")"
-  summary="$(printf '%s\n' "${output}" | grep -E '^test result' | tail -1)"
+  output="$(win "${drive}: && cd \\ && $(wslpath -w "${bin}/${name}")${filters}")"
+  summary="$(printf '%s\n' "${output}" | grep -E '^test result' | tail -1 || true)"
   echo "${name%%-*}: ${summary:-（結果が無い）}"
   if ! printf '%s\n' "${summary}" | grep -q '^test result: ok'; then
-    printf '%s\n' "${output}" | grep -E -A1 'panicked' | head -20
+    printf '%s\n' "${output}" | grep -E -A1 'panicked' | head -20 || true
     failed=1
+  elif [[ "$summary" =~ ok[.][[:space:]][1-9] ]]; then
+    matched=1
   fi
 done
+if [ -n "$filters" ] && [ "$matched" -eq 0 ]; then
+  echo "test-windows: 一致して成功した試験が無い" >&2
+  exit 1
+fi
 exit "${failed}"
