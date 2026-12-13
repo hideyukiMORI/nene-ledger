@@ -424,6 +424,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
         VimHelpWord::Jump => "Salto anterior / siguiente",
         VimHelpWord::Scan => "Buscar X a la derecha / antes",
         VimHelpWord::Blank => "Fila vacía anterior / siguiente",
+        VimHelpWord::Labels => "Saltar con etiquetas de fila y columna",
         VimHelpWord::Task => "Escribe aquí con el teclado en inglés",
         VimHelpWord::Type => "Pulsa",
         VimHelpWord::Retry => "Retroceso para corregir o clic aquí para borrar",

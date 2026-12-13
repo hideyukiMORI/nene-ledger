@@ -94,6 +94,7 @@ const fn moving(word: MoveCommandWord) -> &'static str {
         MoveCommandWord::Top => "转到表格开头",
         MoveCommandWord::Bottom => "转到表格末尾",
         MoveCommandWord::GoTo => "转到行…",
+        MoveCommandWord::JumpByLabels => "按标签跳转",
         MoveCommandWord::SelectAll => "选择所有单元格",
         MoveCommandWord::SelectRows => "选择整行",
         MoveCommandWord::SelectColumns => "选择整列",

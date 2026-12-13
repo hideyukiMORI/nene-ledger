@@ -48,6 +48,7 @@ const TOPICS: &[(Hint, &str)] = &[
     (Hint::Jump, "Ctrl+O / I"),
     (Hint::Scan, "fX   tX"),
     (Hint::Blank, "{   }"),
+    (Hint::Labels, "\\\\l   \\\\j  \\\\k   \\\\w  \\\\b"),
 ];
 // 課題、押すキー、操作の意味。/ と : のみ実際の表と同様に Enter で実行。
 const STEPS: &[(Hint, &str, Hint)] = &[

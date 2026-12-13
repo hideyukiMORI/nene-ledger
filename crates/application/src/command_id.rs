@@ -38,6 +38,8 @@ pub enum CommandId {
     Bottom,
     /// 行の番号を打って飛ぶ（2 段目で打つ・Issue #54）。
     GoTo,
+    /// 見えている行と列に印を出して跳ぶ（行番号と列見出しの印・ADR 0044）。
+    JumpByLabels,
     /// すべてのセルを選ぶ。
     SelectAll,
     /// 選択が掛かる行の全体を選ぶ（Issue #62）。
@@ -182,7 +184,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 ];
 
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
-const WORDS: [(CommandId, CommandWord); 61] = [
+const WORDS: [(CommandId, CommandWord); 62] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -338,6 +340,10 @@ const WORDS: [(CommandId, CommandWord); 61] = [
         CommandWord::MoveSelect(MoveCommandWord::GoTo),
     ),
     (
+        CommandId::JumpByLabels,
+        CommandWord::MoveSelect(MoveCommandWord::JumpByLabels),
+    ),
+    (
         CommandId::SelectAll,
         CommandWord::MoveSelect(MoveCommandWord::SelectAll),
     ),
@@ -411,7 +417,38 @@ const WORDS: [(CommandId, CommandWord); 61] = [
     ),
 ];
 
+/// 検索語の並び。
+type Words = &'static [&'static str];
+
 impl CommandId {
+    /// 飛ぶ操作（表の先頭と末尾・行へ飛ぶ・印を出して飛ぶ）の、読み・英語の検索語・日本語の別名・キー。
+    fn jump(self) -> (&'static str, Words, Words, Option<&'static str>) {
+        if self == Self::JumpByLabels {
+            (
+                "しるしをだしてとぶ",
+                &["easymotion", "easy motion", "label", "hint", "jump"],
+                &["イージーモーション", "ラベル", "ジャンプ", "ヒント"],
+                None,
+            )
+        } else {
+            (
+                "ぎょうへとぶ",
+                &["go to", "goto", "jump", "row", "line"],
+                &["移動", "ジャンプ"],
+                Some("Ctrl+G"),
+            )
+        }
+    }
+
+    /// 飛ぶ操作の意図（行へ飛ぶ・印を出して飛ぶ）。
+    fn jump_intent(self) -> Intent {
+        if self == Self::JumpByLabels {
+            crate::vim_key::jump_by_labels()
+        } else {
+            Intent::OpenGoTo
+        }
+    }
+
     fn history_key(self) -> &'static str {
         if self == Self::Undo {
             "Ctrl+Z"
@@ -519,10 +556,11 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 63] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
+        Self::JumpByLabels,
         Self::SelectAll,
         Self::SelectRows,
         Self::SelectColumns,
@@ -636,12 +674,10 @@ impl CommandId {
             | Self::ResetWidths
             | Self::FreezeColumns
             | Self::UnfreezeColumns => PaletteHeading::RowsColumns,
-            Self::Top
-            | Self::Bottom
-            | Self::GoTo
-            | Self::SelectAll
-            | Self::SelectRows
-            | Self::SelectColumns => PaletteHeading::MoveSelect,
+            Self::GoTo | Self::JumpByLabels => PaletteHeading::MoveSelect,
+            Self::Top | Self::Bottom | Self::SelectAll | Self::SelectRows | Self::SelectColumns => {
+                PaletteHeading::MoveSelect
+            }
             Self::ChooseEncoding
             | Self::ChooseDelimiter
             | Self::ChooseQuoting
@@ -693,7 +729,7 @@ impl CommandId {
         match self {
             Self::Top => "ひょうのせんとうにうつる",
             Self::Bottom => "ひょうのまつびにうつる",
-            Self::GoTo => "ぎょうへとぶ",
+            Self::GoTo | Self::JumpByLabels => self.jump().0,
             Self::SelectAll => "すべてのせるをえらぶ",
             Self::SelectRows => "ぎょうぜんたいをえらぶ",
             Self::SelectColumns => "れつぜんたいをえらぶ",
@@ -758,7 +794,7 @@ impl CommandId {
         match self {
             Self::Top => &["top", "first", "start", "home"],
             Self::Bottom => &["bottom", "last", "end"],
-            Self::GoTo => &["go to", "goto", "jump", "row", "line"],
+            Self::GoTo | Self::JumpByLabels => self.jump().1,
             Self::SelectAll => &["select all", "all"],
             Self::SelectRows => &["select row", "whole row", "entire row"],
             Self::SelectColumns => &["select column", "whole column", "entire column"],
@@ -822,7 +858,7 @@ impl CommandId {
     #[must_use]
     pub fn japanese_aliases(self) -> &'static [&'static str] {
         match self {
-            Self::Top | Self::Bottom | Self::GoTo => &["移動", "ジャンプ"],
+            Self::Top | Self::Bottom | Self::GoTo | Self::JumpByLabels => self.jump().2,
             Self::SelectAll | Self::SelectRows | Self::SelectColumns => &["選択"],
             Self::ToggleDetail => &["インスペクタ", "プロパティ"],
             Self::ToggleReadOnly => &["ロック", "保護", "閲覧"],
@@ -889,7 +925,7 @@ impl CommandId {
     pub fn keys(self) -> Option<&'static str> {
         match self {
             Self::Top | Self::Bottom => Some(self.edge_key()),
-            Self::GoTo => Some("Ctrl+G"),
+            Self::GoTo | Self::JumpByLabels => self.jump().3,
             Self::SelectAll => Some("Ctrl+A"),
             Self::SelectRows => Some("Shift+Space"),
             Self::SelectColumns => Some("Ctrl+Space"),
@@ -988,7 +1024,7 @@ impl CommandId {
         match self {
             Self::Top => Some(moving(CursorStep::Top)),
             Self::Bottom => Some(moving(CursorStep::Bottom)),
-            Self::GoTo => Some(Intent::OpenGoTo),
+            Self::GoTo | Self::JumpByLabels => Some(self.jump_intent()),
             Self::SelectAll => Some(Intent::SelectAll),
             Self::SelectRows => Some(Intent::SelectRows),
             Self::SelectColumns => Some(Intent::SelectColumns),
@@ -1124,7 +1160,7 @@ mod tests {
     }
 
     /// 文言の表へ移す前の日本語の名前（開閉で変わる「詳細ペイン」を除く 59 個）。
-    const BEFORE: [(CommandId, &str); 60] = [
+    const BEFORE: [(CommandId, &str); 61] = [
         (CommandId::OpenFile, "ファイルを開く…"),
         (CommandId::Save, "変えた所を保存する"),
         (CommandId::Reload, "ファイルを読み直す"),
@@ -1183,6 +1219,7 @@ mod tests {
         (CommandId::Top, "表の先頭に移る"),
         (CommandId::Bottom, "表の末尾に移る"),
         (CommandId::GoTo, "行へ飛ぶ…"),
+        (CommandId::JumpByLabels, "印を出して飛ぶ"),
         (CommandId::SelectAll, "すべてのセルを選ぶ"),
         (CommandId::SelectRows, "行全体を選ぶ"),
         (CommandId::SelectColumns, "列全体を選ぶ"),

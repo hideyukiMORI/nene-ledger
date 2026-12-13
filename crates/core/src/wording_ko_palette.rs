@@ -364,6 +364,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
         VimHelpWord::Jump => "이전 / 다음 위치",
         VimHelpWord::Scan => "오른쪽 X / X 직전",
         VimHelpWord::Blank => "이전 / 다음 빈 행",
+        VimHelpWord::Labels => "행과 열의 표시로 이동",
         VimHelpWord::Task => "여기에 영문 모드로 입력하세요",
         VimHelpWord::Type => "누를 키",
         VimHelpWord::Retry => "Backspace로 수정하거나 여기를 클릭해 지우기",

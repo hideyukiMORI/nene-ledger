@@ -392,6 +392,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
         VimHelpWord::Jump => "Older / newer jump",
         VimHelpWord::Scan => "Find X to right / stop before X",
         VimHelpWord::Blank => "Previous / next empty row",
+        VimHelpWord::Labels => "Jump by row and column labels",
         VimHelpWord::Task => "Type here using English input",
         VimHelpWord::Type => "Press",
         VimHelpWord::Retry => "Backspace to correct, or click here to clear",

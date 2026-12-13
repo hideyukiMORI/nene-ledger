@@ -9,6 +9,8 @@ pub enum MoveCommandWord {
     Bottom,
     /// 「行へ飛ぶ…」。
     GoTo,
+    /// 「印を出して飛ぶ」（行番号と列見出しの印・ADR 0044）。
+    JumpByLabels,
     /// 「すべてのセルを選ぶ」。
     SelectAll,
     /// 「行全体を選ぶ」。
@@ -19,10 +21,11 @@ pub enum MoveCommandWord {
 
 impl MoveCommandWord {
     /// 全部の語。
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
+        Self::JumpByLabels,
         Self::SelectAll,
         Self::SelectRows,
         Self::SelectColumns,

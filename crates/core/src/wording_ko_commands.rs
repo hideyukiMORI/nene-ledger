@@ -94,6 +94,7 @@ const fn moving(word: MoveCommandWord) -> &'static str {
         MoveCommandWord::Top => "표의 맨 처음으로 이동",
         MoveCommandWord::Bottom => "표의 맨 끝으로 이동",
         MoveCommandWord::GoTo => "행으로 이동…",
+        MoveCommandWord::JumpByLabels => "표시로 이동",
         MoveCommandWord::SelectAll => "모든 셀 선택",
         MoveCommandWord::SelectRows => "행 전체 선택",
         MoveCommandWord::SelectColumns => "열 전체 선택",

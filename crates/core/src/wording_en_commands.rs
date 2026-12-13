@@ -98,6 +98,7 @@ const fn moving(word: MoveCommandWord) -> &'static str {
         MoveCommandWord::Top => "Go to top of table",
         MoveCommandWord::Bottom => "Go to end of table",
         MoveCommandWord::GoTo => "Go to row…",
+        MoveCommandWord::JumpByLabels => "Jump by labels",
         MoveCommandWord::SelectAll => "Select all cells",
         MoveCommandWord::SelectRows => "Select entire rows",
         MoveCommandWord::SelectColumns => "Select entire columns",

@@ -100,6 +100,7 @@ const fn moving(word: MoveCommandWord) -> &'static str {
         MoveCommandWord::Top => "Ir al inicio de la tabla",
         MoveCommandWord::Bottom => "Ir al final de la tabla",
         MoveCommandWord::GoTo => "Ir a la fila…",
+        MoveCommandWord::JumpByLabels => "Saltar con etiquetas",
         MoveCommandWord::SelectAll => "Seleccionar todas las celdas",
         MoveCommandWord::SelectRows => "Seleccionar filas completas",
         MoveCommandWord::SelectColumns => "Seleccionar columnas completas",

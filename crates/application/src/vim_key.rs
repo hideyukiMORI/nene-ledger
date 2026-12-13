@@ -28,6 +28,12 @@ pub enum VimKey {
     Insert(char),
 }
 
+/// 見えている行と列に印を出して跳ぶ操作（パレットから。通常の操作でも Vim でも同じ・ADR 0044）。
+#[must_use]
+pub fn jump_by_labels() -> crate::intent::Intent {
+    crate::intent::Intent::Vim(VimKey::Motion(crate::vim_state::EASY, 'l', 0))
+}
+
 /// NORMAL の Ctrl 操作を通常のショートカットと区別する。
 #[must_use]
 pub fn control(key: char) -> Option<crate::intent::Intent> {
