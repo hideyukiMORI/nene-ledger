@@ -2799,3 +2799,7 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・FR-003・KEEP-02・SAVE-01・ADR 0025・QLT-001/012。既存の早い EOF の試験に加え、原本の読み取り口だけを差し替え、実ファイルに `1,` を足す保存を検証した。UTF-8 の「日本」と CRLF を2バイトずつ返し、文字の途中で1回だけ失敗させた。
 - Interrupted は位置 0, 2, 2, 4, 6, 8 と読み直し、期待した全バイトと一致。PermissionDenied は位置 0, 2 で止まり、Read が同じエラーを返し、原本が全バイト一致。どちらも一時ファイルは残らなかった。OS の権限自体の変更や Windows 実機での試験はしていない。
 - `cargo test --locked -j1 -p nene-ledger-store --test saving short_reads` は1件（2条件）成功。`cargo clippy --locked -j1 -p nene-ledger-store --test saving --no-deps` と `git diff --check` 成功。製品変更・抑制なし。
+
+## 248. 索引待ちの切り出し（2026-12-14・GitHub Issue #900）
+
+第245節の試験が #899 の Clippy で複雑度11（上限10・RS-011）と判明。5秒の期限と失敗時の状態表示を含む待ちを `finish_index` に分けた。`cargo test --locked -j1 -p nene-ledger row_query_table_uses` 1件と `cargo clippy --locked -j1 -p nene-ledger --tests --no-deps` が成功。製品変更・抑制なし。第245節の順序固定実験は待ちの内容が同じため再利用した（QLT-012）。

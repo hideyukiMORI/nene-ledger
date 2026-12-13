@@ -4499,6 +4499,22 @@ mod tests {
         assert!(viewer.document.projected());
     }
 
+    fn finish_index(viewer: &mut Viewer) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !matches!(
+            viewer.document.index(),
+            nene_ledger_application::job_state::JobState::Finished(_)
+        ) {
+            viewer.refresh(window());
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{:?}",
+                viewer.document.index()
+            );
+            std::thread::yield_now();
+        }
+    }
+
     #[test]
     fn row_query_table_uses_edits_and_returns_to_original_order() {
         let bytes = b"id,amount\n1,2\n2,10\n3,10\n4,bad\n";
@@ -4514,19 +4530,7 @@ mod tests {
         );
         assert_eq!(viewer.document.cursor_target().record(), 2);
         // 全選択のコピーには、並べ替えとは別に原本の索引の完了が要る（#863）。
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !matches!(
-            viewer.document.index(),
-            nene_ledger_application::job_state::JobState::Finished(_)
-        ) {
-            viewer.refresh(window());
-            assert!(
-                std::time::Instant::now() < deadline,
-                "{:?}",
-                viewer.document.index()
-            );
-            std::thread::yield_now();
-        }
+        finish_index(&mut viewer);
         viewer.intent(Intent::SelectAll, window());
         let text = viewer.intent(Intent::Copy, window()).unwrap();
         assert_eq!(
