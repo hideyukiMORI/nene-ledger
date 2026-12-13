@@ -84,6 +84,7 @@ const fn field(word: PaletteFieldWord) -> &'static str {
 /// 式で列を作る段の文。
 const fn formula(word: PaletteFormulaWord) -> &'static str {
     match word {
+        PaletteFormulaWord::Complete => "按 Tab 輸入 {0}",
         PaletteFormulaWord::RewriteHint => "Enter 重寫此欄 · Tab：改為在右側新增欄",
         PaletteFormulaWord::BesideHint => "Enter 在右側新增欄 · Tab：改為重寫此欄",
         PaletteFormulaWord::Field => "公式（例如 ROUNDDOWN([單價]*110%, 0)）",

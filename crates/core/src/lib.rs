@@ -67,6 +67,7 @@ pub mod focus_motion;
 pub mod formula;
 pub mod formula_blank;
 pub mod formula_comparison;
+pub mod formula_complete;
 pub mod formula_error;
 pub mod formula_eval;
 pub mod formula_expr;

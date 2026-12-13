@@ -64,6 +64,8 @@ pub struct CommandPalette {
     recent: Vec<CommandId>,
     /// 式で列を作る段で ↑ ↓ が呼び戻す式の履歴（ADR 0046 の補足）。
     formulas: FormulaRecall,
+    /// 式の段で列の名前を打っている途中の、Tab で欄に入れる式（合成ルートが、打つたびに表から作る）。
+    completion: Option<String>,
     /// 表示言語（ADR 0011）。文言と、文言の幅で決まる当たり判定に使う。作ったばかりのパレットは日本語。
     language: Language,
     /// 検索と置換で照らす列の名札（「範囲: 販売価格」・列を選んで開いたとき・GitHub Issue #411）。
@@ -109,6 +111,7 @@ impl CommandPalette {
             whole_selected: false,
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
+            completion: None,
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -135,6 +138,7 @@ impl CommandPalette {
             whole_selected: !text.is_empty(),
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
+            completion: None,
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -162,6 +166,7 @@ impl CommandPalette {
             whole_selected: !text.is_empty(),
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
+            completion: None,
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -347,6 +352,7 @@ impl CommandPalette {
             whole_selected: false,
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
+            completion: None,
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -383,6 +389,7 @@ impl CommandPalette {
             whole_selected: false,
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
+            completion: None,
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
@@ -746,10 +753,7 @@ impl CommandPalette {
                     Intent::Advance(CursorStep::Right | CursorStep::Left)
                 ) =>
             {
-                self.mode = PaletteMode::Columns {
-                    task: task.turned(),
-                };
-                Some(PaletteOutcome::Stay)
+                Some(self.column_tab(task))
             }
             PaletteMode::RoundtripWarning { .. }
             | PaletteMode::Commands
@@ -948,6 +952,24 @@ impl CommandPalette {
             self.query = text;
         }
         Some(PaletteOutcome::Stay)
+    }
+
+    /// 段の Tab。式の段で列の名前を打っている途中なら、いちばん上の候補を欄に入れる。ほかは、分け方の種類（式なら
+    /// 書く先）を替える。
+    fn column_tab(&mut self, task: ColumnTask) -> PaletteOutcome {
+        if let Some(text) = self.completion.take() {
+            self.query = text;
+        } else {
+            self.mode = PaletteMode::Columns {
+                task: task.turned(),
+            };
+        }
+        PaletteOutcome::Stay
+    }
+
+    /// 式の段の Tab で欄に入れる式を替える（列の名前を打っている途中でなければ `None`）。
+    pub fn set_completion(&mut self, text: Option<String>) {
+        self.completion = text;
     }
 
     /// 列の分割の段の見本の行を替える（合成ルートが、打つたびに見えている行から作る・ADR 0037 の決定 2）。
@@ -2513,6 +2535,29 @@ mod tests {
         assert_eq!(
             palette.handle(Intent::Confirm, 0),
             PaletteOutcome::Columns(ColumnTask::Formula(FormulaPlace::Rewrite))
+        );
+    }
+
+    /// 式の段で列の名前を打っている途中の Tab は、候補を欄に入れる（書く先は替えない）。入れた後の Tab は今までどおり。
+    #[test]
+    fn tab_takes_the_column_candidate_before_turning_the_place() {
+        let mut palette = CommandPalette::open();
+        palette.enter_formula(FormulaPlace::Rewrite, Vec::new(), "[a");
+        palette.set_completion(Some(String::from("[abc]")));
+        palette.handle(Intent::Advance(CursorStep::Right), 0);
+        assert_eq!(palette.query(), "[abc]");
+        assert_eq!(
+            palette.mode(),
+            PaletteMode::Columns {
+                task: ColumnTask::Formula(FormulaPlace::Rewrite)
+            }
+        );
+        palette.handle(Intent::Advance(CursorStep::Right), 0);
+        assert_eq!(
+            palette.mode(),
+            PaletteMode::Columns {
+                task: ColumnTask::Formula(FormulaPlace::Beside)
+            }
         );
     }
 

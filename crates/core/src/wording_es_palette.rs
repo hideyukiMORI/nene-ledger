@@ -98,6 +98,7 @@ const fn field(word: PaletteFieldWord) -> &'static str {
 /// 式で列を作る段の文。
 const fn formula(word: PaletteFormulaWord) -> &'static str {
     match word {
+        PaletteFormulaWord::Complete => "Tab inserta {0}",
         PaletteFormulaWord::RewriteHint => "Enter reescribe esta columna · Tab: columna nueva",
         PaletteFormulaWord::BesideHint => "Enter añade una columna nueva · Tab: reescribir esta",
         PaletteFormulaWord::Field => "Fórmula, p. ej. ROUNDDOWN([Precio]*110%, 0)",

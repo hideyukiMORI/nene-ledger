@@ -84,6 +84,7 @@ const fn field(word: PaletteFieldWord) -> &'static str {
 /// 式で列を作る段の文。
 const fn formula(word: PaletteFormulaWord) -> &'static str {
     match word {
+        PaletteFormulaWord::Complete => "Tab 으로 {0} 입력",
         PaletteFormulaWord::RewriteHint => "Enter 로 이 열 다시 쓰기 · Tab: 오른쪽에 새 열",
         PaletteFormulaWord::BesideHint => "Enter 로 오른쪽에 새 열 추가 · Tab: 이 열 다시 쓰기",
         PaletteFormulaWord::Field => "수식(예: ROUNDDOWN([단가]*110%, 0))",
