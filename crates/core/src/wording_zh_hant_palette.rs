@@ -336,6 +336,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
         VimHelpWord::Jump => "上一次 / 下一次跳轉",
         VimHelpWord::Scan => "向右找 X / 停在 X 前",
         VimHelpWord::Blank => "上一 / 下一空白列",
+        VimHelpWord::Labels => "依列與欄的標籤跳轉",
         VimHelpWord::Task => "在此輸入半形英文字元",
         VimHelpWord::Type => "按鍵",
         VimHelpWord::Retry => "按 Backspace 修正，或點此清空",

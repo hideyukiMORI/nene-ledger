@@ -4135,6 +4135,31 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    /// 通常の操作でも、パレットの「印を出して飛ぶ」で同じ印が出て、印の鍵で跳ぶ（ADR 0044）。
+    #[test]
+    fn labels_jump_from_the_palette_in_basic_mode() {
+        use nene_ledger_application::command_id::CommandId;
+        let (mut viewer, path) = vim_fixture("basic-easy");
+        viewer.intent(
+            Intent::Vim(nene_ledger_application::vim_key::VimKey::Toggle),
+            window(),
+        );
+        assert!(!viewer.vim_normal());
+        let jump = CommandId::JumpByLabels.intent().unwrap();
+        // 行の印 d（近い順に今の行 a・1 つ下 s・2 つ下 d）、続けて列の印 s（今の列 a・隣の列 s）。
+        viewer.intent(jump, window());
+        vim_keys(&mut viewer, "ds");
+        assert_eq!(viewer.document.vim_word().as_deref(), Some("Tokyo"));
+        // Esc は印を消すだけ。印に無い鍵は動かず、セルにも入らない。
+        viewer.intent(jump, window());
+        vim_keys(&mut viewer, "\u{1b}");
+        viewer.intent(jump, window());
+        vim_keys(&mut viewer, "!");
+        assert_eq!(viewer.document.vim_word().as_deref(), Some("Tokyo"));
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     /// `\\` の後の動作で行番号と列見出しに印が出て、印の鍵で跳ぶ（ADR 0044）。印は近い順に a s d g…。
     #[test]
     fn vim_easy_motion_jumps_by_row_and_column_labels() {

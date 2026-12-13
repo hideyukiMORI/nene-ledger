@@ -67,6 +67,8 @@ pub enum VimHelpWord {
     Scan,
     /// Vim 操作ガイド。前 / 次の空行へ。
     Blank,
+    /// 行番号と列見出しに印を出して跳ぶ（ADR 0044）。
+    Labels,
     /// ここに半角英数で入力（日本語入力はオフ）。
     Task,
     /// キーを押す。
@@ -119,7 +121,7 @@ pub enum VimHelpWord {
 
 impl VimHelpWord {
     /// 全部の語。
-    pub const ALL: [Self; 56] = [
+    pub const ALL: [Self; 57] = [
         Self::Search,
         Self::Practice,
         Self::Toggle,
@@ -152,6 +154,7 @@ impl VimHelpWord {
         Self::Jump,
         Self::Scan,
         Self::Blank,
+        Self::Labels,
         Self::Task,
         Self::Type,
         Self::Retry,

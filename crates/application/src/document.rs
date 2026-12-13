@@ -4895,6 +4895,11 @@ impl Document {
                 return None;
             }
         }
+        // パレットの「印を出して飛ぶ」は、通常の操作でも Vim でも同じ印を出す（ADR 0044）。
+        if let Intent::Vim(VimKey::Motion(crate::vim_state::EASY, key, _)) = intent {
+            let grid = self.vim_grid(window);
+            return self.easy_start(key, grid, window).map(Intent::Vim);
+        }
         if !self.vim_normal() {
             return (!matches!(intent, Intent::Vim(_))).then_some(intent);
         }

@@ -94,6 +94,7 @@ const fn moving(word: MoveCommandWord) -> &'static str {
         MoveCommandWord::Top => "表の先頭に移る",
         MoveCommandWord::Bottom => "表の末尾に移る",
         MoveCommandWord::GoTo => "行へ飛ぶ…",
+        MoveCommandWord::JumpByLabels => "印を出して飛ぶ",
         MoveCommandWord::SelectAll => "すべてのセルを選ぶ",
         MoveCommandWord::SelectRows => "行全体を選ぶ",
         MoveCommandWord::SelectColumns => "列全体を選ぶ",

@@ -366,6 +366,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
         VimHelpWord::Jump => "ジャンプ履歴を戻る / 進む",
         VimHelpWord::Scan => "右の X を探す / 手前で止まる",
         VimHelpWord::Blank => "前 / 次の空行へ",
+        VimHelpWord::Labels => "行と列の印を出して飛ぶ",
         VimHelpWord::Task => "ここに半角英数で入力（日本語入力はオフ）",
         VimHelpWord::Type => "押すキー",
         VimHelpWord::Retry => "Backspace で直すか、ここをクリックして消す",

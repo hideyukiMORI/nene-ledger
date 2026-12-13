@@ -2708,3 +2708,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 原因は試験の期待が古いこと（製品の描画は意図どおり）。切り替えが状態の行の左の幅 104 を使い、選んでいるボタンをカーソルの色、選んでいないボタンをタイトルバーの色で塗る。同じ変更で、詳細ペインの本文の左の帯は、直している間だけカーソルの色になった。試験 5 件の期待（状態の行の文の位置と「…」・塗りの数・帯の色）を今の画面に合わせた。製品のコードは変えていない。
 - 直した後は `cargo test -p nene-ledger-application` が 712 件成功・失敗 0。`make lint`・`cargo fmt --all -- --check`・`make conformance` が成功。
 - 気づかれなかった理由: CI の必須 check（`validate-git`）は試験を走らせず、12-12 の PR は対象を絞った試験だけを走らせていた。
+
+## 235. 通常の操作で印を出して飛ぶ（2026-12-13・GitHub Issue #859）
+
+- NAV-07・ADR 0044 の補足。パレットの「印を出して飛ぶ」（6 言語）が、通常の操作でも Vim でも `\\l` と同じ印を出す。アプリ内の Vim ガイドの表に印の鍵を載せた。
+- `cargo test -p nene-ledger` は 153 件成功（`labels_jump_from_the_palette_in_basic_mode`: 行の印と列の印で跳ぶ・Esc と当たらない鍵で動かない）。`cargo test -p nene-ledger-application` は 712 件成功、`-p nene-ledger-core` は 335 件成功。`make lint`・`make lint-windows`・`cargo fmt --all -- --check`・`make conformance`・`make doc-check` が成功。抑制追加なし。
+- QLT-013。X11（Xvfb・日本語）の通常の操作で、F1 →「easymotion」→ Enter で行番号 6 つと列見出し 6 つに印が出て、`g`・`d` で 5 行目の 3 列目へ移り、字がセルに入らないことを見た。F1 →「vim」の表の末尾に「行と列の印を出して飛ぶ」の行があることを見た。
+- 施主が Windows の実機で main `e77c4aa` の exe を触り、イージーモーション（Vim の `\\`）に「すごいいと思う」、カーソルの枠の動きに「とてもいいと思う」（2026-12-13・伝聞ではなく本人の発言。細かい項目ごとの確認ではない）。通常の操作の入口は、施主の実機ではまだ。
