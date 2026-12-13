@@ -1,11 +1,15 @@
-NeNe Ledger（プレビュー版）
-==========================
+NeNe Ledger
+===========
 
 大きな CSV / TSV を、開いた瞬間に表として見せ、触っていない所は 1 バイトも変えずに
-直して保存する、Windows の表のエディターです。これはプレビュー版です。
-できること・まだのことは、GitHub のリリースの説明を見てください。
+直して保存する、Windows の表のエディターです。
+この版でできること・まだのことは、GitHub のリリースの説明を見てください。
 
   https://github.com/hideyukiMORI/nene-ledger/releases
+
+Microsoft Store からも入れられます（そちらは署名されていて、更新も自動です）。
+
+  https://apps.microsoft.com/detail/9NWL80964HVB
 
 ■ 使い方
   1. この zip を好きなフォルダに展開します（インストールは要りません）。
@@ -37,11 +41,12 @@ NeNe Ledger（プレビュー版）
 
 --------------------------------------------------------------------------------
 
-NeNe Ledger (preview)
+NeNe Ledger
 
 A table editor for Windows that shows large CSV / TSV files instantly and saves edits
-without changing a single byte of the rows you did not touch. This is a preview release;
-see the release notes on GitHub for what works and what does not yet.
+without changing a single byte of the rows you did not touch. See the release notes on
+GitHub for what this version does and does not do yet. A signed build with automatic
+updates is on Microsoft Store: https://apps.microsoft.com/detail/9NWL80964HVB
 
 - Unzip anywhere (no installer). Drop a CSV file onto nene-ledger.exe, or open the exe
   and choose a file. Sample files are in the "samples" folder.
