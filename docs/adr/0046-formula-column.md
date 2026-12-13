@@ -65,7 +65,7 @@
 - `&`：両側を文字列として使う。列の値は元の字のまま（`00123` & `-A` → `00123-A`）。数の結果は決定 4 の形で字にする。
 - **空のセル・「セルが無い」所・空白（半角と全角）だけのセルは、数として読めない**（0 にしない）。
 - **`NZ(値, 代わり)`**：値が、空のセル・「セルが無い」所・空白だけのセルなら「代わり」（省けば 0）、そうでなければ値をそのまま返す。NZ 自身は数として読まない（`NZ([名前], "不明")` も書ける）。`-` や `―` だけのセルは空とみなさない（「該当なし」の意味で書く表がある。読めない値として数える）。
-- `LEFT(文字列, 字の数)`：頭から数えた字（字の数え方は ADR 0019）。字の数を省けば 1。字の数が負か、数として読めなければ、その行の結果は空。
+- `LEFT(文字列, 字の数)`：頭から数えた字（Unicode の 1 文字を 1 字と数える。分割の固定幅と同じ・ADR 0037）。字の数を省けば 1。字の数が負か、数として読めなければ、その行の結果は空。
 - 真偽を数や文字列として使う式（`([a]>0)*100`・`IF([数量], …)`）は、打った時点で断る。式の結果が真偽なら、`TRUE` / `FALSE` と書く。
 - `IF` は選ばれた側だけを評価する。`AND` / `OR` は左から評価し、決まった所で止める（`AND([b]<>0, [a]/[b]>1)` は、b が 0 の行で偽）。条件が空なら、その行の結果も空。
 
@@ -124,14 +124,19 @@
 
 ## 強制
 
-- **planned**（最初の歩の実装の Issue で active にする）:
-  - 式の読みと評価は core の純関数。段の見本と書く値は、同じ評価の関数を通る
+- **active**（core のテスト・GitHub Issue #875）:
+  - 式の読みと評価は core の純関数（`Formula::parse`・`Formula::evaluate`）
+  - 計算の途中は分数で正確：`a/b*b` が a に戻る・`0.1+0.2` が `0.3`・桁あふれは `None` で誤った値を出さない（`ratio` の `dividing_then_multiplying_gives_the_number_back`・`sums_of_decimals_are_exact`・`overflow_gives_none_instead_of_a_wrong_value`）
+  - `ROUND` / `ROUNDDOWN` / `ROUNDUP` の表（負の数・負の桁・値よりずっと上の桁・`-0` を書かない。`ratio` の `rounding_matches_the_spreadsheet_functions`・`rounding_far_from_the_value_is_zero_or_none`・`the_written_form_is_plain_and_has_no_negative_zero`）
+  - 比べ方の表の全部の組と対称性（`formula_kind` の 2 つの試験）。式の形での比べ方（`formula` の `comparisons_follow_the_form_of_the_formula`）
+  - 空のセルを 0 にしない・`NZ`・空白だけのセル・`-` だけのセル（`formula` の `blank_cells_are_not_zero_unless_asked`）。結果が空になる理由と、評価しない側（`rows_that_cannot_be_computed_say_why`）
+  - 断る書き方は読む時点で位置と理由つきで断る（`formulas_that_cannot_be_read_name_the_place_and_the_reason`・27 例）
+  - 入れ子 32 段の上限と、乱数の字の並び 4,000 本で落ちない（`deep_and_random_input_never_panics`）
+  - 全角の入力が半角と同じ字句になる（`formula_scanner` の `full_width_input_reads_like_half_width`）
+- **planned**（段と配線の Issue で active にする）:
+  - 段の見本と書く値は、同じ評価の関数を通る
   - 式を書いた後も、元の列のセルの書き換えは 0。Ctrl+Z 1 回で、足した列とその値が全部消える
   - 数として読めない行は空のまま書かれ、件数が合う
-  - 乱数の式（入れ子 32 段まで）で落ちない・読んだ式を字に戻して読み直すと同じ木になる
-  - `ROUND` / `ROUNDDOWN` / `ROUNDUP` の表（負の数・負の桁・桁が小数・`-0` を書かないこと）
-  - 比べ方の表の全部の組（断る組は式を読む時点で断る）
-  - `a/b*b` が a に戻る・`0.1+0.2=0.3`（乱数の値）。桁あふれは空になり、誤った値を書かない
   - 新しい列の見出しが `=` `+` `-` `@` で始まらない
 - **active**: `unsafe_code`・外部依存の許可制（ARC-013・式のための依存は足さない）・CNF-012（計算の経路が時刻・環境を読まない）・CNF-016（通信しない）
 - **不能（レビュー事項）**: 式がどこにも保存されないこと（ADR 0022 の planned のまま）

@@ -2728,3 +2728,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - ADR 0032・ADR 0035・QLT-013。タグ `v1.2.0`（main `a7834cd`）で `release.yml` が成功し、GitHub Release が Latest になった。落とし直した zip は添えられた SHA-256 と一致し、中の exe は Windows で `NeNe Ledger 1.2.0` と返した。
 - Partner Center の Submission 3。包み `NeNeLedger_1.2.99.0_x64.msix`（SHA-256 は第 236 節と同じ・アップロードの直前に再測定）が Validated。日英の掲載の文（説明・新機能・短い説明・製品の機能 20 項目）と画像各 5 枚を、保存の後に開き直したページから読み戻して原稿・ファイルと照合し、全部一致した。
 - 2026-12-13 19:34:41（JST）に提出し、表示は「Update in certification」。認定の結果・WACK・ストアからの更新は未確認（[詳細](../store/README.md)）。コード変更・抑制追加なし。
+
+## 238. 式の読みと評価（core・2026-12-13・GitHub Issue #875）
+
+- ADR 0046 の決定 2〜5。XFRM-14・XFRM-17 の中核（段と配線はまだ。FEATURES の状態は変えていない）。core に、分数の数（`ratio`・`round_mode`）と、式の字句・構文・種類の検査・評価（`formula` ほか 13 ファイル）を置いた。依存は足していない。
+- `cargo test -p nene-ledger-core` は 357 件成功（うち式と分数は 22 件）。`cargo clippy -p nene-ledger-core --all-targets`・`cargo fmt --all -- --check`・`make conformance`（742 ファイル）・`make doc-check` が成功。抑制追加なし。
+- 確かめた値の例：`ROUNDDOWN(100/3*3, 0)` は `100`・`0.1+0.2` は `0.3`・`1&2+3` は `15`・`[コード]="123"` は `00123` の行で偽・`[コード]=123` は真・`[単価]-[値引き]` は値引きが空の行で空（理由は空のセル）・`[単価]-NZ([値引き])` は `1200`・`[単価]*[税率]` は税率が `10%` の行で `120`（`%` を読み替えた印つき）。
+- 確かめていないこと：Excel の実機との突き合わせ（丸めと強さの順は、専門家の人物設定の評と手計算による）。10 万行での時間。画面からの操作（段がまだ無い）。
