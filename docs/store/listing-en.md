@@ -1,6 +1,6 @@
 # Store listing (English) (ADR 0035 / GitHub Issue #342)
 
-> Draft for Microsoft Store 1.1.0 (GitHub Issue #847). Pending submission.
+> Draft for Microsoft Store 1.2.0 (GitHub Issue #869). Pending submission.
 
 ## Product name
 
@@ -22,6 +22,7 @@ NeNe Ledger is a table editor for CSV and TSV files. Edit leading zeros, date-li
 • Spot broken rows — rows whose column count differs from the header are marked, and you can jump to the next or previous one.
 • Sort and filter from column headings. Copy and search follow the displayed rows. Saving keeps all rows in their underlying order.
 • Optional Vim keys. Try navigation, search and replacement in the offline F1 tutorial without changing your table.
+• Jump to any visible cell — labels appear on the row numbers and column headings; press two keys to land on a cell. An animated cursor frame is available as an option.
 • Keyboard first — Ctrl+Shift+P finds every command by name. 125 color themes, light/dark and high contrast, text size.
 • No network — no account, no ads, nothing about your files leaves your PC.
 
@@ -35,14 +36,16 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 - Replacement suggestions are not available for every encoding problem.
 - The interface is available in Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish (it follows the Windows language and can be changed from the command palette). Text other than Japanese has not yet been checked by native speakers. In file dialogs, the title and file type names follow the display language; the rest follows the Windows language.
 
-## What's new (1.1.0)
+## What's new (1.2.0)
 
-Sort and filter from column headings. Select multiple values, search for text within cells or match a value exactly. Saving keeps all rows in their underlying order, including hidden rows. Switch to Vim with the button at the bottom left. Press F1 for a guide and practice on a sample table. We also improved caret and IME candidate window placement.
+Jump to any visible cell with two keys. Choose "Jump by labels" from the F1 list (in Vim mode, press \\ then l): short labels appear on the row numbers and column headings, never over the cells, so no value is hidden. You can also turn on an animated cursor frame that glides from the previous cell to the new one (off by default; choose "Toggle cursor animation" from the F1 list).
 
 ## Product features (up to 20, 200 characters each)
 
 - Sort and filter by column, including multiple values, text matches and numeric conditions
 - Optional Vim keys with an offline guide and interactive practice table
+- Jump to any visible cell with two keys, using labels on row numbers and column headings
+- Optional animated cursor frame (off by default)
 - Never changes values on its own (leading zeros, dates, long numbers and scientific notation stay as written)
 - On a normal save, rows untouched by edits or row/column changes are kept byte for byte
 - Shows the table right away while rows are still being counted
