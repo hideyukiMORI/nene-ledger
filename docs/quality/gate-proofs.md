@@ -2693,3 +2693,11 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `make lint`・`make lint-windows`・`cargo fmt --all -- --check`・`make conformance`（714 ファイル）・`make doc-check` が成功。抑制追加なし。関数の長さと複雑さの上限は、関数を分けて守った。
 - application の全試験は 703 成功・5 失敗、`make test-windows` も application は同じ 5 失敗。この 5 件は変更前の main でも落ちる（別の作業木で確かめた・GitHub Issue #862）。`nene-ledger` の `row_query_table_uses_edits_and_returns_to_original_order` はときどき落ちる（GitHub Issue #863）。どちらもこの変更の外。
 - QLT-013。X11（Xvfb）と Windows の exe（release・専用の設定と架空の CSV）で、`\\l` の印（行番号 6 つ・列見出し 6 つ）、行の印の後に列の印だけが残ること、列の印で右端の列へ跳ぶこと、`\\j` の印、Esc で消えることを画面で見た。終了後の CSV は開く前とバイト列が同じ。最初の X11 の画面で、見出しの左に置いた札が列の名前の頭を隠し、札の字が「…」になったので、札を右端に移して字を省略しない形に直した。Windows で右端の列の札が窓の外に出たので、窓の中に収めた。人の手での使い心地と IME がオンのときの鍵は未確認。
+
+## 233. カーソルの枠の動き（2026-12-13・GitHub Issue #860）
+
+- VIEW-18・FR-026・ADR 0045・ARC-007・ARC-011。1 つのセルから別のセルへ動くと、カーソルの枠が伸びてから縮む形で動き、行番号と列見出しの強調が一緒に滑る。既定はオフ。経った時間は合成ルートが時計の口（`MotionClock`）で測り、core と application は時刻を読まない。
+- `cargo test -p nene-ledger-core focus_motion` は 4 件成功（始めと終わり・進む向きの辺が先・どの辺も戻らず 2 つのセルの外に出ない・ease-out）。`cargo test -p nene-ledger-application` は 707 成功・5 失敗で、5 件は変更前の main でも落ちる別件（GitHub Issue #862）。足した試験（動き始める条件 2 件・途中の描画 1 件・設定ファイルの版 5 が 1 件）は成功。`cargo test -p nene-ledger` は 152 件成功（試しの時計で動きが進み、OS が止める設定では動かない）。`make test-windows` は application の同じ 5 件のほかは成功。
+- `make lint`・`make lint-windows`・`cargo fmt --all -- --check`・`make conformance`（722 ファイル）・`make doc-check` が成功。抑制は Windows の `SystemParametersInfoW` の `#[expect(unsafe_code)]` 1 つ（RS-010・adapters-windows）。関数の長さと真偽の項目の数の上限は、動きの状態を `FocusTrack` に切り出し、切り替えを合成ルートの意図（`RootCommand`）にして守った。
+- QLT-013。動きをオン・300 ミリ秒にした専用の設定（X11 は `XDG_CONFIG_HOME`、Windows は `APPDATA` を確認用のフォルダへ向けた）と架空の CSV で、X11（Xvfb）と Windows の exe（release）の両方で、End・Ctrl+Home・↑ の直後の画面を撮り、枠が 2 つのセルの間に伸びていること、行番号の強調が 2 行にまたがる途中にあること、列見出しの強調が枠と同じ幅にあること、0.6 秒後にはいつもの描き方に戻ることを見た。X11 では、空の設定から F1 →「animation」→ Enter で「カーソルの枠の動き: オン」と知らせが出て設定ファイルが版 5（`focus_motion = on`・`focus_motion_time = 120`）になり、もう一度選ぶと版 1 に戻ることも見た。開発機の実際の設定ファイルは変えていない（試験の後も `version = 1` のまま）。
+- 見ていないこと: 手で触った滑らかさ・押し続けのときの見え・Windows の「アニメーション効果」をオフにした実機（試験は試しの時計）・Windows の実画面でパレットから切り替えること・1.1.0 の exe が版 5 の設定を読めないときの知らせの文面。

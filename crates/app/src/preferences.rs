@@ -158,6 +158,12 @@ impl Preferences {
         self.save()
     }
 
+    /// カーソルの枠の動きを見せるかを残す（ADR 0045）。
+    pub(crate) fn set_focus_motion(&mut self, on: bool) -> Result<(), SettingsFailure> {
+        self.settings = self.settings.with_focus_motion(on);
+        self.save()
+    }
+
     /// 詳細ペインの本文の行の数を替えて書く（変わらなければ書かない・GitHub Issue #452）。
     pub(crate) fn set_detail_lines(&mut self, lines: u32) -> Result<(), SettingsFailure> {
         if self.settings.detail_lines() == lines {

@@ -22,4 +22,6 @@ pub enum RootCommand {
     DuplicateColumns,
     /// 元の1レコードを詳細ペインで直す（ADR 0038）。
     EditRecord,
+    /// カーソルの枠の動きを見せるかを切り替えて、設定に残す（パレット・ADR 0045）。
+    ToggleFocusMotion,
 }

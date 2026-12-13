@@ -18,6 +18,7 @@ mod find_cancellation_tests;
 mod find_fold;
 mod finding;
 mod finishing_job;
+mod focus_follow;
 mod guessed;
 mod open_failure;
 mod open_palette;
@@ -308,6 +309,12 @@ fn run_window(
     );
     #[cfg(windows)]
     let ticker: Box<dyn Ticker> = ui.ticker();
+    // カーソルの枠の動きの時計（ADR 0045）。描く刻みは X11 がアダプタのスレッド、Windows が窓のタイマー。
+    #[cfg(not(windows))]
+    let follow = focus_follow::FocusFollow::spawn(ui.wakeup())
+        .map_err(|failure| failed(FailureStartWord::TickerFailed, format!("{failure:?}")))?;
+    #[cfg(windows)]
+    let follow = focus_follow::FocusFollow::on_timer(ui.frame_ticker());
     let (preferences, warning) = preferences::Preferences::load(theme);
     if let Some(message) = warning {
         report(&message);
@@ -324,6 +331,7 @@ fn run_window(
         preferences,
     )
     .with_text_scale(text_scale)
+    .with_focus_follow(follow)
     .with_reading_memory(memory)
     .with_startup(startup);
     ui.run(&mut viewer)

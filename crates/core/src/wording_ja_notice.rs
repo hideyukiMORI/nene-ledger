@@ -125,6 +125,8 @@ const fn copy(word: NoticeCopyWord) -> &'static str {
 const fn view(word: NoticeViewWord) -> &'static str {
     match word {
         NoticeViewWord::Zoom => "文字の大きさ {0}%",
+        NoticeViewWord::FocusMotionOn => "カーソルの枠の動き: オン",
+        NoticeViewWord::FocusMotionOff => "カーソルの枠の動き: オフ",
         NoticeViewWord::Theme => "配色 {0}（{1} / {2}）",
         NoticeViewWord::FrozenOff => "列の固定を外しました",
         NoticeViewWord::Frozen => "左の {0} 列を固定しました（横に動いても残ります）",

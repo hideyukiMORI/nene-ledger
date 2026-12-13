@@ -321,9 +321,12 @@ impl<'session> WindowState<'session> {
         self.invalidate();
     }
 
-    /// 時計の刻み（`WM_TIMER`）。数えてから取り込ませる。
-    pub(crate) fn tick(&mut self) {
-        self.ticks.fetch_add(1, Ordering::AcqRel);
+    /// 時計の刻み（`WM_TIMER`）。`counted`（押し続けとドラッグの時計）なら数えてから取り込ませる。画面の動きの刻みは数えず、
+    /// 取り込ませて描き直すだけ（経った時間は合成ルートが時計の口で測る・ADR 0045）。
+    pub(crate) fn timer(&mut self, counted: bool) {
+        if counted {
+            self.ticks.fetch_add(1, Ordering::AcqRel);
+        }
         self.refresh();
     }
 

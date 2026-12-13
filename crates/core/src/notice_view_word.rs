@@ -5,6 +5,10 @@
 pub enum NoticeViewWord {
     /// 文字の大きさ（{0} は百分率）。
     Zoom,
+    /// カーソルの枠の動きを見せる（ADR 0045）。
+    FocusMotionOn,
+    /// カーソルの枠の動きを見せない。
+    FocusMotionOff,
     /// 配色（{0} は名前・{1} は位置・{2} は全部の数）。
     Theme,
     /// 列の固定を外した。
@@ -19,8 +23,10 @@ pub enum NoticeViewWord {
 
 impl NoticeViewWord {
     /// 全部の語。
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Zoom,
+        Self::FocusMotionOn,
+        Self::FocusMotionOff,
         Self::Theme,
         Self::FrozenOff,
         Self::Frozen,

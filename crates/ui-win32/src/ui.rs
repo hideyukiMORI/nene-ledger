@@ -58,7 +58,7 @@ use crate::key_intent::{
     sideways_wheel_intent, triple_press_intent, typed_intent, wheel_intent,
 };
 use crate::pen::Pen;
-use crate::timer_ticker::{TICK_TIMER, TimerTicker};
+use crate::timer_ticker::{FRAME_TIMER, TICK_TIMER, TimerTicker};
 use crate::win32_failure::Win32Failure;
 use crate::win32_wakeup::{WM_WAKE, Win32Wakeup};
 use crate::window_state::WindowState;
@@ -131,6 +131,12 @@ impl Ui {
     #[must_use]
     pub fn ticker(&self) -> Box<dyn Ticker> {
         Box::new(TimerTicker::new(self.window, Arc::clone(&self.ticks)))
+    }
+
+    /// 画面の動きを描く間だけ刻ませる時計（窓のタイマー・10ms・ADR 0045）。
+    #[must_use]
+    pub fn frame_ticker(&self) -> Box<dyn Ticker> {
+        Box::new(TimerTicker::frames(self.window))
     }
 
     /// 閉じられるまで `session` を描く。
@@ -516,8 +522,9 @@ fn dispatch(
         WM_IME_STARTCOMPOSITION | WM_IME_COMPOSITION | WM_IME_ENDCOMPOSITION => {
             ime_message(state, window, (message, lparam))
         }
-        WM_TIMER if wparam.0 == TICK_TIMER => {
-            state.tick();
+        // 押し続けとドラッグの時計は刻みを数える。画面の動きの刻み（カーソルの枠の動き・ADR 0045）は数えない。
+        WM_TIMER if wparam.0 == TICK_TIMER || wparam.0 == FRAME_TIMER => {
+            state.timer(wparam.0 == TICK_TIMER);
             Some(LRESULT(0))
         }
         WM_WAKE => {

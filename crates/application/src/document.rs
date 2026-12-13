@@ -63,6 +63,7 @@ use crate::find_pass::FindPass;
 use crate::find_run::FindRun;
 use crate::find_scope::FindScope;
 use crate::fixed_parts::FixedParts;
+use crate::focus_track::FocusTrack;
 use crate::format_summary::FormatSummary;
 use crate::found_cell::FoundCell;
 use crate::frame_drag::FrameDrag;
@@ -235,6 +236,8 @@ pub struct Document {
     edits: CellEdits,
     /// 編集中のセル（ADR 0026）。
     editor: Option<CellEditor>,
+    /// カーソルの枠の動き（設定の時間と、途中の動き・ADR 0045）。
+    focus: FocusTrack,
     /// Ctrl+Enter で書いている間の欄（書けなければ戻す・EDIT-02・GitHub Issue #203）。
     filling: Option<CellEditor>,
     /// 裏で保存か書き出しをしている間は、その種類（直すことと保存を受けない）。していなければ `None`。
@@ -346,8 +349,7 @@ impl Document {
         header: Vec<ViewRow>,
         rows: Vec<CellRow>,
     ) -> Self {
-        let (source_width, selection) = initial_shape(&header, &rows);
-        let view = TableView::from_records(0, rows, lines_of(&header));
+        let (source_width, selection, view) = initial_shape(&header, rows);
         Self {
             title,
             format,
@@ -389,6 +391,7 @@ impl Document {
             record_reread: false,
             edits: CellEdits::empty(),
             editor: None,
+            focus: FocusTrack::still(),
             filling: None,
             writing: None,
             outside: OutsideWatch::unchanged(),
@@ -1360,6 +1363,48 @@ impl Document {
     /// 縦の表示の先頭（本体の何番目か）が変わるなら、そこから読ませる。末尾は索引を作り終えて行の数が分かってから。
     /// コピーなら選択の行を読ませる（大きすぎれば知らせるだけ）。前の知らせは消す。
     pub fn apply(&mut self, intent: Intent, window: WindowView) -> DocumentEffect {
+        let before = self.focus_anchor();
+        let effect = self.apply_guarded(intent, window);
+        // カーソルが別のセルへ動いていれば、枠を動かし始める（セルを編集している間は動かさない・ADR 0045）。
+        let after = self.focus_anchor();
+        self.focus.follow(before, after, self.editor.is_none());
+        effect
+    }
+
+    /// カーソルの枠の動きの時間を決める（`None` は見せない・設定から・ADR 0045）。見せなくするなら、途中の動きもやめる。
+    pub fn set_focus_time(&mut self, time: Option<u32>) {
+        self.focus.set_time(time);
+    }
+
+    /// カーソルの枠が動いている途中か。
+    #[must_use]
+    pub fn focus_moving(&self) -> bool {
+        self.focus.motion().is_some()
+    }
+
+    /// 前に尋ねてから、カーソルの枠が動き始めたか（1 度だけ `true`。合成ルートが時計を測り始める）。
+    pub fn focus_started(&mut self) -> bool {
+        self.focus.take_started()
+    }
+
+    /// 動き始めてから `elapsed` ミリ秒が経った（時計の口で測った値）。動きの時間を過ぎていれば動きを終える。
+    pub fn focus_elapsed(&mut self, elapsed: u64) {
+        self.focus.elapsed(elapsed);
+    }
+
+    /// カーソルの枠の動きをやめる（OS が動きを止める設定のとき・着いた形で描く）。
+    pub fn stop_focus(&mut self) {
+        self.focus.stop();
+    }
+
+    /// 1 つのセルだけを選んでいれば、そのセル（カーソルの枠が動くのは、1 つのセルから 1 つのセルへ動いたときだけ）。
+    fn focus_anchor(&self) -> Option<CellPosition> {
+        let single = self.others.is_empty() && self.selection.anchor() == self.selection.cursor();
+        single.then(|| self.selection.cursor())
+    }
+
+    /// 原本が外から変わっていないかを見てから、意図を取り込む（`apply` の中身）。
+    fn apply_guarded(&mut self, intent: Intent, window: WindowView) -> DocumentEffect {
         self.window = Some(window);
         if self.projected()
             && matches!(
@@ -8485,6 +8530,7 @@ impl Document {
             .with_cut_records(&self.cuts)
             .with_row_bands(!self.columns_selected())
             .with_easy(self.vim.easy.as_ref())
+            .with_focus(self.focus.motion())
             .paint(self.header(), self.column_numbers().as_ref(), &self.view)
     }
 
@@ -8659,11 +8705,12 @@ fn measured_columns(advances: &CharAdvances, value: &str, half: u32) -> u32 {
     width.div_ceil(half)
 }
 
-/// 最初に読んだ見出しと本文から、列の幅を決める。
-fn initial_shape(header: &[ViewRow], rows: &[CellRow]) -> (usize, Selection) {
+/// 最初に読んだ見出しと本文から、原本の列の数・最初のカーソル・表の見えを決める。
+fn initial_shape(header: &[ViewRow], rows: Vec<CellRow>) -> (usize, Selection, TableView) {
     let width = rows.iter().map(CellRow::len).max().unwrap_or(0);
     let first = header.first().map_or(0, ViewRow::line);
-    (width, Selection::at(CellPosition::new(first, 0)))
+    let view = TableView::from_records(0, rows, lines_of(header));
+    (width, Selection::at(CellPosition::new(first, 0)), view)
 }
 
 fn initial_widths(header: &[ViewRow], view: &TableView) -> ColumnWidths {
@@ -9988,6 +10035,57 @@ mod tests {
             None,
             vec![CellRow::new(&row)],
         ))
+    }
+
+    /// カーソルの枠の動き（ADR 0045）は、1 つのセルから 1 つのセルへ動いたときだけ始まり、時計が測った時間で終わる。
+    #[test]
+    fn the_cursor_frame_moves_only_between_single_cells() {
+        use crate::focus_motion::FocusMotion;
+        let window = view(400, 300, WindowPlacement::Normal);
+        let mut document = wide();
+        // 設定で見せないなら動かない。
+        document.apply(moving(CursorStep::Right), window);
+        assert!(!document.focus_moving() && !document.focus_started());
+        document.set_focus_time(Some(120));
+        document.apply(moving(CursorStep::Right), window);
+        assert_eq!(
+            document.focus.motion(),
+            Some(FocusMotion::new(CellPosition::new(0, 1), 120))
+        );
+        // 動き始めたことは 1 度だけ伝える。
+        assert!(document.focus_started());
+        assert!(!document.focus_started());
+        document.focus_elapsed(60);
+        assert_eq!(document.focus.motion().map(FocusMotion::elapsed), Some(60));
+        // 動かない操作では、途中の動きを続ける。
+        document.apply(Intent::Copy, window);
+        assert!(document.focus_moving() && !document.focus_started());
+        document.focus_elapsed(120);
+        assert!(!document.focus_moving());
+    }
+
+    /// 範囲を選んだときと、見せない設定にしたときは、カーソルの枠を動かさない（ADR 0045）。
+    #[test]
+    fn the_cursor_frame_stays_still_for_ranges_and_when_turned_off() {
+        let window = view(400, 300, WindowPlacement::Normal);
+        let mut document = wide();
+        document.set_focus_time(Some(120));
+        // 範囲を広げたときは動かさない。範囲から 1 つのセルへ戻るときも動かさない。
+        document.apply(
+            Intent::Move {
+                step: CursorStep::Right,
+                mode: SelectionMode::Extend,
+            },
+            window,
+        );
+        assert!(!document.focus_moving());
+        document.apply(moving(CursorStep::Left), window);
+        assert!(!document.focus_moving() && !document.focus_started());
+        // 見せない設定にすると、途中の動きもやめる。
+        document.apply(moving(CursorStep::Right), window);
+        assert!(document.focus_moving());
+        document.set_focus_time(None);
+        assert!(!document.focus_moving() && !document.focus_started());
     }
 
     #[test]

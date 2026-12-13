@@ -13,6 +13,8 @@ pub enum ViewCommandWord {
     ZoomOut,
     /// 「文字の大きさを戻す」。
     ZoomReset,
+    /// 「カーソルの枠の動きを切り替える」（ADR 0045）。
+    ToggleFocusMotion,
     /// 「配色を選ぶ…」。
     ChooseTheme,
     /// 「表示言語を選ぶ (Language)…」。
@@ -21,12 +23,13 @@ pub enum ViewCommandWord {
 
 impl ViewCommandWord {
     /// 全部の語。
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::CloseDetail,
         Self::OpenDetail,
         Self::ZoomIn,
         Self::ZoomOut,
         Self::ZoomReset,
+        Self::ToggleFocusMotion,
         Self::ChooseTheme,
         Self::ChooseLanguage,
     ];
