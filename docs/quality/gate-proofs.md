@@ -2793,3 +2793,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・JP-02・SAVE-04・FR-003・ADR 0036・QLT-001/012。store の `japanese_roundtrip_warns_for_every_changed_scalar` は Shift_JIS と EUC-JP それぞれで全 1,112,064 Unicode スカラー値を1字ずつ `encoded` に渡す。書けたものを同じ符号化表で復号し、置換がなく、実際に変わる字を core の `first_risk_in_checked` がすべて検出することを確かめる。
 - 両方で変わったのは U+00A5 → U+005C、U+203E → U+007E、U+2212 → U+FF0D の3つだけ。EUC-JP は書けて変わらない字への警告も0。Shift_JIS は別の写像への警告もあるのでこの制約を課さない。符号化できない文字、他のソフトでの復号、画面、Windows 実機は対象外。
 - `cargo test --locked -j1 -p nene-ledger-store japanese_roundtrip` は1件成功（2.41秒）。`cargo clippy --locked -j1 -p nene-ledger-store --tests --no-deps` で入れ子の深さを指摘され、文字コードごとの照合を関数に分けて同じ検査に合格。`cargo test --locked -j1 -p nene-ledger-store --lib japanese_roundtrip` は1件成功（2.30秒）。時間はデバッグ用試験の実行時間。製品変更・抑制なし。
+
+## 247. 短い読み取りと保存途中のエラー（2026-12-14・GitHub Issue #897）
+
+- M2・FR-003・KEEP-02・SAVE-01・ADR 0025・QLT-001/012。既存の早い EOF の試験に加え、原本の読み取り口だけを差し替え、実ファイルに `1,` を足す保存を検証した。UTF-8 の「日本」と CRLF を2バイトずつ返し、文字の途中で1回だけ失敗させた。
+- Interrupted は位置 0, 2, 2, 4, 6, 8 と読み直し、期待した全バイトと一致。PermissionDenied は位置 0, 2 で止まり、Read が同じエラーを返し、原本が全バイト一致。どちらも一時ファイルは残らなかった。OS の権限自体の変更や Windows 実機での試験はしていない。
+- `cargo test --locked -j1 -p nene-ledger-store --test saving short_reads` は1件（2条件）成功。`cargo clippy --locked -j1 -p nene-ledger-store --test saving --no-deps` と `git diff --check` 成功。製品変更・抑制なし。

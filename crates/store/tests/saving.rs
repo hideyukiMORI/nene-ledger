@@ -183,6 +183,67 @@ mod saving {
         assert!(leftovers(&dir).is_empty());
     }
 
+    /// 2 バイトずつ返し、2 回目の読み出しだけ指定のエラーを返す。
+    struct ShortReads {
+        bytes: Bytes,
+        failure: Option<ErrorKind>,
+        offsets: Vec<u64>,
+    }
+
+    impl SourceBytes for ShortReads {
+        type Failure = ErrorKind;
+
+        fn read_at(&mut self, offset: u64, buffer: &mut [u8]) -> Result<usize, ErrorKind> {
+            self.offsets.push(offset);
+            if offset == 2
+                && let Some(kind) = self.failure.take()
+            {
+                return Err(kind);
+            }
+            let limit = buffer.len().min(2);
+            self.bytes.read_at(offset, &mut buffer[..limit])
+        }
+    }
+
+    #[test]
+    fn short_reads_retry_only_interrupted_and_preserve_the_original_on_failure() {
+        let dir = folder("short-reads");
+        let target = dir.join("t.csv");
+        let original = "日本\r\n".as_bytes();
+        let mut plan = SavePlan::empty();
+        plan.text("1,");
+        plan.copy(0, u64::try_from(original.len()).unwrap());
+        for kind in [ErrorKind::Interrupted, ErrorKind::PermissionDenied] {
+            std::fs::write(&target, original).unwrap();
+            let mut source = ShortReads {
+                bytes: Bytes(original.to_vec()),
+                failure: Some(kind),
+                offsets: Vec::new(),
+            };
+            let result = save(
+                &target,
+                (
+                    &plan,
+                    TextEncoding::Utf8,
+                    SaveTarget::Existing(stamp_of(&target).unwrap()),
+                ),
+                &mut source,
+                &RenameReplacing,
+            );
+            let saved = std::fs::read(&target).unwrap();
+            if kind == ErrorKind::Interrupted {
+                result.unwrap();
+                assert_eq!(source.offsets, [0, 2, 2, 4, 6, 8]);
+                assert_eq!(saved, "1,日本\r\n".as_bytes());
+            } else {
+                assert_eq!(result, Err(SaveFailure::Read(kind)));
+                assert_eq!(source.offsets, [0, 2]);
+                assert_eq!(saved, original);
+            }
+            assert!(leftovers(&dir).is_empty());
+        }
+    }
+
     #[test]
     fn a_shrunk_source_stops_the_save_and_removes_the_temporary_file() {
         let dir = folder("shrunk");
