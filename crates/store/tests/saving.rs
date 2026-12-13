@@ -830,6 +830,57 @@ mod saving {
         assert_eq!(std::fs::read(&target).unwrap(), b"keep");
         assert!(leftovers(&dir).is_empty());
     }
+    /// 別名保存で、同期後に原本を再確認している間に別のアプリが保存先に書く。
+    struct ChangedDestination(PathBuf);
+
+    impl SourceBytes for ChangedDestination {
+        type Failure = ErrorKind;
+
+        fn read_at(&mut self, _: u64, _: &mut [u8]) -> Result<usize, ErrorKind> {
+            Ok(0)
+        }
+
+        fn unchanged(&mut self) -> bool {
+            std::fs::write(&self.0, b"written by another application").unwrap();
+            true
+        }
+    }
+
+    fn keep_concurrent_write(name: &str, existing: bool) {
+        let dir = folder(name);
+        let target = dir.join("t.csv");
+        let expected = if existing {
+            std::fs::write(&target, b"initial").unwrap();
+            SaveTarget::Existing(stamp_of(&target).unwrap())
+        } else {
+            SaveTarget::Absent
+        };
+        let mut plan = SavePlan::empty();
+        plan.text("ours");
+        let result = save(
+            &target,
+            (&plan, TextEncoding::Utf8, expected),
+            &mut ChangedDestination(target.clone()),
+            &RenameReplacing,
+        );
+        assert_eq!(result, Err(SaveFailure::ChangedOutside));
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"written by another application"
+        );
+        assert!(leftovers(&dir).is_empty());
+    }
+
+    #[test]
+    fn destination_changed_during_source_check_is_preserved() {
+        keep_concurrent_write("destination-changed", true);
+    }
+
+    #[test]
+    fn destination_created_during_source_check_is_preserved() {
+        keep_concurrent_write("destination-created", false);
+    }
+
     struct Rechecking {
         entered: std::sync::mpsc::Sender<()>,
         resume: std::sync::mpsc::Receiver<()>,
