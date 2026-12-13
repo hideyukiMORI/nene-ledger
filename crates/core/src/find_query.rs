@@ -14,6 +14,7 @@ use regex_syntax::hir::literal::{ExtractKind, Extractor};
 use crate::dialect::Dialect;
 use crate::find_folding::{
     fold_for_find, fold_for_find_checked, fold_with_origins, fold_with_origins_checked,
+    forward_origins,
 };
 use crate::find_options::FindOptions;
 use crate::quoting::Quoting;
@@ -119,9 +120,6 @@ impl FindQuery {
             return self.regex_matches_checked(cell, stopped);
         }
         if ascii_checked(cell, stopped)? {
-            if !self.folded.is_ascii() {
-                return ControlFlow::Continue(false);
-            }
             return self.ascii_matches_checked(cell.as_bytes(), stopped);
         }
         let folded = fold_for_find_checked(cell, self.options, stopped)?;
@@ -149,7 +147,15 @@ impl FindQuery {
         replacement: &str,
         stopped: &mut F,
     ) -> ControlFlow<(), Option<String>> {
-        if !self.matches_checked(cell, stopped)? {
+        // 通常の部分一致は後の走査で一致も分かる。先に照らすと日本語のセルを二度畳む。
+        if self.options.regex() || self.options.whole_cell() || self.folded.is_empty() {
+            if !self.matches_checked(cell, stopped)? {
+                return ControlFlow::Continue(None);
+            }
+        } else if ascii_checked(cell, stopped)?
+            && !self.ascii_matches_checked(cell.as_bytes(), stopped)?
+        {
+            // 一致しない ASCII セルは写しを作らずに抜ける。
             return ControlFlow::Continue(None);
         }
         if let Some(regex) = &self.regex {
@@ -160,22 +166,30 @@ impl FindQuery {
                 stopped,
             );
         }
-        let capacity = if self.options.whole_cell() {
-            replacement.len()
-        } else {
-            cell.len()
-        };
-        let mut result = String::with_capacity(capacity);
         if self.options.whole_cell() {
-            append_checked(&mut result, replacement, stopped)?;
-            return ControlFlow::Continue(Some(result));
+            let mut value = String::with_capacity(replacement.len());
+            append_checked(&mut value, replacement, stopped)?;
+            return ControlFlow::Continue(Some(value));
         }
+        self.replace_parts(cell, replacement, stopped)
+    }
+
+    fn replace_parts<F: FnMut() -> bool>(
+        &self,
+        cell: &str,
+        replacement: &str,
+        stopped: &mut F,
+    ) -> ControlFlow<(), Option<String>> {
+        let mut result = String::new();
         let mut kept = 0_usize;
         let mut finished = false;
         let flow = self.visit_plain_spans_checked(cell, stopped, &mut |original, cancel| {
             let Some(prefix) = cell.get(kept..original.start) else {
                 return ControlFlow::Break(());
             };
+            if kept == 0 {
+                result.reserve(cell.len());
+            }
             append_checked(&mut result, prefix, cancel)?;
             append_checked(&mut result, replacement, cancel)?;
             kept = original.end;
@@ -188,6 +202,9 @@ impl FindQuery {
         });
         if !finished {
             flow?;
+        }
+        if kept == 0 {
+            return ControlFlow::Continue(None);
         }
         let Some(tail) = cell.get(kept..) else {
             return ControlFlow::Continue(None);
@@ -295,13 +312,9 @@ impl FindQuery {
         F: FnMut() -> bool,
         V: FnMut(Range<usize>, &mut F) -> ControlFlow<()>,
     {
-        // ASCII は畳んでも各バイトの位置が変わらず、元位置の表を持つ必要がない。
-        let (folded, origins) = if ascii_checked(cell, stopped)? {
-            (fold_for_find_checked(cell, self.options, stopped)?, None)
-        } else {
-            let (copy, ranges) = fold_with_origins_checked(cell, self.options, stopped)?;
-            (copy, Some(ranges))
-        };
+        let ascii = ascii_checked(cell, stopped)?;
+        let folded = fold_for_find_checked(cell, self.options, stopped)?;
+        let mut origin = forward_origins(cell, self.options);
         let mut last_end = 0_usize;
         let mut start = 0_usize;
         while let Some(rest) = folded.get(start..) {
@@ -309,19 +322,18 @@ impl FindQuery {
                 break;
             };
             let end = start.saturating_add(found.end);
-            let span = start.saturating_add(found.start)..end;
-            let mapped = match &origins {
-                Some(ranges) => original_range(ranges, span),
-                None => Some(span),
-            };
-            if let Some(original) = mapped
-                && last_end <= original.start
-            {
-                last_end = original.end;
-                visit(original, stopped)?;
-            }
             if end <= start {
                 break;
+            }
+            let begin = start.saturating_add(found.start);
+            let original = if ascii {
+                begin..end
+            } else {
+                origin(begin, stopped)?.start..origin(end.saturating_sub(1), stopped)?.end
+            };
+            if last_end <= original.start {
+                last_end = original.end;
+                visit(original, stopped)?;
             }
             start = end;
         }
@@ -378,12 +390,16 @@ impl FindQuery {
             .is_some_and(|needles| record_lacks(raw, *dialect, needles, self.options.match_case()))
     }
 
-    /// ASCII だけのセル `cell` が当たるか（問いも ASCII）。
+    /// ASCII だけのセル `cell` が当たるか。
     fn ascii_matches_checked<F: FnMut() -> bool>(
         &self,
         cell: &[u8],
         stopped: &mut F,
     ) -> ControlFlow<(), bool> {
+        if !self.folded.is_ascii() {
+            check(stopped)?;
+            return ControlFlow::Continue(false);
+        }
         let wanted = self.folded.as_bytes();
         if self.options.whole_cell() {
             return equal_checked(cell, wanted, self.options.match_case(), stopped);
@@ -827,6 +843,23 @@ mod tests {
     }
 
     #[test]
+    fn plain_replacement_can_stop_before_an_empty_cell_or_while_mapping_its_last_match() {
+        let find = query("末");
+        assert_eq!(
+            find.replaced_checked("", "", &mut || true),
+            ControlFlow::Break(())
+        );
+        let text = alloc::format!("{}末", "ｶﾞ".repeat(4096));
+        let mut at = forward_origins(&text, FindOptions::standard());
+        let mut checks = 0_usize;
+        let stopped = at(text.len().saturating_sub(1) / 2, &mut || {
+            checks += 1;
+            checks == 2
+        });
+        assert_eq!(stopped, ControlFlow::Break(()));
+    }
+
+    #[test]
     fn ascii_positions_keep_original_case_and_match_folded_queries() {
         let text = "aBaB-AbAb";
         let find = query("ＡＢ");
@@ -1264,6 +1297,16 @@ mod tests {
                 usize::MAX,
             );
             assert_eq!(expected, legacy, "{text:?} {cell:?} {options:?}");
+        } else if !options.regex() && !options.whole_cell() && !find.is_empty() {
+            let (copy, origins) = fold_with_origins(cell, options);
+            let spans = copy.match_indices(&find.folded).filter_map(|(at, part)| {
+                original_range(&origins, at..at.saturating_add(part.len()))
+            });
+            assert_eq!(
+                expected,
+                without_overlaps(spans, usize::MAX),
+                "{text:?} {cell:?} {options:?}"
+            );
         }
     }
 

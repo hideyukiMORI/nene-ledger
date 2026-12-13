@@ -2895,3 +2895,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・FIND-01/02・FR-008・KEEP-01・ADR 0030・QLT-008/012/014。find_query の通常の部分置換を印や表記差と同じ visit_plain_spans_checked に直接つなぎ、最初だけなら書き込み後に走査を終了。途中取消で部分結果を返さない。ASCII だけのセルは畳んだ写しの位置をそのまま使う。
 - `cargo test --locked -j1 -p nene-ledger-core --lib find_query:: -- --test-threads=1` が逐次利用で28件、ASCII 対応後は29件成功。幅を揃える検索、後ろの原文と大小の保持、走査の早期終了、先頭・末尾近く・最後の取消を含む。`cargo test --locked -j1 -p nene-ledger-application --lib -- replacing_all_shows_the_count_first replacing_all_can_be_declined replacing_one_rewrites --test-threads=1` は各変更後3件成功。件数と Undo・拒否と中止・次の位置を確認。
 - `cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps` 各変更後、対象の rustfmt --check、git diff --check 成功。同じ 1 MiB のセルを使った18回の計測は benchmarks 第56節。Windows 未実施。抑制・スキーマ変更なし。
+
+## 263. 日本語の通常置換で元の位置を順に求める（2026-12-14・GitHub Issue #933）
+
+- M2・FIND-01/02・FR-008・KEEP-01・ADR 0030・QLT-008/012/013/014。通常検索の範囲は順に現れるので、find_folding の fold_steps と push_folded で元の文字を当たりの終わりまでたどる。正規表現の組は順に現れる限りでないので従来の対応表を残す。非 ASCII の通常部分置換では先に一致を調べる畳み込みを省き、ASCII では不一致のとき写しを作らない。試作の遅れと改善は benchmarks 第57節。
+- `cargo test --locked -j1 -p nene-ledger-core --lib -- find_query:: find_folding:: --test-threads=1` 34件、事前照合を省いて find_query 29件、ASCII の照合と空セルの取消を整えて同30件成功。通常部分一致も従来の元位置表から独立に求めた範囲と照合。小文字化で複数の文字になる İ、濁点、末尾までの走査中止を含む。各段階の core の Clippy、対象の rustfmt --check、git diff --check 成功。第262節の application 3件も変更後に成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh plain_replacement_can_stop ascii_positions_keep first_replacement_stops bounded_spans_preserve the_first_plain_variant checked_replacement_discards replacing_all_shows_the_count_first replacing_all_can_be_declined replacing_one_rewrites` は Windows 上で core 6件・application 3件成功。画面は未実施。抑制・スキーマ変更なし。
