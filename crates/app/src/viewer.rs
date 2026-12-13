@@ -118,6 +118,8 @@ pub(crate) struct Viewer {
     document: Document,
     job: IndexJob,
     ticker: Box<dyn Ticker>,
+    /// カーソルの枠の動きを進める道具（無ければ動かさない・ADR 0045）。
+    focus: Option<crate::focus_follow::FocusFollow>,
     reader: Reader,
     preferences: Preferences,
     reading_memory: crate::reading_memory::ReadingMemory,
@@ -174,6 +176,7 @@ impl Viewer {
             document,
             job,
             ticker,
+            focus: None,
             reader,
             preferences,
             reading_memory: crate::reading_memory::ReadingMemory::without_store(),
@@ -307,6 +310,30 @@ impl Viewer {
         {
             self.document.notify(notice);
         }
+    }
+
+    /// カーソルの枠の動きを `follow` の時計で進める窓（ADR 0045）。設定で見せるとしていれば、ここから動かす。
+    pub(crate) fn with_focus_follow(mut self, follow: crate::focus_follow::FocusFollow) -> Self {
+        self.focus = Some(follow);
+        self.sync_focus_time();
+        self
+    }
+
+    /// カーソルの枠の動きの時間を、設定から画面の状態へ渡す。進める道具が無ければ動かさない（枠が途中で止まらないように）。
+    fn sync_focus_time(&mut self) {
+        let time = self
+            .focus
+            .as_ref()
+            .and_then(|_| self.preferences.settings().focus_duration());
+        self.document.set_focus_time(time);
+    }
+
+    /// カーソルの枠の動きを見せるかを切り替えて、設定に残す（パレット・ADR 0045）。
+    fn toggle_focus_motion(&mut self) {
+        let on = !self.preferences.settings().focus_motion();
+        let saved = self.preferences.set_focus_motion(on);
+        self.sync_focus_time();
+        self.notify_saved(Notice::FocusMotion(on), saved);
     }
 
     /// OS の文字の倍率 `percent`（百分率）を掛ける窓（起動時に OS から読んだ値・A11Y-03・GitHub Issue #263）。
@@ -1788,6 +1815,7 @@ impl Viewer {
             RootCommand::DuplicateRows => self.duplicate(false),
             RootCommand::DuplicateColumns => self.duplicate(true),
             RootCommand::EditRecord => self.edit_record(),
+            RootCommand::ToggleFocusMotion => self.toggle_focus_motion(),
         }
         None
     }
@@ -2450,6 +2478,9 @@ impl Session for Viewer {
         }
         self.finding_report(view);
         self.replacing_report();
+        if let Some(follow) = &self.focus {
+            follow.woke(&mut self.document);
+        }
         let ticks = self.ticker.take();
         if ticks > 0 {
             let effect = self.document.tick(ticks, view);
@@ -2467,6 +2498,9 @@ impl Session for Viewer {
         let copied = self.apply_intent(intent, view);
         self.refresh_record();
         self.sync_found();
+        if let Some(follow) = &self.focus {
+            follow.started(&mut self.document);
+        }
         copied
     }
 
@@ -4048,6 +4082,56 @@ mod tests {
             assert_eq!(viewer.document.vim_word().as_deref(), Some(value), "{keys}");
         }
         drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    /// 試しの時計。`now` の時間を答え、`allowed` でなければ動きを見せない（OS が動きを止める設定）。
+    #[derive(Debug)]
+    struct FakeClock {
+        now: Arc<std::sync::atomic::AtomicU64>,
+        allowed: bool,
+    }
+
+    impl nene_ledger_application::motion_clock::MotionClock for FakeClock {
+        fn begin(&self) -> bool {
+            self.allowed
+        }
+        fn elapsed(&self) -> u64 {
+            self.now.load(std::sync::atomic::Ordering::Acquire)
+        }
+    }
+
+    /// カーソルの枠の動き（ADR 0045）は、時計が測った時間で進み、動きの時間が経つと終わる。OS が動きを止める設定なら動かない。
+    #[test]
+    fn the_cursor_frame_follows_the_motion_clock() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        let (viewer, path) = vim_fixture("focus-motion");
+        let now = Arc::new(AtomicU64::new(0));
+        let follow = |allowed| {
+            crate::focus_follow::FocusFollow::new(
+                Box::new(Quiet),
+                Box::new(FakeClock {
+                    now: Arc::clone(&now),
+                    allowed,
+                }),
+            )
+        };
+        let mut viewer = viewer.with_focus_follow(follow(true));
+        viewer.document.set_focus_time(Some(120));
+        vim_keys(&mut viewer, "j");
+        assert!(viewer.document.focus_moving());
+        now.store(60, Ordering::Release);
+        viewer.refresh(window());
+        assert!(viewer.document.focus_moving());
+        now.store(120, Ordering::Release);
+        viewer.refresh(window());
+        assert!(!viewer.document.focus_moving());
+        // OS が動きを止める設定なら、動き始めない。
+        let mut still = viewer.with_focus_follow(follow(false));
+        still.document.set_focus_time(Some(120));
+        vim_keys(&mut still, "j");
+        assert!(!still.document.focus_moving());
+        drop(still);
         std::fs::remove_file(path).unwrap();
     }
 

@@ -6,6 +6,7 @@ use nene_ledger_core::theme_choice::ThemeChoice;
 
 use crate::client_bands::DETAIL_LINES;
 use crate::detail_pane::DetailPane;
+use crate::focus_motion::{FOCUS_TIME, MAX_FOCUS_TIME, MIN_FOCUS_TIME};
 use crate::zoom_level::ZoomLevel;
 
 /// 起動をまたいで残す設定（ARC-009）。配色の希望・表と詳細ペインの文字の大きさ・詳細ペインの開閉・検索の条件
@@ -20,6 +21,10 @@ pub struct Settings {
     /// 詳細ペインの本文の行の数（境の線で変える・GitHub Issue #452）。
     detail_lines: u32,
     language: LanguageChoice,
+    /// カーソルの枠の動きを見せるか（ADR 0045）。
+    focus_motion: bool,
+    /// カーソルの枠の動きの時間（ミリ秒・ADR 0045）。
+    focus_time: u32,
 }
 
 impl Settings {
@@ -34,6 +39,8 @@ impl Settings {
             find: FindOptions::standard(),
             detail_lines: DETAIL_LINES,
             language: LanguageChoice::System,
+            focus_motion: false,
+            focus_time: FOCUS_TIME,
         }
     }
 
@@ -98,6 +105,42 @@ impl Settings {
     #[must_use]
     pub fn with_detail(self, detail: DetailPane) -> Self {
         Self { detail, ..self }
+    }
+
+    /// カーソルの枠の動きを見せるか（初期値は見せない・ADR 0045）。
+    #[must_use]
+    pub fn focus_motion(self) -> bool {
+        self.focus_motion
+    }
+
+    /// カーソルの枠の動きを見せるかを替えた設定。
+    #[must_use]
+    pub fn with_focus_motion(self, focus_motion: bool) -> Self {
+        Self {
+            focus_motion,
+            ..self
+        }
+    }
+
+    /// カーソルの枠の動きの時間（ミリ秒・ADR 0045）。
+    #[must_use]
+    pub fn focus_time(self) -> u32 {
+        self.focus_time
+    }
+
+    /// カーソルの枠の動きの時間を替えた設定（下限と上限に収める）。
+    #[must_use]
+    pub fn with_focus_time(self, focus_time: u32) -> Self {
+        Self {
+            focus_time: focus_time.clamp(MIN_FOCUS_TIME, MAX_FOCUS_TIME),
+            ..self
+        }
+    }
+
+    /// 見せるなら、カーソルの枠の動きの時間（ミリ秒）。見せないなら `None`。
+    #[must_use]
+    pub fn focus_duration(self) -> Option<u32> {
+        self.focus_motion.then_some(self.focus_time)
     }
 
     /// 表示言語の希望（ADR 0011 の決定 3）。初期値は OS に従う。

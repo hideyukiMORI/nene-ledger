@@ -123,6 +123,8 @@ const fn copy(word: NoticeCopyWord) -> &'static str {
 const fn view(word: NoticeViewWord) -> &'static str {
     match word {
         NoticeViewWord::Zoom => "글자 크기 {0}%",
+        NoticeViewWord::FocusMotionOn => "커서 애니메이션: 켬",
+        NoticeViewWord::FocusMotionOff => "커서 애니메이션: 끔",
         NoticeViewWord::Theme => "색 테마 {0}({1} / {2})",
         NoticeViewWord::FrozenOff => "열 고정을 해제했습니다",
         NoticeViewWord::Frozen => "왼쪽 열 {0}개를 고정했습니다(가로로 스크롤해도 그대로 보입니다)",

@@ -133,6 +133,8 @@ const fn copy(word: NoticeCopyWord) -> &'static str {
 const fn view(word: NoticeViewWord) -> &'static str {
     match word {
         NoticeViewWord::Zoom => "Text size {0}%",
+        NoticeViewWord::FocusMotionOn => "Cursor animation: on",
+        NoticeViewWord::FocusMotionOff => "Cursor animation: off",
         NoticeViewWord::Theme => "Theme {0} ({1} / {2})",
         NoticeViewWord::FrozenOff => "Columns unfrozen",
         NoticeViewWord::Frozen => {

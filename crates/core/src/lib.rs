@@ -63,6 +63,7 @@ pub mod find_command_word;
 pub mod find_folding;
 pub mod find_options;
 pub mod find_query;
+pub mod focus_motion;
 pub mod frame;
 pub mod glyph_metrics;
 pub mod header_guess;

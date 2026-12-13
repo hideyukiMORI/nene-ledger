@@ -54,6 +54,8 @@ pub enum CommandId {
     ZoomOut,
     /// 文字の大きさを戻す。
     ZoomReset,
+    /// カーソルの枠の動きを見せるかを切り替える（ADR 0045）。
+    ToggleFocusMotion,
     /// 配色を選ぶ（2 段目で試して選ぶ）。
     ChooseTheme,
     /// 表示言語を選ぶ（言語の段へ入る・ADR 0011）。
@@ -180,7 +182,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 ];
 
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
-const WORDS: [(CommandId, CommandWord); 60] = [
+const WORDS: [(CommandId, CommandWord); 61] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -384,6 +386,10 @@ const WORDS: [(CommandId, CommandWord); 60] = [
         CommandWord::View(ViewCommandWord::ZoomReset),
     ),
     (
+        CommandId::ToggleFocusMotion,
+        CommandWord::View(ViewCommandWord::ToggleFocusMotion),
+    ),
+    (
         CommandId::ChooseTheme,
         CommandWord::View(ViewCommandWord::ChooseTheme),
     ),
@@ -406,6 +412,23 @@ const WORDS: [(CommandId, CommandWord); 60] = [
 ];
 
 impl CommandId {
+    fn history_key(self) -> &'static str {
+        if self == Self::Undo {
+            "Ctrl+Z"
+        } else {
+            "Ctrl+Y / Ctrl+Shift+Z"
+        }
+    }
+
+    /// 切り替えの操作の意図（詳細ペインの開閉・カーソルの枠の動き）。
+    fn toggle_intent(self) -> Intent {
+        if self == Self::ToggleFocusMotion {
+            Intent::Root(RootCommand::ToggleFocusMotion)
+        } else {
+            Intent::Detail(DetailKey::Toggle)
+        }
+    }
+
     fn edge_key(self) -> &'static str {
         if self == Self::Top {
             "Ctrl+Home"
@@ -496,7 +519,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 62] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -507,6 +530,7 @@ impl CommandId {
         Self::ZoomIn,
         Self::ZoomOut,
         Self::ZoomReset,
+        Self::ToggleFocusMotion,
         Self::ChooseTheme,
         Self::ChooseLanguage,
         Self::ChooseDialect,
@@ -628,6 +652,7 @@ impl CommandId {
             | Self::ZoomIn
             | Self::ZoomOut
             | Self::ZoomReset
+            | Self::ToggleFocusMotion
             | Self::ChooseTheme
             | Self::ChooseLanguage => PaletteHeading::View,
             Self::VimHelp | Self::ShowKeys | Self::ShowAbout => PaletteHeading::Help,
@@ -677,6 +702,7 @@ impl CommandId {
             Self::ZoomIn => "もじをおおきくする",
             Self::ZoomOut => "もじをちいさくする",
             Self::ZoomReset => "もじのおおきさをもどす",
+            Self::ToggleFocusMotion => "かーそるのわくのうごきをきりかえる",
             Self::ChooseTheme | Self::ChooseLanguage => self.look_reading(),
             Self::ChooseDialect => "はんべつのこうほからえらんでひらきなおす",
             Self::ChooseEncoding => "もじこーどをえらんでひらきなおす",
@@ -741,6 +767,7 @@ impl CommandId {
             Self::ZoomIn => &["zoom in", "bigger", "larger", "font"],
             Self::ZoomOut => &["zoom out", "smaller", "font"],
             Self::ZoomReset => &["zoom reset", "actual size", "font"],
+            Self::ToggleFocusMotion => &["focus", "cursor", "animation", "motion", "smooth"],
             Self::ChooseTheme | Self::ChooseLanguage => self.look_keywords(),
             Self::ChooseDialect => DIALECT_KEYWORDS,
             Self::ChooseEncoding => &["encoding", "charset", "reopen", "utf", "sjis"],
@@ -802,6 +829,7 @@ impl CommandId {
             Self::ZoomIn => &["拡大", "ズーム"],
             Self::ZoomOut => &["縮小", "ズーム"],
             Self::ZoomReset => &["ズーム", "等倍"],
+            Self::ToggleFocusMotion => &["アニメーション", "キャレット", "なめらか", "フォーカス"],
             Self::ChooseTheme | Self::ChooseLanguage => self.look_aliases(),
             Self::ChooseDialect => &["判定", "自動"],
             Self::ChooseEncoding => &["エンコード", "文字化け", "シフトJIS", "ユニコード"],
@@ -886,6 +914,7 @@ impl CommandId {
             | Self::ResetWidths
             | Self::FreezeColumns
             | Self::UnfreezeColumns
+            | Self::ToggleFocusMotion
             | Self::VimHelp
             | Self::ShowKeys
             | Self::EncodingIssues
@@ -918,8 +947,7 @@ impl CommandId {
             Self::Reload => Some("F5"),
             Self::SaveAs => Some("Ctrl+Shift+S"),
             Self::NewTable => Some("Ctrl+N"),
-            Self::Undo => Some("Ctrl+Z"),
-            Self::Redo => Some("Ctrl+Y / Ctrl+Shift+Z"),
+            Self::Undo | Self::Redo => Some(self.history_key()),
         }
     }
 
@@ -964,7 +992,7 @@ impl CommandId {
             Self::SelectAll => Some(Intent::SelectAll),
             Self::SelectRows => Some(Intent::SelectRows),
             Self::SelectColumns => Some(Intent::SelectColumns),
-            Self::ToggleDetail => Some(Intent::Detail(DetailKey::Toggle)),
+            Self::ToggleDetail | Self::ToggleFocusMotion => Some(self.toggle_intent()),
             Self::ToggleReadOnly => Some(Intent::ToggleReadOnly),
             Self::ZoomIn | Self::ZoomOut | Self::ZoomReset => Some(Intent::Zoom(self.zoom_step())),
             Self::Problems
@@ -1096,7 +1124,7 @@ mod tests {
     }
 
     /// 文言の表へ移す前の日本語の名前（開閉で変わる「詳細ペイン」を除く 59 個）。
-    const BEFORE: [(CommandId, &str); 59] = [
+    const BEFORE: [(CommandId, &str); 60] = [
         (CommandId::OpenFile, "ファイルを開く…"),
         (CommandId::Save, "変えた所を保存する"),
         (CommandId::Reload, "ファイルを読み直す"),
@@ -1170,6 +1198,10 @@ mod tests {
         (CommandId::ZoomIn, "文字を大きくする"),
         (CommandId::ZoomOut, "文字を小さくする"),
         (CommandId::ZoomReset, "文字の大きさを戻す"),
+        (
+            CommandId::ToggleFocusMotion,
+            "カーソルの枠の動きを切り替える",
+        ),
         (CommandId::ChooseTheme, "配色を選ぶ…"),
         (CommandId::ChooseLanguage, "表示言語を選ぶ (Language)…"),
         (CommandId::ShowKeys, "キーの一覧を見る…"),

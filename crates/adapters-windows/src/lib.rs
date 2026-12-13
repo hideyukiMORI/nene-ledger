@@ -14,4 +14,5 @@ pub mod file_replacing;
 pub mod new_window;
 pub mod path_names;
 pub mod saved_settings;
+pub mod stopwatch;
 pub mod text_scale;

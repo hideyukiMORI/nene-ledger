@@ -44,6 +44,8 @@ pub enum Notice {
     ReadingMemory(crate::reading_memory_notice::ReadingMemoryNotice),
     /// 文字の大きさを変えた。
     Zoom(ZoomLevel),
+    /// カーソルの枠の動きを見せるかを切り替えた（`true` は見せる・ADR 0045）。
+    FocusMotion(bool),
     /// 表示言語を替えた（ADR 0011）。文は替えた後の言語 `shown` で出す。
     Language {
         /// 替えた後の表示言語。

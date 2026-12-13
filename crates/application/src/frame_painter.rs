@@ -24,8 +24,10 @@ use crate::cell_display::{
     fitted, fitted_measured, fitted_spans, mark_spans, shown_spans, single_line,
 };
 use crate::cell_mark::CellMark;
+use crate::cell_position::CellPosition;
 use crate::cut_record::CutRecord;
 use crate::editing_cell::EditingCell;
+use crate::focus_motion::FocusMotion;
 use crate::ranges::Ranges;
 use crate::row_style::RowStyle;
 use crate::selection::Selection;
@@ -71,6 +73,10 @@ pub(crate) struct FramePainter<'view> {
     header_line: Option<u64>,
     /// 今描いている行が前書きか（字を薄くする・GitHub Issue #273）。
     preamble: bool,
+    /// カーソルの枠の動きの途中（ADR 0045）。
+    motion: Option<FocusMotion>,
+    /// 動きの途中の枠（窓の画素）。描き始めに `motion` から決める。
+    focus: Option<PixelRect>,
     /// 行番号の欄に出す跳び先の印（表示順の行と印・ADR 0044）。
     row_labels: Vec<(u64, String)>,
     /// 列の見出しに出す跳び先の印（表示の列と印・ADR 0044）。
@@ -135,6 +141,8 @@ impl<'view> FramePainter<'view> {
             row_bands: true,
             header_line: None,
             preamble: false,
+            motion: None,
+            focus: None,
             row_labels: Vec::new(),
             column_labels: Vec::new(),
             commands: Vec::new(),
@@ -157,6 +165,11 @@ impl<'view> FramePainter<'view> {
     /// 枠のドラッグで落とす先の範囲 `drop` の外周を、実線で囲う（EDIT-17）。
     pub(crate) fn with_drop(self, drop: Option<Selection>) -> Self {
         Self { drop, ..self }
+    }
+
+    /// カーソルの枠の動きの途中を描く（動いていなければ `None`・ADR 0045）。
+    pub(crate) fn with_focus(self, motion: Option<FocusMotion>) -> Self {
+        Self { motion, ..self }
     }
 
     /// 跳び先の印を、行番号の欄と列の見出しに描く（イージーモーション・ADR 0044）。
@@ -269,6 +282,8 @@ impl<'view> FramePainter<'view> {
         let visible = self.layout.rows_in(self.size.height());
         // 見出しの行を全部上に固定する（ADR 0034）。無ければ列の番号の行。
         let numbers = numbers.filter(|_| header.is_empty());
+        let fixed_rows = header.len().saturating_add(usize::from(numbers.is_some()));
+        self.focus = self.focus_frame(fixed_rows, view.first_body(), visible);
         let fixed = header
             .iter()
             .map(|row| (row, RowStyle::Header))
@@ -289,6 +304,91 @@ impl<'view> FramePainter<'view> {
         let mut commands = self.commands;
         commands.append(&mut self.overlays);
         commands
+    }
+
+    /// 動きの途中のカーソルの枠（窓の画素・ADR 0045）。動いていないか、セルを編集しているか、カーソルのセルが見えて
+    /// いなければ `None`（いつもの枠を描く）。上に固定した行は `fixed` 行、本体の表示は `first_body` 番目から。
+    fn focus_frame(&self, fixed: usize, first_body: u64, visible: usize) -> Option<PixelRect> {
+        let motion = self.motion.filter(|_| self.editing.is_none())?;
+        let cursor = self.selection?.active().cursor();
+        let slot = slot_of(cursor.body(), fixed, first_body).filter(|slot| *slot < visible)?;
+        let to = self
+            .layout
+            .cell_rect(slot, cursor.column())
+            .filter(|rect| rect.origin().x() < self.size.width())?;
+        let from = self.focus_start(motion.from(), (cursor, to), (fixed, first_body));
+        Some(nene_ledger_core::focus_motion::frame(
+            from,
+            to,
+            motion.elapsed(),
+            motion.duration(),
+        ))
+    }
+
+    /// 動き始めたセル `from` の枠。見えていない行は本体の最初の行か窓の下端から、置いていない列は横に動く列の左端か窓の
+    /// 右端から始める（遠くへ跳んでも、来た向きが分かる）。大きさは着く先 `to` に合わせる。
+    fn focus_start(
+        &self,
+        from: CellPosition,
+        (cursor, to): (CellPosition, PixelRect),
+        (fixed, first_body): (usize, u64),
+    ) -> PixelRect {
+        let (width, height) = (to.size().width(), to.size().height());
+        let top = slot_of(from.body(), fixed, first_body)
+            .map(|slot| self.layout.gutter_rect(slot).origin().y())
+            .filter(|top| *top < self.size.height())
+            .unwrap_or_else(|| {
+                if from.body() < cursor.body() {
+                    self.layout.gutter_rect(fixed).origin().y()
+                } else {
+                    self.size.height().saturating_sub(height)
+                }
+            });
+        let shown = self
+            .layout
+            .cell_rect(fixed, from.column())
+            .filter(|rect| rect.origin().x() < self.size.width());
+        let (left, width) = match shown {
+            Some(rect) => (rect.origin().x(), rect.size().width()),
+            None if from.column() < cursor.column() => (
+                self.layout
+                    .gutter_width()
+                    .saturating_add(self.layout.frozen_width()),
+                width,
+            ),
+            None => (self.size.width().saturating_sub(width), width),
+        };
+        PixelRect::new(PixelPoint::new(left, top), PixelSize::new(width, height))
+    }
+
+    /// 動きの途中は、行番号の強調を枠と同じ高さで滑らせる（ADR 0045）。行番号の欄を塗った後、字を書く前に呼ぶ。
+    fn gutter_slide(&mut self, gutter: PixelRect, style: RowStyle) {
+        let (Some(focus), RowStyle::Body(_)) = (self.focus, style) else {
+            return;
+        };
+        let Some((top, bottom)) = shared(down(gutter), down(focus)) else {
+            return;
+        };
+        let piece = PixelRect::new(
+            PixelPoint::new(gutter.origin().x(), top),
+            PixelSize::new(gutter.size().width(), bottom.saturating_sub(top)),
+        );
+        self.fill(piece, self.palette.selection());
+    }
+
+    /// 動きの途中は、列の見出しの強調を枠と同じ幅で滑らせる（ADR 0045）。見出しのセルを塗った後、字を書く前に呼ぶ。
+    fn header_slide(&mut self, rect: PixelRect, mark: CellMark) {
+        let (Some(focus), CellMark::Header) = (self.focus, mark) else {
+            return;
+        };
+        let Some((left, right)) = shared(across(rect), across(focus)) else {
+            return;
+        };
+        let piece = PixelRect::new(
+            PixelPoint::new(left, rect.origin().y()),
+            PixelSize::new(right.saturating_sub(left), rect.size().height()),
+        );
+        self.fill(piece, self.palette.selection());
     }
 
     /// 左に固定した列の右の境に、描いた `rows` 行ぶんの縦の線（固定が無ければ何も描かない・VIEW-01）。
@@ -461,7 +561,8 @@ impl<'view> FramePainter<'view> {
     fn paint_gutter(&mut self, gutter: PixelRect, row: &ViewRow, style: RowStyle) {
         // 選んだ行の行番号は選択の色にする（色以外の位置の手がかり）。
         let (gutter_fill, gutter_ink) = match style {
-            RowStyle::Body(body) if self.covers_row(body) => {
+            // 動きの途中は、強調を枠と一緒に滑らせる（`gutter_slide`・ADR 0045）。
+            RowStyle::Body(body) if self.focus.is_none() && self.covers_row(body) => {
                 (self.palette.selection(), self.palette.text())
             }
             RowStyle::Header | RowStyle::Numbers | RowStyle::Body(_) => {
@@ -484,6 +585,7 @@ impl<'view> FramePainter<'view> {
             RowId::Source(_) => gutter_ink,
         };
         self.fill(gutter, gutter_fill);
+        self.gutter_slide(gutter, style);
         if ragged {
             self.fill(
                 PixelRect::new(
@@ -550,8 +652,7 @@ impl<'view> FramePainter<'view> {
             }
             self.found = found;
             if let RowStyle::Body(body) = style {
-                self.edges(rect, body, column);
-                self.cut_edges(rect, body, column);
+                self.body_edges(rect, body, column);
             }
             if mark == CellMark::Cursor || field.is_some() {
                 cursor = Some(rect);
@@ -560,7 +661,7 @@ impl<'view> FramePainter<'view> {
         }
         if let Some(rect) = cursor {
             let outlined = self.editing_wide.take().unwrap_or(rect);
-            self.outline(outlined);
+            self.outline(self.focus.unwrap_or(outlined));
         }
     }
 
@@ -798,6 +899,15 @@ impl<'view> FramePainter<'view> {
             .is_some_and(|ranges| ranges.covers_column(column))
     }
 
+    /// 本体のセルの辺の線（選んだ範囲の外周と、切り取った範囲の破線）。カーソルの枠が動いている途中は、選んだ範囲（1 つの
+    /// セル）の外周を描かない（枠が着いてから描く・ADR 0045）。
+    fn body_edges(&mut self, rect: PixelRect, body: u64, column: usize) {
+        if self.focus.is_none() {
+            self.edges(rect, body, column);
+        }
+        self.cut_edges(rect, body, column);
+    }
+
     /// 選んだ範囲の外周に当たるセルの辺に、`SELECTION_LINE` の線を後から重ねる（見えている部分だけ）。
     fn edges(&mut self, rect: PixelRect, body: u64, column: usize) {
         let Some(ranges) = self.selection else {
@@ -987,7 +1097,9 @@ impl<'view> FramePainter<'view> {
     /// `style` の行の `column` 列目のセルの印。見出しの行は選ばない。
     fn mark(&self, style: RowStyle, column: usize) -> CellMark {
         let body = match style {
-            RowStyle::Header | RowStyle::Numbers if self.covers_column(column) => {
+            RowStyle::Header | RowStyle::Numbers
+                if self.focus.is_none() && self.covers_column(column) =>
+            {
                 return CellMark::SelectedHeader;
             }
             RowStyle::Header | RowStyle::Numbers => return CellMark::Header,
@@ -1071,6 +1183,7 @@ impl<'view> FramePainter<'view> {
             | CellMark::Cursor => background,
         };
         self.fill(rect, background);
+        self.header_slide(rect, mark);
         if !text.is_empty() {
             // 収めた文字列と基準線は 1 度だけ決め、字と印の両方に使う。
             let rect = self.header_label(rect, mark);
@@ -1213,6 +1326,31 @@ impl<'view> FramePainter<'view> {
         };
         (shown, baseline)
     }
+}
+
+/// 本体の `body` 番目の行が、上から何行目か（上に固定した行は `fixed` 行・本体の表示は `first_body` 番目から）。表示の
+/// 最初より上なら `None`。
+fn slot_of(body: u64, fixed: usize, first_body: u64) -> Option<usize> {
+    let below = usize::try_from(body.checked_sub(first_body)?).ok()?;
+    fixed.checked_add(below)
+}
+
+/// 矩形の横の範囲（左端と右端）。
+fn across(rect: PixelRect) -> (u32, u32) {
+    let left = rect.origin().x();
+    (left, left.saturating_add(rect.size().width()))
+}
+
+/// 矩形の縦の範囲（上端と下端）。
+fn down(rect: PixelRect) -> (u32, u32) {
+    let top = rect.origin().y();
+    (top, top.saturating_add(rect.size().height()))
+}
+
+/// 2 つの範囲の重なり（無ければ `None`）。
+fn shared(one: (u32, u32), other: (u32, u32)) -> Option<(u32, u32)> {
+    let (start, end) = (one.0.max(other.0), one.1.min(other.1));
+    (start < end).then_some((start, end))
 }
 
 /// 跳び先 `target` の印（無ければ `None`）。
@@ -1888,6 +2026,93 @@ mod tests {
                 .all(|badge| badge.origin().x() + badge.size().width() <= width)
         );
         assert_eq!(texts_of(&commands, Some(palette().background())).len(), 2);
+    }
+
+    /// 矩形の左・上・右・下。
+    fn corners(rect: PixelRect) -> (u32, u32, u32, u32) {
+        let (left, top) = (rect.origin().x(), rect.origin().y());
+        (
+            left,
+            top,
+            left + rect.size().width(),
+            top + rect.size().height(),
+        )
+    }
+
+    /// 矩形の集まりを囲む矩形の左・上・右・下。
+    fn hull(rects: &[PixelRect]) -> Option<(u32, u32, u32, u32)> {
+        let all = rects.iter().map(|rect| corners(*rect));
+        Some((
+            all.clone().map(|edges| edges.0).min()?,
+            all.clone().map(|edges| edges.1).min()?,
+            all.clone().map(|edges| edges.2).max()?,
+            all.map(|edges| edges.3).max()?,
+        ))
+    }
+
+    /// 選択の色の塗り `chosen` のうち、行番号の欄のものは枠 `frame` の高さの中、見出しの行のものは枠の幅の中にある。
+    fn slides_inside(chosen: &[PixelRect], frame: PixelRect) {
+        let (left, top, right, bottom) = corners(frame);
+        let gutter: Vec<_> = chosen
+            .iter()
+            .filter(|rect| rect.origin().x() == 0)
+            .collect();
+        let heads: Vec<_> = chosen
+            .iter()
+            .filter(|rect| rect.origin().y() == 0 && rect.origin().x() > 0)
+            .collect();
+        assert!(!gutter.is_empty() && !heads.is_empty());
+        let tall = |rect: &&PixelRect| corners(**rect).1 >= top && corners(**rect).3 <= bottom;
+        let wide = |rect: &&PixelRect| corners(**rect).0 >= left && corners(**rect).2 <= right;
+        assert!(gutter.iter().all(tall));
+        assert!(heads.iter().all(wide));
+    }
+
+    /// カーソルの枠が動いている途中（ADR 0045）は、枠を途中の位置に描き、行番号と列の見出しの強調を枠と同じ位置へ滑らせる。
+    #[test]
+    fn the_cursor_frame_and_the_highlights_slide_while_moving() {
+        use crate::cell_position::CellPosition;
+        let header = row(0, &["a", "b", "c"]);
+        let rows = [
+            row(1, &["1", "2", "3"]),
+            row(2, &["4", "5", "6"]),
+            row(3, &["7", "8", "9"]),
+            row(4, &["x", "y", "z"]),
+        ];
+        let owned: Vec<Vec<String>> = core::iter::once(&header)
+            .chain(&rows)
+            .map(|row| row.cells().to_strings())
+            .collect();
+        let cells: Vec<&[String]> = owned.iter().map(Vec::as_slice).collect();
+        let layout = TableLayout::new(&ColumnWidths::fit(&cells), 0, 5, metrics());
+        // 本体の 1 番目の 1 列目から、4 番目の 3 列目へ。120 ミリ秒のうち 60 ミリ秒。
+        let moving = FocusMotion::new(CellPosition::new(1, 0), 120).at(60);
+        let painted = |motion: Option<FocusMotion>| {
+            FramePainter::new(&layout, metrics(), palette(), PixelSize::new(800, 600))
+                .with_selection(Selection::at(CellPosition::new(4, 2)))
+                .with_focus(motion)
+                .paint(core::slice::from_ref(&header), None, &view(&rows))
+        };
+        let (from, to) = (
+            layout.cell_rect(1, 0).unwrap(),
+            layout.cell_rect(4, 2).unwrap(),
+        );
+        let wanted = nene_ledger_core::focus_motion::frame(from, to, 60, 120);
+        assert!(wanted != from && wanted != to);
+        let commands = painted(moving);
+        // 枠の 4 辺だけ（選んだ範囲の外周は、着くまで描かない）。4 辺を囲む矩形が途中の枠。
+        let outline = fills_of(&commands, palette().cursor());
+        assert_eq!(outline.len(), 4);
+        assert_eq!(hull(&outline), Some(corners(wanted)));
+        // 行番号の強調は枠と同じ高さの中、列の見出しの強調は枠と同じ幅の中にだけある。
+        slides_inside(&fills_of(&commands, palette().selection()), wanted);
+        // 動き始めは前のセルの枠。着いた後（動きが無い）は、いつもの描き方と同じ。
+        let start = fills_of(
+            &painted(Some(FocusMotion::new(CellPosition::new(1, 0), 120))),
+            palette().cursor(),
+        );
+        assert_eq!(start.first().map(|edge| edge.origin()), Some(from.origin()));
+        assert_eq!(fills_of(&painted(None), palette().cursor()).len(), 8);
     }
 
     #[test]

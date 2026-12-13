@@ -359,6 +359,8 @@ pub fn notice_status(language: Language, notice: Notice) -> String {
         Notice::CopyFailed => NoticeWord::Copy(NoticeCopyWord::Failed),
         Notice::NothingToCopy => NoticeWord::Copy(NoticeCopyWord::Nothing),
         Notice::Zoom(level) => return zoom_status(language, level.percent()),
+        Notice::FocusMotion(true) => NoticeWord::View(NoticeViewWord::FocusMotionOn),
+        Notice::FocusMotion(false) => NoticeWord::View(NoticeViewWord::FocusMotionOff),
         Notice::ReadingMemory(memory) => reading_memory_word(memory),
         Notice::SettingsUnsaved => NoticeWord::SettingsUnsaved,
         Notice::Theme { name, position } => return theme_status(language, name, position),

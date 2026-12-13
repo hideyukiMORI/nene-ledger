@@ -120,6 +120,7 @@ const fn view(word: ViewCommandWord) -> &'static str {
         ViewCommandWord::ZoomIn => "放大文字",
         ViewCommandWord::ZoomOut => "縮小文字",
         ViewCommandWord::ZoomReset => "還原文字大小",
+        ViewCommandWord::ToggleFocusMotion => "切換游標動畫",
         ViewCommandWord::ChooseTheme => "選擇配色…",
         ViewCommandWord::ChooseLanguage => "選擇顯示語言 (Language)…",
     }

@@ -12,6 +12,8 @@ use crate::tick_shared::TickShared;
 
 /// 刻みの間隔（Issue #44。application の繰り返しの待ち `REPEAT_DELAY_TICKS` はこの 10 刻み）。
 const TICK: Duration = Duration::from_millis(50);
+/// 画面の動きを描く刻みの間隔（カーソルの枠の動き・ADR 0045）。
+const FRAME: Duration = Duration::from_millis(10);
 /// 時計のスレッドの名前。
 const THREAD_NAME: &str = "nene-ledger-ticker";
 
@@ -31,6 +33,15 @@ impl ThreadTicker {
     /// スレッドを作れないとき。
     pub fn spawn(wakeup: Arc<dyn Wakeup>) -> io::Result<Self> {
         Self::spawn_every(wakeup, TICK)
+    }
+
+    /// 10ms ごとに `wakeup` で起こす時計を作る（画面の動きを描く間だけ刻ませる・止めた状態で始まる・ADR 0045）。
+    ///
+    /// # Errors
+    ///
+    /// スレッドを作れないとき。
+    pub fn spawn_frames(wakeup: Arc<dyn Wakeup>) -> io::Result<Self> {
+        Self::spawn_every(wakeup, FRAME)
     }
 
     /// `interval` ごとに起こす時計を作る（テストは短い間隔で）。

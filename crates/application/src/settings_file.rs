@@ -7,6 +7,8 @@
 //! （古い exe でも読める）。
 //! 版 4: 版 3 に `language = system|<言語の語>` を足す（ADR 0011 の決定 3・GitHub Issue #778）。希望が `system`（既定）なら
 //! 版 3 以下で書く（古い exe でも読める）。
+//! 版 5: 版 4 に `focus_motion = on|off` と `focus_motion_time = <ミリ秒>` を足す（カーソルの枠の動き・ADR 0045・GitHub Issue
+//! #860）。どちらも既定（`off`・120）なら版 4 以下で書く（古い exe でも読める）。
 //! 形はここ（純関数）、読み書きはアダプタ。知らない版・知らない鍵・読めない値・同じ鍵の重なりは `None` で、黙って既定値へ
 //! 落とさない。無い鍵は初期値で補う。
 
@@ -19,9 +21,12 @@ use nene_ledger_core::theme_choice::ThemeChoice;
 
 use crate::client_bands::{DETAIL_LINES, MAX_DETAIL_LINES, MIN_DETAIL_LINES};
 use crate::detail_pane::DetailPane;
+use crate::focus_motion::{FOCUS_TIME, MAX_FOCUS_TIME, MIN_FOCUS_TIME};
 use crate::settings::Settings;
 use crate::zoom_level::ZoomLevel;
 
+/// カーソルの枠の動きまで書く版（GitHub Issue #860）。
+const MOTION_VERSION: &str = "5";
 /// 表示言語の希望まで書く版（GitHub Issue #778）。
 const LANGUAGE_VERSION: &str = "4";
 /// 詳細ペインの行の数まで書く版（GitHub Issue #452）。
@@ -45,15 +50,52 @@ pub fn parse(text: &str) -> Option<Settings> {
 /// 設定を文字列に書く（いまの版）。
 #[must_use]
 pub fn encode(settings: &Settings) -> String {
+    let still = !settings.focus_motion() && settings.focus_time() == FOCUS_TIME;
+    if still {
+        return encode_still(settings);
+    }
+    // 動きの鍵があれば、ほかの鍵も全部書く（版 5）。
+    let motion = if settings.focus_motion() { "on" } else { "off" };
+    format!(
+        "version = {MOTION_VERSION}\n{}{}\ndetail_lines = {}\nlanguage = {}\nfocus_motion = {motion}\nfocus_motion_time = {}\n",
+        head(settings),
+        find_line(settings),
+        settings.detail_lines(),
+        settings.language().keyword(),
+        settings.focus_time()
+    )
+}
+
+/// 配色・文字の大きさ・詳細ペインの開閉の 3 行。
+fn head(settings: &Settings) -> String {
     let detail = match settings.detail() {
         DetailPane::Open => "open",
         DetailPane::Closed => "closed",
     };
-    let head = format!(
+    format!(
         "theme = {}\nzoom = {}\ndetail = {detail}\n",
         settings.theme().keyword(),
         settings.zoom().percent()
-    );
+    )
+}
+
+/// `find` の行（改行は付けない）。
+fn find_line(settings: &Settings) -> String {
+    let find: alloc::vec::Vec<&str> = FIND_FLAGS
+        .iter()
+        .filter(|(_, on, _)| on(settings.find()))
+        .map(|(name, _, _)| *name)
+        .collect();
+    if find.is_empty() {
+        String::from("find =")
+    } else {
+        format!("find = {}", find.join(" "))
+    }
+}
+
+/// カーソルの枠の動きが既定の設定を書く（版 4 以下）。
+fn encode_still(settings: &Settings) -> String {
+    let head = head(settings);
     // 検索の条件と詳細ペインの行の数が既定なら版 1 のまま書く（版 1 しか読めない古い exe でも、配色と文字の大きさを失わない）。
     let system = settings.language() == LanguageChoice::System;
     if system
@@ -62,16 +104,7 @@ pub fn encode(settings: &Settings) -> String {
     {
         return format!("version = {OLD_VERSION}\n{head}");
     }
-    let find: alloc::vec::Vec<&str> = FIND_FLAGS
-        .iter()
-        .filter(|(_, on, _)| on(settings.find()))
-        .map(|(name, _, _)| *name)
-        .collect();
-    let find = if find.is_empty() {
-        String::from("find =")
-    } else {
-        format!("find = {}", find.join(" "))
-    };
+    let find = find_line(settings);
     if system && settings.detail_lines() == DETAIL_LINES {
         return format!("version = {VERSION}\n{head}{find}\n");
     }
@@ -118,6 +151,21 @@ fn once<T>(slot: &mut Option<T>, value: Option<T>) -> Option<()> {
     Some(())
 }
 
+/// `focus_motion` の値を読む。`on` と `off` のほかは `None`。
+fn switch_of(value: &str) -> Option<bool> {
+    match value {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
+}
+
+/// `focus_motion_time` の値を読む（下限と上限に収める）。数でなければ `None`。
+fn time_of(value: &str) -> Option<u32> {
+    let time = value.parse::<u32>().ok()?;
+    Some(time.clamp(MIN_FOCUS_TIME, MAX_FOCUS_TIME))
+}
+
 /// `detail_lines` の値を読む（上限と下限に収める）。数でなければ `None`。
 fn lines_of(value: &str) -> Option<u32> {
     let lines: u32 = value.parse().ok()?;
@@ -140,6 +188,7 @@ fn version_of(value: &str) -> Option<u8> {
         VERSION => Some(2),
         LINES_VERSION => Some(3),
         LANGUAGE_VERSION => Some(4),
+        MOTION_VERSION => Some(5),
         _ => None,
     }
 }
@@ -164,6 +213,8 @@ struct Reading {
     detail: Option<DetailPane>,
     find: Option<FindOptions>,
     detail_lines: Option<u32>,
+    focus_motion: Option<bool>,
+    focus_time: Option<u32>,
     language: Option<LanguageChoice>,
 }
 
@@ -176,6 +227,8 @@ impl Reading {
             detail: None,
             find: None,
             detail_lines: None,
+            focus_motion: None,
+            focus_time: None,
             language: None,
         }
     }
@@ -185,6 +238,8 @@ impl Reading {
         match key {
             "version" => once(&mut self.version, version_of(value)),
             "detail_lines" => once(&mut self.detail_lines, lines_of(value)),
+            "focus_motion" => once(&mut self.focus_motion, switch_of(value)),
+            "focus_motion_time" => once(&mut self.focus_time, time_of(value)),
             "language" => once(&mut self.language, LanguageChoice::from_keyword(value)),
             "find" => once(&mut self.find, parse_find(value)),
             "theme" => once(&mut self.theme, ThemeChoice::from_keyword(value)),
@@ -199,12 +254,14 @@ impl Reading {
 
     /// 版が書いてあれば設定にする。無い鍵は初期値で補う。
     fn into_settings(self) -> Option<Settings> {
-        // 版 1 には `find` の鍵が無く、版 2 以下には `detail_lines` の鍵が無く、版 3 以下には `language` の鍵が無い
+        // 版 1 には `find` の鍵が無く、版 2 以下には `detail_lines` の鍵が無く、版 3 以下には `language` の鍵が無く、版 4 以下には
+        // `focus_motion` と `focus_motion_time` の鍵が無い
         // （あれば読めない版として断る）。
         let version = self.version?;
         let early = (version < 2 && self.find.is_some())
             || (version < 3 && self.detail_lines.is_some())
-            || (version < 4 && self.language.is_some());
+            || (version < 4 && self.language.is_some())
+            || (version < 5 && (self.focus_motion.is_some() || self.focus_time.is_some()));
         if early {
             return None;
         }
@@ -216,7 +273,9 @@ impl Reading {
                 .with_detail(self.detail.unwrap_or(initial.detail()))
                 .with_find(self.find.unwrap_or(initial.find()))
                 .with_detail_lines(self.detail_lines.unwrap_or(initial.detail_lines()))
-                .with_language(self.language.unwrap_or(initial.language())),
+                .with_language(self.language.unwrap_or(initial.language()))
+                .with_focus_motion(self.focus_motion.unwrap_or(initial.focus_motion()))
+                .with_focus_time(self.focus_time.unwrap_or(initial.focus_time())),
         )
     }
 }
@@ -286,12 +345,50 @@ mod tests {
         );
     }
 
+    /// カーソルの枠の動き（ADR 0045）は、既定のままなら版を上げずに書き、変えたときだけ版 5 で書く。
+    #[test]
+    fn focus_motion_is_written_only_when_changed() {
+        let plain = Settings::initial();
+        assert_eq!(plain.focus_duration(), None);
+        assert_eq!(
+            encode(&plain),
+            "version = 1\ntheme = system\nzoom = 100\ndetail = open\n"
+        );
+        let moving = plain.with_focus_motion(true);
+        let text = encode(&moving);
+        assert_eq!(
+            text,
+            "version = 5\ntheme = system\nzoom = 100\ndetail = open\nfind = kana\ndetail_lines = 5\nlanguage = system\nfocus_motion = on\nfocus_motion_time = 120\n"
+        );
+        assert_eq!(parse(&text), Some(moving));
+        assert_eq!(moving.focus_duration(), Some(120));
+        // 時間だけを変えても残る。下限と上限に収める。
+        let slow = plain.with_focus_time(200);
+        assert_eq!(parse(&encode(&slow)), Some(slow));
+        assert_eq!(slow.focus_duration(), None);
+        assert_eq!(
+            parse("version = 5\nfocus_motion = on\nfocus_motion_time = 9999\n")
+                .and_then(Settings::focus_duration),
+            Some(300)
+        );
+        assert_eq!(
+            parse("version = 5\nfocus_motion = on\nfocus_motion_time = 1\n")
+                .and_then(Settings::focus_duration),
+            Some(40)
+        );
+    }
+
     #[test]
     fn unreadable_files_are_refused_rather_than_defaulted() {
         for text in [
             "",
             "theme = system\n",
-            "version = 5\n",
+            "version = 6\n",
+            "version = 4\nfocus_motion = on\n",
+            "version = 4\nfocus_motion_time = 120\n",
+            "version = 5\nfocus_motion = yes\n",
+            "version = 5\nfocus_motion_time = fast\n",
+            "version = 5\nfocus_motion = on\nfocus_motion = off\n",
             "version = 2\ndetail_lines = 8\n",
             "version = 3\ndetail_lines = many\n",
             "version = 3\ndetail_lines = 8\ndetail_lines = 9\n",

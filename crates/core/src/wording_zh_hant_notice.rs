@@ -105,6 +105,8 @@ const fn copy(word: NoticeCopyWord) -> &'static str {
 const fn view(word: NoticeViewWord) -> &'static str {
     match word {
         NoticeViewWord::Zoom => "文字大小 {0}%",
+        NoticeViewWord::FocusMotionOn => "游標動畫：開",
+        NoticeViewWord::FocusMotionOff => "游標動畫：關",
         NoticeViewWord::Theme => "配色 {0}（{1} / {2}）",
         NoticeViewWord::FrozenOff => "已取消凍結欄",
         NoticeViewWord::Frozen => "已凍結左側 {0} 欄（水平捲動時保持顯示）",

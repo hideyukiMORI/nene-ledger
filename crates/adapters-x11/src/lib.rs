@@ -9,6 +9,7 @@ pub mod display_language;
 pub mod input_locale;
 pub mod new_window;
 pub mod saved_settings;
+pub mod stopwatch;
 pub mod thread_ticker;
 mod tick_shared;
 mod tick_state;
