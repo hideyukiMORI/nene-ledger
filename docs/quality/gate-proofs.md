@@ -2674,3 +2674,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - ADR 0035・QLT-013。第 228 節の MSIX と展開した exe の SHA-256 を再照合。`Add-AppxPackage -Register` と `Invoke-CommandInDesktopPackage` で起動し、`tasklist /apps` で検証窓の PID と `HideyukiMori.NeNeLedger_1.1.99.0_x64__3sft4ch5kzywy` の一致を確認。
 - 日本語の見本 CSV で数量 36 から降順、数量 18 以上で 7/12 行、Vim 練習で j を押して Osaka に移ることを実画面で確認。通常終了後の CSV の SHA-256 は第 228 節の見本と同一。検証登録は解除した。
 - 同じ MSIX に管理者権限で `tools/wack.ps1` を実行。終了コード 0、報告 XML の SHA-256 は `9b96c26abafd88346bd38be1d8832476cdfdcec15faa577c40f6742eb780ad4a`。OVERALL_RESULT は WARNING。22 PASS、任意の実行ファイル検査が FAIL、必須の DPI 検査が WARNING（[詳細](../store/README.md)）。WACK 合格の条件は未達。ストア署名による更新は未検証。コード変更・抑制追加なし。
+
+## 230. 1.1.0 の GitHub Release と Store への提出（2026-12-13・GitHub Issue #854）
+
+- ADR 0032・ADR 0035・QLT-013。タグ `v1.1.0`（main `356cda9`）で `release.yml` が成功（run 49071699858）。Release は「Latest」でプレリリースの印なし。落とし直した `nene-ledger-1.1.0-windows-x86_64.zip` は添付の SHA-256 と一致し、中の exe は Windows で `NeNe Ledger 1.1.0` を返した。画面の操作は未確認。
+- Partner Center の Submission 2 に第 228 節の MSIX（SHA-256 `04796b57…bb369` をアップロード直前に再照合）を上げ、Validated。日英の掲載を保存後に読み戻し、文 4 種と機能 18 項目が原稿と一致、画像 8 枚がバイト列で一致。15:28:13（JST）に提出し、表示は「Update in certification」。
+- WACK は第 229 節のまま WARNING で、合格の条件は未達。認定の結果、ストア署名による更新、ストアからの起動は未検証（[詳細](../store/README.md)）。コード変更・抑制追加なし。
