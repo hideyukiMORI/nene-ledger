@@ -115,16 +115,15 @@ where
         source.size().or(Some(metadata.len())),
     )?;
     let (file, temporary) = create_beside(&target).map_err(SaveFailure::Write)?;
-    if let Err(failure) = write_streamed(file, encoding, source, produce)
-        .and_then(|()| unchanged_since(&target, opened))
-        .and_then(|()| source_unchanged(source))
+    if let Err(failure) =
+        write_streamed(file, encoding, source, produce).and_then(|()| source_unchanged(source))
     {
         discard(&temporary);
         return Err(failure);
     }
     let written = written_stamp(&temporary)?;
     keep_permissions(&temporary, &metadata);
-    check_before_replace(&temporary, stopped)?;
+    check_before_replace(&temporary, (&target, expected), stopped)?;
     replace_with(replacing, temporary, &target)?;
     Ok(written)
 }
@@ -164,15 +163,14 @@ where
     still_absent(&created)?;
     enough_space(replacing, Some(&folder), source.size())?;
     let (file, temporary) = create_beside(&created).map_err(SaveFailure::Write)?;
-    if let Err(failure) = write_streamed(file, encoding, source, produce)
-        .and_then(|()| still_absent(&created))
-        .and_then(|()| source_unchanged(source))
+    if let Err(failure) =
+        write_streamed(file, encoding, source, produce).and_then(|()| source_unchanged(source))
     {
         discard(&temporary);
         return Err(failure);
     }
     let written = written_stamp(&temporary)?;
-    check_before_replace(&temporary, stopped)?;
+    check_before_replace(&temporary, (&created, SaveTarget::Absent), stopped)?;
     std::fs::rename(&temporary, &created).map_err(|_error| SaveFailure::Replace {
         failure: ReplaceFailure::Other,
         temporary,
@@ -181,12 +179,25 @@ where
     Ok(written)
 }
 
-fn check_before_replace(temporary: &Path, stopped: &dyn Fn() -> bool) -> Result<(), SaveFailure> {
-    if stopped() {
-        discard(temporary);
-        return Err(SaveFailure::Cancelled);
-    }
-    Ok(())
+/// 別名保存の原本を調べている間にも保存先は変わり得る。保存先の確認を最後に行う。
+fn check_before_replace(
+    temporary: &Path,
+    (target, expected): (&Path, SaveTarget),
+    stopped: &dyn Fn() -> bool,
+) -> Result<(), SaveFailure> {
+    let checked = match expected {
+        SaveTarget::Existing(opened) => unchanged_since(target, opened),
+        SaveTarget::Absent => still_absent(target),
+    };
+    checked
+        .and_then(|()| {
+            if stopped() {
+                Err(SaveFailure::Cancelled)
+            } else {
+                Ok(())
+            }
+        })
+        .inspect_err(|_failure| discard(temporary))
 }
 
 /// 置き換える直前の出力の印。後でパスから取ると、外部置換後の印を採用する恐れがある。
