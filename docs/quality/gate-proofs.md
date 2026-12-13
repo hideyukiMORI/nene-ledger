@@ -2825,3 +2825,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - XFRM-17・FR-011・ARC-001/004/011・QLT-008/012/013・ADR 0046。段の外の見出しを header_cell_at で判定し、表示順を表の列へ戻し、式の書き直しで除く列を反映。Tab と同じ insert_reference で末尾への追加と打ちかけの補完を行う。
 - `cargo test --locked -j1 -p nene-ledger-application --lib formula_header` 2件成功。共通化とアプリ試験の追加後、`cargo test --locked -j1 -p nene-ledger-application -p nene-ledger -- formula_header formula_candidates typing_a_column_name --test-threads=1` は application 4件・app 2件成功。表示順・重複名の番号・書き直す列・全角括弧・見出しと本体の押し分け・Tab を確認。`cargo clippy --locked -j1 -p nene-ledger-application -p nene-ledger --tests --no-deps` は共通化の前後で成功。対象の rustfmt --check と git diff --check 成功。
 - 各版で `cargo build --locked -j1 -p nene-ledger` 後、Xvfb（英語・1024×640）で F1 → formula → Enter → `Total = 2*[` → b の見出しをクリック → Enter → Ctrl+S。a,Total,b,c の順で Total が16・18、元の3列と CRLF を含め期待バイト列と cmp で一致。仮想画面を終了すると接続終了の通知あり。Windows の実機と IME の変換中は未確認。抑制・スキーマ変更なし。
+
+## 252. 全角の閉じ括弧を式と式ファイルで保つ（2026-12-14・GitHub Issue #907）
+
+- FR-003・XFRM-17・ARC-001・QLT-008/012・ADR 0046。半角だけを二重にしていた2箇所を escape_name にまとめた。式ファイルの囲んだ名前でも、式の字句解析と同じく二重の閉じ括弧の2字目を残す。
+- 変更前の `cargo test --locked -j1 -p nene-ledger-core --lib fullwidth_brackets` は2件失敗。税］率の参照が Unexpected、書いた式ファイルが2行目で読めなかった。変更後の `cargo test --locked -j1 -p nene-ledger-core --lib -- formula_sheet formula_complete quoted_content_is_kept_as_typed --test-threads=1` は9件成功。税]率と税］率の区別、番号から名前への変換、幅の混在・連続・末尾の括弧の往復を確認。`cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps` と git diff --check 成功。
+- ファイルの版と CSV の保存経路は不変。旧版が不正な形で書いた名前の自動修復はしない。画面・Windows は未実施。抑制なし。
