@@ -34,6 +34,19 @@ pub fn exported_row_checked<S: AsRef<str>>(
     line_break: LineEnding,
     stopped: &dyn Fn() -> bool,
 ) -> Result<String, CellWriteFailure> {
+    exported_row_at(cells, (dialect, policy), (0, line_break), stopped)
+}
+
+/// 出力順の行番号（0 始まり）を使い、先頭セルの U+FEFF をファイルの BOM と区別する。
+///
+/// # Errors
+/// 引用不能なら [`CellWriteFailure::NeedsQuoting`]、中止なら [`CellWriteFailure::Stopped`]。
+pub fn exported_row_at<S: AsRef<str>>(
+    cells: &[S],
+    (dialect, policy): (&Dialect, QuotePolicy),
+    (position, line_break): (u64, LineEnding),
+    stopped: &dyn Fn() -> bool,
+) -> Result<String, CellWriteFailure> {
     let delimiter = char::from(dialect.delimiter().byte());
     let quoted = policy == QuotePolicy::All;
     let mut row = String::new();
@@ -41,7 +54,10 @@ pub fn exported_row_checked<S: AsRef<str>>(
         if index > 0 {
             row.push(delimiter);
         }
-        let value = written_cell_checked(cell.as_ref(), quoted, (dialect, line_break), stopped)?;
+        let text = cell.as_ref();
+        let protect_bom = position == 0 && index == 0 && text.starts_with('\u{feff}');
+        let value =
+            written_cell_checked(text, quoted || protect_bom, (dialect, line_break), stopped)?;
         for part in crate::text_chunks::chunks(&value) {
             if stopped() {
                 return Err(CellWriteFailure::Stopped);

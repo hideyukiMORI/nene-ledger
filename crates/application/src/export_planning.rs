@@ -14,7 +14,7 @@ use nene_ledger_core::dialect::Dialect;
 use nene_ledger_core::line_ending::LineEnding;
 use nene_ledger_core::order_run::OrderRun;
 use nene_ledger_core::plan_sink::PlanSink;
-use nene_ledger_core::row_export::exported_row_checked;
+use nene_ledger_core::row_export::exported_row_at;
 use nene_ledger_core::row_id::RowId;
 use nene_ledger_core::value::value;
 
@@ -83,12 +83,10 @@ where
             if sink.stopped() {
                 return Err(SavePlanFailure::Stopped);
             }
-            let written =
-                written_row(cells, blank, shape, &|| sink.stopped()).map_err(|failure| {
-                    match failure {
-                        CellWriteFailure::Stopped => SavePlanFailure::Stopped,
-                        CellWriteFailure::NeedsQuoting => SavePlanFailure::Unsupported,
-                    }
+            let written = written_row(cells, (position, blank), shape, &|| sink.stopped())
+                .map_err(|failure| match failure {
+                    CellWriteFailure::Stopped => SavePlanFailure::Stopped,
+                    CellWriteFailure::NeedsQuoting => SavePlanFailure::Unsupported,
                 })?;
             if position > 0 {
                 sink.text(shape.line_break());
@@ -202,7 +200,7 @@ where
 /// いない原本の空の行でなければ `""` と書く（行が消えたように読まれない・ADR 0024 の決定 4 と同じ）。
 fn written_row(
     cells: &[String],
-    blank: bool,
+    (position, blank): (u64, bool),
     shape: ExportShape,
     stopped: &dyn Fn() -> bool,
 ) -> Result<String, CellWriteFailure> {
@@ -214,10 +212,10 @@ fn written_row(
         let quote = char::from(shape.dialect().quote());
         return Ok(String::from_iter([quote, quote]));
     }
-    exported_row_checked(
+    exported_row_at(
         cells,
         (shape.dialect(), shape.policy()),
-        shape.line_ending(),
+        (position, shape.line_ending()),
         stopped,
     )
 }
