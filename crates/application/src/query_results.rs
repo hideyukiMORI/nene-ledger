@@ -90,6 +90,16 @@ impl QueryResults {
         u64::try_from(self.positions.len()).unwrap_or(u64::MAX)
     }
 
+    /// 表示範囲の位置を保存順に写す。表示の並びは動かさない。
+    pub(crate) fn source_lines(
+        &self,
+        rows: core::ops::RangeInclusive<u64>,
+    ) -> Option<crate::projected_rows::ProjectedRows> {
+        let first = usize::try_from(*rows.start()).ok()?;
+        let last = usize::try_from(*rows.end()).ok()?;
+        crate::projected_rows::ProjectedRows::new(self.positions.get(first..=last)?)
+    }
+
     pub(crate) fn original(&self, body: u64) -> Option<u64> {
         self.positions.get(usize::try_from(body).ok()?).copied()
     }

@@ -1,7 +1,9 @@
 //! 選んだ範囲を集計するために、合成ルートがすること。
 
+use crate::projected_rows::ProjectedRows;
+
 /// 選んだ範囲を集計するために、合成ルートがすること。`Unchanged` 以外なら、前の裏の計算は捨てる。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TotalsRequest {
     /// 範囲が変わっていない（裏の計算があれば続ける）。
     Unchanged,
@@ -21,5 +23,7 @@ pub enum TotalsRequest {
         first_line: u64,
         /// 数えるレコードの数（見出しのレコードを含むことがある）。
         count: u64,
+        /// 表示の順を替えた単一範囲で数える原本のレコード集合。通常は帯で判定する。
+        projected: Option<ProjectedRows>,
     },
 }

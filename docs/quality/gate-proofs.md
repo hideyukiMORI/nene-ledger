@@ -3297,3 +3297,18 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test --locked -p nene-ledger-application -p nene-ledger totals` は app 5 件と application 11 件が成功。裏の試験は当初 -1.5 と 1.5 の合計に 0 を期待し、実際は小数桁を保つ 0.0 だったため期待値を訂正。見出し、短い行への追記、欠落と空欄、切り詰めも対象。
 - 履歴番号の追加後に `cargo test --locked -p nene-ledger-application -- totals a_range_outside_the_visible_rows a_range_over_the_row_limit a_cell_chosen_twice vim_value` が 14 件成功。同一範囲の再選択、再読、Undo、重複、10 万行境界と中止を確認。裏の畳み込み自体は変更がなく 5 件を再利用（QLT-001・012）。
 - 変更した Rust ファイルの rustfmt --check は条件式の改行を整えて成功。git diff --check と `cargo clippy --locked -p nene-ledger-application -p nene-ledger -p nene-ledger-core --all-targets --no-deps` も成功。スキーマ変更と抑制追加なし。大量編集時の差分複製コストは未測定。並べ替え・絞り込み中の大範囲の制約と列合計の操作は #1071 に残る。
+
+## 330. 表示順を変えた後の大範囲の集計（2026-12-15・GitHub Issue #1084）
+
+- #1071・ARC-001・ADR 0040。見出しを含まない QueryResults から、単一矩形に含まれる行を原本位置で取り出す。最小から最大までを裏で読み、属する行だけを TotalsFold に入れる。列と編集値は §329 と同じ経路。切り詰め判定より先に範囲外を除く。行列の構成変更後と、表示を切り替えた複数範囲の大規模集計は従来どおり拒む。
+- 初案の昇順配列で `cargo test --locked -p nene-ledger -p nene-ledger-application -- projected_totals a_range_over_the_row_limit` 3 件成功。選択 100,001 行で逆順・途中の欠落・両端の選択外を照合。ragged.csv の原本 1, 3 行目だけを足し 5 を確認（0 始まり）。
+- 準備時間の比較（QLT-014）。一時 Rust プログラムを rustc -O --edition 2024 で構築。0 からの偶数の u64 列を、seed=1084、各 i=1..n で seed を 6364136223846793005 倍して 1 を足し（64 bit 折り返し）、i と (seed >> 12) % (i+1) を交換。各 3 回。入力は black_box を通し Instant で計測。初案の比較用に複製・最小最大・sort_unstable を続けた合計（初案そのものはソート後の両端を参照）と、ProjectedRows::new の実装を同じ入力で測った。CSV の読み取り・集計や画面全体の時間は含まない。
+
+| 行数 | 複製＋最小最大＋整列 (ms) | 行集合作成 (ms) |
+|---:|---|---|
+| 100,001 | 2.65 / 2.24 / 1.59 | 0.33 / 0.31 / 0.31 |
+| 1,000,000 | 23.13 / 30.00 / 28.37 | 3.86 / 5.32 / 5.66 |
+| 4,000,000 | 137.68 / 140.85 / 113.19 | 22.94 / 26.37 / 38.08 |
+
+- 64 行ごとに 1 語のビット集合を選び、行番号の列より大きくなる疎な場合だけ昇順配列にした。疎な場合の時間は未測定。準備は画面側に残る。走査の進捗は原本の区間が分母。
+- `cargo test --locked -p nene-ledger -p nene-ledger-application -- totals a_range_over_the_row_limit` 成功（application 14 件、app の集計試験を含む）。語の境界・空集合・疎な番号と u64 上端を追加。`cargo clippy --locked -p nene-ledger-application -p nene-ledger --all-targets --no-deps`、変更ファイルの rustfmt --check、git diff --check 成功。保存形式・抑制の変更なし。

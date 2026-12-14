@@ -128,6 +128,7 @@ pub mod pending_paste;
 pub mod pointer_hold;
 pub mod pointer_shape;
 pub mod press_kind;
+pub mod projected_rows;
 pub mod query_results;
 pub mod ranges;
 pub mod read_only_notice;

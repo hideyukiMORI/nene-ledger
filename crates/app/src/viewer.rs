@@ -1118,8 +1118,12 @@ impl Viewer {
                 self.totals = None;
                 return;
             }
-            TotalsRequest::Read { first_line, count } => (first_line, count, false),
-            TotalsRequest::Background { first_line, count } => (first_line, count, true),
+            TotalsRequest::Read { first_line, count } => (first_line, count, None),
+            TotalsRequest::Background {
+                first_line,
+                count,
+                projected,
+            } => (first_line, count, Some(projected)),
         };
         // 前の仕事を手放す（中止して合流する）。
         self.totals = None;
@@ -1127,9 +1131,10 @@ impl Viewer {
             self.document.totals_report(SelectionTotals::Failed);
             return;
         };
-        if background {
+        if let Some(projected) = background {
             let (bands, header) = self.document.totals_scope();
             let fold = TotalsFold::new(bands, header, self.reader.format())
+                .with_projection(projected)
                 .with_edits(self.document.edits().clone())
                 .with_expected(self.document.totals_expected_columns());
             // 裏の集計は行を足し消ししていないときだけ来る（位置は原本のレコードの番号と同じ）。
