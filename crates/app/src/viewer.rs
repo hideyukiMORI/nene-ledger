@@ -1457,6 +1457,24 @@ impl Viewer {
         Some(report)
     }
 
+    fn change_row_view(&mut self, input: &str) {
+        let effect = if input == ":clear" {
+            Some(self.document.project(None))
+        } else if self.document.outside().is_none() && self.saving.is_none() {
+            self.document.change_row_visibility(input)
+        } else {
+            None
+        };
+        if let Some(effect) = effect {
+            self.close_palette();
+            self.effect(effect);
+            self.refresh_totals();
+        } else if let Some(open) = self.palette.as_mut() {
+            open.state_mut()
+                .query_note(String::from("⚠  :hide 2-4   :show 8   :show all"));
+        }
+    }
+
     fn start_row_query(&mut self, from_menu: bool) {
         let Some(open) = self.palette.as_mut() else {
             return;
@@ -1467,10 +1485,11 @@ impl Viewer {
         } else {
             String::from(state.query())
         };
-        if input == ":clear" {
-            self.close_palette();
-            let effect = self.document.project(None);
-            self.effect(effect);
+        if matches!(
+            input.split_whitespace().next(),
+            Some(":hide" | ":show" | ":clear")
+        ) {
+            self.change_row_view(&input);
             return;
         }
         let width = self.document.widths().columns().len();
@@ -4738,6 +4757,82 @@ mod tests {
             assert!(std::time::Instant::now() < deadline);
             std::thread::yield_now();
         }
+    }
+
+    fn row_visibility_command(viewer: &mut Viewer, command: &str) {
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(command, window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.palette.is_none(), "{command}");
+    }
+
+    #[test]
+    fn row_visibility_survives_filter_clear_and_preserves_hidden_edits_on_save() {
+        let bytes = b"amount,id\n360,a\n1000,b\n300,c\n";
+        let path = fixture("row-visibility-save", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":sort 1 num desc");
+        row_visibility_command(&mut viewer, ":hide");
+        row_visibility_command(&mut viewer, ":clear");
+        assert!(viewer.document.projected());
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::SelectColumns, window());
+        check_column_totals(&viewer, "合計 660");
+        viewer.intent(Intent::SelectColumns, window());
+        finish_column_totals(&mut viewer);
+        check_column_totals(&viewer, "合計 1,660");
+        row_visibility_command(&mut viewer, ":show all");
+        assert!(!viewer.document.projected());
+        viewer.intent(Intent::SelectColumns, window());
+        check_column_totals(&viewer, "合計 1,660");
+        query_table(&mut viewer, ":filter 1 num >= 1000");
+        viewer.intent(Intent::Type('9'), window());
+        viewer.intent(Intent::Confirm, window());
+        row_visibility_command(&mut viewer, ":hide 3");
+        viewer.intent(Intent::Cancel, window());
+        viewer.intent(Intent::SelectColumns, window());
+        let copy = viewer.intent(Intent::Copy, window()).unwrap();
+        assert_eq!(copy.as_str().lines().collect::<Vec<_>>(), ["360", "300"]);
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"amount,id\n360,a\n9,b\n300,c\n"
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn row_visibility_recovers_after_hiding_every_row_and_respects_the_filter() {
+        let bytes = b"id,n\n1,a\n2,b\n3,c\n4,d\n5,e\n6,f\n7,g\n";
+        let path = fixture("row-visibility", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        let ids = |table: &mut Viewer| {
+            table.intent(Intent::SelectColumns, window());
+            let copy = table.intent(Intent::Copy, window()).unwrap();
+            copy.as_str().lines().collect::<Vec<_>>().join(",")
+        };
+        row_visibility_command(&mut viewer, ":hide 2-4");
+        row_visibility_command(&mut viewer, ":hide 8");
+        assert_eq!(ids(&mut viewer), "4,5,6");
+        row_visibility_command(&mut viewer, ":show 2-4");
+        assert_eq!(ids(&mut viewer), "1,2,3,4,5,6");
+        query_table(&mut viewer, ":filter 1 num >= 5");
+        row_visibility_command(&mut viewer, ":show all");
+        assert_eq!(ids(&mut viewer), "5,6,7");
+        row_visibility_command(&mut viewer, ":clear");
+        row_visibility_command(&mut viewer, ":hide 1-8");
+        assert!(viewer.document.view().rows().is_empty());
+        row_visibility_command(&mut viewer, ":show all");
+        assert_eq!(ids(&mut viewer), "1,2,3,4,5,6,7");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

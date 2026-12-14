@@ -1,6 +1,8 @@
 //! 保存順の位置を表示順に持つ。見出しは固定領域に置き、位置の列には含めない。
+use crate::hidden_rows::HiddenRows;
 use alloc::string::String;
 use alloc::vec::Vec;
+use nene_ledger_core::header_rows::HeaderRows;
 
 /// 照合した時点の行の位置。セルを直しても再実行まで動かさない（ADR 0040）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -8,6 +10,11 @@ pub struct QueryResults {
     distinct: Option<crate::column_values::ColumnValues>,
     input: String,
     positions: Vec<u64>,
+    /// 並べ替えも絞り込みも無いときは位置の配列を作らず表の長さだけを持つ。
+    natural: Option<u64>,
+    /// 保存順で指定した非表示と、照合結果の上で除く位置。
+    hidden: HiddenRows,
+    skipped: HiddenRows,
     unreadable: u64,
 }
 
@@ -22,8 +29,58 @@ impl QueryResults {
             distinct,
             input,
             positions,
+            natural: None,
+            hidden: HiddenRows::empty(),
+            skipped: HiddenRows::empty(),
             unreadable,
         }
+    }
+
+    pub(crate) fn filtered(&self) -> bool {
+        self.natural.is_none()
+    }
+
+    pub(crate) fn hidden(&self) -> &HiddenRows {
+        &self.hidden
+    }
+
+    /// 絞り込み自体の結果を保ち、手動で隠した位置だけを別に除外する。
+    pub(crate) fn masked(
+        query: Option<Self>,
+        hidden: HiddenRows,
+        records: u64,
+        header: Option<HeaderRows>,
+    ) -> Option<Self> {
+        let query = query.filter(Self::filtered);
+        if hidden.count() == 0 && query.is_none() {
+            return None;
+        }
+        let mut view = query.unwrap_or_else(|| {
+            let mut natural = Self::new(String::new(), Vec::new(), 0, None);
+            natural.natural = Some(records);
+            natural
+        });
+        view.skipped = HiddenRows::empty();
+        if view.filtered() && hidden.count() > 0 {
+            let gaps = view
+                .positions
+                .iter()
+                .zip(0_u64..)
+                .filter_map(|(&line, index)| {
+                    hidden
+                        .visible(line)
+                        .is_none()
+                        .then_some(index..index.saturating_add(1))
+                });
+            view.skipped.hide(gaps, None);
+        } else if !view.filtered() {
+            view.skipped = hidden.clone();
+            if let Some(header) = header {
+                view.skipped.hide(core::iter::once(header.lines()), None);
+            }
+        }
+        view.hidden = hidden;
+        Some(view)
     }
 
     pub(crate) fn into_values(self) -> Option<crate::column_values::ColumnValues> {
@@ -87,7 +144,9 @@ impl QueryResults {
     }
 
     pub(crate) fn len(&self) -> u64 {
-        u64::try_from(self.positions.len()).unwrap_or(u64::MAX)
+        self.natural
+            .unwrap_or_else(|| u64::try_from(self.positions.len()).unwrap_or(u64::MAX))
+            .saturating_sub(self.skipped.count())
     }
 
     /// 表示範囲の位置を保存順に写す。表示の並びは動かさない。
@@ -95,18 +154,39 @@ impl QueryResults {
         &self,
         rows: core::ops::RangeInclusive<u64>,
     ) -> Option<crate::projected_rows::ProjectedRows> {
+        if self.natural.is_some() {
+            return crate::projected_rows::ProjectedRows::excluding(
+                self.original(*rows.start())?,
+                self.original(*rows.end())?,
+                self.skipped.clone(),
+            );
+        }
+        if self.skipped.count() > 0 {
+            let selected: Option<Vec<_>> = rows.map(|body| self.original(body)).collect();
+            return crate::projected_rows::ProjectedRows::new(&selected?);
+        }
         let first = usize::try_from(*rows.start()).ok()?;
         let last = usize::try_from(*rows.end()).ok()?;
         crate::projected_rows::ProjectedRows::new(self.positions.get(first..=last)?)
     }
 
     pub(crate) fn original(&self, body: u64) -> Option<u64> {
-        self.positions.get(usize::try_from(body).ok()?).copied()
+        let index = self.skipped.original(body)?;
+        if let Some(records) = self.natural {
+            return (index < records).then_some(index);
+        }
+        self.positions.get(usize::try_from(index).ok()?).copied()
     }
 
     pub(crate) fn body(&self, original: u64) -> Option<u64> {
+        if let Some(records) = self.natural {
+            return self
+                .skipped
+                .visible(original)
+                .filter(|_| original < records);
+        }
         let index = self.positions.iter().position(|&line| line == original)?;
-        u64::try_from(index).ok()
+        self.skipped.visible(u64::try_from(index).ok()?)
     }
 
     pub(crate) fn unreadable(&self) -> u64 {
