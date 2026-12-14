@@ -13,6 +13,7 @@ use nene_ledger_core::find_options::FindOptions;
 use nene_ledger_core::find_query::FindQuery;
 use nene_ledger_core::order_run::OrderRun;
 use nene_ledger_core::row_id::RowId;
+use nene_ledger_core::row_order::RowOrder;
 use nene_ledger_core::structure_problem::StructureProblem;
 
 /// 探す問いと、表示の順の列（同一性）と、書き換えの写し。裏の検索のスレッドにも渡す（原本の行は scan が読む）。
@@ -79,6 +80,22 @@ impl FindScope {
     #[must_use]
     pub fn has_projection(&self) -> bool {
         self.positions.is_some()
+    }
+
+    /// 表示だけの並べ替え・絞り込み、または原本行の前後が変わった値検索は表示位置で比較する。
+    /// 原本行の削除と行の追加だけなら、原本の番号順のまま探せる。
+    #[must_use]
+    pub fn uses_display_order(&self, rows: &RowOrder) -> bool {
+        self.has_projection()
+            || (self.problem.is_none()
+                && !rows
+                    .runs()
+                    .iter()
+                    .filter_map(|run| match run {
+                        OrderRun::Source { first, .. } => Some(*first),
+                        OrderRun::Added(_) => None,
+                    })
+                    .is_sorted())
     }
 
     /// 行 `row` を照らすか。

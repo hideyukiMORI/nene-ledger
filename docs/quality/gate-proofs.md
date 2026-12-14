@@ -3059,3 +3059,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - M2・FIND-01/02・ADR 0030・QLT-008/012/013。原本行0と3が短い一致、1と2は各1 MiB + 1バイト。表示順を0,2,3,1に変え、先頭3行を選ぶと、原本の走査区間に含まれる選択外の1まで除外件数に加えていた。Linux `cargo test --locked -j1 -p nene-ledger -- skipped_long_rows_only_count --test-threads=1` で期待1に対し2を再現。ReplaceFold は切り詰め行の計数にも FindScope::covers_row を使う。4行選択なら2、3行選択なら1。置換対象は双方とも0と3。
 - `cargo test --locked -j1 -p nene-ledger-application -p nene-ledger -- replace_fold:: find_and_replace_are_scoped a_scoped_find_reads_only replace_completion:: --test-threads=1` Linux 9件成功。同フィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 9件成功。両パッケージの cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。画面表示は未検証。抑制・スキーマ変更なし。
+
+## 290. 行を移動した後の値検索（2026-12-14・GitHub Issue #988）
+
+- M2・FIND-01/05・EDIT-03・ADR 0030・QLT-008/012/013。原本の順が 0,2,3,1 になるように移動。Linux で application と app に `cargo test --locked -j1 -p <パッケージ> -- moved_source --test-threads=1` をそれぞれ実行し、検索開始の表示位置1を原本番号2で渡し、表示位置3を期待した当たりも2で返すことを再現。
+- FindScope::uses_display_order を計画と照合で共有。値検索で原本の区間が昇順でなくなれば、表示位置で境と候補を比べ、折り返しも同じ順を使う。選択範囲の原本区間は維持。追加・削除だけなら従来の原本順。表示だけの並べ替え・絞り込みは専用の表示位置を優先。構造検査の対象は変えない。
+- `cargo test --locked -j1 -p nene-ledger -p nene-ledger-application -- find_fold:: find_completion:: find_scope:: moved_sources_make_find_pass a_scoped_find find_and_replace_are_scoped find_cancellation_tests:: --test-threads=1` Linux 20件成功。Clippy の指摘で試験の入れ子を整理し、照合の試験を背景仕事の結果を返す所まで拡張。塊1・2・100行で前後・境・折り返しを検証。フィルターを `find_fold:: moved_sources_make_find_pass row_query_search_follows_visible_order finding_moves_to_the_next finding_uses_edited structure_navigation_keeps a_find_range` として14件成功。両パッケージの cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` に後者と find_completion:: を渡して Windows 16件成功。原本の順が変わると前方検索でも最初の物理一致で止められず、範囲全体の比較が必要。実画面・巨大表の時間未測定。抑制・スキーマ変更なし。
