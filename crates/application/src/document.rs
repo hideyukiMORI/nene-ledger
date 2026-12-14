@@ -3094,7 +3094,7 @@ impl Document {
             return None;
         }
         let run = self.replacing.as_ref()?;
-        let added = self.added_rows().into_iter().map(|(_, id)| id).collect();
+        let added = self.added_rows(run.scope()).map(|(_, id)| id).collect();
         Some((
             run.scope().clone(),
             String::from(run.replacement()),
@@ -3700,16 +3700,22 @@ impl Document {
     }
 
     /// 足した行（位置と通し番号）。
-    fn added_rows(&self) -> Vec<(u64, u64)> {
-        let added = self
-            .positioned_runs()
+    fn added_rows(&self, scope: &FindScope) -> impl Iterator<Item = (u64, u64)> {
+        self.positioned_runs()
             .into_iter()
-            .flat_map(|(start, _, run)| match run {
-                OrderRun::Added(ids) => ids.iter().zip(start..).map(|(&id, at)| (at, id)).collect(),
-                OrderRun::Source { .. } => Vec::new(),
+            .filter_map(|(start, _, run)| match run {
+                OrderRun::Added(ids) => Some(ids.iter().zip(start..)),
+                OrderRun::Source { .. } => None,
             })
-            .filter_map(|(at, id)| Some((self.visible_line(at)?, id)));
-        added.collect()
+            .flatten()
+            .filter_map(|(&id, at)| {
+                let line = if scope.has_projection() {
+                    scope.projected_line(RowId::Added(id))?
+                } else {
+                    at
+                };
+                Some((line, id))
+            })
     }
 
     /// 今の1回分で照らす追加行の表示位置・列範囲を背景処理へ渡す。
@@ -3717,8 +3723,7 @@ impl Document {
         let (line, column) = run.start();
         let width = self.widths.columns().len();
         let rows = self
-            .added_rows()
-            .into_iter()
+            .added_rows(run.scope())
             .map(|(at, id)| (at, id, find_columns(run, (at, line), (column, width))))
             .collect();
         FindCompletion::new(run.stamp(), run.forward(), rows)
@@ -18280,6 +18285,49 @@ mod tests {
         // 面が無ければ今までどおり。
         document.set_cover(None);
         assert_eq!(document.covered_rows(0, window), (0, 0));
+    }
+
+    #[test]
+    fn projected_added_rows_find_and_replace_only_visible_hits() {
+        let mut document = headed();
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        let added = document.rows.insert(1, 4096);
+        for index in [0_usize, 4092, 4095] {
+            document.edits.set(
+                added[index],
+                ColumnId::Source(0),
+                CellValue::Text(String::from("hit")),
+            );
+        }
+        let view = crate::query_results::QueryResults::new(
+            String::from(":sort 1 num desc"),
+            (1_u64..=4096_u64).rev().filter(|at| at % 2 == 1).collect(),
+            0,
+            None,
+        );
+        document.project(Some(view));
+        let query = FindQuery::new("hit", FindOptions::standard());
+        assert_eq!(document.find(query.clone(), true), DocumentEffect::Find);
+        let (scope, _, finish) = document.take_find_pass().unwrap();
+        let ControlFlow::Continue(found) = finish.finish(&scope, None, &mut || false) else {
+            panic!("unexpected cancellation");
+        };
+        assert_eq!(found.cell(), Some((2, 0)));
+        assert_eq!(document.replace_all(query, "new"), DocumentEffect::Replace);
+        let (replace_scope, replacement, count) = document.take_replace_pass().unwrap();
+        let ControlFlow::Continue(prepared) = count.finish(
+            (&replace_scope, &replacement),
+            ((Vec::new(), 0), false),
+            &mut || false,
+        ) else {
+            panic!("unexpected cancellation");
+        };
+        let ReplacementOutcome::Ready { changes, .. } = prepared.into_outcome() else {
+            panic!("expected visible changes");
+        };
+        assert_eq!(changes.len(), 2);
+        assert_eq!(changes[0].0.row(), added[0]);
+        assert_eq!(changes[1].0.row(), added[4092]);
     }
 
     #[test]
