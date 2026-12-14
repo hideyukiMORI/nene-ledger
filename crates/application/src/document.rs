@@ -219,7 +219,7 @@ pub struct Document {
     find_area: FindArea,
     others: Vec<Selection>,
     order: Vec<usize>,
-    counted: Option<(Vec<Selection>, u64)>,
+    totals_cache: crate::totals_cache::TotalsCache,
     hold: Option<PointerHold>,
     /// 指が乗っている、見た目の変わる所（つまみ・タイトルバーの「≡ 操作」・GitHub Issue #448）。
     hovered: Option<HoverTarget>,
@@ -392,7 +392,7 @@ impl Document {
             find_area: FindArea::whole(),
             others: Vec::new(),
             order: Vec::new(),
-            counted: None,
+            totals_cache: crate::totals_cache::TotalsCache::empty(),
             hold: None,
             hovered: None,
             index: JobState::Waiting,
@@ -1180,11 +1180,12 @@ impl Document {
         results: Option<crate::query_results::QueryResults>,
     ) -> DocumentEffect {
         self.projection = results;
+        self.totals_cache.select_visible();
         self.others.clear();
         self.view = TableView::from_rows(0, Vec::new(), None);
         self.selection = Selection::at(CellPosition::new(0, self.selection.cursor().column()));
         self.hold = None;
-        self.counted = None;
+        self.totals_cache.invalidate();
         self.cut = None;
         self.find_area = FindArea::whole();
         self.finding = None;
@@ -1796,11 +1797,13 @@ impl Document {
         if let Some(effect) = self.cancel_drag(window) {
             return Some(effect);
         }
+        if let SelectionTotals::Counting(_) = self.totals {
+            // 中止と完了が競合しても遅れて来た結果を受け取らない。
+            self.totals = SelectionTotals::Stopped;
+            return Some(DocumentEffect::StopTotals);
+        }
         if self.projected() && self.editor.is_none() {
             return Some(self.project(None));
-        }
-        if let SelectionTotals::Counting(_) = self.totals {
-            return Some(DocumentEffect::StopTotals);
         }
         None
     }
@@ -2795,7 +2798,7 @@ impl Document {
             .min(self.last_body());
         self.select(CellPosition::new(bottom, right), SelectionMode::Collapse);
         self.select(CellPosition::new(plan.top(), left), SelectionMode::Extend);
-        self.counted = None;
+        self.totals_cache.invalidate();
         self.first_column = self.reveal_column(left, window);
         let page = self.page_rows(window);
         let current = self.view.first_body();
@@ -4346,7 +4349,7 @@ impl Document {
     /// （最後の列で止める）に置いて、見えている行を読み直させる。
     fn after_columns_changed(&mut self, column: usize, window: WindowView) -> DocumentEffect {
         self.order.clear();
-        self.counted = None;
+        self.totals_cache.invalidate();
         self.header = self
             .header
             .iter()
@@ -5038,7 +5041,7 @@ impl Document {
             .record_batch(Vec::new(), cells, &mut self.edits);
         let kept = formula_sheet::name_references(body.trim(), &headers);
         self.formula.note(self.column_id(column), &kept);
-        self.counted = None;
+        self.totals_cache.invalidate();
         self.notice = Some(Notice::Columns(ColumnsNotice::Reformula(tally)));
         DocumentEffect::Read {
             first_body: self.view.first_body(),
@@ -6019,7 +6022,7 @@ impl Document {
             Intent::MoveColumns(shift) => self.shift_columns(shift, window),
             Intent::ResetColumns => {
                 self.order.clear();
-                self.counted = None;
+                self.totals_cache.invalidate();
             }
             Intent::ResetWidths => self.custom.clear(),
             Intent::FreezeColumns => {
@@ -6995,6 +6998,7 @@ impl Document {
             SelectionMode::Add => self.others.push(self.selection),
         }
         self.selection = Selection::at(from).moved(to, SelectionMode::Extend);
+        self.totals_cache.select_visible();
     }
 
     /// 今の選択が掛かる行の全体を選ぶ。起点とカーソルの行はそのままで、カーソルは行の最初の列。ほかの範囲は外す（Issue #62）。
@@ -7006,8 +7010,22 @@ impl Document {
             .moved(CellPosition::new(cursor.body(), 0), SelectionMode::Extend);
     }
 
+    fn single_selected_column(&self) -> Option<usize> {
+        let column = self.selection.cursor().column();
+        (self.columns_selected()
+            && !self.ranges().is_multiple()
+            && self.selection.anchor().column() == column)
+            .then_some(column)
+    }
+
     /// 今の選択が掛かる列の全体を、ファイルの終わりまで選ぶ。カーソルは列の最初の行。ほかの範囲は外す（Issue #62）。
     fn select_whole_columns(&mut self) {
+        if self.projected()
+            && let Some(column) = self.single_selected_column()
+        {
+            self.totals_cache.toggle(column);
+            return;
+        }
         let (anchor, cursor) = (self.selection.anchor(), self.selection.cursor());
         self.others.clear();
         self.selection = Selection::at(CellPosition::new(TO_END, anchor.column()))
@@ -7258,7 +7276,7 @@ impl Document {
         let last = at.saturating_add(count).saturating_sub(1);
         self.selection = Selection::at(CellPosition::new(last, last_column))
             .moved(CellPosition::new(at, 0), SelectionMode::Extend);
-        self.counted = None;
+        self.totals_cache.invalidate();
         let page = self.page_rows(window);
         let current = self.view.first_body();
         let first = clamp_first(
@@ -7330,7 +7348,7 @@ impl Document {
         let last = at.saturating_add(length).saturating_sub(1);
         self.selection = Selection::at(CellPosition::new(TO_END, last))
             .moved(CellPosition::new(0, at), SelectionMode::Extend);
-        self.counted = None;
+        self.totals_cache.invalidate();
     }
 
     /// 行を移している間の、落とす位置の横の線（行の境・表の所の左上が原点・GitHub Issue #492）。
@@ -8199,12 +8217,22 @@ impl Document {
     pub fn refresh_totals(&mut self) -> TotalsRequest {
         let ranges: Vec<Selection> = self.ranges().all().collect();
         // ドラッグ中は数えず、離してから数える（裏の計算が指の動きのたびに始まっては止まるのを避ける）。
-        let key = (ranges, self.history.revision());
-        if self.counted.as_ref() == Some(&key) || self.hold.is_some_and(PointerHold::dragging_cells)
+        if self.hold.is_some_and(PointerHold::dragging_cells)
+            || self.totals_cache.reuse(
+                ranges,
+                self.history.revision(),
+                self.single_selected_column(),
+            )
         {
             return TotalsRequest::Unchanged;
         }
-        self.counted = Some(key);
+        if self.totals_cache.all_rows_column().is_some() {
+            let Some(count) = self.records() else {
+                self.totals = SelectionTotals::Failed;
+                return TotalsRequest::Settled;
+            };
+            return self.background_totals(0, count);
+        }
         let (top, bottom) = (self.selection.top_left(), self.selection.bottom_right());
         if top == bottom && !self.ranges().is_multiple() {
             self.totals = SelectionTotals::Hidden;
@@ -8251,7 +8279,11 @@ impl Document {
         if !self.rows.is_whole() || !self.columns.is_whole() {
             return TotalsRequest::Settled;
         }
-        let (first_line, count, projected) = if let Some(view) = &self.projection {
+        let (first_line, count, projected) = if let Some(view) = self
+            .projection
+            .as_ref()
+            .filter(|_| self.totals_cache.all_rows_column().is_none())
+        {
             if self.ranges().is_multiple() {
                 return TotalsRequest::Settled;
             }
@@ -8317,6 +8349,15 @@ impl Document {
     /// 選んだ範囲の帯（行はレコードの番号）と、見出しの行の範囲（裏の集計に渡す）。
     #[must_use]
     pub fn totals_scope(&self) -> (Vec<RowBand>, Option<HeaderRows>) {
+        if let Some(column) = self.totals_cache.all_rows_column() {
+            let source = self.source_column(column);
+            let band = RowBand::new(0..=u64::MAX, core::iter::once(source..=source).collect());
+            return (alloc::vec![band], self.file_header());
+        }
+        self.visible_totals_scope()
+    }
+
+    fn visible_totals_scope(&self) -> (Vec<RowBand>, Option<HeaderRows>) {
         let bands = self
             .ranges()
             .bands()
@@ -8335,7 +8376,7 @@ impl Document {
 
     /// 選んだ本文のレコードに、全体を読めていない行があるか。帯の間と見出しは除く。
     fn selected_rows_are_cut(&self, cuts: &[CutRecord]) -> bool {
-        let (bands, header) = self.totals_scope();
+        let (bands, header) = self.visible_totals_scope();
         cuts.iter().any(|cut| {
             !header.is_some_and(|header| header.contains(cut.record()))
                 && bands.iter().any(|band| band.rows().contains(&cut.record()))
@@ -8587,7 +8628,7 @@ impl Document {
                 .all()
                 .any(|range| range.bottom_right().body() == TO_END)
         {
-            self.counted = None;
+            self.totals_cache.invalidate();
         }
         if !finished_before && self.records().is_some() {
             DocumentEffect::Read {
@@ -8794,7 +8835,7 @@ impl Document {
     pub fn mark_cut(&mut self, cuts: Vec<CutRecord>) {
         self.mark_header_cuts(&cuts);
         if self.selected_rows_are_cut(&cuts) || self.totals == SelectionTotals::Truncated {
-            self.counted = None;
+            self.totals_cache.invalidate();
         }
         self.cuts = cuts;
     }
@@ -8821,7 +8862,7 @@ impl Document {
                 *existing = remembered;
             } else {
                 self.header_cuts.push(remembered);
-                self.counted = None;
+                self.totals_cache.invalidate();
             }
         }
     }
@@ -9193,9 +9234,7 @@ impl Document {
 
     fn selection_status(&self) -> String {
         if let SelectionTotals::Counted(stats) = self.totals
-            && self.columns_selected()
-            && !self.ranges().is_multiple()
-            && self.selection.anchor().column() == self.selection.cursor().column()
+            && let Some(column) = self.single_selected_column()
         {
             // 索引がまだ終わっていないときの見積もりを全行の合計として出さない。
             if !self.projected() && self.records().is_none() {
@@ -9205,13 +9244,15 @@ impl Document {
                     self.header_line(),
                 );
             }
-            let column = self.selection.cursor().column();
             let name = self.find_columns_label(&(column..column.saturating_add(1)));
             let label = crate::cell_display::fitted(&crate::cell_display::single_line(&name), 20);
             return crate::status_line::stats_status(
                 self.language,
                 stats,
-                Some((&label, self.projected())),
+                Some((
+                    &label,
+                    self.projected() && self.totals_cache.all_rows_column().is_none(),
+                )),
             );
         }
         totals_status(self.language, self.totals).unwrap_or_else(|| self.palette_hint())
@@ -12078,6 +12119,15 @@ mod tests {
             }
         );
         assert_eq!(document.refresh_totals(), TotalsRequest::Unchanged);
+        assert_eq!(
+            document.apply(Intent::Cancel, normal()),
+            DocumentEffect::StopTotals
+        );
+        assert!(document.projected());
+        document.totals_report(SelectionTotals::Counted(SelectionStats::empty()));
+        assert_eq!(document.totals, SelectionTotals::Stopped);
+        document.apply(Intent::Cancel, normal());
+        assert!(!document.projected());
     }
 
     #[test]

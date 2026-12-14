@@ -192,6 +192,7 @@ pub mod theme_state;
 pub mod theme_step;
 pub mod thumb_state;
 pub mod ticker;
+mod totals_cache;
 pub mod totals_request;
 pub mod track_side;
 pub mod tsv;

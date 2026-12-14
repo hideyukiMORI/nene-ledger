@@ -4718,6 +4718,77 @@ mod tests {
         }
     }
 
+    fn check_column_totals(viewer: &Viewer, expected: &str) {
+        let frame = viewer
+            .document
+            .frame(window(), viewer.preferences.theme().palette());
+        assert!(
+            frame.commands().iter().any(|command| {
+                matches!(command, nene_ledger_core::draw_command::DrawCommand::Text { text, .. }
+                    if text.contains(expected))
+            }),
+            "{expected}: {frame:?}"
+        );
+    }
+
+    fn finish_column_totals(viewer: &mut Viewer) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while viewer.totals.is_some() {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn column_totals_replace_an_inflight_job_over_the_row_limit() {
+        let bytes = format!("amount,id\n{}1000,b\n", "1,a\n".repeat(100_001));
+        let path = fixture("large-column-totals", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        // 最初の値を 1 から 2 に直す。絞り込みも両方の合計もこの値を使う。
+        viewer.intent(Intent::Type('2'), window());
+        viewer.intent(Intent::Confirm, window());
+        query_table(&mut viewer, ":filter 1 num <= 2");
+        viewer.intent(Intent::SelectColumns, window());
+        assert!(viewer.totals.is_some());
+        viewer.intent(Intent::SelectColumns, window());
+        finish_column_totals(&mut viewer);
+        check_column_totals(&viewer, "合計 101,002");
+        viewer.intent(Intent::SelectColumns, window());
+        finish_column_totals(&mut viewer);
+        check_column_totals(&viewer, "合計 100,002");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn column_totals_switch_scope_without_changing_filter_copy_or_file() {
+        let bytes = b"amount,id\n360,a\n1000,b\n300,c\n";
+        let path = fixture("column-totals", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 1 num <= 360");
+        viewer.intent(Intent::SelectColumns, window());
+        check_column_totals(&viewer, "合計 660");
+        viewer.intent(Intent::SelectColumns, window());
+        assert!(viewer.totals.is_some());
+        finish_column_totals(&mut viewer);
+        check_column_totals(&viewer, "合計 1,660");
+        let text = viewer.intent(Intent::Copy, window()).unwrap();
+        assert_eq!(text.as_str().lines().collect::<Vec<_>>(), ["360", "300"]);
+        viewer.intent(Intent::SelectColumns, window());
+        check_column_totals(&viewer, "合計 660");
+        assert!(viewer.document.projected());
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn row_query_table_uses_edits_and_returns_to_original_order() {
         let bytes = b"id,amount\n1,2\n2,10\n3,10\n4,bad\n";

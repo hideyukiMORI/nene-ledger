@@ -3318,3 +3318,11 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - #1071・FR-012・VIEW-14。見出しまたは Ctrl+Space の既存の列選択を使う。単一列だけ、列名（長ければ省略）・全行か表示行か・数値件数を示す。数値が無ければ「数値なし」。索引未完了の推定値は全行の結果にしない。列数違いの警告は先頭に残す。保存形式変更・抑制追加なし。
 - `cargo test --locked -p nene-ledger-application -p nene-ledger-core -- totals the_header_selects wording::tests` で application 15 件と core 8 件成功。列「金額」の 360、1000、300、空欄、abc で全行 1,660・表示行 660、数値なしと合計 0 を区別。6 言語の語の網羅と引数を照合。
 - `cargo clippy --locked -p nene-ledger-application -p nene-ledger-core --all-targets --no-deps` の関数長と試験変数の再定義を、表示関数の分離と改名で解消。application 15 件を再実行、core は文言不変で再利用。対象 rustfmt --check と git diff --check 成功。狭い窓や Windows 実機での視認性は未確認。
+
+## 332. 表示を保ったまま全行の合計に切り替える（2026-12-15・GitHub Issue #1088）
+
+- #1071。並べ替え・絞り込み中に単一列全体を選んで Ctrl+Space を再度押す。対象だけを全行に替え、再度押すと表示行に戻す。全行は原本の見出し位置を除き裏で集計し、通常の選択やコピーには表示行を使う。索引の完了前や行列構成の変更後は全行集計を拒む。
+- 試験は最初に未対応の「<」を指定し操作欄が閉じなかったため、既存の「<= 360」に訂正。試験関数を切り出した際に残ったクロージャの開始行を除去。Clippy の初期化関数の長さ超過を、再利用条件と対象切替を TotalsCache に集約して解消。
+- `cargo test --locked -p nene-ledger -p nene-ledger-application -- totals the_header_selects keys_select_whole` が app 8 件・application 16 件成功。3 行の合計 660 → 1,660 → 660、全行集計時のコピー 360・300、未保存状態と原本の不変を確認。100,002 行の CSV で 1 を 2 に変更し、表示行の裏処理を全行に切り替え、101,002 → 100,002 を描画命令で照合。元ファイルは同一。
+- `cargo clippy --locked -p nene-ledger -p nene-ledger-application --all-targets --no-deps`、対象 rustfmt --check と git diff --check 成功。スキーマ変更・抑制追加なし。Windows 実機未確認。
+- 追加確認で Esc が集計中止より先に絞り込みを解除していた。計算中の 1 回目は集計だけを止め、遅い完了通知を拒否し、次の Esc で表示を戻すよう修正。`cargo test --locked -p nene-ledger-application -- projected_totals a_range_over_the_row_limit` 3 件と application の対象 clippy が成功。集計完了・コピー経路は不変で上の結果を再利用。
