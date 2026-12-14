@@ -1,19 +1,20 @@
 //! 原本 ＋ 差分の表を、別の方言で全部の行を組み立て直して書く（方言を変えた書き出し・ADR 0036 の決定 4）。
 //!
 //! 保存（[`crate::save_planning`]）は触っていないセルを原本のバイト列のまま写すが、書き出しは全部のセルを値から
-//! 書き直す。行の 1 行の書き方の正本は core の [`exported_row`]。
+//! 書き直す。行の 1 行の書き方の正本は core の [`exported_row_checked`]。
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use nene_ledger_core::cell_edits::CellEdits;
 use nene_ledger_core::cell_value::CellValue;
+use nene_ledger_core::cell_writing::CellWriteFailure;
 use nene_ledger_core::column_id::ColumnId;
 use nene_ledger_core::dialect::Dialect;
 use nene_ledger_core::line_ending::LineEnding;
 use nene_ledger_core::order_run::OrderRun;
 use nene_ledger_core::plan_sink::PlanSink;
-use nene_ledger_core::row_export::exported_row;
+use nene_ledger_core::row_export::exported_row_checked;
 use nene_ledger_core::row_id::RowId;
 use nene_ledger_core::value::value;
 
@@ -88,11 +89,17 @@ where
             if sink.stopped() {
                 return Err(SavePlanFailure::Stopped);
             }
+            let written =
+                written_row(cells, blank, shape, &|| sink.stopped()).map_err(|failure| {
+                    match failure {
+                        CellWriteFailure::Stopped => SavePlanFailure::Stopped,
+                        CellWriteFailure::NeedsQuoting => SavePlanFailure::Unsupported,
+                    }
+                })?;
             if position > 0 {
                 sink.text(shape.line_break());
             }
             terminate_last = ended;
-            let written = written_row(cells, blank, shape).ok_or(SavePlanFailure::Unsupported)?;
             sink.text(&written);
             Ok(())
         },
@@ -199,21 +206,26 @@ where
 
 /// 1 行を書いた文字列（終わり方を除く）。空の行になるとき（空のセルが 1 つだけ・セルが 1 つも残らない）は、触って
 /// いない原本の空の行でなければ `""` と書く（行が消えたように読まれない・ADR 0024 の決定 4 と同じ）。
-fn written_row(cells: &[String], blank: bool, shape: ExportShape) -> Option<String> {
+fn written_row(
+    cells: &[String],
+    blank: bool,
+    shape: ExportShape,
+    stopped: &dyn Fn() -> bool,
+) -> Result<String, CellWriteFailure> {
     let lone = cells.len() <= 1 && cells.iter().all(String::is_empty);
     if lone && blank {
-        return Some(String::new());
+        return Ok(String::new());
     }
     if lone {
         let quote = char::from(shape.dialect().quote());
-        return Some(String::from_iter([quote, quote]));
+        return Ok(String::from_iter([quote, quote]));
     }
-    exported_row(
+    exported_row_checked(
         cells,
         (shape.dialect(), shape.policy()),
         shape.line_ending(),
+        stopped,
     )
-    .ok()
 }
 
 /// 原本に差分 `changes` を重ねた表の行を、頭から順に `take` へ渡す。
@@ -437,6 +449,53 @@ mod tests {
         ) -> Result<Vec<LocatedRecord>, ()> {
             self.0.records(first, count.min(1))
         }
+    }
+
+    #[test]
+    fn export_stops_inside_a_long_quoted_cell_before_emitting_the_row() {
+        struct Stop {
+            checks: core::cell::Cell<usize>,
+            bytes: usize,
+        }
+        impl PlanSink for Stop {
+            fn copy(&mut self, _: u64, _: u64) {
+                panic!("export does not copy source bytes");
+            }
+            fn text(&mut self, part: &str) {
+                self.bytes += part.len();
+            }
+            fn stopped(&self) -> bool {
+                self.checks.set(self.checks.get() + 1);
+                self.checks.get() >= 6
+            }
+        }
+        let mut lookup = InMemory {
+            input: b"x\n",
+            dialect: Dialect::rfc4180(),
+        };
+        let (rows, columns) = (RowOrder::whole(), ColumnOrder::whole());
+        let mut edits = CellEdits::empty();
+        edits.set(
+            RowId::Source(0),
+            ColumnId::Source(0),
+            CellValue::Text("あ\"\n".repeat(65_536)),
+        );
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(1, LineEnding::Lf),
+        );
+        let mut sink = Stop {
+            checks: core::cell::Cell::new(0),
+            bytes: 0,
+        };
+        let result = write_export(
+            changes,
+            (&mut lookup, Dialect::rfc4180(), decode),
+            shape(b',', QuotePolicy::All, LineEnding::CrLf),
+            &mut sink,
+        );
+        assert_eq!((result, sink.bytes), (Err(SavePlanFailure::Stopped), 0));
     }
 
     #[test]

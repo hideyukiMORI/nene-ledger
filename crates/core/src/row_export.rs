@@ -5,7 +5,7 @@
 
 use alloc::string::String;
 
-use crate::cell_writing::{CellWriteFailure, written_cell};
+use crate::cell_writing::{CellWriteFailure, written_cell_checked};
 use crate::dialect::Dialect;
 use crate::line_ending::LineEnding;
 use crate::quote_policy::QuotePolicy;
@@ -21,6 +21,19 @@ pub fn exported_row<S: AsRef<str>>(
     (dialect, policy): (&Dialect, QuotePolicy),
     line_break: LineEnding,
 ) -> Result<String, CellWriteFailure> {
+    exported_row_checked(cells, (dialect, policy), line_break, &|| false)
+}
+
+/// 長いセルの引用と行への結合中にも中止を確認する。
+///
+/// # Errors
+/// 引用不能なら [`CellWriteFailure::NeedsQuoting`]、中止なら [`CellWriteFailure::Stopped`]。
+pub fn exported_row_checked<S: AsRef<str>>(
+    cells: &[S],
+    (dialect, policy): (&Dialect, QuotePolicy),
+    line_break: LineEnding,
+    stopped: &dyn Fn() -> bool,
+) -> Result<String, CellWriteFailure> {
     let delimiter = char::from(dialect.delimiter().byte());
     let quoted = policy == QuotePolicy::All;
     let mut row = String::new();
@@ -28,7 +41,13 @@ pub fn exported_row<S: AsRef<str>>(
         if index > 0 {
             row.push(delimiter);
         }
-        row.push_str(&written_cell(cell.as_ref(), quoted, dialect, line_break)?);
+        let value = written_cell_checked(cell.as_ref(), quoted, (dialect, line_break), stopped)?;
+        for part in crate::text_chunks::chunks(&value) {
+            if stopped() {
+                return Err(CellWriteFailure::Stopped);
+            }
+            row.push_str(part);
+        }
     }
     Ok(row)
 }
@@ -44,6 +63,30 @@ mod tests {
 
     fn dialect(quoting: Quoting, delimiter: u8) -> Dialect {
         Dialect::new(Delimiter::new(delimiter).unwrap(), quoting, b'"').unwrap()
+    }
+
+    #[test]
+    fn export_can_stop_while_joining_a_cell_after_quoting() {
+        let comma = Dialect::rfc4180();
+        let value = "あ\"".repeat(32_768);
+        let checks = core::cell::Cell::new(0_usize);
+        let count = || {
+            checks.set(checks.get() + 1);
+            false
+        };
+        let _quoted = written_cell_checked(&value, true, (&comma, LineEnding::Lf), &count).unwrap();
+        let stop_at = checks.get() + 2;
+        checks.set(0);
+        let output = exported_row_checked(
+            &[value],
+            (&comma, QuotePolicy::All),
+            LineEnding::Lf,
+            &|| {
+                checks.set(checks.get() + 1);
+                checks.get() >= stop_at
+            },
+        );
+        assert_eq!(output, Err(CellWriteFailure::Stopped));
     }
 
     #[test]
