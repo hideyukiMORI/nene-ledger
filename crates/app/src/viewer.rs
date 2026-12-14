@@ -693,8 +693,13 @@ impl Viewer {
         if !self.encoding_current() || self.document.editor().is_some() {
             return;
         }
+        let Some(first) = self.document.encoding_issue_line(issue) else {
+            if let Some(open) = self.palette.as_mut() {
+                open.state_mut().hidden_encoding_location(issue);
+            }
+            return;
+        };
         if !self.document.encoding_issue_is_header(issue) {
-            let first = issue.position().0;
             match self.read_lines(first, WINDOW_RECORDS, None) {
                 Ok((rows, cuts)) => {
                     self.document.show(first, rows);
@@ -3716,6 +3721,52 @@ mod tests {
             panic!("{listing:?}");
         };
         assert_eq!(page.total(), 0);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn encoding_inspection_uses_visible_positions_and_keeps_hidden_rows_filtered() {
+        use nene_ledger_application::encoding_issue_kind::EncodingIssueKind;
+        let bytes = "id,name\n1,😀\n2,😀\n3,other\n4,top\n".as_bytes();
+        let path = fixture("inspection-sorted", bytes);
+        let mut viewer = normalization_viewer(
+            &path,
+            TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180()),
+        );
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":sort 1 num desc; filter 1 num >= 2");
+        viewer.inspection_target = Some(EncodingTarget::new(
+            WriteKind::Export,
+            TextEncoding::ShiftJis,
+        ));
+        viewer.inspect_encoding();
+        finish_encoding_inspection(&mut viewer);
+        viewer
+            .palette
+            .as_mut()
+            .unwrap()
+            .state_mut()
+            .set_language(nene_ledger_core::language::Language::Japanese);
+        let issue = |row| EncodingIssue::new((row, 1), EncodingIssueKind::Unrepresentable('😀'));
+        viewer.reveal_encoding(issue(2), window());
+        assert_eq!(viewer.document.cursor_target().record(), 2);
+        let selected = viewer.document.selection();
+        viewer.reveal_encoding(issue(1), window());
+        assert_eq!(viewer.document.selection(), selected);
+        assert!(viewer.document.projected());
+        let label = viewer.palette.as_ref().unwrap().state().scope().unwrap();
+        assert!(
+            label.contains("2 行・2 列") && label.contains("非表示"),
+            "{label}"
+        );
+        viewer.reveal_encoding(issue(2), window());
+        let next = viewer.palette.as_ref().unwrap().state().scope().unwrap();
+        assert!(
+            next.contains("3 行・2 列") && !next.contains("非表示"),
+            "{next}"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }

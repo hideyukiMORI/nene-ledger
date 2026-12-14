@@ -3736,8 +3736,14 @@ impl Document {
     /// 現在表の位置で表された問題が見出しにあるか。
     #[must_use]
     pub fn encoding_issue_is_header(&self, issue: crate::encoding_issue::EncodingIssue) -> bool {
-        self.header_line()
+        self.file_header()
             .is_some_and(|rows| rows.contains(issue.position().0))
+    }
+
+    /// 検査結果の保存順の行を表示位置に直す。非表示の行は選択しない。
+    #[must_use]
+    pub fn encoding_issue_line(&self, issue: crate::encoding_issue::EncodingIssue) -> Option<u64> {
+        self.visible_line(issue.position().0)
     }
 
     /// 文字コードの問題を表示する。見出しは列だけを見せ、本体の選択を変えない。
@@ -3750,8 +3756,10 @@ impl Document {
         if self.editor().is_some() || self.is_saving() {
             return DocumentEffect::Stay;
         }
-        let (line, position) = issue.position();
-        let column = self.display_column(position);
+        let Some(line) = self.encoding_issue_line(issue) else {
+            return DocumentEffect::Stay;
+        };
+        let column = self.display_column(issue.position().1);
         if self.encoding_issue_is_header(issue) {
             self.first_column = self.reveal_column(column, window);
             return DocumentEffect::Stay;
@@ -13858,6 +13866,30 @@ mod tests {
         assert_eq!(document.selection().cursor(), CellPosition::new(1, 1));
         assert_eq!(document.content_revision(), revision);
         assert!(document.editor().is_none());
+    }
+
+    #[test]
+    fn encoding_issue_navigation_maps_headers_after_hiding_the_preamble() {
+        let (mut document, _) = two_header_rows();
+        document.project(Some(crate::query_results::QueryResults::new(
+            String::from(":sort 1 num desc"),
+            vec![4, 3],
+            0,
+            None,
+        )));
+        let preamble = encoding_issue(0, 0);
+        assert!(!document.encoding_issue_is_header(preamble));
+        assert_eq!(document.encoding_issue_line(preamble), None);
+        for row in [1, 2] {
+            let issue = encoding_issue(row, 1);
+            assert!(document.encoding_issue_is_header(issue));
+            assert_eq!(document.encoding_issue_line(issue), Some(row - 1));
+        }
+        document.reveal_encoding_issue(encoding_issue(3, 0), normal());
+        let selected = document.selection();
+        assert_eq!(selected.cursor().body(), 1);
+        document.reveal_encoding_issue(preamble, normal());
+        assert_eq!(document.selection(), selected);
     }
 
     #[test]
