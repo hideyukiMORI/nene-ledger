@@ -92,7 +92,7 @@ impl FileReplacing {
     unsafe_code,
     reason = "RS-010: Win32 の GetFileInformationByHandle でリンク数を読む（ADR 0002 の 4・ADR 0025 の決定 5）"
 )]
-fn links_of(file: &std::fs::File) -> Result<u64, ReplaceFailure> {
+pub(crate) fn links_of(file: &std::fs::File) -> Result<u64, ReplaceFailure> {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::Storage::FileSystem::{

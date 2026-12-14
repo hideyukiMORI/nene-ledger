@@ -2978,3 +2978,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・OPEN-15・KEEP-04/05・SAVE-01・UNDO-01・ADR 0024・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-application --lib trimming_to_one_empty -- --test-threads=1` は2件失敗。見出し id の後の ,x を TrimExtraCells で直すと終端改行のない行が消えた。直前が CR、対象行が LF でも1行に結合した。
 - 1セルだけ残り、そのセルが未編集で引用なしの空なら、既存の written_cell で引用する。テストの窓の寸法を共通化。`cargo test --locked -j1 -p nene-ledger-application --lib -- save_planning:: extra_cells_after_the_header --test-threads=1` 38件成功。再読込2行、Undo 後は原本バイトと一致。空白・引用済みの空・変更値を保持。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh trimming_to_one_empty extra_cells_after_the_header extra_cells_at_the_end trimmed_row_keeps an_edited_blank_row` は Windows 6件成功。application の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。Document 操作から保存計画まで。画面未実施。引用できない方言の制約は ADR 0024 のとおり。抑制・スキーマ変更なし。
+
+## 276. 式を書き出す先が原本の別名だったときの保護（2026-12-14・GitHub Issue #959）
+
+- XFRM-17・KEEP-02・ADR 0005/0025/0046・QLT-008/012/013。変更前の Linux `cargo test --locked -j1 -p nene-ledger -- formula_write_refuses --test-threads=1` は失敗。テスト表の別名をハードリンクで作ると、元の単価と100が式に変わった。両アダプターで内容を消さずに開き、同じハンドルのリンク数を既存の check_link_count で検査してから長さを0にする。Windows は既存の links_of を crate 内で共有。
+- `cargo test --locked -j1 -p nene-ledger -p nene-ledger-adapters-x11 -- formula_file --test-threads=1` 5件成功。Linux の Clippy で items_after_statements を検出し use を先頭へ移動。app と adapters-x11 の cargo clippy --tests --no-deps、adapters-windows の同検査（--target x86_64-pc-windows-gnu）、対象 rustfmt --check と git diff --check 成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh formula_file a_hard_link_added` Windows 7件成功。原本と別名の両方で内容を保持し、独立した既存ファイルは短い内容で上書きできた。リンク数確認後にリンクを増やす競合、式ファイル自体の書き込み途中の障害は対象外。画面未実施。抑制の追加・スキーマ変更なし。

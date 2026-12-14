@@ -3,7 +3,7 @@
 //! 開いている表（原本）には使わない。原本を書くのは保存の置き換えの 1 経路だけ（ADR 0005）。
 
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::Path;
 
 /// 読む式のファイルの大きさの上限（バイト）。間違えて大きな表を選んでも、丸ごと読み込まない。
@@ -30,9 +30,20 @@ pub fn read(path: &Path) -> io::Result<String> {
 ///
 /// # Errors
 ///
-/// 書けない（フォルダが無い・権限が無い・ほかのプログラムが掴んでいる）。
+/// 書けない、リンク数を確認できない、または別名もある。
 pub fn write(path: &Path, text: &str) -> io::Result<()> {
-    fs::write(path, text)
+    // 開いている表の別名かもしれない。調べたハンドルでだけ切り詰めて書く。
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    let links = crate::file_replacing::links_of(&file)
+        .map_err(|_failure| io::Error::from(io::ErrorKind::Other))?;
+    nene_ledger_application::replacing::check_link_count(links)
+        .map_err(|_failure| io::Error::from(io::ErrorKind::PermissionDenied))?;
+    file.set_len(0)?;
+    file.write_all(text.as_bytes())
 }
 
 #[cfg(test)]
