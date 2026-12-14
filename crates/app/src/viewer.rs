@@ -4241,6 +4241,42 @@ mod tests {
     }
 
     #[test]
+    fn formula_history_keeps_only_committed_input_in_its_window() {
+        let bytes = b"id,name\n1,one\n";
+        let path = fixture("formula-history", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        let enter = |target: &mut Viewer, text: &str| {
+            target.intent(Intent::OpenPalette, window());
+            target.open_columns(ColumnTask::Formula(FormulaPlace::Right));
+            target.commit_text(text, window());
+        };
+        enter(&mut viewer, "[name]&\"draft\"");
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.formula_history.is_empty());
+        enter(&mut viewer, "[missing]+1");
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.formula_history.is_empty());
+        assert!(viewer.palette.is_some());
+        viewer.intent(Intent::Cancel, window());
+        let formula = "label = [#2]&\"suffix\"";
+        enter(&mut viewer, formula);
+        viewer.intent(Intent::Confirm, window());
+        assert_eq!(viewer.formula_history, [formula]);
+        assert!(viewer.document.has_unsaved());
+        let other = edited_viewer(&path);
+        assert!(other.formula_history.is_empty());
+        drop(other);
+        drop(viewer);
+        let reopened = edited_viewer(&path);
+        assert!(reopened.formula_history.is_empty());
+        drop(reopened);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn formula_candidates_beyond_the_preview_can_be_inserted() {
         use nene_ledger_application::cursor_step::CursorStep;
 
