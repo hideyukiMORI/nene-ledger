@@ -102,6 +102,7 @@ mod held_columns;
 pub mod hidden_rows;
 pub mod hover_target;
 pub mod index_summary;
+pub mod insert_count;
 pub mod intent;
 pub mod job_progress;
 pub mod job_report;

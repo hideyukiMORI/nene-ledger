@@ -1635,6 +1635,25 @@ impl Viewer {
         true
     }
 
+    fn counted_insert(&mut self, view: WindowView) -> bool {
+        let Some(open) = self.palette.as_mut() else {
+            return false;
+        };
+        let Some(parsed) = nene_ledger_application::insert_count::parse(open.state().query())
+        else {
+            return false;
+        };
+        match parsed {
+            Ok(intent) => {
+                self.close_palette();
+                let effect = self.document.apply(intent, view);
+                self.effect(effect);
+            }
+            Err(example) => open.state_mut().query_note(format!("⚠  {example}")),
+        }
+        true
+    }
+
     fn query_intent(&mut self, intent: Intent, view: WindowView) -> bool {
         if self
             .palette
@@ -1647,7 +1666,7 @@ impl Viewer {
         if matches!(intent, Intent::Confirm | Intent::FillSelection)
             && self.palette.as_ref().is_some_and(|o| o.state().querying())
         {
-            if self.row_job.is_none() && !self.vim_command(view) {
+            if self.row_job.is_none() && !self.counted_insert(view) && !self.vim_command(view) {
                 self.start_row_query(false);
             }
             return true;
@@ -4759,11 +4778,79 @@ mod tests {
         }
     }
 
-    fn row_visibility_command(viewer: &mut Viewer, command: &str) {
+    fn palette_command(viewer: &mut Viewer, command: &str) {
         viewer.intent(Intent::OpenPalette, window());
         viewer.commit_text(command, window());
         viewer.intent(Intent::Confirm, window());
         assert!(viewer.palette.is_none(), "{command}");
+    }
+
+    #[test]
+    fn counted_insert_preserves_header_and_round_trips_in_one_step_per_axis() {
+        let path = fixture("counted-save", b"id,value\n1,a\n2,b\n");
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":below 100");
+        viewer.intent(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::Redo, window());
+        palette_command(&mut viewer, ":right 5");
+        assert_eq!(viewer.document.widths().columns().len(), 7);
+        viewer.intent(Intent::Undo, window());
+        assert_eq!(viewer.document.widths().columns().len(), 2);
+        viewer.intent(Intent::Redo, window());
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        let saved = std::fs::read_to_string(&path).unwrap();
+        check_counted_rows(&saved);
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(viewer.document.widths().columns().len(), 7);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn check_counted_rows(saved: &str) {
+        let lines = saved.lines().collect::<Vec<_>>();
+        assert_eq!(lines.len(), 103);
+        assert_eq!(lines[0], "id,,,,,,value");
+        assert_eq!(lines[1], "1,,,,,,a");
+        assert!(lines[2..102].iter().all(|line| *line == ",,,,,,"));
+        assert_eq!(lines[102], "2,,,,,,b");
+    }
+
+    #[test]
+    fn counted_insert_rejects_bad_counts_read_only_and_projected_views() {
+        let path = fixture("counted-guards", b"id,value\n1,a\n2,b\n");
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":above 0", window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.palette.is_some());
+        viewer.intent(Intent::Cancel, window());
+        viewer.intent(Intent::ToggleReadOnly, window());
+        palette_command(&mut viewer, ":left 2");
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::ToggleReadOnly, window());
+        for query in [":sort 1 num desc", ":filter 1 num >= 2"] {
+            query_table(&mut viewer, query);
+            palette_command(&mut viewer, ":above 2");
+            palette_command(&mut viewer, ":left 2");
+            assert!(!viewer.document.has_unsaved());
+            palette_command(&mut viewer, ":clear");
+        }
+        palette_command(&mut viewer, ":above 2");
+        palette_command(&mut viewer, ":left 2");
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b",,id,value\n,,,\n,,,\n,,1,a\n,,2,b\n"
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -4774,8 +4861,8 @@ mod tests {
         viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
         finish_index(&mut viewer);
         query_table(&mut viewer, ":sort 1 num desc");
-        row_visibility_command(&mut viewer, ":hide");
-        row_visibility_command(&mut viewer, ":clear");
+        palette_command(&mut viewer, ":hide");
+        palette_command(&mut viewer, ":clear");
         assert!(viewer.document.projected());
         assert!(!viewer.document.has_unsaved());
         viewer.intent(Intent::SelectColumns, window());
@@ -4783,14 +4870,14 @@ mod tests {
         viewer.intent(Intent::SelectColumns, window());
         finish_column_totals(&mut viewer);
         check_column_totals(&viewer, "合計 1,660");
-        row_visibility_command(&mut viewer, ":show all");
+        palette_command(&mut viewer, ":show all");
         assert!(!viewer.document.projected());
         viewer.intent(Intent::SelectColumns, window());
         check_column_totals(&viewer, "合計 1,660");
         query_table(&mut viewer, ":filter 1 num >= 1000");
         viewer.intent(Intent::Type('9'), window());
         viewer.intent(Intent::Confirm, window());
-        row_visibility_command(&mut viewer, ":hide 3");
+        palette_command(&mut viewer, ":hide 3");
         viewer.intent(Intent::Cancel, window());
         viewer.intent(Intent::SelectColumns, window());
         let copy = viewer.intent(Intent::Copy, window()).unwrap();
@@ -4817,18 +4904,18 @@ mod tests {
             let copy = table.intent(Intent::Copy, window()).unwrap();
             copy.as_str().lines().collect::<Vec<_>>().join(",")
         };
-        row_visibility_command(&mut viewer, ":hide 2-4");
-        row_visibility_command(&mut viewer, ":hide 8");
+        palette_command(&mut viewer, ":hide 2-4");
+        palette_command(&mut viewer, ":hide 8");
         assert_eq!(ids(&mut viewer), "4,5,6");
-        row_visibility_command(&mut viewer, ":show 2-4");
+        palette_command(&mut viewer, ":show 2-4");
         assert_eq!(ids(&mut viewer), "1,2,3,4,5,6");
         query_table(&mut viewer, ":filter 1 num >= 5");
-        row_visibility_command(&mut viewer, ":show all");
+        palette_command(&mut viewer, ":show all");
         assert_eq!(ids(&mut viewer), "5,6,7");
-        row_visibility_command(&mut viewer, ":clear");
-        row_visibility_command(&mut viewer, ":hide 1-8");
+        palette_command(&mut viewer, ":clear");
+        palette_command(&mut viewer, ":hide 1-8");
         assert!(viewer.document.view().rows().is_empty());
-        row_visibility_command(&mut viewer, ":show all");
+        palette_command(&mut viewer, ":show all");
         assert_eq!(ids(&mut viewer), "1,2,3,4,5,6,7");
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);

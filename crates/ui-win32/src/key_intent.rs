@@ -10,6 +10,7 @@ use nene_ledger_application::edit_target::EditTarget;
 use nene_ledger_application::find_toggle::FindToggle;
 use nene_ledger_application::intent::Intent;
 use nene_ledger_application::root_command::RootCommand;
+use nene_ledger_application::row_place::RowPlace;
 use nene_ledger_application::scroll::Scroll;
 use nene_ledger_application::selection_mode::SelectionMode;
 use nene_ledger_application::theme_step::ThemeStep;
@@ -60,6 +61,7 @@ const VK_K: u16 = 0x4B;
 const VK_T: u16 = 0x54;
 const VK_U: u16 = 0x55;
 const VK_NUMPAD0: u16 = 0x60;
+const VK_INSERT: u16 = 0x2D;
 const VK_ADD: u16 = 0x6B;
 const VK_SUBTRACT: u16 = 0x6D;
 const VK_F1: u16 = 0x70;
@@ -194,6 +196,7 @@ fn control_intent(key: u16, shift: bool, alt: bool) -> Option<Intent> {
         })),
         // Ctrl++（US は Shift+=、JIS は Shift+;、テンキーの +）と Ctrl+- は行と列の足し消し（Excel と同じ・ADR 0027）。
         // 文字の大きさは Ctrl+ホイールと Ctrl+0（ADR 0020 の施主の判断・2026-11-06）。
+        (VK_INSERT, true) if !alt => Some(Intent::InsertRows(RowPlace::Below)),
         (VK_OEM_PLUS | VK_ADD, _) => Some(Intent::InsertHere),
         (VK_OEM_MINUS | VK_SUBTRACT, _) => Some(Intent::RemoveHere),
         (VK_0 | VK_NUMPAD0, _) => Some(Intent::Zoom(ZoomStep::Reset)),
@@ -593,6 +596,10 @@ mod tests {
 
     #[test]
     fn control_keys_zoom_and_plain_keys_edit() {
+        assert_eq!(
+            key_intent(VK_INSERT, control_shift()),
+            Some(Intent::InsertRows(RowPlace::Below))
+        );
         for key in [VK_OEM_PLUS, VK_ADD] {
             assert_eq!(key_intent(key, control()), Some(Intent::InsertHere));
         }

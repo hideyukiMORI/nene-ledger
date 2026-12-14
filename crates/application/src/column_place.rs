@@ -7,4 +7,8 @@ pub enum ColumnPlace {
     Left,
     /// 選んだ列の右に、選んだ列の数だけ。
     Right,
+    /// Left と同じ位置に指定数を足す。
+    LeftCount(crate::insert_count::InsertCount<usize>),
+    /// Right と同じ位置に指定数を足す。
+    RightCount(crate::insert_count::InsertCount<usize>),
 }

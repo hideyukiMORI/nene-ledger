@@ -33,6 +33,7 @@ Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issu
 
 ## Unreleased changes on main
 
+- **Insert blank rows below.** Press `Ctrl+Shift+Insert` to add one row under the current cell or as many rows as you selected. To set a count, use the F1 commands below. Undo reverses each insertion in one step. Clear sorting, filters and hidden rows before inserting.
 - **Enter records across rows.** In Basic mode, use Tab to move from B2 through C2 to D2. Press Enter to commit D2 and move to B3. Shift+Tab can retrace the row. Arrow keys, a click or Esc end the sequence. On the last row, Enter commits without adding a row.
 - **Check a column total.** Click a column heading or press `Ctrl+Space` in a cell. The status bar names the column and shows the row scope, numeric count and sum. After filtering or sorting, press `Ctrl+Space` again with one whole column selected to switch between visible rows and all rows. This changes only the total. Copy still uses the visible rows. The all-rows switch requires a finished index and unchanged row and column structure. Unsaved edits count and header rows do not. A column without numbers is marked separately from a sum of zero.
 
@@ -40,6 +41,8 @@ Open the command palette with **F1**, type a command and press Enter.
 
 | Command | Result |
 | --- | --- |
+| `:above 3`, `:below 100` | Add blank rows above or below the selection (1–100,000) |
+| `:left 2`, `:right 5` | Add blank columns to the left or right (1–16,384) |
 | `:hide` | Hide the selected row or contiguous range of rows |
 | `:hide 2-4` | Hide underlying rows 2 through 4, keeping header rows |
 | `:show 2-4` | Restore just those rows, keeping any active filter |
