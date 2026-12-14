@@ -865,7 +865,7 @@ pub fn totals_status(language: Language, totals: SelectionTotals) -> Option<Stri
     let total = |word, arguments: &[&str]| say(language, NoticeWord::Totals(word), arguments);
     match totals {
         SelectionTotals::Hidden => None,
-        SelectionTotals::Counted(stats) => Some(stats_status(language, stats)),
+        SelectionTotals::Counted(stats) => Some(stats_status(language, stats, None)),
         SelectionTotals::Counting(progress) => Some(total(
             NoticeTotalsWord::Counting,
             &[&format!("{}", progress.percent())],
@@ -887,7 +887,11 @@ pub const fn ragged_totals(language: Language) -> &'static str {
 }
 
 /// 数えた集計の文言（件数 · 合計 · 平均 · 記号や指数を読んだ数 · 数でない）。数が 1 つも無ければ合計と平均を出さない。
-fn stats_status(language: Language, stats: SelectionStats) -> String {
+pub(crate) fn stats_status(
+    language: Language,
+    stats: SelectionStats,
+    column: Option<(&str, bool)>,
+) -> String {
     let total = |word, arguments: &[&str]| say(language, NoticeWord::Totals(word), arguments);
     let mut parts = alloc::vec::Vec::new();
     // 列の数が見出しと違う行が範囲にあれば、ずれた値を足しているかもしれないので頭に言う（GitHub Issue #329）。
@@ -895,10 +899,27 @@ fn stats_status(language: Language, stats: SelectionStats) -> String {
         let rows = group_digits(stats.ragged_rows());
         parts.push(total(NoticeTotalsWord::RaggedRows, &[&rows]));
     }
-    parts.push(total(
-        NoticeTotalsWord::Count,
-        &[&group_digits(stats.cells())],
-    ));
+    if let Some((name, projected)) = column {
+        let scope = if projected {
+            NoticeTotalsWord::VisibleRows
+        } else {
+            NoticeTotalsWord::AllRows
+        };
+        parts.push(total(scope, &[name]));
+        if stats.numbers() == 0 {
+            parts.push(total(NoticeTotalsWord::NoNumbers, &[]));
+        } else {
+            parts.push(total(
+                NoticeTotalsWord::Numbers,
+                &[&group_digits(stats.numbers())],
+            ));
+        }
+    } else {
+        parts.push(total(
+            NoticeTotalsWord::Count,
+            &[&group_digits(stats.cells())],
+        ));
+    }
     if stats.numbers() > 0 {
         parts.extend(number_parts(language, stats));
     }

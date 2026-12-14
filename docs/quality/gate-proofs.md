@@ -3312,3 +3312,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - 64 行ごとに 1 語のビット集合を選び、行番号の列より大きくなる疎な場合だけ昇順配列にした。疎な場合の時間は未測定。準備は画面側に残る。走査の進捗は原本の区間が分母。
 - `cargo test --locked -p nene-ledger -p nene-ledger-application -- totals a_range_over_the_row_limit` 成功（application 14 件、app の集計試験を含む）。語の境界・空集合・疎な番号と u64 上端を追加。`cargo clippy --locked -p nene-ledger-application -p nene-ledger --all-targets --no-deps`、変更ファイルの rustfmt --check、git diff --check 成功。保存形式・抑制の変更なし。
+
+## 331. 単一列の合計を区別して表示する（2026-12-15・GitHub Issue #1086）
+
+- #1071・FR-012・VIEW-14。見出しまたは Ctrl+Space の既存の列選択を使う。単一列だけ、列名（長ければ省略）・全行か表示行か・数値件数を示す。数値が無ければ「数値なし」。索引未完了の推定値は全行の結果にしない。列数違いの警告は先頭に残す。保存形式変更・抑制追加なし。
+- `cargo test --locked -p nene-ledger-application -p nene-ledger-core -- totals the_header_selects wording::tests` で application 15 件と core 8 件成功。列「金額」の 360、1000、300、空欄、abc で全行 1,660・表示行 660、数値なしと合計 0 を区別。6 言語の語の網羅と引数を照合。
+- `cargo clippy --locked -p nene-ledger-application -p nene-ledger-core --all-targets --no-deps` の関数長と試験変数の再定義を、表示関数の分離と改名で解消。application 15 件を再実行、core は文言不変で再利用。対象 rustfmt --check と git diff --check 成功。狭い窓や Windows 実機での視認性は未確認。
