@@ -3385,3 +3385,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - 既存の text in の復号結果を列条件に渡し、選択項目ごとの Equal の OR を置換。空文字・0・00・a・A・末尾空白つきの a の64部分集合×欠落と未登録値を含む8入力について従来結果と比較。別の列との AND でも空欄・欠落・001・1 を確認。
 - cargo test --locked -p nene-ledger-application -p nene-ledger-core -- row_query column_values filter_condition::tests filter::tests column_menu は15＋11件成功。初回 clippy の試験内の入れ子をフィルターで削減し、残った未使用変数も修正。row_query_value_set_matches_the_previous 再実行、同2パッケージの cargo clippy --locked --all-targets --no-deps、変更Rustの rustfmt --edition 2024 --check --config skip_children=true、git diff --check 成功。部分計測は benchmarks 第77節。
+
+## 342. 候補の右端に全行での出現回数を表示（GitHub #1073・FILT-01 / STAT-02 の件数）
+
+- 値を探しても件数は変えず、全選択の右で全行が対象と明示（6言語）。手動非表示・他列の絞り込みを含む未保存の表を使い、見出しは除外。欠落は候補に入れず空文字だけを空欄にする。原文を ValueCounts で数え、文字列順を維持。256種類から ADR 0041 の1万種類まで拡張。1値4096バイトと従来の文字列総量の最大1 MiBを保ち、上限超過時は候補を破棄して走査を打ち切り条件入力へ。割合やヒストグラムは対象外。
+- cargo test --locked -p nene-ledger-application -p nene-ledger -- column_menu column_values value_picker は11＋2件、同 --target x86_64-pc-windows-gnu も11＋2件成功。column_menu_counts_raw_values_across_filters_and_restores_checks で復元と検索後の選択、value_picker の実ジョブで他列と非表示と編集値・取消・超過を照合。初回の row_query を含む22件も成功。上限ちょうどの重複、9999候補の往復も確認。
+- cargo build --locked -p nene-ledger、Xvfb で見出しの矢印から Enter。空欄1、001 と 1 は各2。Enter・↓・↓・Enter・Home・Enter で 001 の2行だけ残った。チェック記号が潰れていたので枠と塗りに変更し、1項目だけ選択した画像で判別を確認。12万種類は初回に行番号の幅が違いボタンを外したため座標修正。条件入力への案内と、再度走査直後に Esc を押して元の表に戻ることを確認。Windowsの同画面は未確認。
+- 試験の複雑度・数値型・文字列への追記を直して対象2パッケージの cargo clippy --locked --all-targets --no-deps が成功。追記を直した value_picker_cancel を再実行。変更Rustの rustfmt --edition 2024 --check --config skip_children=true、git diff --check 成功。

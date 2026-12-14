@@ -115,13 +115,22 @@ impl EncodingSnapshot {
                     full = true;
                     return false;
                 }
-                true
+                !query.values_limited()
             },
         );
         if full {
             return Err(EncodingCheckFailure::Read(String::from("⚠ 128 MiB")));
         }
-        outcome.map_err(|failure| inspection_failure(&failure, self.language))?;
+        // 上限に到達した一覧はすでに破棄した。利用者の取消と読み取り失敗はそのまま返す。
+        if !(query.values_limited()
+            && !control.stopped()
+            && matches!(
+                &outcome,
+                Err(nene_ledger_application::save_plan_failure::SavePlanFailure::Stopped)
+            ))
+        {
+            outcome.map_err(|failure| inspection_failure(&failure, self.language))?;
+        }
         let results = query.finish();
         self.check_source()?;
         Ok(results)

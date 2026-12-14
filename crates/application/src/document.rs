@@ -1136,18 +1136,18 @@ impl Document {
     pub(crate) fn checked_values(
         &self,
         column: usize,
-        values: &alloc::collections::BTreeSet<String>,
+        values: &alloc::collections::BTreeMap<String, u64>,
     ) -> alloc::collections::BTreeSet<String> {
         let Some(test) = self
             .projection
             .as_ref()
             .and_then(|view| view.filter_on(column))
         else {
-            return values.clone();
+            return values.keys().cloned().collect();
         };
         let query = crate::row_query::RowQuery::parse(&alloc::format!(":filter 1 {test}"), 1);
         values
-            .iter()
+            .keys()
             .filter(|value| query.as_ref().is_some_and(|q| q.accepts(value)))
             .cloned()
             .collect()
@@ -21430,6 +21430,37 @@ mod tests {
         assert!(shown.iter().any(|area| contains_point(*area, at)));
         assert!(document.hover(None, window));
         assert!(fills(&document.frame(window, palette()), palette().button_hover()).is_empty());
+    }
+
+    #[test]
+    fn column_menu_counts_raw_values_across_filters_and_restores_checks() {
+        use crate::{command_palette::CommandPalette, row_query::RowQuery};
+        let mut scan = RowQuery::distinct(1);
+        for value in [Some("001"), Some("001"), Some("1"), Some(""), None] {
+            assert!(scan.push(0, &[value.map(String::from)]));
+        }
+        let mut doc = three();
+        doc.project(Some(
+            RowQuery::parse(":filter 1 text in +303031; filter 2 text = Tokyo", 2)
+                .unwrap()
+                .finish(),
+        ));
+        let mut menu = CommandPalette::column_menu(1, Language::Japanese);
+        menu.click(0, 0);
+        menu.show_values(scan.finish(), &doc);
+        assert_eq!(menu.column_aside(2).as_deref(), Some("全行の件数"));
+        for (index, expected, checked) in [(3, "1", false), (4, "2", true), (5, "1", false)] {
+            assert_eq!(menu.column_aside(index).as_deref(), Some(expected));
+            assert_eq!(menu.column_checked(index), Some(checked));
+        }
+        menu.insert_text("00");
+        assert_eq!(menu.column_aside(3).as_deref(), Some("2"));
+        menu.click(2, 0);
+        menu.click(0, 0);
+        assert_eq!(
+            doc.column_query(menu.query()),
+            ":filter 1 text in; filter 2 text = Tokyo"
+        );
     }
 
     #[test]

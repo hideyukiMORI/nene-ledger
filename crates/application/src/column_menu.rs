@@ -74,7 +74,7 @@ fn choices(language: Language, value: &str) -> Vec<String> {
     let [select, _, _, _, _, _, _, clear_column, _, _] = words(language);
     if value.is_empty() {
         return alloc::vec![
-            alloc::format!("☑   {select}   ›"),
+            alloc::format!("{select}   ›"),
             alloc::format!("{}   ›", condition_label(TextCondition::Contains, language)),
             alloc::format!("{}   ›", condition_label(TextCondition::Equal, language)),
             alloc::format!("↑   {text}    A → Z"),
@@ -188,6 +188,17 @@ const SPANISH: [&str; 10] = [
     "Vacío",
     "Valores largos o numerosos. Escriba condición",
 ];
+pub(crate) fn count_scope(language: Language) -> &'static str {
+    match language {
+        Language::Japanese => "全行の件数",
+        Language::English => "Count · all rows",
+        Language::SimplifiedChinese => "全部行计数",
+        Language::TraditionalChinese => "全部列計數",
+        Language::Korean => "전체 행 개수",
+        Language::Spanish => "Total de filas",
+    }
+}
+
 fn words(language: Language) -> [&'static str; 10] {
     match language {
         Language::Japanese => JAPANESE,
@@ -227,19 +238,14 @@ impl ColumnMenu {
         };
         let [_, _, all, apply, cancel, _, _, _, blank, _] = words(language);
         values.search(query);
-        let check = |yes| if yes { "☑" } else { "☐" };
         let mut rows = alloc::vec![
             alloc::format!(
                 "✓   {apply}    {} / {}",
                 values.checked.len(),
-                values.values.len()
+                values.counts.values().len()
             ),
             alloc::format!("×   {cancel}"),
-            alloc::format!(
-                "{}   {all}    ({})",
-                check(values.all()),
-                values.visible.len()
-            ),
+            alloc::format!("{all}    ({})", values.visible.len()),
         ];
         for value in &values.visible {
             let label = if value.is_empty() {
@@ -250,10 +256,7 @@ impl ColumnMenu {
                     .replace('\r', "␍")
                     .replace('\t', "⇥")
             };
-            rows.push(alloc::format!(
-                "{}   {label}",
-                check(values.checked.contains(value))
-            ));
+            rows.push(label);
         }
         rows
     }

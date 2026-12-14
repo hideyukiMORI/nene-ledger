@@ -833,7 +833,10 @@ impl<'state> PalettePainter<'state> {
     }
 
     /// 選択した候補の右に操作と全体での位置を添える。
-    fn completion_aside(&self, index: usize) -> String {
+    fn preview_aside(&self, index: usize) -> String {
+        if let Some(label) = self.palette.column_aside(index) {
+            return label;
+        }
         let Some((position, total)) = self.palette.completion_position() else {
             return String::new();
         };
@@ -1124,6 +1127,7 @@ impl<'state> PalettePainter<'state> {
             | PaletteItem::Heading(_)
             | PaletteItem::Language(_) => self.row_words(item, detail),
         };
+        let left = self.choice_left(item, row, left);
         self.row_label(row, left, (name, aside));
     }
 
@@ -1163,7 +1167,7 @@ impl<'state> PalettePainter<'state> {
                 String::from(crate::encoding_wording::page_name(language, request)),
                 String::new(),
             ),
-            PaletteItem::Preview(index) => (self.preview_text(index), self.completion_aside(index)),
+            PaletteItem::Preview(index) => (self.preview_text(index), self.preview_aside(index)),
             PaletteItem::RoundtripDecision(proceed) => (
                 String::from(roundtrip_decision_name(
                     language,
@@ -1177,6 +1181,28 @@ impl<'state> PalettePainter<'state> {
             // 見本や値の列を行の中に描く行は、`row` が先に受ける。
             PaletteItem::Export(_) | PaletteItem::Theme(_) => (String::new(), String::new()),
         }
+    }
+
+    /// 値の選択欄を図形で描き、チェック記号がないフォントでも判別できるようにする。
+    fn choice_left(&mut self, item: PaletteItem, row: PixelRect, left: u32) -> u32 {
+        let PaletteItem::Preview(index) = item else {
+            return left;
+        };
+        let Some(checked) = self.palette.column_checked(index) else {
+            return left;
+        };
+        let edge = self.px(14).min(row.size().height());
+        let top = row
+            .origin()
+            .y()
+            .saturating_add(row.size().height().saturating_sub(edge) / 2);
+        let square = PixelRect::new(PixelPoint::new(left, top), PixelSize::new(edge, edge));
+        self.fill(square, self.colors.gutter_text());
+        self.fill(grown_in(square, self.px(1)), self.colors.background());
+        if checked {
+            self.fill(grown_in(square, self.px(3)), self.colors.cursor());
+        }
+        left.saturating_add(edge).saturating_add(self.px(7))
     }
 
     fn row_label(&mut self, row: PixelRect, left: u32, (name, aside): (String, String)) {
