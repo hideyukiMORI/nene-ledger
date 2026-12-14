@@ -2972,3 +2972,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・SAVE-02/03・ADR 0036・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-application --lib export_stops_inside -- --test-threads=1` は失敗。日本語・引用符・LF の組を65,536回繰り返し、6回目の確認で止める書き先に対して、確認回数に届かず成功で458,756バイト渡した。変更後は Stopped で0バイト。core の exported_row_checked は通常保存と同じ written_cell_checked を使い、行への連結でも最大16 KiBごとに確認。引用不能の Unsupported と中止を区別する。
 - `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --lib -- row_export:: export_planning:: --test-threads=1` 2+16件成功。追加の `cargo test --locked -j1 -p nene-ledger-core --lib export_can_stop_while -- --test-threads=1` 1件成功。引用までの照会数を測り、連結2回目に中止。両 crate の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh export_stops_inside row_export:: exported_tables_read_back exporting_after_appending a_shift_jis_table_is_exported a_utf8_table_is_exported` は Windows で core 3、application 2、実ファイル3件成功。引用前のデコード・差分の複製は対象外。Esc からの実時間は未計測。抑制・スキーマ変更なし。
+
+## 275. 余計なセルを消して空の1セルだけが残る行（2026-12-14・GitHub Issue #956）
+
+- M2・OPEN-15・KEEP-04/05・SAVE-01・UNDO-01・ADR 0024・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-application --lib trimming_to_one_empty -- --test-threads=1` は2件失敗。見出し id の後の ,x を TrimExtraCells で直すと終端改行のない行が消えた。直前が CR、対象行が LF でも1行に結合した。
+- 1セルだけ残り、そのセルが未編集で引用なしの空なら、既存の written_cell で引用する。テストの窓の寸法を共通化。`cargo test --locked -j1 -p nene-ledger-application --lib -- save_planning:: extra_cells_after_the_header --test-threads=1` 38件成功。再読込2行、Undo 後は原本バイトと一致。空白・引用済みの空・変更値を保持。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh trimming_to_one_empty extra_cells_after_the_header extra_cells_at_the_end trimmed_row_keeps an_edited_blank_row` は Windows 6件成功。application の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。Document 操作から保存計画まで。画面未実施。引用できない方言の制約は ADR 0024 のとおり。抑制・スキーマ変更なし。
