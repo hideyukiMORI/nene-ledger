@@ -1246,6 +1246,7 @@ impl Document {
         results: Option<crate::query_results::QueryResults>,
         hidden: crate::hidden_rows::HiddenRows,
     ) -> DocumentEffect {
+        self.focus.end_entry();
         self.projection = crate::query_results::QueryResults::masked(
             results,
             hidden,
@@ -1459,11 +1460,51 @@ impl Document {
     /// コピーなら選択の行を読ませる（大きすぎれば知らせるだけ）。前の知らせは消す。
     pub fn apply(&mut self, intent: Intent, window: WindowView) -> DocumentEffect {
         let before = self.focus_anchor();
+        let tab = self.track_entry(intent);
         let effect = self.apply_guarded(intent, window);
         // カーソルが別のセルへ動いていれば、枠を動かし始める（セルを編集している間は動かさない・ADR 0045）。
         let after = self.focus_anchor();
+        if tab && let (Some(from), Some(to)) = (before, after) {
+            self.focus.tabbed(from, to);
+        }
         self.focus.follow(before, after, self.editor.is_none());
         effect
+    }
+
+    /// 連続入力の起点を保てるのは表の単一セルだけ。通常の移動と取り消しでリセットする。
+    fn track_entry(&mut self, intent: Intent) -> bool {
+        let tab = matches!(
+            intent,
+            Intent::Advance(CursorStep::Right | CursorStep::Left)
+        );
+        let in_table = !self.vim.enabled
+            && self.focus_anchor().is_some()
+            && self.renaming().is_none()
+            && self.record_editor().is_none()
+            && self
+                .editor
+                .as_ref()
+                .is_none_or(|editor| editor.surface() == EditSurface::Cell);
+        if !in_table
+            || matches!(
+                intent,
+                Intent::Move { .. }
+                    | Intent::Point { .. }
+                    | Intent::DoubleClick { .. }
+                    | Intent::Cancel
+                    | Intent::Advance(CursorStep::Up)
+                    | Intent::GoTo(_)
+                    | Intent::Undo
+                    | Intent::Redo
+                    | Intent::FillSelection
+                    | Intent::Detail(_)
+                    | Intent::Edit(EditTarget::Header)
+                    | Intent::OpenPalette
+            )
+        {
+            self.focus.end_entry();
+        }
+        tab && in_table
     }
 
     /// カーソルの枠の動きの時間を決める（`None` は見せない・設定から・ADR 0045）。見せなくするなら、途中の動きもやめる。
@@ -1707,9 +1748,31 @@ impl Document {
             return self.fill_selection();
         }
         match self.edit_intent(intent) {
-            Some(intent) => self.apply_to_table(intent, window),
+            Some(action) => self.after_edit(intent, action, window),
             None => self.field_effect(intent),
         }
+    }
+
+    /// Enter が通常の下移動になったときだけ、確定済みのセルから入力開始列に戻す。
+    fn after_edit(&mut self, intent: Intent, action: Intent, window: WindowView) -> DocumentEffect {
+        if intent != Intent::Confirm || action != plain_move(CursorStep::Down) {
+            return self.apply_to_table(action, window);
+        }
+        let current = self.selection.cursor();
+        let column = self.focus.entry_column(current);
+        self.focus.end_entry();
+        let Some(start) = column else {
+            return self.apply_to_table(action, window);
+        };
+        let page = self.page_rows(window);
+        let next = step_cursor(current, CursorStep::Down, page, self.extent());
+        let to = if next.body() == current.body() {
+            next
+        } else {
+            CellPosition::new(next.body(), start)
+        };
+        let first = self.move_to(to, SelectionMode::Collapse, (page, window));
+        self.go_to(first, page)
     }
 
     /// 編集の欄が受けなかった意図を、表に取り込む。
@@ -14416,6 +14479,83 @@ mod tests {
             .get(RowId::Source(record), ColumnId::Source(column))
     }
 
+    fn entry_table() -> Document {
+        let line: &[&str] = &["a", "b", "c", "d"];
+        let rows = table(&[line; 3]);
+        let mut document = closed(Document::open(String::from("t"), summary(), None, rows));
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        document.apply(moving(CursorStep::Right), normal());
+        document
+    }
+
+    #[test]
+    fn tab_entry_returns_to_the_first_column_after_committing_each_value() {
+        let mut document = entry_table();
+        let tab = Intent::Advance(CursorStep::Right);
+        for (text, intent) in [("12", tab), ("34", tab), ("56", Intent::Confirm)] {
+            typed(&mut document, text);
+            document.apply(intent, normal());
+        }
+        assert_eq!(document.selection.cursor(), CellPosition::new(1, 1));
+        for (column, value) in [(1, "12"), (2, "34"), (3, "56")] {
+            assert_eq!(
+                edited(&document, 0, column),
+                Some(&CellValue::Text(String::from(value)))
+            );
+        }
+        document.apply(tab, normal());
+        document.apply(tab, normal());
+        document.apply(Intent::Advance(CursorStep::Left), normal());
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(document.selection.cursor(), CellPosition::new(2, 1));
+        document.apply(tab, normal());
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(document.selection.cursor(), CellPosition::new(2, 2));
+    }
+
+    #[test]
+    fn tab_entry_follows_display_order_and_leaves_the_detail_pane_alone() {
+        let mut document = entry_table();
+        document.project(Some(crate::query_results::QueryResults::new(
+            String::from(":sort 1 text desc"),
+            vec![2, 0],
+            0,
+            None,
+        )));
+        let line: &[&str] = &["a", "b", "c", "d"];
+        document.show(0, table(&[line; 2]));
+        document.apply(Intent::Advance(CursorStep::Right), normal());
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(document.selection.cursor(), CellPosition::new(1, 1));
+        assert_eq!(document.cursor_target().record(), 0);
+        let mut pane = entry_table();
+        pane.apply(Intent::Advance(CursorStep::Right), normal());
+        pane.apply(Intent::Detail(DetailKey::SwitchTyping), normal());
+        pane.apply(Intent::Confirm, normal());
+        assert_eq!(pane.selection.cursor(), CellPosition::new(1, 2));
+    }
+
+    #[test]
+    fn tab_entry_resets_on_arrow_click_escape_or_standalone_backtab() {
+        for intent in [
+            moving(CursorStep::Right),
+            pointing(47, 58, SelectionMode::Collapse),
+            Intent::Cancel,
+        ] {
+            let mut document = entry_table();
+            document.apply(Intent::Advance(CursorStep::Right), normal());
+            document.apply(intent, normal());
+            document.apply(Intent::Release, normal());
+            let column = document.selection.cursor().column();
+            document.apply(Intent::Confirm, normal());
+            assert_eq!(document.selection.cursor(), CellPosition::new(1, column));
+        }
+        let mut document = entry_table();
+        document.apply(Intent::Advance(CursorStep::Left), normal());
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(document.selection.cursor(), CellPosition::new(1, 0));
+    }
+
     #[test]
     fn typing_on_a_cell_replaces_its_value_and_enter_commits_and_moves_down() {
         let mut document = editable();
@@ -14553,7 +14693,8 @@ mod tests {
     fn the_composition_area_is_the_editing_cell() {
         let mut document = editable();
         assert_eq!(document.composition_area(normal()), None);
-        document.apply(Intent::Advance(CursorStep::Right), normal());
+        // 2 列目のまま下へ動く。Tab だと Enter で入力開始列へ戻る。
+        document.apply(moving(CursorStep::Right), normal());
         document.apply(Intent::Confirm, normal());
         // 編集していなくても、打ち始めるセル（カーソルのセル）は分かる。編集に入れば同じ矩形になる。
         let typing = document.typing_area(normal()).unwrap();
@@ -17312,7 +17453,8 @@ mod tests {
         document.apply(Intent::Advance(CursorStep::Right), normal());
         typed(&mut document, "y");
         document.apply(Intent::Confirm, normal());
-        assert_eq!(document.selection().cursor(), CellPosition::new(1, 1));
+        // Enter は入力開始列、Undo は実際に直した列へ戻る。
+        assert_eq!(document.selection().cursor(), CellPosition::new(1, 0));
         document.apply(Intent::Undo, normal());
         assert_eq!(document.selection().cursor(), CellPosition::new(0, 1));
         assert_eq!(edited(&document, 0, 1), None);

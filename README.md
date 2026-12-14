@@ -25,12 +25,27 @@ Release notes (Japanese): [1.3.0](docs/release/1.3.0.md) (calculated columns and
 - **Broken rows are visible.** Rows whose number of cells differs from the header are marked and counted in the status line; structural problems (wrong cell count, unclosed quotes and others) are listed and can be walked by kind, and `F8` / `Shift+F8` jumps to the next / previous one. Missing cells are drawn apart from empty cells.
 - **Sort and filter.** From the arrow in a column heading, or with a query in the palette (below). The file itself keeps its row order.
 - **Move fast.** Jump labels on the row numbers and column headings take you to any visible cell in two or three keys; optional Vim keys (below); an optional animation shows where the cursor went.
-- **Check a column total.** Click a column heading or press `Ctrl+Space` in a cell. The status bar names the column and shows the row scope, numeric count and sum. After filtering or sorting, press `Ctrl+Space` again with one whole column selected to switch between visible rows and all rows. This changes only the total. Copy still uses the visible rows. The all-rows switch requires a finished index and unchanged row and column structure. Unsaved edits count and header rows do not. A column without numbers is marked separately from a sum of zero.
 - **Look.** Six interface languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish), frozen columns, column reordering, a resizable detail pane, sum and count of the selection, 125 colour themes, zoom, high contrast.
 
 Not yet: column statistics, validation against rules, isolating broken rows, and a row-by-row before/after preview for replace-all. Interface text other than Japanese has not been checked by native speakers.
 
 Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issues).
+
+## Unreleased changes on main
+
+- **Enter records across rows.** In Basic mode, use Tab to move from B2 through C2 to D2. Press Enter to commit D2 and move to B3. Shift+Tab can retrace the row. Arrow keys, a click or Esc end the sequence. On the last row, Enter commits without adding a row.
+- **Check a column total.** Click a column heading or press `Ctrl+Space` in a cell. The status bar names the column and shows the row scope, numeric count and sum. After filtering or sorting, press `Ctrl+Space` again with one whole column selected to switch between visible rows and all rows. This changes only the total. Copy still uses the visible rows. The all-rows switch requires a finished index and unchanged row and column structure. Unsaved edits count and header rows do not. A column without numbers is marked separately from a sum of zero.
+
+Open the command palette with **F1**, type a command and press Enter.
+
+| Command | Result |
+| --- | --- |
+| `:hide` | Hide the selected row or contiguous range of rows |
+| `:hide 2-4` | Hide underlying rows 2 through 4, keeping header rows |
+| `:show 2-4` | Restore just those rows, keeping any active filter |
+| `:show all` | Restore all manually hidden rows, even from an empty view |
+
+Click `+N` by a row number to restore an adjacent group of N hidden rows. The `↶N` button at the top of the row numbers restores all manually hidden rows. Row visibility commands use the underlying 1-based row numbers and require a finished index. Run each command separately. Clearing a sort or filter keeps manually hidden rows hidden. Use `:show all` to restore them. Undoing a change to the table structure resets the view.
 
 ## Sort and filter
 
@@ -40,16 +55,10 @@ For multiple sort keys and additional comparisons, open the command palette with
 
 | Query | Result |
 | --- | --- |
-| `:hide` | Hide the selected row or contiguous range of rows |
-| `:hide 2-4` | Hide underlying rows 2 through 4, keeping header rows |
-| `:show 2-4` | Restore just those rows, keeping any active filter |
-| `:show all` | Restore all manually hidden rows, even from an empty view |
 | `:sort 2 num desc` | Largest numbers in column 2 first |
 | `:filter 1 text contains Tokyo` | Rows containing Tokyo in column 1 |
 | `:filter 2 num >= 100; sort 3 date desc; sort 1 natural` | At least 100 in column 2, newest date first, then a2 before a10 |
 | `:filter 1 text filled; filter 2 num <= 20` | Both conditions must hold |
-
-Click `+N` by a row number to restore an adjacent group of N hidden rows. The `↶N` button at the top of the row numbers restores all manually hidden rows. Row visibility commands use the underlying 1-based row numbers and require a finished index. Run each command separately. Clearing a sort or filter keeps manually hidden rows hidden. Use `:show all` to restore them. Undoing a change to the table structure resets the view.
 
 Use 1-based table columns. Choose `text`, `num`, `date`, `len` or `natural`. Sort defaults to `text asc`. Filters accept `=`, `>=`, `<=`, `empty`, `filled` and `contains`. A semicolon separates clauses (up to 32). Trailing spaces in text values count.
 
