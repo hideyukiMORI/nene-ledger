@@ -2954,3 +2954,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・SAVE-01・KEEP-03/04・ADR 0024/0027・QLT-008/012/013。変更前の `cargo test --locked -j1 -p nene-ledger-application --lib -- moved_unterminated --test-threads=1` は3件失敗。LFの空行が消え、編集済み行・列追加時も2行が1行になった。Planner で追加行と原本行に共通の改行補完を使い、空の末尾区間では補わない。補完した CR も既存の空行引用の判断に含めた。
 - Linux `cargo test --locked -j1 -p nene-ledger-application --lib -- save_planning:: --test-threads=1` は32件、Windows `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh moved_unterminated rows_added_after_an_unterminated an_edited_blank_row untouched_cells_keep_bom` は6件成功。CR・LF・CRLF の補完、BOM と元の終端の維持を出力バイトで検証。`cargo clippy --locked -j1 -p nene-ledger-application --tests --no-deps --message-format short`、対象 rustfmt --check、git diff --check 成功。
 - 保存計画の検証。画面は未実施。引用できない Plain・Backslash の CR 直後の空 LF の制約は ADR 0024 のとおり。抑制・スキーマ変更なし。
+
+## 272. 飛び飛びに残った原本行の保存計画（2026-12-14・GitHub Issue #951）
+
+- M2・BIG-14・SAVE-02・KEEP-03・QLT-008/012/013/014。CellEdits の行別一覧は RowId 昇順なので、列変更のない原本区間では partition_point で先頭を探し、次の区間か追加行に達したら止める。差分収集と対象行での中止確認はそのまま。
+- `cargo test --locked -j1 -p nene-ledger-application --lib fragmented_source_only -- --test-threads=1`。Linux で同じ a と LF の256行を全件編集して奇数番（0始まり）を削除し、keep と LF の128行に一致した後に PlanSink::stopped の回数を検査。変更前は33,795回で上限2,048の検査に失敗。変更後は値を読むため一時的に1未満を要求して1,283回を確認し、上限を元に戻した。これは走査中を含む呼び出し回数。実ファイルの保存時間は測っていない。
+- `cargo test --locked -j1 -p nene-ledger-application --lib -- save_planning:: --test-threads=1` 33件、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh fragmented_source_only random_row_insertions_and_removals moved_unterminated stopping_while_collecting_edits removed_rows_are_skipped` Windows 7件成功。application の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。抑制・スキーマ変更なし。
