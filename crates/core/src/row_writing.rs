@@ -48,7 +48,7 @@ pub fn edited_row(
         pieces.push(RowPiece::Text(appended((width, column), &text, delimiter)));
         width = column.saturating_add(1);
     }
-    let end = record.raw().end().saturating_add(record.terminator().len());
+    let end = record.end_with_terminator();
     push_source(&mut pieces, cursor, end);
     Ok(pieces)
 }
@@ -105,11 +105,7 @@ pub fn trimmed_row(
         }
     }
     let line_end = record.raw().end();
-    push_source(
-        &mut pieces,
-        line_end,
-        line_end.saturating_add(record.terminator().len()),
-    );
+    push_source(&mut pieces, line_end, record.end_with_terminator());
     Ok(pieces)
 }
 
@@ -170,11 +166,7 @@ pub fn restructured_row(
         pieces.push(RowPiece::Text(String::from(lone_empty)));
     }
     let end = record.raw().end();
-    push_source(
-        &mut pieces,
-        end,
-        end.saturating_add(record.terminator().len()),
-    );
+    push_source(&mut pieces, end, record.end_with_terminator());
     pieces
 }
 

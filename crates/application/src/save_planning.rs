@@ -375,7 +375,7 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         Ok(written.max(
             located
                 .offset()
-                .saturating_add(record_end(located.record())),
+                .saturating_add(widen(located.record().end_with_terminator())),
         ))
     }
 
@@ -537,11 +537,6 @@ fn trimmed_from<F>(
     } else {
         Err(SavePlanFailure::Unsupported)
     }
-}
-
-/// レコードの終わり（終わり方を含む）の、レコードの頭からの位置。
-fn record_end(record: &Record) -> u64 {
-    widen(record.raw().end().saturating_add(record.terminator().len()))
 }
 
 /// `usize` を `u64` に広げる（64 ビットより広い `usize` は無いので飽和は起きない）。
