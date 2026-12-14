@@ -3090,3 +3090,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・FIND-02/03・KEEP-01・ADR 0030/0031・QLT-008/012/013/014。Linux `cargo test --locked -j1 -p nene-ledger-core --lib -- ascii_regex_inline_case --test-threads=1` で、`(?-i:(?P<key>ABC))` が ABC abc ABC に当たるのに強調範囲が2件とも欠けることを再現。既存の検索が ASCII では元の文字列を正規表現に渡すため、位置の取得と置換も同じ入力を使う。大小の指定を式の途中で変えた場合、名前付きグループ、逆の不一致も確認。長いセルの比較は benchmarks 第67節。
 - 同じコマンドで find_query:: 32件成功。Clippy が関数長63行を指摘し、コピーの判定を分けた後に `ascii_regex a_regex_replacement bounded_spans regex_options_and_empty` 6件成功。core の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。同じ4フィルターと find_cancellation_tests:: で `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 8件成功。
 - ADR 0031 第3節の小文字化の説明と実装には既存の差がある。式はエスケープを保つため小文字化せず、正規表現エンジンの設定で大小を扱う。非 ASCII を含むセルでは従来の畳み込みを維持し、式内の大小の指定の効き方が ASCII だけのセルと異なる場合が残る。抑制・スキーマ変更なし。
+
+## 295. 長さ0の正規表現の一致を飛ばしている間の取消（2026-12-14・GitHub Issue #998）
+
+- M2・FIND-03/05・ADR 0030/0031・QLT-012/013。b が8,192字のセルで a* を探し、6回目の照会から中止を返す。Linux `cargo test --locked -j1 -p nene-ledger-core --lib -- empty_regex_hits --test-threads=1` は変更前に中止に至らず Continue(false) を返した。正規表現の最初の空一致と以後1,024件ごとに既存の中止確認を通す。検索と置換で中止を返すこと、中止なしなら不一致、末尾に aaa があればその部分だけを置き換えることを確認。
+- 上記のフィルターを `empty_regex_hits regex_options_and_empty a_regex_replacement ascii_regex_inline_case a_regex_matches_folded` にして Linux 6件成功。同じフィルターと find_cancellation_tests:: で `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 8件成功。core の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。各探索そのものの内部は分割しない。抑制・スキーマ変更なし。
