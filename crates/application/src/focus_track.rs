@@ -1,4 +1,4 @@
-//! カーソルの枠の動きの状態（ADR 0045）。
+//! カーソルの移動履歴。枠の動き（ADR 0045）と連続入力の起点は独立に記録する。
 
 use crate::cell_position::CellPosition;
 use crate::focus_motion::FocusMotion;
@@ -12,6 +12,8 @@ pub(crate) struct FocusTrack {
     motion: Option<FocusMotion>,
     /// 動き始めたことを、合成ルートがまだ受け取っていない（時計を測り始めさせる）。
     fresh: bool,
+    /// 同じ行で横に入力中の起点と、直近の Tab 移動先。枠の動きの設定とは独立。
+    entry: Option<(usize, CellPosition)>,
 }
 
 impl FocusTrack {
@@ -21,7 +23,27 @@ impl FocusTrack {
             time: None,
             motion: None,
             fresh: false,
+            entry: None,
         }
+    }
+
+    pub(crate) fn end_entry(&mut self) {
+        self.entry = None;
+    }
+
+    pub(crate) fn entry_column(&self, at: CellPosition) -> Option<usize> {
+        let (column, last) = self.entry?;
+        (at == last).then_some(column)
+    }
+
+    /// 実際に横へ進んだときだけ起点を作る。Shift+Tab だけでは開始しない。
+    pub(crate) fn tabbed(&mut self, from: CellPosition, to: CellPosition) {
+        let start = self
+            .entry_column(from)
+            .or_else(|| (to.column() > from.column()).then_some(from.column()));
+        self.entry = start
+            .filter(|&column| from.body() == to.body() && to.column() > column)
+            .map(|column| (column, to));
     }
 
     /// 動きの時間を決める（`None` は見せない）。見せなくするなら、途中の動きもやめる。

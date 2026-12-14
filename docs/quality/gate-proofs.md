@@ -3351,3 +3351,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - §335 の画面確認で見つけた誤案内。元の本文が空のときの案内は維持し、手動非表示か絞り込みで空なら表示対象が無いと伝える。6 言語を変更。
 - `cargo test --locked -p nene-ledger-application -p nene-ledger-core -- detail_distinguishes a_header_only_table wording::tests`、同 2 クレートの clippy --all-targets --no-deps、変更ファイルの rustfmt --check と git diff --check が成功。新しい描画試験で手動非表示と絞り込みを確認。
 - `cargo build --locked -p nene-ledger` 後、§335 の Xvfb 操作を再現。英語の詳細欄で No rows are visible を確認。個別復帰と全件復帰の画像は cmp で一致。Windows 実機は未確認。スキーマ変更・抑制追加なし。
+
+## 337. Tab で始めた行入力（2026-12-15・GitHub Issue #1072）
+
+- EDIT-01・ADR 0026。Basic の単一セルで Tab が右へ動いたときに起点を覚え、通常の Enter で値を確定後、表示順の次行の開始列へ戻る。最終行ならその場。Shift+Tab 単独では開始せず、起点まで戻ると解除。クリック・矢印・Esc・表示変更でも解除する。枠のアニメーション設定とは独立。README の既出荷版の節に紛れていた列合計と、非表示コマンドも未出荷の節へ移した。
+- 試験用の行配列は型が合わずスライス指定に修正。Clippy の入れ子の指摘は早期 return で解消。`cargo test --locked -p nene-ledger-application -- tab_entry typing_on_a_cell tab_goes_on escape_cancels_without ctrl_enter preedit` 18 件成功。X11 は `-p nene-ledger-ui-x11` の every_key_in_the_list と preedit の 4 件成功。追加の f2_continues、the_composition_area、undo_and_redo_move、removing_rows_keeps の 5 件中 2 件が旧移動先を期待。IME の矩形試験では右矢印で従来の列へ進み、Undo の試験では Enter の移動先だけを更新。修正 2 件は再実行して成功。
+- `cargo test --locked --target x86_64-pc-windows-gnu -p nene-ledger-application -p nene-ledger-ui-win32 -- tab_entry every_key_in_the_list keys_map_to_the_same_intents control_enter_fills` でテスト exe 各 3 件成功。上の修正 2 件も Windows の application テスト exe で成功。実際の IME 変換と Windows ウィンドウは未確認。
+- `cargo build --locked -p nene-ledger` 後 Xvfb 1024×640 で xdotool の Right 1 2 Tab 3 4 Tab 5 6 Return を入力し、B2〜D2 の 12・34・56 と B3 の選択を画像で確認。application の clippy --all-targets --no-deps、対象 rustfmt --check と git diff --check 成功。スキーマ変更・抑制追加なし。
