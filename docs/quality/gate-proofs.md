@@ -2990,3 +2990,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - XFRM-17・ADR 0046・QLT-008/012/013。変更前の `cargo test --locked -j1 -p nene-ledger-core --lib multiline_headers_remain -- --test-threads=1` で、改行を含む1列目から空白を含む2列目へ参照が変化した。生成時は改行を含む名前を衝突しない番号へ、手入力の改行入り参照は Formula::parse で解決して同じ番号へ直す。
 - `cargo test --locked -j1 -p nene-ledger-core --lib -- formula_complete:: formula_sheet:: --test-threads=1` 12件、application の同コマンドで multiline_header formulas_are_written_out formula_header_ 4件成功。CR/LF/CRLF、同名に見える空白、#1 という見出し、@名前を検証。値10・90・30の表から最初の列の倍を出し、別の同じ構成の表に読み込んでも20。core・application の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh multiline_header formulas_are_written_out formula_header_ numbered_candidates numbered_references` は Windows 8件成功。番号参照なので列の順が違う表は対象外。旧ファイルに既に空白として書いた名前は復元しない。抑制・スキーマ変更なし。
+
+## 278. 番号を長い見出し名に直す場合の文字数（2026-12-14・GitHub Issue #962）
+
+- XFRM-17・FR-031・ADR 0046・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-core --lib -- long_header_references expanding_numbers --test-threads=1` は2件失敗。読めた式が名前化で TooLong。候補は括弧込みの長さを確認し、式を覚えるときは後続部分の字数を確保して入る参照だけを名前に直す。極端に長い見出しは候補文字列を複製しない。
+- 同コマンドの対象を formula_sheet:: formula_complete:: にして14件成功。998字・999字・8,000字の見出し、閉じ括弧の二重化、同じ参照の反復と複数列、1,000字ちょうどと超過を確認。#961 と組み合わせ、手入力の改行入り見出しの番号化でのみ上限を超える場合は、空白を含む別の見出しへ変えず TooLong になるようにし、formula_sheet:: 10件成功。core の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh long_header_references expanding_numbers a_full_formula multiline_header formulas_are_written_out numbered_candidates` Windows 7件成功。番号は列順に依存。画面未実施。抑制・スキーマ変更なし。

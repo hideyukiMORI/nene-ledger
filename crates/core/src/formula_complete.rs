@@ -8,7 +8,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::formula_function::FormulaFunction;
-use crate::formula_scanner::FormulaScanner;
+use crate::formula_scanner::{FormulaScanner, MAX_FORMULA_CHARS};
 use crate::formula_sheet;
 use crate::formula_token::FormulaToken;
 
@@ -153,16 +153,19 @@ pub fn column_reference(index: usize, headers: &[String]) -> String {
     let plain = !name.trim().is_empty()
         && !name.contains(['\r', '\n'])
         && !name.starts_with(['#', '@', '＃', '＠']);
-    if alone && plain {
-        escape_name(name)
-    } else {
-        // 式は番号より同じ名前の見出しを優先する。番号の値を保ったまま衝突を避ける。
-        let mut reference = format!("#{}", index.saturating_add(1));
-        while headers.contains(&reference) {
-            reference.insert(1, '0');
+    // UTF-8 は 1 字最大 4 バイト。極端に長い見出しを候補のために丸ごと複製しない。
+    if alone && plain && name.len() <= MAX_FORMULA_CHARS.saturating_mul(4) {
+        let escaped = escape_name(name);
+        if escaped.chars().count().saturating_add(2) <= MAX_FORMULA_CHARS {
+            return escaped;
         }
-        reference
     }
+    // 式は番号より同じ名前の見出しを優先する。番号の値を保ったまま衝突を避ける。
+    let mut reference = format!("#{}", index.saturating_add(1));
+    while headers.contains(&reference) {
+        reference.insert(1, '0');
+    }
+    reference
 }
 
 /// 列参照と式ファイルの名前で、閉じ括弧を元の字のまま二重にする。
