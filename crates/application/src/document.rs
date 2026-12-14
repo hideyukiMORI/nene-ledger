@@ -4,6 +4,7 @@ use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::format;
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
@@ -3459,10 +3460,10 @@ impl Document {
     }
 
     /// 裏で探す 1 回分と、探す問い・列・書き換えの写し（合成ルートが裏の仕事を始める）。無ければ `None`。
-    pub fn take_find_pass(&mut self) -> Option<(FindScope, FindPass, FindCompletion)> {
+    pub fn take_find_pass(&mut self) -> Option<(Arc<FindScope>, FindPass, FindCompletion)> {
         let pass = self.finding.as_mut()?.take_pending()?;
         let run = self.finding.as_ref()?;
-        Some((run.scope().clone(), pass, self.find_completion(run)))
+        Some((Arc::clone(run.scope()), pass, self.find_completion(run)))
     }
 
     fn next_search_stamp(&mut self) -> SearchStamp {
@@ -18279,6 +18280,33 @@ mod tests {
         // 面が無ければ今までどおり。
         document.set_cover(None);
         assert_eq!(document.covered_rows(0, window), (0, 0));
+    }
+
+    #[test]
+    fn projected_problem_pass_keeps_its_positions_when_the_view_changes() {
+        let mut document = headed();
+        let size = 100_000_u64;
+        document.report(JobReport::Finished(IndexSummary::new(size + 1, None)));
+        let view = crate::query_results::QueryResults::new(
+            String::from(":sort 1 num desc"),
+            (1..=size).rev().collect(),
+            0,
+            None,
+        );
+        document.project(Some(view));
+        assert_eq!(document.find_ragged(true), DocumentEffect::Find);
+        let (scope, _, _) = document.take_find_pass().unwrap();
+        assert_eq!(scope.projected_line(RowId::Source(size)), Some(1));
+        drop(scope);
+        assert_eq!(
+            deliver_found(&mut document, None, normal()),
+            DocumentEffect::Find
+        );
+        let (wrapped, _, _) = document.take_find_pass().unwrap();
+        document.project(None);
+        assert_eq!(wrapped.projected_line(RowId::Source(1)), Some(size));
+        assert_eq!(wrapped.projected_line(RowId::Source(0)), Some(0));
+        assert!(!document.projected());
     }
 
     /// 列の数が見出しと違う次の行へは、検索と同じ裏の仕事を始める。見出しが無ければ比べられないと知らせる。前に探した値の
