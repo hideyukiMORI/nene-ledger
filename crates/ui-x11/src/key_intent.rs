@@ -7,6 +7,7 @@ use nene_ledger_application::edit_target::EditTarget;
 use nene_ledger_application::find_toggle::FindToggle;
 use nene_ledger_application::intent::Intent;
 use nene_ledger_application::root_command::RootCommand;
+use nene_ledger_application::row_place::RowPlace;
 use nene_ledger_application::scroll::Scroll;
 use nene_ledger_application::selection_mode::SelectionMode;
 use nene_ledger_application::theme_step::ThemeStep;
@@ -63,6 +64,7 @@ const XK_ISO_LEFT_TAB: u32 = 0xfe20;
 const XK_F2: u32 = 0xffbf;
 const XK_F6: u32 = 0xffc3;
 /// 拡大のキー（US 配列の `=`（Shift で `+`）・JIS 配列の `;`（Shift で `+`）・`-`・`0`・テンキー）。
+const XK_INSERT: u32 = 0xff63;
 const XK_EQUAL: u32 = 0x3d;
 const XK_PLUS: u32 = 0x2b;
 const XK_MINUS: u32 = 0x2d;
@@ -106,6 +108,9 @@ pub(crate) fn key_intent(keysym: u32, typed: Option<char>, state: KeyButMask) ->
         return Some(intent);
     }
     let control_shift = control && state.contains(KeyButMask::SHIFT);
+    if control_shift && keysym == XK_INSERT && !state.contains(KeyButMask::MOD1) {
+        return Some(Intent::InsertRows(RowPlace::Below));
+    }
     if control_shift && keysym == XK_P {
         return Some(Intent::OpenPalette);
     }
@@ -406,6 +411,18 @@ mod tests {
             key_intent(XK_DOWN, None, KeyButMask::SHIFT),
             Some(moving(CursorStep::Down, SelectionMode::Extend))
         );
+    }
+
+    #[test]
+    fn counted_insert_shortcut_requires_both_modifiers() {
+        let control_shift =
+            KeyButMask::from(u16::from(KeyButMask::CONTROL) | u16::from(KeyButMask::SHIFT));
+        assert_eq!(
+            key_intent(XK_INSERT, None, control_shift),
+            Some(Intent::InsertRows(RowPlace::Below))
+        );
+        assert_eq!(key_intent(XK_INSERT, None, KeyButMask::CONTROL), None);
+        assert_eq!(key_intent(XK_INSERT, None, KeyButMask::SHIFT), None);
     }
 
     #[test]

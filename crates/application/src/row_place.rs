@@ -9,4 +9,8 @@ pub enum RowPlace {
     Below,
     /// 表の末尾に 1 行（索引を作り終えてから）。
     End,
+    /// Above と同じ位置に指定数を足す。
+    AboveCount(crate::insert_count::InsertCount<u64>),
+    /// Below と同じ位置に指定数を足す。
+    BelowCount(crate::insert_count::InsertCount<u64>),
 }

@@ -3358,3 +3358,11 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 試験用の行配列は型が合わずスライス指定に修正。Clippy の入れ子の指摘は早期 return で解消。`cargo test --locked -p nene-ledger-application -- tab_entry typing_on_a_cell tab_goes_on escape_cancels_without ctrl_enter preedit` 18 件成功。X11 は `-p nene-ledger-ui-x11` の every_key_in_the_list と preedit の 4 件成功。追加の f2_continues、the_composition_area、undo_and_redo_move、removing_rows_keeps の 5 件中 2 件が旧移動先を期待。IME の矩形試験では右矢印で従来の列へ進み、Undo の試験では Enter の移動先だけを更新。修正 2 件は再実行して成功。
 - `cargo test --locked --target x86_64-pc-windows-gnu -p nene-ledger-application -p nene-ledger-ui-win32 -- tab_entry every_key_in_the_list keys_map_to_the_same_intents control_enter_fills` でテスト exe 各 3 件成功。上の修正 2 件も Windows の application テスト exe で成功。実際の IME 変換と Windows ウィンドウは未確認。
 - `cargo build --locked -p nene-ledger` 後 Xvfb 1024×640 で xdotool の Right 1 2 Tab 3 4 Tab 5 6 Return を入力し、B2〜D2 の 12・34・56 と B3 の選択を画像で確認。application の clippy --all-targets --no-deps、対象 rustfmt --check と git diff --check 成功。スキーマ変更・抑制追加なし。
+
+## 338. 選択数と指定数で空行・空列を足す（GitHub #1067・EDIT-03 / FR-005 / ADR 0027）
+
+- Ctrl+Shift+Insert で既存の下挿入。Enter 系や Vim の文字キーを変更しない。編集時は既存の挿入意図と同じ確定経路。F1 は :above / :below 1〜100000、:left / :right 1〜16384。貼り付けの上限を共用。個数不正は例を出して入力を残す。履歴は各方向1件。
+- 表端の＋ドラッグは今回は見送り。フィル操作の連番・複製と空欄の追加を見分けにくく、見出し移動の隣で意図せず保存対象を増やす危険もある。再検討時は追加数予告・離して確定・Esc 取消を含む試作で区別できるか評価する。利用者試験は未実施。
+- cargo test --locked（対象パッケージ限定）。アプリ counted_insert 2件で見出し付きCSVに下100行・右5列、Undo / Redo、保存結果と再読込後の列数、上2行・左2列、読み取り専用・ソート・フィルター中の拒否。初回は失敗時にもパレットが閉じると仮定した試験補助を使用、0件だけ直接入力して開いたままになることを確認。application の counted_insert_bounds / rows_are_inserted_above / a_read_only_table_refuses、X11 の counted_insert_shortcut / control_jumps_to_the_ends / vim_toggle_and_page、キー表示追加後 command_id::tests / key_guide::tests 6件成功。
+- 同 --target x86_64-pc-windows-gnu で application の counted_insert / rows_are_inserted_above と Win32 の control_keys_zoom / control_enter_fills / vim_toggle_and_page 成功。Windows 実画面と実際のIME変換中は未確認。cargo build --locked -p nene-ledger 後、Xvfb で4列CSVの1件目から Ctrl+Shift+Insert、F1 :right 2、Enter、Ctrl+S。保存した6列CSVの1件目と2件目の間に区切り5つだけの空行を確認。
+- 初回の clippy 指摘（フィールド可視性、must_use、プレビューと試験の複雑度）をアクセサ・関数分割等で解消。app / application / ui-x11 の cargo clippy --locked --all-targets --no-deps、変更Rustの rustfmt --edition 2024 --check --config skip_children=true、git diff --check 成功。

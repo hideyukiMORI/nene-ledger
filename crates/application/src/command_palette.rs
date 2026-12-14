@@ -540,37 +540,43 @@ impl CommandPalette {
         }
 
         if self.mode == PaletteMode::Commands {
-            self.preview.clear();
-            if let Some(prefix) = palette_search::query_prefix(&self.query) {
-                self.preview.push(alloc::format!("{prefix}  ↵"));
-            } else if self
-                .query
-                .strip_prefix(':')
-                .and_then(|s| s.chars().next())
-                .is_some_and(|c| c.is_ascii_digit() || ".$+-'".contains(c))
-            {
-                self.preview.push(String::from(
-                    "Vim   :5   :+2   :$      5G5|     Ctrl+G  5,5",
-                ));
-            } else if matches!(self.query.as_str(), ":h" | ":help" | ":help vim") {
-                self.preview.push(String::from(
-                    CommandId::VimHelp
-                        .name_in(crate::detail_pane::DetailPane::Closed, self.language),
-                ));
-            } else if self.query.starts_with(":%s")
-                || self.query.starts_with(":s/")
-                || self.query == ":vim"
-            {
-                self.preview.push(String::from(
-                    ":s/abc/def/g    :%s/abc/def/gi    :vim  Ctrl+Shift+Space",
-                ));
-            } else if self.query.starts_with(":hide") || self.query.starts_with(":show") {
-                self.preview
-                    .push(String::from(":hide   :hide 2-4   :show 8   :show all  ↵"));
-            } else if self.querying() {
-                self.preview
-                    .push(String::from(":sort 2 num desc; filter 1 text = Tokyo  ↵"));
-            }
+            self.reset_command_preview();
+        }
+    }
+
+    fn reset_command_preview(&mut self) {
+        self.preview.clear();
+        if let Some(prefix) = palette_search::query_prefix(&self.query) {
+            self.preview.push(alloc::format!("{prefix}  ↵"));
+        } else if self
+            .query
+            .strip_prefix(':')
+            .and_then(|s| s.chars().next())
+            .is_some_and(|c| c.is_ascii_digit() || ".$+-'".contains(c))
+        {
+            self.preview.push(String::from(
+                "Vim   :5   :+2   :$      5G5|     Ctrl+G  5,5",
+            ));
+        } else if matches!(self.query.as_str(), ":h" | ":help" | ":help vim") {
+            self.preview.push(String::from(
+                CommandId::VimHelp.name_in(crate::detail_pane::DetailPane::Closed, self.language),
+            ));
+        } else if self.query.starts_with(":%s")
+            || self.query.starts_with(":s/")
+            || self.query == ":vim"
+        {
+            self.preview.push(String::from(
+                ":s/abc/def/g    :%s/abc/def/gi    :vim  Ctrl+Shift+Space",
+            ));
+        } else if crate::insert_count::parse(&self.query).is_some() {
+            self.preview
+                .push(String::from(crate::insert_count::EXAMPLES));
+        } else if self.query.starts_with(":hide") || self.query.starts_with(":show") {
+            self.preview
+                .push(String::from(":hide   :hide 2-4   :show 8   :show all  ↵"));
+        } else if self.querying() {
+            self.preview
+                .push(String::from(":sort 2 num desc; filter 1 text = Tokyo  ↵"));
         }
     }
 

@@ -4434,9 +4434,11 @@ impl Document {
             self.notice = Some(Notice::Columns(ColumnsNotice::Reordered));
             return DocumentEffect::Stay;
         };
-        let at = match place {
-            ColumnPlace::Left => first,
-            ColumnPlace::Right => last.saturating_add(1),
+        let (at, count) = match place {
+            ColumnPlace::Left => (first, count),
+            ColumnPlace::Right => (last.saturating_add(1), count),
+            ColumnPlace::LeftCount(n) => (first, n.get()),
+            ColumnPlace::RightCount(n) => (last.saturating_add(1), n.get()),
         };
         let change = self.add_columns(at, count);
         self.history.record_columns(change);
@@ -4529,6 +4531,8 @@ impl Document {
         let (body, count) = match place {
             RowPlace::Above => (top, count),
             RowPlace::Below => (bottom.saturating_add(1), count),
+            RowPlace::AboveCount(n) => (top, n.get()),
+            RowPlace::BelowCount(n) => (bottom.saturating_add(1), n.get()),
             RowPlace::End => {
                 let Some(records) = self.records() else {
                     self.notice = Some(Notice::Rows(RowsNotice::AwaitIndex));

@@ -1031,6 +1031,7 @@ impl CommandId {
             Self::SelectAll => Some("Ctrl+A"),
             Self::SelectRows => Some("Shift+Space"),
             Self::SelectColumns => Some("Ctrl+Space"),
+            Self::InsertRowsBelow => Some("Ctrl+Shift+Insert"),
             Self::ToggleDetail => Some("Ctrl+Shift+U"),
             Self::ZoomReset => Some("Ctrl+0"),
             Self::MoveColumnsLeft => Some("Ctrl+Shift+PageUp"),
@@ -1058,7 +1059,6 @@ impl CommandId {
             | Self::EncodingIssues
             | Self::Problems
             | Self::ShowAbout
-            | Self::InsertRowsBelow
             | Self::AppendRow
             | Self::DuplicateRows
             | Self::DuplicateColumns
