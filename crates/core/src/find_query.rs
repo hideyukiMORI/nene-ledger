@@ -232,8 +232,7 @@ impl FindQuery {
             let Some(regex) = &self.regex else {
                 return Vec::new();
             };
-            if self.options.match_case() && self.options.match_width() && self.options.match_kana()
-            {
+            if cell.is_ascii() || regex_keeps_input(self.options) {
                 return regex
                     .find_iter(cell)
                     .filter(|found| !found.is_empty())
@@ -672,6 +671,23 @@ fn original_range(origins: &[(usize, Range<usize>)], span: Range<usize>) -> Opti
     Some(first.start..last.end)
 }
 
+/// 全ての区別が有効なら、非 ASCII のセルも元のまま照らせる。
+const fn regex_keeps_input(options: FindOptions) -> bool {
+    options.match_case() && options.match_width() && options.match_kana()
+}
+
+/// ASCII は検索と同じく元の字を正規表現に渡す。式中の大小の指定と元の位置を保つ。
+fn regex_copy<F: FnMut() -> bool>(
+    cell: &str,
+    options: FindOptions,
+    stopped: &mut F,
+) -> ControlFlow<(), Option<(String, crate::find_folding::FindOrigins)>> {
+    if regex_keeps_input(options) || ascii_checked(cell, stopped)? {
+        return ControlFlow::Continue(None);
+    }
+    ControlFlow::Continue(Some(fold_with_origins_checked(cell, options, stopped)?))
+}
+
 /// 正規表現の当たった所を `replacement` に置き換えた値。`$1`・`${name}` は当たった組の**元の字**で埋める（揃えない・
 /// KEEP-01）。長さ 0 の当たりと、前の当たりと元の字で重なる当たりは飛ばす。
 fn regex_replaced_checked<F: FnMut() -> bool>(
@@ -680,10 +696,15 @@ fn regex_replaced_checked<F: FnMut() -> bool>(
     (options, first_only): (FindOptions, bool),
     stopped: &mut F,
 ) -> ControlFlow<(), Option<String>> {
-    let (folded, origins) = fold_with_origins_checked(cell, options, stopped)?;
+    let copy = regex_copy(cell, options, stopped)?;
+    let input = copy.as_ref().map_or(cell, |(text, _)| text.as_str());
+    let to_original = |range| match &copy {
+        Some((_, origins)) => original_range(origins, range),
+        None => Some(range),
+    };
     let mut result = String::with_capacity(cell.len());
     let mut kept = 0_usize;
-    for captures in regex.captures_iter(folded.as_str()) {
+    for captures in regex.captures_iter(input) {
         check(stopped)?;
         let Some(found) = captures.get_match() else {
             continue;
@@ -691,7 +712,7 @@ fn regex_replaced_checked<F: FnMut() -> bool>(
         if found.is_empty() {
             continue;
         }
-        let Some(original) = original_range(&origins, found.range()) else {
+        let Some(original) = to_original(found.range()) else {
             continue;
         };
         if original.start < kept {
@@ -706,7 +727,7 @@ fn regex_replaced_checked<F: FnMut() -> bool>(
                 captures
                     .get_group(index)
                     .filter(|span| !span.is_empty())
-                    .and_then(|span| original_range(&origins, span.range()))
+                    .and_then(|span| to_original(span.range()))
             })
             .collect();
         interpolate::string(
@@ -1404,6 +1425,35 @@ mod tests {
         assert!(whole.matches("TOKYO") && !whole.matches("xtokyo"));
         // 長さ 0 の当たりは当たりにしない。
         assert!(!regex("a*").matches("bbb") && regex("a*").matches("baa"));
+    }
+
+    #[test]
+    fn ascii_regex_inline_case_agrees_for_matches_marks_and_captures() {
+        let query = regex(r"(?-i:(?P<key>ABC))");
+        assert!(query.matches("ABC abc ABC"));
+        assert_eq!(query.spans("ABC abc ABC"), [0..3, 8..11]);
+        assert_eq!(
+            query.replaced("ABC abc ABC", "<${key}>").as_deref(),
+            Some("<ABC> abc <ABC>")
+        );
+        let lower = regex(r"(?-i:abc)");
+        assert!(!lower.matches("ABC"));
+        assert!(lower.spans("ABC").is_empty());
+        assert_eq!(lower.replaced("ABC", "new"), None);
+    }
+
+    #[test]
+    fn long_ascii_regex_preserves_original_groups_and_offsets() {
+        let prefix = "x".repeat(1_048_576);
+        let cell = format!("{prefix}AbC-12");
+        let query = regex(r"([a-z]{3})-(\d+)$");
+        let spans = query.spans_up_to(&cell, 1);
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans.first(), Some(&(prefix.len()..cell.len())));
+        assert_eq!(
+            query.replaced(&cell, "$2:$1"),
+            Some(format!("{prefix}12:AbC"))
+        );
     }
 
     /// 置換の `$1`・`${name}` は当たった組の元の字（全角のまま）で埋める。
