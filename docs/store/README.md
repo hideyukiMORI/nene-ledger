@@ -310,3 +310,14 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 ## 2026-12-15 の GitHub 正式公開（GitHub Issue #1061）
 
 [1.3.0 の公開 ZIP](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.3.0) の SHA-256 は `566f489ea152b7f9e54c1c5d542065b0f495fabb6f5fe56745ca1a7011342d40`。上表は手元で作った候補。Store 提出用の MSIX は上表のまま。公開時点で Store の 1.3.0 は未提出。詳細は [gate-proofs 第325節](../quality/gate-proofs.md)。
+
+## 2026-12-15 の 1.3.0 WACK（GitHub Issue #1063）
+
+更新候補の MSIX（1.3.99.0 x64、SHA-256 `32bab1215960b928120eb13a73b656efd8e577778f2af4d5698b3813ab833135`）を検査。**総合 WARNING**。24 項目中 22 項目が PASS。1.1.0 と同じ 2 件が残った。
+
+| 検査 | 判定 | 内容 |
+| --- | --- | --- |
+| DPIAwarenessValidation（必須） | WARNING | exe を処理できず、DPI 非対応と判定。起動時に設定する Per-Monitor V2 と、検査が見る宣言については 2026-12-08 の記録を参照。 |
+| ブロック済みの実行可能ファイル（任意） | FAIL | CreateProcessW と cmd.exe への参照を検出。 |
+
+同一 Identity の Store 版を残したままパッケージファイルを指定して検査できた。開発登録下での起動と署名済み更新の検証は別に残る。Store 未提出。過去の認定結果は今回の合格を保証しない。[gate-proofs 第326節](../quality/gate-proofs.md) に検証記録を残した。
