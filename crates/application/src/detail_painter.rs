@@ -236,11 +236,7 @@ impl DetailPainter {
         };
         let (total, first) = (shown.total(), shown.first());
         let (lines, note) = shown.into_lines();
-        let left = self
-            .pane
-            .origin()
-            .x()
-            .saturating_add(self.metrics.px(TEXT_LEFT));
+        let (left, _) = body_origin(self.pane, self.metrics);
         let line = ClientBands::body_line(self.metrics);
         if let Some((caret, value)) = editing {
             self.marks(
@@ -266,8 +262,13 @@ impl DetailPainter {
             );
         }
         if let Some((caret, value)) = editing {
-            let place = place_in_pixels(&self.advances, (value, columns), caret.cursor());
-            self.caret_bar((left, top, line), place, first);
+            let cursor_rect = caret_rect(
+                (self.pane, self.metrics, &self.advances),
+                value,
+                caret.cursor(),
+                first,
+            );
+            self.fill(cursor_rect, self.palette.cursor());
         }
         if total > limit {
             self.scrollbar(top, line.saturating_mul(room), (first, limit, total));
@@ -351,23 +352,6 @@ impl DetailPainter {
                 color,
             );
         }
-    }
-
-    /// 直している間のカーソルの棒（本文の左上 `left`・`top`・1 行の高さ `line`、折り返した `row` 行目の左から `x` 画素、
-    /// 見せている最初の行 `first`・GitHub Issue #458・#462）。
-    fn caret_bar(
-        &mut self,
-        (left, top, line): (u32, u32, u32),
-        (row, x): (usize, u32),
-        first: usize,
-    ) {
-        let visible_row = u32::try_from(row.saturating_sub(first)).unwrap_or(u32::MAX);
-        let caret_top = top.saturating_add(line.saturating_mul(visible_row));
-        let caret_left = left.saturating_add(x);
-        self.fill(
-            area(caret_left, caret_top, self.metrics.px(CARET), line),
-            self.palette.cursor(),
-        );
     }
 
     /// 本文の右の細いスクロールバー（高さ `height` の所に、全部 `total` 行のうち `first` 行目から `shown` 行を見せている）。
@@ -591,6 +575,45 @@ fn pane_hit(
         char_at(value, columns, place, advance)
     };
     (index, first)
+}
+
+/// 変換候補と描画で同じ折り返し・スクロール・送り幅を使う。
+pub(crate) fn pane_ime_rect(
+    geometry: (PixelRect, GlyphMetrics, &CharAdvances),
+    value: &str,
+    cursor: usize,
+    scroll: usize,
+) -> Option<PixelRect> {
+    let (pane, metrics, _) = geometry;
+    let limit = usize::try_from(ClientBands::body_lines(pane.size().height(), metrics)).ok()?;
+    if limit == 0 {
+        return None;
+    }
+    let first = editing_first(
+        value,
+        text_columns(pane, metrics),
+        limit,
+        (scroll, Some(cursor)),
+    );
+    Some(caret_rect(geometry, value, cursor, first))
+}
+
+fn caret_rect(
+    (pane, metrics, advances): (PixelRect, GlyphMetrics, &CharAdvances),
+    value: &str,
+    cursor: usize,
+    first: usize,
+) -> PixelRect {
+    let (left, top) = body_origin(pane, metrics);
+    let (row, x) = place_in_pixels(advances, (value, text_columns(pane, metrics)), cursor);
+    let visible_row = u32::try_from(row.saturating_sub(first)).unwrap_or(u32::MAX);
+    let line = ClientBands::body_line(metrics);
+    area(
+        left.saturating_add(x),
+        top.saturating_add(line.saturating_mul(visible_row)),
+        metrics.px(CARET),
+        line,
+    )
 }
 
 /// `value` を幅 `columns` で折り返したときの、`index` 字目の前の位置：折り返した何行目かと、その行の左からの画素

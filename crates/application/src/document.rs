@@ -3881,7 +3881,7 @@ impl Document {
         }
     }
 
-    /// 編集中のセルの、窓の中の矩形（IME の候補の窓を置く所）。編集していないか、セルが見えていなければ `None`。
+    /// 編集中のセルか詳細ペインのカーソルの矩形（IME の候補の窓を置く所）。入力先が見えなければ `None`。
     #[must_use]
     pub fn composition_area(&self, window: WindowView) -> Option<PixelRect> {
         self.editor.as_ref()?;
@@ -3893,6 +3893,24 @@ impl Document {
     /// （X11 の XIM・GitHub Issue #749）。
     #[must_use]
     pub fn typing_area(&self, window: WindowView) -> Option<PixelRect> {
+        if let Some(editor) = self
+            .editor
+            .as_ref()
+            .filter(|editor| editor.surface() == EditSurface::Pane)
+        {
+            let metrics = window.content_metrics();
+            let (value, caret) = editor.field().display();
+            return crate::detail_painter::pane_ime_rect(
+                (
+                    self.pane_rect(window)?,
+                    metrics,
+                    &self.advances_for(metrics),
+                ),
+                &value,
+                caret.cursor(),
+                self.detail_offset(),
+            );
+        }
         let layout = self.layout(self.first_column, window.content_metrics());
         let cell = if let Some((index, display)) = self.renaming() {
             layout.cell_rect(index, display)?
@@ -5503,6 +5521,12 @@ impl Document {
             .editor
             .as_ref()
             .filter(|editor| editor.content() == EditContent::Cell)?;
+        // ペインで変換中の文字と下線は、入力中のペインだけに出す。
+        if editor.surface() == EditSurface::Pane && editor.field().preedit().is_some() {
+            return Some(
+                EditingCell::new(single_line(editor.field().text()), 0, None).without_caret(),
+            );
+        }
         let (text, caret) = editor.field().display();
         // 描く文字列（改行は印 1 字に直してある）の中の、字の番目。
         let columns = |index: usize| {
@@ -8713,7 +8737,7 @@ impl Document {
     fn detail_content(&self) -> DetailContent<'_> {
         let cursor = self.selection.cursor();
         if let Some(editor) = self.editor.as_ref().filter(|_| self.renaming().is_none()) {
-            // 編集中は欄の確定した字（確定前の文字列はセルの中だけに出す）。見出しの名前を直している間は、カーソルの
+            // 編集中は欄の確定した字（確定前の文字列は入力中の側にだけ出す）。見出しの名前を直している間は、カーソルの
             // セルのまま。
             return DetailContent::Value(editor.field().text());
         }
@@ -12471,6 +12495,8 @@ mod tests {
         assert!(underlines(&document).is_empty());
         document.compose(Some(Preedit::new("かな", 2)));
         let lines = underlines(&document);
+        assert_eq!(document.editing_cell().unwrap().text(), "0012");
+        check_pane_ime(&document, window);
         assert_eq!(lines.len(), 1, "{lines:?}");
         let line = lines[0];
         assert!(line.origin().x().abs_diff(left) <= 1, "{line:?}");
@@ -12483,6 +12509,35 @@ mod tests {
         document.commit_text("かな");
         assert!(underlines(&document).is_empty());
         assert_eq!(document.editor().unwrap().field().text(), "かな0012");
+    }
+
+    fn check_pane_ime(document: &Document, window: WindowView) {
+        let pane = document.pane_rect(window).unwrap();
+        let anchor = document.composition_area(window).unwrap();
+        assert_eq!(document.typing_area(window), Some(anchor));
+        assert!(anchor.origin().y() > pane.origin().y());
+        assert!(anchor.origin().y() < pane.origin().y() + pane.size().height());
+        assert!(fills(&document.frame(window, palette()), palette().cursor()).contains(&anchor));
+    }
+
+    #[test]
+    fn pane_ime_follows_the_drawn_caret_across_wrap_scroll_and_f6() {
+        let window = view(400, 600, WindowPlacement::Normal);
+        let mut document = editable();
+        let switch = Intent::Detail(DetailKey::SwitchTyping);
+        let cell = document.typing_area(window).unwrap();
+        document.apply(switch, window);
+        document.set_detail_lines(3);
+        let text = "日本語".repeat(150);
+        document.commit_text(&text);
+        document.apply(Intent::BreakLine, window);
+        for cursor in [0_usize, 1, 2] {
+            document.compose(Some(Preedit::new("かな", cursor)));
+            check_pane_ime(&document, window);
+        }
+        document.compose(None);
+        document.apply(switch, window);
+        assert_eq!(document.composition_area(window), Some(cell));
     }
 
     /// 詳細ペインを押した所にカーソルの棒を置く。ペインの中で押し直しても確定しない（Esc で何も変わらない・
