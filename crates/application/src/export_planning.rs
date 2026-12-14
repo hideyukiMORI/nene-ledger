@@ -36,7 +36,7 @@ type RowTraits = (bool, bool);
 /// 読み取り失敗、長すぎる行、中止。
 pub fn visit_rows<L, D, V>(
     changes: TableChanges<'_>,
-    source: (&mut L, Dialect, D),
+    (lookup, source, decode): (&mut L, Dialect, D),
     mut visit: V,
 ) -> Result<(), SavePlanFailure<L::Failure>>
 where
@@ -44,13 +44,18 @@ where
     L: RecordLookup,
     D: Fn(&[u8]) -> String,
 {
-    each_optional_row(changes, source, CHUNK_RECORDS, |line, cells, _traits| {
-        if visit(line, &cells) {
-            Ok(())
-        } else {
-            Err(SavePlanFailure::Stopped)
-        }
-    })
+    each_optional_row(
+        changes,
+        (lookup, source, decode, CHUNK_RECORDS),
+        (&mut (), |()| false),
+        |(), line, cells, _traits| {
+            if visit(line, &cells) {
+                Ok(())
+            } else {
+                Err(SavePlanFailure::Stopped)
+            }
+        },
+    )
 }
 
 /// 原本に差分 `changes` を重ねた表の全部の行を、書き出しの形 `shape` で書き先 `sink` へ順に渡す。
@@ -77,22 +82,22 @@ where
     let mut terminate_last = false;
     each_row(
         changes,
-        (lookup, source, decode),
-        CHUNK_RECORDS,
-        |position, cells: &[String], (blank, ended): RowTraits| {
-            if sink.stopped() {
+        (lookup, source, decode, CHUNK_RECORDS),
+        (sink, PlanSink::stopped),
+        |output, position, cells: &[String], (blank, ended): RowTraits| {
+            if output.stopped() {
                 return Err(SavePlanFailure::Stopped);
             }
-            let written = written_row(cells, (position, blank), shape, &|| sink.stopped())
+            let written = written_row(cells, (position, blank), shape, &|| output.stopped())
                 .map_err(|failure| match failure {
                     CellWriteFailure::Stopped => SavePlanFailure::Stopped,
                     CellWriteFailure::NeedsQuoting => SavePlanFailure::Unsupported,
                 })?;
             if position > 0 {
-                sink.text(shape.line_break());
+                output.text(shape.line_break());
             }
             terminate_last = ended;
-            sink.text(&written);
+            output.text(&written);
             Ok(())
         },
     )?;
@@ -103,7 +108,7 @@ where
 }
 
 /// [`write_export`] が書く表のセルのうち、`unwritable` が問題文字を返す値のセルを数える（書き始める前の検査・SAVE-04）。
-/// `stopped` が真を返したら、行の境目でやめる（[`SavePlanFailure::Stopped`]）。
+/// `stopped` が真を返したら、原本の各セルの復号前や検査中にやめる（[`SavePlanFailure::Stopped`]）。
 ///
 /// # Errors
 ///
@@ -148,7 +153,7 @@ where
 fn inspect_chunked<L, D, U, R, P, V>(
     changes: TableChanges<'_>,
     (lookup, source, decode): (&mut L, Dialect, D),
-    (unwritable, roundtrip, stopped): (U, R, P),
+    (unwritable, roundtrip, mut stopped): (U, R, P),
     (chunk_records, mut visit): (usize, V),
 ) -> Result<ExportFindings, SavePlanFailure<L::Failure>>
 where
@@ -162,14 +167,14 @@ where
     let mut findings = ExportFindings::none();
     each_row(
         changes,
-        (lookup, source, decode),
-        chunk_records,
-        |position, cells: &[String], _traits: RowTraits| {
-            if stopped() {
+        (lookup, source, decode, chunk_records),
+        (&mut stopped, |check| check()),
+        |check, position, cells: &[String], _traits: RowTraits| {
+            if check() {
                 return Err(SavePlanFailure::Stopped);
             }
             for (column, cell) in cells.iter().enumerate() {
-                if stopped() {
+                if check() {
                     return Err(SavePlanFailure::Stopped);
                 }
                 let kind = if let Some(character) = unwritable(cell) {
@@ -221,39 +226,44 @@ fn written_row(
 }
 
 /// 原本に差分 `changes` を重ねた表の行を、頭から順に `take` へ渡す。
-fn each_row<L, D, T>(
+fn each_row<L, D, C: ?Sized, T>(
     changes: TableChanges<'_>,
-    (lookup, source, decode): (&mut L, Dialect, D),
-    chunk_records: usize,
+    (lookup, source, decode, chunk_records): (&mut L, Dialect, D, usize),
+    control: (&mut C, fn(&C) -> bool),
     mut take: T,
 ) -> Result<(), SavePlanFailure<L::Failure>>
 where
     L: RecordLookup,
     D: Fn(&[u8]) -> String,
-    T: FnMut(u64, &[String], RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
+    T: FnMut(&mut C, u64, &[String], RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
 {
     each_optional_row(
         changes,
-        (lookup, source, decode),
-        chunk_records,
-        |position, cells, traits| {
+        (lookup, source, decode, chunk_records),
+        control,
+        |context, position, cells, traits| {
             let filled: Vec<String> = cells.into_iter().map(Option::unwrap_or_default).collect();
-            take(position, &filled, traits)
+            take(context, position, &filled, traits)
         },
     )
 }
 
 /// 書き出し用に穴を埋める前の、欠損と空欄を区別した行。
-fn each_optional_row<L, D, T>(
+fn each_optional_row<L, D, C: ?Sized, T>(
     changes: TableChanges<'_>,
-    (lookup, source, decode): (&mut L, Dialect, D),
-    chunk_records: usize,
+    (lookup, source, decode, chunk_records): (&mut L, Dialect, D, usize),
+    (context, stopped): (&mut C, fn(&C) -> bool),
     take: T,
 ) -> Result<(), SavePlanFailure<L::Failure>>
 where
     L: RecordLookup,
     D: Fn(&[u8]) -> String,
-    T: FnMut(u64, Vec<Option<String>>, RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
+    T: FnMut(
+        &mut C,
+        u64,
+        Vec<Option<String>>,
+        RowTraits,
+    ) -> Result<(), SavePlanFailure<L::Failure>>,
 {
     let width = changes.shape().columns();
     let mut exporter = Exporter {
@@ -261,6 +271,8 @@ where
         source,
         decode,
         take,
+        context,
+        stopped,
         edits: changes.edits(),
         columns: RecordColumns::new(changes.columns(), width),
         position: 0,
@@ -276,22 +288,29 @@ where
 }
 
 /// 行を辿る途中の状態。`position` は、次に渡す行の位置。
-struct Exporter<'export, L, D, T> {
+struct Exporter<'export, L, D, C: ?Sized, T> {
     lookup: &'export mut L,
     source: Dialect,
     decode: D,
     take: T,
+    context: &'export mut C,
+    stopped: fn(&C) -> bool,
     edits: &'export CellEdits,
     columns: RecordColumns<'export>,
     position: u64,
     chunk_records: usize,
 }
 
-impl<L, D, T> Exporter<'_, L, D, T>
+impl<L, D, C: ?Sized, T> Exporter<'_, L, D, C, T>
 where
     L: RecordLookup,
     D: Fn(&[u8]) -> String,
-    T: FnMut(u64, Vec<Option<String>>, RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
+    T: FnMut(
+        &mut C,
+        u64,
+        Vec<Option<String>>,
+        RowTraits,
+    ) -> Result<(), SavePlanFailure<L::Failure>>,
 {
     /// 原本のレコード `first` から `count` 行（`None` は終わりまで）。
     fn source_run(
@@ -341,6 +360,9 @@ where
         let columns = self.columns.for_source(width);
         let mut cells: Vec<Option<String>> = Vec::with_capacity(columns.len());
         for &column in columns {
+            if (self.stopped)(self.context) {
+                return Err(SavePlanFailure::Stopped);
+            }
             let edit = if touched {
                 self.edits.get(row, column)
             } else {
@@ -386,7 +408,7 @@ where
         }
         let position = self.position;
         self.position = position.saturating_add(1);
-        (self.take)(position, cells, traits)
+        (self.take)(self.context, position, cells, traits)
     }
 }
 
@@ -441,6 +463,58 @@ mod tests {
         ) -> Result<Vec<LocatedRecord>, ()> {
             self.0.records(first, count.min(1))
         }
+    }
+
+    #[test]
+    fn export_and_inspection_stop_during_wide_row_decoding() {
+        use core::cell::Cell;
+
+        struct Stop<'a>(&'a Cell<usize>);
+        impl PlanSink for Stop<'_> {
+            fn copy(&mut self, _: u64, _: u64) {
+                panic!("unexpected copy");
+            }
+            fn text(&mut self, _: &str) {
+                panic!("unexpected partial row");
+            }
+            fn stopped(&self) -> bool {
+                self.0.get() > 0
+            }
+        }
+        let input = "x,".repeat(8191) + "x\n";
+        let dialect = Dialect::rfc4180();
+        let mut lookup = InMemory {
+            input: input.as_bytes(),
+            dialect,
+        };
+        let (rows, columns) = (RowOrder::whole(), ColumnOrder::whole());
+        let edits = CellEdits::empty();
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(1, LineEnding::Lf),
+        );
+        let calls = Cell::new(0_usize);
+        let counted = |bytes: &[u8]| {
+            calls.set(calls.get() + 1);
+            decode(bytes)
+        };
+        let mut sink = Stop(&calls);
+        let written = write_export(
+            changes,
+            (&mut lookup, dialect, counted),
+            shape(b',', QuotePolicy::All, LineEnding::CrLf),
+            &mut sink,
+        );
+        assert_eq!(written, Err(SavePlanFailure::Stopped));
+        let before_stop = calls.replace(0);
+        let inspected = count_cells(
+            changes,
+            (&mut lookup, dialect, counted),
+            (|_| None, |_| None, || sink.stopped()),
+        );
+        assert_eq!(inspected, Err(SavePlanFailure::Stopped));
+        assert_eq!((before_stop, calls.get()), (1, 1));
     }
 
     #[test]
