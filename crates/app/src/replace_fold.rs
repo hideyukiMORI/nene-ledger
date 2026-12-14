@@ -21,7 +21,7 @@ use nene_ledger_scan::split_fold::SplitFold;
 use nene_ledger_scan::window_record::WindowRecord;
 
 /// 原本のレコードを順に照らし、当たったセルを置き換える書き換え（と、そのセルのファイルの値）を集める。見出しのレコードと、
-/// 並びから消したレコードは照らさない（検索と同じ）。1 MiB で切り詰めたレコードは値の全体が見えないので照らさずに数える。
+/// 並びから消したレコードは照らさない（検索と同じ）。選択範囲内で 1 MiB で切り詰めたレコードは値の全体が見えないので照らさずに数える。
 /// 上限 `limit` を越えたら集めるのをやめる。数は並列の部分の間で分け合う（`found`・どれかの部分で全体が上限を越えれば
 /// 全部の部分がやめる。全体が上限を越えたときだけやめるので、答えは分け方に依らない・QLT-008）。足した行は application が
 /// 数える（原本に無い）。
@@ -107,7 +107,9 @@ impl RecordFold for ReplaceFold {
             return ControlFlow::Continue(());
         }
         if record.is_truncated() {
-            self.skipped = self.skipped.saturating_add(1);
+            if self.scope.covers_row(row) {
+                self.skipped = self.skipped.saturating_add(1);
+            }
             return ControlFlow::Continue(());
         }
         if self.format.encoding().keeps_ascii()
@@ -233,6 +235,41 @@ mod tests {
             .result();
         assert!(answers.iter().all(|answer| *answer == split), "{answers:?}");
         split
+    }
+
+    #[test]
+    fn skipped_long_rows_only_count_inside_the_selected_rectangle() {
+        use nene_ledger_core::dialect::Dialect;
+        use nene_ledger_core::text_encoding::TextEncoding;
+        use nene_ledger_scan::window_record::RECORD_READ_LIMIT;
+
+        let long = "x".repeat(RECORD_READ_LIMIT.get() + 1);
+        let source = Source::from_bytes(format!("x\n{long}\n{long}\nx").as_bytes());
+        let format = TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180());
+        let from = IndexedSource::new(source, SparseIndex::empty(), format);
+        let mut rows = RowOrder::whole();
+        let removed = rows.remove(1, 1);
+        rows.restore(3, removed);
+        // 表示は 0,2,3,1。先頭3行を選んだとき、長い原本行1は対象外、2は対象内。
+        for (count, expected) in [(4_u64, 2_u64), (3, 1)] {
+            let scope = FindScope::new(
+                FindQuery::new("x", FindOptions::standard()),
+                vec![ColumnId::Source(0)],
+                CellEdits::empty(),
+            )
+            .rows(Some(rows.slice(0, count)));
+            let mut fold =
+                ReplaceFold::new((scope, String::from("y")), (format, None), rows.clone(), 10);
+            let flow = fold_range(&from, RecordRange::new(0, 4).chunks(2), &mut fold, |_| {
+                ControlFlow::Continue(())
+            });
+            assert_eq!(flow.unwrap(), ControlFlow::Continue(()));
+            let ((changes, skipped), too_many) = fold.result();
+            assert!(!too_many);
+            let ids: Vec<_> = changes.iter().map(|(cell, _)| cell.row()).collect();
+            assert_eq!(ids, [RowId::Source(0), RowId::Source(3)]);
+            assert_eq!(skipped, expected);
+        }
     }
 
     #[test]

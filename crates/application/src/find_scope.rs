@@ -82,7 +82,8 @@ impl FindScope {
     }
 
     /// 行 `row` を照らすか。
-    fn covers_row(&self, row: RowId) -> bool {
+    #[must_use]
+    pub fn covers_row(&self, row: RowId) -> bool {
         if self.has_projection() {
             return self.projected_line(row).is_some();
         }
