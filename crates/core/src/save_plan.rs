@@ -27,9 +27,12 @@ impl SavePlan {
         &self.steps
     }
 
-    /// 歩を順に書き先 `sink` に渡す。
+    /// 歩を順に書き先 `sink` に渡す。書き先が停止したら残りは渡さない。
     pub fn replay<S: PlanSink + ?Sized>(&self, sink: &mut S) {
         for step in &self.steps {
+            if sink.stopped() {
+                break;
+            }
             match step {
                 SaveStep::Copy { offset, length } => sink.copy(*offset, *length),
                 SaveStep::Text(text) => sink.text(text),
@@ -72,6 +75,32 @@ impl PlanSink for SavePlan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replay_stops_when_the_sink_refuses_more_steps() {
+        struct Sink(usize);
+        impl PlanSink for Sink {
+            fn copy(&mut self, _offset: u64, _length: u64) {
+                self.0 += 1;
+            }
+            fn text(&mut self, _text: &str) {
+                self.0 += 1;
+            }
+            fn stopped(&self) -> bool {
+                self.0 >= 1
+            }
+        }
+        let mut plan = SavePlan::empty();
+        for offset in 0_u64..4096_u64 {
+            plan.copy(offset, 1);
+            plan.text(",");
+        }
+        let mut sink = Sink(0);
+        plan.replay(&mut sink);
+        assert_eq!(sink.0, 1);
+        plan.replay(&mut sink);
+        assert_eq!(sink.0, 1);
+    }
 
     #[test]
     fn adjacent_copies_and_texts_are_merged_and_empty_steps_dropped() {

@@ -54,8 +54,8 @@ impl SaveJob {
         S: SourceBytes<Failure = ErrorKind> + Send + 'static,
         R: Replacing<Location = Path> + Send + 'static,
     {
-        let prepare = move |_: &dyn Fn() -> bool| {
-            encodable(&plan, encoding)?;
+        let prepare = move |stopped: &dyn Fn() -> bool| {
+            encodable(&plan, encoding, stopped)?;
             Ok(move |sink: &mut dyn PlanSink, _: &dyn Fn() -> bool| {
                 plan.replay(sink);
                 Ok(CellEdits::empty())
@@ -258,6 +258,26 @@ fn join(worker: JoinHandle<Outcome>) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plan_inspection_stops_during_a_long_text_or_a_sequence_of_copies() {
+        let mut text = SavePlan::empty();
+        text.text(&"東".repeat(8192));
+        text.text("😀");
+        let mut copies = SavePlan::empty();
+        for offset in [9, 7, 5, 3, 1] {
+            copies.copy(offset, 1);
+        }
+        for plan in [text, copies] {
+            let calls = core::cell::Cell::new(0_usize);
+            let result = encodable(&plan, TextEncoding::ShiftJis, &|| {
+                calls.set(calls.get() + 1);
+                calls.get() >= 3
+            });
+            assert_eq!(result, Err(SaveFailure::Cancelled));
+            assert_eq!(calls.get(), 3);
+        }
+    }
 
     fn finished_job(outcome: Outcome) -> SaveJob {
         let worker = std::thread::spawn(move || outcome);
