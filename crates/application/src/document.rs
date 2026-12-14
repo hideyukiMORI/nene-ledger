@@ -118,6 +118,7 @@ use crate::selection_mode::SelectionMode;
 use crate::selection_stats::SelectionStats;
 use crate::selection_totals::SelectionTotals;
 use crate::sheet_notice::SheetNotice;
+use crate::sheet_plan::SheetPlan;
 use crate::status_line::{
     cursor_status, format_status, formula_counts, formula_status, group_digits, notice_status,
     ragged_totals, reading_index_status, skipped_note, totals_status, width_status,
@@ -4649,7 +4650,17 @@ impl Document {
         if let Notice::Columns(ColumnsNotice::Reformula(tally)) = notice {
             return formula_status(self.language, (tally, true), self.formula.last());
         }
-        notice_status(self.language, notice)
+        let message = notice_status(self.language, notice);
+        if matches!(
+            notice,
+            Notice::Columns(ColumnsNotice::Sheet(
+                SheetNotice::Formula(..) | SheetNotice::Cycle(_)
+            ))
+        ) && !self.formula.reference().is_empty()
+        {
+            return format!("{message} [{}]", self.formula.reference());
+        }
+        message
     }
 
     /// 式で列を作る段を開くときの、書く先と、欄に初めから入れる式（ADR 0046 の補足）。式で作った列（1 列）にカーソルが
@@ -5060,7 +5071,7 @@ impl Document {
         )
     }
 
-    /// 式で作った列の名前と式を、式のファイルの形にする（式を作った順・ADR 0046 の補足 3）。後の式が前の式の列を読めるよう、
+    /// 式で作った列の名前と式を、式のファイルの形にする（式を作った順・ADR 0046 の補足 3）。計算の順とは別に、
     /// 表の列の順ではなく作った順に並べる。消した列と、取り消して無くなった列は入らない。見出しの無い列は `計算1` のような名前で書く。式の数も返す。式で作った列が無ければ、知らせて `None`。
     pub fn formula_sheet(&mut self) -> Option<(usize, String)> {
         let positions = self
@@ -5100,8 +5111,8 @@ impl Document {
         self.duplicate_columns_request()
     }
 
-    /// 式のファイルの中身 `sheet` の式を上から順に評価し、表の右の端に、式の数だけ列を足す（ADR 0046 の補足 3）。後の式は、
-    /// 前の式で作った列を名前で読める。「名前 = 式」の形でない行・既にある名前・読めない式が 1 つでもあれば、行の番号を
+    /// 式のファイルの中身 `sheet` の式を参照先から評価し、表の右の端に、式の数だけ列を足す（ADR 0046 の補足 3）。後の式は、
+    /// ファイルの前後にある式の列を参照できる。「名前 = 式」の形でない行・既にある名前・読めない式が 1 つでもあれば、行の番号を
     /// 知らせて何も足さない。足した列と書き込みは 1 手の束（Ctrl+Z 1 回で戻る）。元の列には触らない。
     pub fn formula_sheet_columns(
         &mut self,
@@ -5111,7 +5122,8 @@ impl Document {
     ) -> DocumentEffect {
         let plans = match self.sheet_plans(sheet) {
             Ok(plans) => plans,
-            Err(notice) => {
+            Err((notice, reference)) => {
+                self.formula.set_reference(reference);
                 self.notice = Some(Notice::Columns(ColumnsNotice::Sheet(notice)));
                 return DocumentEffect::Stay;
             }
@@ -5126,7 +5138,7 @@ impl Document {
             .collect();
         let at = self.widths.columns().len();
         self.write_new_columns((at, plans.len()), first_line, &written);
-        for ((_, body, _), column) in plans.iter().zip(at..) {
+        for ((_, body), column) in plans.columns().zip(at..) {
             self.formula.note_created(self.column_id(column), body);
         }
         let read = SheetNotice::Read(plans.len());
@@ -5134,34 +5146,15 @@ impl Document {
         self.after_columns_changed(at, window)
     }
 
-    /// 式のファイルの中身 `sheet` を、名前・式の字・読んだ式の組に読む。後の式は、前の行の名前を列として読める。読めなければ、
-    /// 最初に当たった行の知らせ。
-    fn sheet_plans(&self, sheet: &str) -> Result<Vec<(String, String, Formula)>, SheetNotice> {
-        let entries = formula_sheet::parse(sheet).map_err(SheetNotice::Form)?;
-        if entries.is_empty() {
-            return Err(SheetNotice::Empty);
-        }
-        let mut headers = self.formula_headers();
-        let mut names: BTreeSet<String> = headers.iter().cloned().collect();
-        let mut plans = Vec::with_capacity(entries.len());
-        for (line, name, body) in entries {
-            if !names.insert(name.clone()) {
-                return Err(SheetNotice::Name(line));
-            }
-            let formula = Formula::parse(&body, &headers)
-                .map_err(|error| SheetNotice::Formula(line, error.fault()))?;
-            let kept = formula_sheet::name_references(&body, &headers);
-            headers.push(name.clone());
-            plans.push((name, kept, formula));
-        }
-        Ok(plans)
+    /// 全行の処理前に参照を解決し、循環を検出する。
+    fn sheet_plans(&self, sheet: &str) -> Result<SheetPlan, (SheetNotice, String)> {
+        SheetPlan::parse(sheet, self.formula_headers())
     }
 
-    /// 行の並びの位置 `line` の行（原本の順のセル `cells`）の、式のファイルで足す列に書く値（式の順）。見出しの最初の行は
-    /// 名前、見出しの残りの行と前書きには書かない。ほかの行は式の結果（空になる行は書かない）で、後の式は前の結果を読む。
+    /// 評価した値はファイルでの列位置に置く。見出し・前書きは通常の式の列と同じ。
     fn sheet_cells(
         &self,
-        plans: &[(String, String, Formula)],
+        plans: &SheetPlan,
         (line, cells): (u64, &CellRow),
     ) -> Vec<Option<String>> {
         if self
@@ -5169,24 +5162,26 @@ impl Document {
             .is_some_and(|header| header.first() == line)
         {
             return plans
-                .iter()
-                .map(|(name, _, _)| Some(name.clone()))
+                .columns()
+                .map(|(name, _)| Some(String::from(name)))
                 .collect();
         }
         if !self.formula_body(line) {
-            return plans.iter().map(|_| None).collect();
+            return vec![None; plans.len()];
         }
         let width = self.widths.columns().len();
         let row = self.shown_row(line).unwrap_or(RowId::Source(line));
-        let mut made: Vec<Option<String>> = Vec::with_capacity(plans.len());
-        for (_, _, formula) in plans {
+        let mut made: Vec<Option<String>> = vec![None; plans.len()];
+        for (target, formula) in plans.evaluation() {
             let outcome = formula.evaluate_with(&|column| {
                 column.checked_sub(width).map_or_else(
                     || Some(self.formula_input(row, column, cells)),
                     |index| made.get(index).and_then(Option::as_deref),
                 )
             });
-            made.push(outcome.into_text());
+            if let Some(slot) = made.get_mut(target) {
+                *slot = outcome.into_text();
+            }
         }
         made
     }
@@ -15066,7 +15061,7 @@ mod tests {
         assert_eq!(written_in(&other, 3, 2), [Some("計"), Some("20")]);
     }
 
-    /// 式で作った列の名前と式を、表の列の順に式のファイルの形で出せる。別の表でそれを読み込むと、右の端に同じ列ができ、
+    /// 式で作った列の名前と式を、作った順に式のファイルの形で出せる。別の表でそれを読み込むと、右の端に同じ列ができ、
     /// 後の式は前の式の列を読む。Ctrl+Z 1 回で全部戻る（ADR 0046 の補足 3）。
     #[test]
     fn formulas_are_written_out_and_read_back_into_another_table() {
@@ -15107,11 +15102,57 @@ mod tests {
         assert_eq!(other.widths.columns().len(), 4);
     }
 
+    #[test]
+    fn sheet_dependencies_preserve_column_numbers_and_ignore_quoted_references() {
+        let (mut document, rows) = sales();
+        let sheet = "計 = [#6]+[@数]+[#3]\n額 = [数]*2\n数 = 4\n[#3] = 99\n記号 = \"[記号]\"";
+        document.formula_sheet_columns(0, (&rows, &[]), sheet);
+        assert_eq!(written_in(&document, 4, 2), [Some("計"), Some("15")]);
+        assert_eq!(written_in(&document, 5, 2), [Some("額"), Some("8")]);
+        assert_eq!(written_in(&document, 8, 2), [Some("記号"), Some("[記号]")]);
+        let (_, saved) = document.formula_sheet().unwrap();
+        let (mut other, source) = sales();
+        other.formula_sheet_columns(0, (&source, &[]), &saved);
+        assert_eq!(written_in(&other, 4, 2), [Some("計"), Some("15")]);
+    }
+
+    #[test]
+    fn rewritten_dependency_round_trips_in_file_order() {
+        let (mut document, rows) = sales();
+        let input = "金額 = [単価]*[数量]\n税 = [金額]*0.1\n税込 = [金額]+[税]";
+        document.formula_sheet_columns(0, (&rows, &[]), input);
+        assert_eq!(document.column_name(4).as_deref(), Some("金額"));
+        document.formula_rewrite(0, (&rows, &[]), "[単価]*[数量]*0.9");
+        let (_, sheet) = document.formula_sheet().unwrap();
+        assert!(sheet.ends_with("金額 = [単価]*[数量]*0.9\n"), "{sheet}");
+        let (mut other, source) = sales();
+        other.formula_sheet_columns(0, (&source, &[]), &sheet);
+        assert_eq!(other.widths.columns().len(), 7);
+        assert_eq!(written_in(&other, 4, 2), [Some("税"), Some("324")]);
+        assert_eq!(written_in(&other, 5, 2), [Some("税込"), Some("3564")]);
+        assert_eq!(written_in(&other, 6, 2), [Some("金額"), Some("3240")]);
+        assert_eq!(other.formula_sheet(), Some((3, sheet)));
+        other.apply(Intent::Undo, normal());
+        assert_eq!(other.widths.columns().len(), 4);
+    }
+
     /// 式のファイルに読めない行が 1 つでもあれば、行の番号と理由を知らせて、列を 1 つも足さない（ADR 0046 の補足 3）。
     #[test]
     fn an_unreadable_formula_file_adds_nothing_and_names_the_line() {
         let cases = [
             ("# 注だけ\n", "式のファイルに式がありません"),
+            (
+                "# 注\n\nA = [A]",
+                "式のファイルの 3 行目で参照が循環しています [A]",
+            ),
+            (
+                "利用 = [A]\nA = [B]\nB = [A]",
+                "式のファイルの 2 行目で参照が循環しています [A]",
+            ),
+            (
+                "A = [#6]\nB = [#5]",
+                "式のファイルの 1 行目で参照が循環しています [A]",
+            ),
             (
                 "a = 1\nbad\n",
                 "式のファイルの 2 行目を読めません（「名前 = 式」の形にしてください）",
@@ -15126,7 +15167,7 @@ mod tests {
             ),
             (
                 "a = 1\n\nb = [無い]\n",
-                "式のファイルの 3 行目の式を読めません: その名前の列がありません（[#3] のように番号でも指せます）",
+                "式のファイルの 3 行目の式を読めません: その名前の列がありません（[#3] のように番号でも指せます） [無い]",
             ),
         ];
         for (sheet, notice) in cases {

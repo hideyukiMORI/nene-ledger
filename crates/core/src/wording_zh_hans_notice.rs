@@ -336,6 +336,7 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
         NoticeSheetWord::Form => "无法读取公式文件的第 {0} 行（请写成“名称 = 公式”）",
         NoticeSheetWord::Name => "公式文件第 {0} 行：已有同名的列",
         NoticeSheetWord::Formula => "无法读取公式文件第 {0} 行的公式：{1}",
+        NoticeSheetWord::Cycle => "公式文件第 {0} 行存在循环引用",
         NoticeSheetWord::Read => "已从公式文件添加 {0} 列（Ctrl+Z 撤销）",
         NoticeSheetWord::Written => "已导出 {0} 个公式",
         NoticeSheetWord::Unwritable => "无法写入公式文件",

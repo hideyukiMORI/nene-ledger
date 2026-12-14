@@ -15,6 +15,8 @@ pub enum SheetNotice {
     Name(usize),
     /// 行（1 から数える）の式が、理由により読めない。
     Formula(usize, FormulaFault),
+    /// 循環参照に含まれる式の行番号。
+    Cycle(usize),
     /// 式のファイルから、右の端に列を足した（列の数）。
     Read(usize),
     /// 式を書き出した（式の数）。

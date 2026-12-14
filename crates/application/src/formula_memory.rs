@@ -12,13 +12,26 @@ use nene_ledger_core::column_order::ColumnOrder;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormulaMemory {
     made: Vec<(ColumnId, String)>,
+    reference: String,
 }
 
 impl FormulaMemory {
     /// 何も覚えていない。
     #[must_use]
     pub const fn empty() -> Self {
-        Self { made: Vec::new() }
+        Self {
+            made: Vec::new(),
+            reference: String::new(),
+        }
+    }
+
+    /// 式ファイルの診断に添える列名。通知は行番号だけを持つ。
+    pub(crate) fn set_reference(&mut self, reference: String) {
+        self.reference = reference;
+    }
+
+    pub(crate) fn reference(&self) -> &str {
+        &self.reference
     }
 
     /// 列 `column` に式 `text` の結果を書いたことを覚える（同じ列は新しい式で置き換える）。
@@ -74,7 +87,7 @@ impl FormulaMemory {
         self.made.last().map_or("", |(_, text)| text.as_str())
     }
 
-    /// 式で作った列と式（覚えた順・書き直した列は後ろへ回る。後の式が前の式の列を読める順）。
+    /// 式で作った列と式（覚えた順・書き直した列は後ろへ回る。計算順は読み込み時に決める）。
     pub fn made(&self) -> impl Iterator<Item = (ColumnId, &str)> {
         self.made
             .iter()

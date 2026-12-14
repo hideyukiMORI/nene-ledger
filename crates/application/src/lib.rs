@@ -206,6 +206,7 @@ pub mod found_cell;
 pub mod prepared_replacement;
 pub mod replacement_outcome;
 pub mod sheet_notice;
+mod sheet_plan;
 
 mod record_columns;
 

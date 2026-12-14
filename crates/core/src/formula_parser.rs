@@ -4,6 +4,7 @@
 //! 比べられない組）はここで済ませ、打った時点で断る。
 
 use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -30,6 +31,7 @@ type Parsed = Result<(FormulaExpr, FormulaKind), FormulaError>;
 pub struct FormulaParser<'a> {
     tokens: &'a [Spanned],
     headers: &'a [String],
+    added: Option<(&'a BTreeMap<String, usize>, usize)>,
     position: usize,
     depth: usize,
     end: usize,
@@ -108,7 +110,17 @@ impl<'a> FormulaParser<'a> {
         headers: &'a [String],
         end: usize,
     ) -> Result<(FormulaExpr, FormulaKind), FormulaError> {
+        Self::parse_with_columns(tokens, headers, end, None)
+    }
+
+    pub(crate) fn parse_with_columns(
+        tokens: &'a [Spanned],
+        headers: &'a [String],
+        end: usize,
+        added: Option<(&'a BTreeMap<String, usize>, usize)>,
+    ) -> Parsed {
         let mut parser = Self {
+            added,
             tokens,
             headers,
             position: 0,
@@ -362,23 +374,39 @@ impl<'a> FormulaParser<'a> {
     /// `[…]` の中身 `name` が指す列（0 始まり）。名前が先で、無ければ `@名前`（Excel のテーブルの書き方）と
     /// `#番号`（左から数えた番号）として読む。
     fn column(&self, name: &str) -> Result<usize, FormulaFault> {
-        if let Some(found) = self.column_named(name)? {
-            return Ok(found);
+        // 従来のファイルで既に解決できた [#2] や [@単価] を後続の同名列で隠さない。
+        let visible = self.added.map_or(self.headers.len(), |(_, before)| before);
+        if let Some(column) = self.resolve(name, visible)? {
+            return Ok(column);
         }
-        if let Some(found) = name.strip_prefix('@').map(|rest| self.column_named(rest)) {
-            return found?.ok_or(FormulaFault::UnknownColumn);
-        }
-        name.strip_prefix('#')
-            .and_then(|digits| digits.parse::<usize>().ok())
-            .and_then(|number| number.checked_sub(1))
-            .filter(|index| *index < self.headers.len())
+        let (added, _) = self.added.ok_or(FormulaFault::UnknownColumn)?;
+        self.resolve(name, self.headers.len().saturating_add(added.len()))?
             .ok_or(FormulaFault::UnknownColumn)
     }
 
+    fn resolve(&self, name: &str, limit: usize) -> Result<Option<usize>, FormulaFault> {
+        if let Some(found) = self.column_named(name, limit)? {
+            return Ok(Some(found));
+        }
+        if let Some(rest) = name.strip_prefix('@') {
+            return self.column_named(rest, limit);
+        }
+        Ok(name
+            .strip_prefix('#')
+            .and_then(|digits| digits.parse::<usize>().ok())
+            .and_then(|number| number.checked_sub(1))
+            .filter(|index| *index < limit))
+    }
+
     /// 名前がちょうど `name` の列。無ければ `None`、2 つ以上あれば誤り。空の名前は指せない。
-    fn column_named(&self, name: &str) -> Result<Option<usize>, FormulaFault> {
+    fn column_named(&self, name: &str, limit: usize) -> Result<Option<usize>, FormulaFault> {
         if name.is_empty() {
             return Ok(None);
+        }
+        if let Some((added, _)) = self.added
+            && let Some(&index) = added.get(name)
+        {
+            return Ok((index < limit).then_some(index));
         }
         let mut found = self
             .headers

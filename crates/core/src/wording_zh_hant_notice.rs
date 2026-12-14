@@ -342,6 +342,7 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
         NoticeSheetWord::Form => "無法讀取公式檔案的第 {0} 行（請寫成「名稱 = 公式」）",
         NoticeSheetWord::Name => "公式檔案第 {0} 行：已有同名的欄",
         NoticeSheetWord::Formula => "無法讀取公式檔案第 {0} 行的公式：{1}",
+        NoticeSheetWord::Cycle => "公式檔案第 {0} 行有循環參照",
         NoticeSheetWord::Read => "已從公式檔案新增 {0} 欄（Ctrl+Z 復原）",
         NoticeSheetWord::Written => "已匯出 {0} 個公式",
         NoticeSheetWord::Unwritable => "無法寫入公式檔案",

@@ -406,6 +406,7 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
         }
         NoticeSheetWord::Name => "수식 파일의 {0}번째 줄: 같은 이름의 열이 이미 있습니다",
         NoticeSheetWord::Formula => "수식 파일의 {0}번째 줄의 수식을 읽을 수 없습니다: {1}",
+        NoticeSheetWord::Cycle => "수식 파일의 {0}번째 줄에 순환 참조가 있습니다",
         NoticeSheetWord::Read => "수식 파일에서 {0}개 열을 추가했습니다(Ctrl+Z 로 되돌리기)",
         NoticeSheetWord::Written => "수식 {0}개를 내보냈습니다",
         NoticeSheetWord::Unwritable => "수식 파일에 쓸 수 없습니다",

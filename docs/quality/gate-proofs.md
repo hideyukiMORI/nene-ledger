@@ -3233,3 +3233,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - BOM 付き UTF-16LE の「品番,単価,数量」で `金額 = [単価]*[数量]` → 確定 → F1 から保存。見出し直後 CRLF、次の行末 LF、最終改行なし、品番 001/002 と計算結果 360/200 を含め期待値と全バイト一致。既存の機能試験は製品コードに変更がないため第245〜319節を再利用。git diff --check 成功。
 - 施主の実機確認・IME と表示倍率、パッケージ登録下での起動、WACK、署名済み更新は未確認。管理者権限がないことと同じ Identity の公開版が登録済みであることを確認。既存版は変更していない。タグ・公開・提出は未実施。
 - 最初の PR #1049 は版のピリオドを含むブランチ名で GIT-002 に失敗。ハイフン区切りのブランチで提出し直した。追加差分は本記録のみで、配布候補は同一。実機確認用の別ディレクトリに ZIP・MSIX・ハッシュ・変更点をコピーし、sha256sum -c で両方の一致を確認して ZIP を展開。
+
+## 321. 式ファイルの列順と計算順を分ける（2026-12-14・GitHub Issue #1051）
+
+- XFRM-17・FR-011/034・ADR 0046 補足4・QLT-008/012/013。修正前の cargo test --locked -j1 -p nene-ledger-application --lib rewritten_dependency -- --test-threads=1 で金額を直して出し直すと再読込後の列数が7のはずが4で失敗。全出力名と位置を先に集め、従来の参照先を優先して未解決なら後続列も探す。式の木から反復の深さ優先探索で計算順を一度作り、各行の値はファイルの列順で保持する。参照名を診断に添えて循環は6言語で通知。Clippy の初回指摘で初期化の行数超過と列字句の包括パターンを解消。
+- `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --no-fail-fast -- sheet_plan:: rewritten_dependency sheet_dependencies an_unreadable_formula_file formulas_are_written_out sheet_formulas formula_import sparse_sheet_on_wide wide_formula_sheet formula:: formula_sheet:: numbered_candidates every_word_has_a_text every_language_has_the_same_holes --test-threads=1` Linux 32件、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh sheet_plan:: rewritten_dependency sheet_dependencies an_unreadable_formula_file formulas_are_written_out sheet_formulas formula_import sparse_sheet_on_wide wide_formula_sheet formula:: formula_sheet:: numbered_candidates every_word_has_a_text every_language_has_the_same_holes` Windows 32件成功。再出力で税324・税込3564・金額3240、Undo、逆順8,193本、列番号・@・文字列中の参照、循環の手前の列を誤報しないこと、自己参照と不明列で追加なしを確認。対象 rustfmt --check、両クレート cargo clippy --locked -j1 --tests --no-deps、make conformance（757ファイル）、git diff --check 成功。
+- 列番号の意味は読み込み先の元の列順とファイル順に依存する。表の編集時の連動再計算はしない。スキーマ・抑制変更なし。第320節の候補には未収録。

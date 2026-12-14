@@ -430,6 +430,7 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
             "Line {0} of the formula file: a column with that name already exists"
         }
         NoticeSheetWord::Formula => "Cannot read the formula on line {0} of the formula file: {1}",
+        NoticeSheetWord::Cycle => "Circular reference on line {0} of the formula file",
         NoticeSheetWord::Read => "Columns added from the formula file: {0} (Ctrl+Z to undo)",
         NoticeSheetWord::Written => "Formulas exported: {0}",
         NoticeSheetWord::Unwritable => "Could not write the formula file",

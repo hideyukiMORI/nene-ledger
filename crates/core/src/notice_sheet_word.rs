@@ -13,6 +13,8 @@ pub enum NoticeSheetWord {
     Name,
     /// 行の式が読めない（{0} は行の番号・{1} は理由）。
     Formula,
+    /// 式の参照が循環している（{0} は行番号）。
+    Cycle,
     /// 式のファイルから列を足した（{0} は列の数）。
     Read,
     /// 式を書き出した（{0} は式の数）。
@@ -29,12 +31,13 @@ pub enum NoticeSheetWord {
 
 impl NoticeSheetWord {
     /// 全部の語。
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::NoFormulas,
         Self::Empty,
         Self::Form,
         Self::Name,
         Self::Formula,
+        Self::Cycle,
         Self::Read,
         Self::Written,
         Self::Unwritable,
