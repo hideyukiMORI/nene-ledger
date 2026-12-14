@@ -7,7 +7,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 /// 読む式のファイルの大きさの上限（バイト）。間違えて大きな表を選んでも、丸ごと読み込まない。
-pub const LIMIT: u64 = 1_048_576;
+pub const LIMIT: u64 = nene_ledger_core::formula_sheet::FILE_LIMIT;
 
 /// 道 `path` の式のファイルを、UTF-8 のテキストとして丸ごと読む。
 ///
@@ -19,7 +19,7 @@ pub fn read(path: &Path) -> io::Result<String> {
     fs::File::open(path)?
         .take(LIMIT.saturating_add(1))
         .read_to_string(&mut text)?;
-    if u64::try_from(text.len()).is_ok_and(|length| length <= LIMIT) {
+    if nene_ledger_core::formula_sheet::fits_file(&text) {
         Ok(text)
     } else {
         Err(io::Error::from(io::ErrorKind::InvalidData))
@@ -30,8 +30,11 @@ pub fn read(path: &Path) -> io::Result<String> {
 ///
 /// # Errors
 ///
-/// 書けない、リンク数を確認できない、または別名もある。
+/// 読み込み上限を超える、書けない、リンク数を確認できない、または別名もある。
 pub fn write(path: &Path, text: &str) -> io::Result<()> {
+    if !nene_ledger_core::formula_sheet::fits_file(text) {
+        return Err(io::Error::from(io::ErrorKind::FileTooLarge));
+    }
     // 開いている表の別名かもしれない。調べたハンドルでだけ切り詰めて書く。
     let mut file = fs::OpenOptions::new()
         .write(true)

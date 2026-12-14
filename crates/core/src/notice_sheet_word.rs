@@ -19,6 +19,8 @@ pub enum NoticeSheetWord {
     Written,
     /// 式のファイルに書けなかった。
     Unwritable,
+    /// 式のファイルが大きすぎて書き出せなかった。
+    TooLarge,
     /// 式のファイルを読めなかった（無い・大きすぎる・UTF-8 でない）。
     Unreadable,
     /// 書き出す先が、開いている表のファイルそのもの。
@@ -27,7 +29,7 @@ pub enum NoticeSheetWord {
 
 impl NoticeSheetWord {
     /// 全部の語。
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::NoFormulas,
         Self::Empty,
         Self::Form,
@@ -36,6 +38,7 @@ impl NoticeSheetWord {
         Self::Read,
         Self::Written,
         Self::Unwritable,
+        Self::TooLarge,
         Self::Unreadable,
         Self::Source,
     ];

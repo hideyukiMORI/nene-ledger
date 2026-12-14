@@ -21,6 +21,8 @@ pub enum SheetNotice {
     Written(usize),
     /// 式のファイルに書けなかった。
     Unwritable,
+    /// 式のファイルが大きすぎて書き出せなかった。
+    TooLarge,
     /// 式のファイルを読めなかった（無い・大きすぎる・UTF-8 でない）。
     Unreadable,
     /// 書き出す先が、開いている表のファイルそのもの（原本は保存の経路でしか書かない・ADR 0005）。

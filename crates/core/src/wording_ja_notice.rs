@@ -405,6 +405,7 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
         NoticeSheetWord::Read => "式のファイルから {0} 列を足しました（Ctrl+Z で戻す）",
         NoticeSheetWord::Written => "式を {0} 本書き出しました",
         NoticeSheetWord::Unwritable => "式のファイルに書けませんでした",
+        NoticeSheetWord::TooLarge => "式のファイルが大きすぎるため書き出せませんでした",
         NoticeSheetWord::Unreadable => {
             "式のファイルを読めませんでした（UTF-8 のテキスト・1 MB まで）"
         }

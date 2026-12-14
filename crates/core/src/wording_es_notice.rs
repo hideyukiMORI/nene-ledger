@@ -455,6 +455,7 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
         }
         NoticeSheetWord::Written => "Fórmulas exportadas: {0}",
         NoticeSheetWord::Unwritable => "No se pudo escribir el archivo de fórmulas",
+        NoticeSheetWord::TooLarge => "El archivo de fórmulas es demasiado grande para exportarlo",
         NoticeSheetWord::Unreadable => {
             "No se pudo leer el archivo de fórmulas (texto UTF-8, hasta 1 MB)"
         }

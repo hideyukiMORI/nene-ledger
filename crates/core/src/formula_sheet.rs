@@ -16,6 +16,15 @@ const MARKS: &str = "[]［］\"＂()（）+-*/<>＜＞&,!^%@=＝#";
 /// 式のファイルの最初の行（注）。
 const HEAD: &str = "# NeNe Ledger formulas 1";
 
+/// 式のファイルとして読み戻せる UTF-8 の最大バイト数。
+pub const FILE_LIMIT: u64 = 1_048_576;
+
+/// 読み書き両方で、文字数ではなくファイルのバイト数で判定する。
+#[must_use]
+pub fn fits_file(text: &str) -> bool {
+    u64::try_from(text.len()).is_ok_and(|length| length <= FILE_LIMIT)
+}
+
 /// 段に打った字 `text` を、列の名前と式に分ける。最初の `=` の左が名前として読める（式の記号を含まず、それだけで式として
 /// 読めない）ときだけ名前にする。`[単価]=[数量]` や `1=1` は、比べる式のまま。頭の `=` だけ（表計算ソフトの癖）は捨てる。
 #[must_use]

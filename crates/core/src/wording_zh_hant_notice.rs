@@ -345,6 +345,7 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
         NoticeSheetWord::Read => "已從公式檔案新增 {0} 欄（Ctrl+Z 復原）",
         NoticeSheetWord::Written => "已匯出 {0} 個公式",
         NoticeSheetWord::Unwritable => "無法寫入公式檔案",
+        NoticeSheetWord::TooLarge => "公式檔案過大，無法匯出",
         NoticeSheetWord::Unreadable => "無法讀取公式檔案（UTF-8 文字，最多 1 MB）",
         NoticeSheetWord::Source => "不能把公式匯出到已開啟的表格檔案",
     }
