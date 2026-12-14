@@ -55,6 +55,21 @@ impl CellEdits {
         self.cells.get(&(row, column))
     }
 
+    /// 編集を重ねた値。明示した欠落は原本に戻さず、空文字列と区別する。
+    #[must_use]
+    pub fn resolved<'a>(
+        &'a self,
+        row: RowId,
+        column: ColumnId,
+        source: Option<&'a str>,
+    ) -> Option<&'a str> {
+        match self.get(row, column) {
+            Some(CellValue::Text(text)) => Some(text),
+            Some(CellValue::Absent) => None,
+            None => source,
+        }
+    }
+
     /// 行 `row` のセルを 1 つでも書き換えているか。
     #[must_use]
     pub fn touches_row(&self, row: RowId) -> bool {

@@ -2,10 +2,13 @@
 
 use nene_ledger_application::row_band::RowBand;
 use nene_ledger_application::selection_stats::SelectionStats;
+use nene_ledger_core::cell_edits::CellEdits;
+use nene_ledger_core::column_id::ColumnId;
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::row_id::RowId;
 use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_core::value::value;
-use nene_ledger_scan::decoding::decode;
+use nene_ledger_scan::decoding::decode_into;
 use nene_ledger_scan::record_fold::RecordFold;
 use nene_ledger_scan::window_record::WindowRecord;
 
@@ -14,6 +17,8 @@ use nene_ledger_scan::window_record::WindowRecord;
 #[derive(Debug)]
 pub(crate) struct TotalsFold {
     stats: SelectionStats,
+    edits: CellEdits,
+    decoded: String,
     truncated: bool,
     bands: Vec<RowBand>,
     header: Option<HeaderRows>,
@@ -27,12 +32,19 @@ impl TotalsFold {
     pub(crate) fn new(bands: Vec<RowBand>, header: Option<HeaderRows>, format: TextFormat) -> Self {
         Self {
             stats: SelectionStats::empty(),
+            edits: CellEdits::empty(),
+            decoded: String::new(),
             truncated: false,
             bands,
             header,
             format,
             expected: None,
         }
+    }
+
+    /// 集計開始時点の未保存の差分を原本に重ねる。
+    pub(crate) fn with_edits(self, edits: CellEdits) -> Self {
+        Self { edits, ..self }
     }
 
     /// 列の数が見出しのセルの数 `expected` と違う行を数える（GitHub Issue #329）。
@@ -67,15 +79,19 @@ impl RecordFold for TotalsFold {
         if let Some(expected) = self.expected {
             self.stats.add_shape(fields.len(), expected);
         }
-        for &field in band
-            .columns()
-            .iter()
-            .cloned()
-            .flatten()
-            .filter_map(|column| fields.get(column))
-        {
-            let raw = value(record.bytes(), field, &dialect);
-            self.stats.add(decode(self.format.encoding(), &raw).text());
+        for column in band.columns().iter().cloned().flatten() {
+            let source = fields.get(column).map(|&field| {
+                let raw = value(record.bytes(), field, &dialect);
+                self.decoded.clear();
+                decode_into(self.format.encoding(), &raw, &mut self.decoded);
+                self.decoded.as_str()
+            });
+            if let Some(text) =
+                self.edits
+                    .resolved(RowId::Source(number), ColumnId::Source(column), source)
+            {
+                self.stats.add(text);
+            }
         }
     }
 }
@@ -92,6 +108,46 @@ mod tests {
     use nene_ledger_scan::source::Source;
     use nene_ledger_scan::sparse_index::SparseIndex;
     use std::path::PathBuf;
+
+    #[test]
+    fn edited_totals_distinguish_missing_empty_and_extended_rows() {
+        use nene_ledger_core::cell_value::CellValue;
+
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/ragged.csv");
+        let source = Source::open(&path).unwrap();
+        let format = guess_format(&source).unwrap().format();
+        let from = IndexedSource::new(source, SparseIndex::empty(), format);
+        let mut edits = CellEdits::empty();
+        for (row, text) in [
+            (0, Some("99")),
+            (1, Some("-1.5")),
+            (2, Some("1.5")),
+            (3, None),
+            (4, Some("")),
+        ] {
+            let value = text.map_or(CellValue::Absent, |text| {
+                CellValue::Text(String::from(text))
+            });
+            edits.set(RowId::Source(row), ColumnId::Source(2), value);
+        }
+        let mut fold = TotalsFold::new(
+            vec![RowBand::new(0..=4, core::iter::once(2..=2).collect())],
+            Some(HeaderRows::single(0)),
+            format,
+        )
+        .with_edits(edits);
+        let flow = fold_range(&from, RecordRange::new(0, 5).chunks(2), &mut fold, |_| {
+            ControlFlow::Continue(())
+        })
+        .unwrap();
+        assert_eq!(flow, ControlFlow::Continue(()));
+        let stats = fold.stats().unwrap();
+        assert_eq!(
+            (stats.numbers(), stats.empties(), stats.not_numbers()),
+            (2, 1, 0)
+        );
+        assert_eq!(stats.sum().unwrap().to_plain(), "0.0");
+    }
 
     #[test]
     fn truncated_totals_never_publish_a_partial_background_count() {
