@@ -228,7 +228,7 @@ mod reading {
         index: &SparseIndex,
         range: RecordRange,
     ) {
-        assert_window_matches_in(input, source, (index, Dialect::rfc4180()), range);
+        assert_window_matches_in(input, source, (index, utf8(Dialect::rfc4180())), range);
     }
 
     /// 作り終えた索引があれば、上限を超えたレコードがあっても、範囲のレコードは全部返る（GitHub Issue #13）。
@@ -255,19 +255,22 @@ mod reading {
     fn assert_window_matches_in(
         input: &[u8],
         source: &Source,
-        (index, dialect): (&SparseIndex, Dialect),
+        (index, format): (&SparseIndex, TextFormat),
         range: RecordRange,
     ) {
+        let dialect = format.dialect();
+        let prefix = format.encoding().bom().len();
+        let input = &input[prefix..];
         let expected: Vec<Record> = Records::new(input, dialect)
             .skip(usize::try_from(range.first()).unwrap())
             .take(range.count())
             .collect();
-        let window = read_records(source, index, utf8(dialect), range).unwrap();
+        let window = read_records(source, index, format, range).unwrap();
         assert_count(window.records(), expected.len(), range);
         for (got, want) in window.records().iter().zip(&expected) {
             let start = want.raw().start();
-            let end = want.raw().end() + want.terminator().len();
-            assert_eq!(usize::try_from(got.offset()).unwrap(), start);
+            let end = want.end_with_terminator();
+            assert_eq!(usize::try_from(got.offset()).unwrap(), start + prefix);
             assert_length(got.length(), end - start);
             if got.is_truncated() {
                 assert_eq!(got.bytes().len(), RECORD_READ_LIMIT.get());
@@ -276,6 +279,47 @@ mod reading {
             }
             assert_eq!(got.bytes(), &input[start..end]);
             assert_same_cells(got, want, input, dialect);
+        }
+    }
+
+    #[test]
+    fn utf16_windows_across_marks_keep_offsets_cells_and_terminators() {
+        let text = "1,\"東\n京\"\r\n2,😀\n3,大阪\r".repeat(700) + "4,終端";
+        for encoding in [TextEncoding::Utf16Le, TextEncoding::Utf16LeWithBom] {
+            check_utf16_windows(&text, encoding, u16::to_le_bytes);
+        }
+        for encoding in [TextEncoding::Utf16Be, TextEncoding::Utf16BeWithBom] {
+            check_utf16_windows(&text, encoding, u16::to_be_bytes);
+        }
+    }
+
+    fn check_utf16_windows(text: &str, encoding: TextEncoding, encode: fn(u16) -> [u8; 2]) {
+        let mut input = encoding.bom().to_vec();
+        input.extend(text.encode_utf16().flat_map(encode));
+        let source = Source::from_bytes(&input);
+        let format = TextFormat::new(encoding, Dialect::rfc4180());
+        for size in [7_usize, 4096] {
+            let index = finished(
+                build_index(&source, format, block(size), |_| ControlFlow::Continue(())).unwrap(),
+            );
+            assert_eq!(index.records(), 2101);
+            assert_eq!(index.marks().len(), 3);
+            for (first, count) in [
+                (0_u64, 4_usize),
+                (1023, 4),
+                (1024, 2),
+                (2047, 4),
+                (2048, 2),
+                (2099, 5),
+                (2101, 1),
+            ] {
+                assert_window_matches_in(
+                    &input,
+                    &source,
+                    (&index, format),
+                    RecordRange::new(first, count),
+                );
+            }
         }
     }
 
@@ -373,7 +417,7 @@ mod reading {
             assert_eq!(index.unclosed_quotes(), &[4]);
             for (first, count) in [(0_u64, 3_usize), (1023, 4), (5990, 20)] {
                 let range = RecordRange::new(first, count);
-                assert_window_matches_in(&input, &source, (&index, literal()), range);
+                assert_window_matches_in(&input, &source, (&index, utf8(literal())), range);
             }
         }
     }
@@ -432,7 +476,7 @@ mod reading {
         assert!(!window.records().iter().any(WindowRecord::is_truncated));
         for (first, count) in [(0_u64, 5_usize), (1, 1), (2, 3), (1023, 3), (299_990, 20)] {
             let range = RecordRange::new(first, count);
-            assert_window_matches_in(&input, &source, (&index, literal()), range);
+            assert_window_matches_in(&input, &source, (&index, utf8(literal())), range);
         }
     }
 
@@ -574,7 +618,7 @@ mod reading {
             let index = index_with(&source, dialect, size);
             assert_eq!(index.records(), u64::try_from(records).unwrap());
             for range in random_ranges(rng, records) {
-                assert_window_matches_in(input, &source, (&index, dialect), range);
+                assert_window_matches_in(input, &source, (&index, utf8(dialect)), range);
             }
         }
     }
