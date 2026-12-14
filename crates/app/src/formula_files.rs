@@ -99,6 +99,29 @@ mod tests {
         assert_eq!(file_name(None, Language::Japanese), "無題.formulas.txt");
     }
 
+    #[test]
+    fn formula_write_refuses_a_second_name_for_the_table() {
+        let root = scratch("linked");
+        let table = root.join("sales.csv");
+        let sheet = root.join(file_name(Some(&table), Language::Japanese));
+        let original = "単価\n100\n";
+        std::fs::write(&table, original).unwrap();
+        std::fs::hard_link(&table, &sheet).unwrap();
+        let result = write(Some(&table), &sheet, (1, "税込 = [単価]*1.1\n"));
+        assert_eq!(std::fs::read_to_string(&table).unwrap(), original);
+        assert_eq!(std::fs::read_to_string(&sheet).unwrap(), original);
+        assert_eq!(result, SheetNotice::Unwritable);
+        std::fs::remove_file(&sheet).unwrap();
+        std::fs::write(&sheet, "old formula file\n").unwrap();
+        assert_eq!(
+            write(Some(&table), &sheet, (1, "n = 1\n")),
+            SheetNotice::Written(1)
+        );
+        assert_eq!(read(&sheet).as_deref(), Some("n = 1\n"));
+        assert_eq!(std::fs::read_to_string(&table).unwrap(), original);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// 書いた式は読み戻せる。開いている表のファイルそのものには書かず、中身も変えない。
     #[test]
     fn formulas_are_written_beside_the_table_but_never_over_it() {
