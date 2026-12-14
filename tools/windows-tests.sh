@@ -53,7 +53,7 @@ bin="${work}/bin"
 # 無いと、そこへ書くテストが「道筋が無い」で落ちる（ほかのテストが先に作れば通るので、走らせる順で結果が変わった）。
 # 組み立て先は `CARGO_TARGET_DIR` で替えられるので、cargo に聞く。
 target_dir="$("$CARGO" metadata --format-version 1 --no-deps | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
-mkdir -p "${bin}" "${root}${target_dir}/x86_64-pc-windows-gnu/tmp"
+mkdir -p "${bin}" "${root}/test-temp" "${root}${target_dir}/x86_64-pc-windows-gnu/tmp"
 
 # テストの exe を作る（X11 のクレートは除く）。
 "$CARGO" test --no-run --locked --workspace \
@@ -97,6 +97,9 @@ if [ -z "${drive}" ]; then
   exit 1
 fi
 
+# std::env::temp_dir() を使う見本もこの実行の中に置く。set の値に末尾の空白を入れない。
+# 試験を起動する cmd.exe とその子だけに効き、Windows 側の設定は変えない。
+test_temp="${drive}:\test-temp"
 matched=0
 failed=0
 for exe in "${exes[@]}"; do
@@ -104,7 +107,7 @@ for exe in "${exes[@]}"; do
   # xtask はリポジトリそのもの（git・文書）を読むので、Windows では走らせない。
   case "${name}" in xtask-*) continue ;; esac
   cp "${exe}" "${bin}/${name}"
-  output="$(win "${drive}: && cd \\ && $(wslpath -w "${bin}/${name}")${filters}")"
+  output="$(win "set TMP=${test_temp}&& set TEMP=${test_temp}&& ${drive}: && cd \\ && $(wslpath -w "${bin}/${name}")${filters}")"
   summary="$(printf '%s\n' "${output}" | grep -E '^test result' | tail -1 || true)"
   echo "${name%%-*}: ${summary:-（結果が無い）}"
   if ! printf '%s\n' "${summary}" | grep -q '^test result: ok'; then
