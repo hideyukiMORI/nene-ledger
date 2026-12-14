@@ -1,5 +1,6 @@
 //! 範囲の1塊を受け取り、長い行の検査中の中止・失敗も呼び出し側へ返す。
 
+use crate::block_size::BlockSize;
 use crate::indexed_source::IndexedSource;
 use crate::mark::Mark;
 use crate::record_fold::RecordFold;
@@ -13,6 +14,7 @@ use core::ops::ControlFlow;
 pub(crate) struct FoldChunk {
     first: u64,
     read: u64,
+    skipped_bytes: u64,
     tail: Option<(u64, RecordLength)>,
     finished: bool,
     outcome: Result<ControlFlow<()>, ScanFailure>,
@@ -23,6 +25,7 @@ impl FoldChunk {
         Self {
             first,
             read: 0,
+            skipped_bytes: 0,
             tail: None,
             finished: false,
             outcome: Ok(ControlFlow::Continue(())),
@@ -72,8 +75,22 @@ impl FoldChunk {
         self.first.saturating_add(self.read)
     }
 
-    pub(crate) fn skipped(&mut self, span: RecordSpan) {
+    /// 除外した行は `record_checked` を通らないので、1 MiB に達した行でも中止を調べる。
+    pub(crate) fn skipped<R: FnMut() -> ControlFlow<()>>(
+        &mut self,
+        span: RecordSpan,
+        report: R,
+    ) -> ControlFlow<()> {
         self.advance(span.start(), span.length());
+        let bytes = match span.length() {
+            RecordLength::Exact(bytes) | RecordLength::MoreThan(bytes) => bytes,
+        };
+        self.skipped_bytes = self.skipped_bytes.saturating_add(bytes);
+        if self.skipped_bytes < u64::try_from(BlockSize::MEBIBYTE.get()).unwrap_or(u64::MAX) {
+            return ControlFlow::Continue(());
+        }
+        self.skipped_bytes = 0;
+        self.check(report)
     }
 
     fn advance(&mut self, offset: u64, length: RecordLength) {

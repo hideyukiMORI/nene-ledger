@@ -3066,3 +3066,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - FindScope::uses_display_order を計画と照合で共有。値検索で原本の区間が昇順でなくなれば、表示位置で境と候補を比べ、折り返しも同じ順を使う。選択範囲の原本区間は維持。追加・削除だけなら従来の原本順。表示だけの並べ替え・絞り込みは専用の表示位置を優先。構造検査の対象は変えない。
 - `cargo test --locked -j1 -p nene-ledger -p nene-ledger-application -- find_fold:: find_completion:: find_scope:: moved_sources_make_find_pass a_scoped_find find_and_replace_are_scoped find_cancellation_tests:: --test-threads=1` Linux 20件成功。Clippy の指摘で試験の入れ子を整理し、照合の試験を背景仕事の結果を返す所まで拡張。塊1・2・100行で前後・境・折り返しを検証。フィルターを `find_fold:: moved_sources_make_find_pass row_query_search_follows_visible_order finding_moves_to_the_next finding_uses_edited structure_navigation_keeps a_find_range` として14件成功。両パッケージの cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` に後者と find_completion:: を渡して Windows 16件成功。原本の順が変わると前方検索でも最初の物理一致で止められず、範囲全体の比較が必要。実画面・巨大表の時間未測定。抑制・スキーマ変更なし。
+
+## 291. 分割前に除外する行が続く間の中止（2026-12-14・GitHub Issue #991）
+
+- M2・FIND-05・ADR 0030・QLT-008/012/013。512 KiB の行を3行とも分割前に除外し、最初の進捗で中止する。Linux `cargo test --locked -j1 -p nene-ledger-scan --test folding -- skipped_records_check_cancellation --test-threads=1` は変更前に期待2行に対し3行まで進んだ。FoldChunk は塊内で除外行の長さを改行込みで累計し、1 MiB に達した行でも既存の中止確認を通す。取消結果を最後まで伝える。既存の塊終端の進捗は維持。
+- 同コマンドのフィルターを `skipped_ a_fold_that_is_done a_job_cancelled` として6件成功。Clippy が record_checked の文書表記を指摘、修正後 `cargo clippy --locked -j1 -p nene-ledger-scan --tests --no-deps`、対象 rustfmt --check、git diff --check 成功。`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh skipped_records_ skipped_short_records a_fold_that_is_done a_job_cancelled early_prefilter_keeps` Windows 7件成功。
+- 到達した行の末尾までは処理する。個々の読み取りや OS 待ちの時間上限は保証しない。抑制・スキーマ変更なし。
