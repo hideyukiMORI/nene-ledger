@@ -4,6 +4,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use nene_ledger_core::cell_change::CellChange;
+use nene_ledger_core::find_query::FindQuery;
 
 use crate::find_scope::FindScope;
 use crate::replace_completion::ReplacementLines;
@@ -13,10 +14,9 @@ use crate::search_stamp::SearchStamp;
 /// 取ったか、進み具合、数え終えた書き換え（セルの書き換えと、そのセルのファイルの今の値）と飛ばしたレコードの数。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReplaceRun {
-    scope: FindScope,
-    replacement: String,
+    query: FindQuery,
+    pending: Option<(FindScope, String)>,
     stamp: SearchStamp,
-    taken: bool,
     progress: Option<(u64, u64)>,
     counted: Option<(Vec<(CellChange, String)>, u64)>,
     /// 数え終えた書き換えの内訳（確かめの行に出す・GitHub Issue #289）。
@@ -25,24 +25,20 @@ pub(crate) struct ReplaceRun {
 
 impl ReplaceRun {
     /// 表の版 `revision` で、`scope` の当たりを `replacement` に置き換える数えを始める。
-    pub(crate) const fn new(scope: FindScope, replacement: String, stamp: SearchStamp) -> Self {
+    pub(crate) fn new(scope: FindScope, replacement: String, stamp: SearchStamp) -> Self {
         Self {
-            scope,
-            replacement,
+            query: scope.query().clone(),
+            pending: Some((scope, replacement)),
             stamp,
-            taken: false,
             progress: None,
             counted: None,
             lines: Vec::new(),
         }
     }
 
-    pub(crate) const fn scope(&self) -> &FindScope {
-        &self.scope
-    }
-
-    pub(crate) fn replacement(&self) -> &str {
-        &self.replacement
+    /// 数え終わった後も確認中の強調に使う。
+    pub(crate) const fn query(&self) -> &FindQuery {
+        &self.query
     }
 
     pub(crate) const fn revision(&self) -> u64 {
@@ -53,11 +49,9 @@ impl ReplaceRun {
         self.stamp
     }
 
-    /// 裏の仕事を合成ルートに渡す（1 度だけ・渡したら `true` を返さない）。
-    pub(crate) fn take(&mut self) -> bool {
-        let first = !self.taken;
-        self.taken = true;
-        first
+    /// 編集値を含む範囲と置換文字列を合成ルートに1度だけ渡す。
+    pub(crate) fn take(&mut self) -> Option<(FindScope, String)> {
+        self.pending.take()
     }
 
     pub(crate) const fn progress(&self) -> Option<(u64, u64)> {

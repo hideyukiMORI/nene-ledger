@@ -3090,14 +3090,12 @@ impl Document {
 
     /// 全部の置換で裏で数える問いと置き換える文字（合成ルートが 1 度だけ取りに来る）。無ければ `None`。
     pub fn take_replace_pass(&mut self) -> Option<(FindScope, String, ReplaceCompletion)> {
-        if !self.replacing.as_mut()?.take() {
-            return None;
-        }
+        let (scope, replacement) = self.replacing.as_mut()?.take()?;
         let run = self.replacing.as_ref()?;
-        let added = self.added_rows(run.scope()).map(|(_, id)| id).collect();
+        let added = self.added_rows(&scope).map(|(_, id)| id).collect();
         Some((
-            run.scope().clone(),
-            String::from(run.replacement()),
+            scope,
+            replacement,
             ReplaceCompletion::new(run.stamp(), added).in_language(self.language),
         ))
     }
@@ -8633,7 +8631,7 @@ impl Document {
     ) -> Frame {
         let client = view.chrome().client();
         let (dx, dy) = (client.origin().x(), client.origin().y());
-        let found = found.or_else(|| self.replacing.as_ref().map(|run| run.scope().query()));
+        let found = found.or_else(|| self.replacing.as_ref().map(ReplaceRun::query));
         let mut commands: Vec<DrawCommand> = self
             .client_commands(client.size(), view, (palette, found))
             .into_iter()
@@ -18479,6 +18477,31 @@ mod tests {
             panic!("unexpected cancellation");
         };
         prepared
+    }
+
+    #[test]
+    fn large_replace_pass_keeps_the_initial_edit_and_leaves_no_second_request() {
+        let mut document = indexed_editable();
+        let row = RowId::Source(1);
+        let column = ColumnId::Source(0);
+        document
+            .edits
+            .set(row, column, CellValue::Text("x".repeat(8 << 20)));
+        let query = FindQuery::new("x", FindOptions::standard());
+        let replacement = "y".repeat(1 << 20);
+        assert_eq!(
+            document.replace_all(query, &replacement),
+            DocumentEffect::Replace
+        );
+        let (scope, text, _) = document.take_replace_pass().unwrap();
+        assert!(document.take_replace_pass().is_none());
+        assert_eq!(text, replacement);
+        document
+            .edits
+            .set(row, column, CellValue::Text(String::from("changed")));
+        assert_eq!(scope.first_in_row(row, 0..1, |_| None), Some(0));
+        document.replace_stopped(false);
+        assert!(document.replacing.is_none());
     }
 
     #[test]

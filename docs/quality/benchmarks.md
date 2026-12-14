@@ -1643,3 +1643,9 @@ Linux debug。変更前 48b65b0 に projected_problem_pass_keeps_its_positions_w
 Linux debug、変更前 b6f8521 に projected_added_rows_find_and_replace_only_visible_hits を追加。4,096行を追加して奇数位置の2,048行を逆順に表示。検索語が3行にあり、検索で表示位置2に一致、置換は表示中の2件の行 ID と順番まで確認。原本の走査や実際の書き込みは含めない。
 
 第70節と同じ試験バイナリの取得方法。`/usr/bin/time -f '%M KiB %e s' nice -n 15 "$bin" projected_added_rows_find --test-threads=1` を各3回。変更前は 0.04 / 0.04 / 0.05 秒、最大 RSS 11436 / 11372 / 11180 KiB。変更後は 0.00 / 0.00 / 0.00 秒、11328 / 11268 / 11268 KiB。全6回一致。プロセス起動を含み、変更後は表示精度未満なので倍率は出さない。変更前は各追加行の表示位置を先頭から探索。変更後は検索範囲にある位置表を二分探索し、途中に行ごとの配列を作らない。
+
+## 72. 一括置換の仕事を取り出すときの最大 RSS（2026-12-14・GitHub Issue #1028）
+
+Linux debug、変更前 daa1a6f に large_replace_pass_keeps_the_initial_edit_and_leaves_no_second_request を追加。8 MiB の編集値と1 MiB の置換文字列で仕事を取り出し、再取得不可、文字列の一致、画面側の値を変えても取得した検索範囲では元の値が見つかることと中止を確認。実際の全件置換は行わない。
+
+第70節と同じ試験バイナリの取得方法。`/usr/bin/time -f '%M KiB %e s' nice -n 15 "$bin" large_replace_pass --test-threads=1` 各3回成功。変更前の最大 RSS は37268 / 37268 / 37524 KiB、変更後は28308 / 28180 / 28116 KiB。中央値は37268から28180 KiB、差は9088 KiB。経過秒は変更前0.02 / 0.02 / 0.02、変更後0.02 / 0.01 / 0.02で速度の差は判断できない。初回に現在表の編集値を写す領域は残る。
