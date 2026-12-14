@@ -719,6 +719,41 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    #[test]
+    fn a_batch_of_added_rows_saves_in_order_after_a_gap_and_move() {
+        use std::fmt::Write;
+
+        let (path, reader) = rescue_reader("added-batch");
+        let mut rows = RowOrder::whole();
+        let added = rows.insert(1, 4096);
+        let mut edits = CellEdits::empty();
+        for (index, row) in added.into_iter().enumerate() {
+            edits.set(row, ColumnId::Source(0), text(&index.to_string()));
+            edits.set(row, ColumnId::Source(1), text("値,列"));
+        }
+        rows.remove(2049, 1);
+        let first = rows.remove(1, 1);
+        rows.restore(4095, first);
+        let columns = ColumnOrder::whole();
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(2, LineEnding::CrLf),
+        );
+        start_saving(changes, &reader, false)
+            .unwrap()
+            .wait()
+            .unwrap();
+        let mut expected = String::from("id,name\r\n");
+        for number in (1..2048_usize).chain(2049..4096).chain([0]) {
+            write!(expected, "{number},\"値,列\"\r\n").unwrap();
+        }
+        expected.push_str("1,\"old\"\r\n2,keep\r\n");
+        assert_eq!(std::fs::read(&path).unwrap(), expected.as_bytes());
+        drop(reader);
+        std::fs::remove_file(path).unwrap();
+    }
+
     fn replace_for_rescue(path: &Path) {
         use nene_ledger_application::replacing::Replacing;
         let replacement = path.with_extension("replacement");

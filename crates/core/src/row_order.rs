@@ -199,12 +199,33 @@ fn offset_in(run: &OrderRun, row: RowId) -> Option<u64> {
             let offset = record.checked_sub(*first)?;
             count.is_none_or(|count| offset < count).then_some(offset)
         }
-        (OrderRun::Added(rows), RowId::Added(added)) => rows
-            .iter()
-            .position(|&listed| listed == added)
-            .and_then(|index| u64::try_from(index).ok()),
+        (OrderRun::Added(rows), RowId::Added(added)) => {
+            added_position(rows, added).and_then(|index| u64::try_from(index).ok())
+        }
         (OrderRun::Source { .. }, RowId::Added(_)) | (OrderRun::Added(_), RowId::Source(_)) => None,
     }
+}
+
+/// まとめて足した行は番号が連続する。先頭からの候補を照合し、途中で行が消えたときは
+/// その位置の実際の番号からずれを1回だけ補正する。並べ替えなどで合わなければ全体を探す。
+fn added_position(rows: &[u64], added: u64) -> Option<usize> {
+    if let Some(index) = added
+        .checked_sub(*rows.first()?)
+        .and_then(|offset| usize::try_from(offset).ok())
+        && let Some(&actual) = rows.get(index)
+    {
+        if actual == added {
+            return Some(index);
+        }
+        let delta = i128::from(added) - i128::from(actual);
+        if let Ok(shift) = isize::try_from(delta)
+            && let Some(corrected) = index.checked_add_signed(shift)
+            && rows.get(corrected) == Some(&added)
+        {
+            return Some(corrected);
+        }
+    }
+    rows.iter().position(|&listed| listed == added)
 }
 
 /// 区間 `run` を、頭の `offset` 行とその後ろに割る。
@@ -375,6 +396,31 @@ mod tests {
     }
 
     #[test]
+    fn added_positions_match_after_gaps_moves_and_reinsertion() {
+        let mut order = RowOrder::whole();
+        let rows = order.insert(3, 10);
+        let gap = order.remove(7, 1);
+        assert_eq!(order.position_of(rows[4]), None);
+        let moved = order.remove(3, 2);
+        order.restore(10, moved);
+        for (offset, index) in [2_usize, 3, 5, 6, 7, 8, 9, 0, 1].into_iter().enumerate() {
+            assert_eq!(
+                order.position_of(rows[index]),
+                Some(3 + u64::try_from(offset).unwrap())
+            );
+        }
+        order.restore(5, gap);
+        assert_eq!(order.position_of(rows[4]), Some(5));
+        assert_eq!(order.position_of(RowId::Added(u64::MAX)), None);
+    }
+
+    fn assert_positions(order: &RowOrder, model: &[RowId]) {
+        for (&row, at) in model.iter().zip(0_u64..) {
+            assert_eq!(order.position_of(row), Some(at));
+        }
+    }
+
+    #[test]
     fn random_edits_match_a_plain_list_and_undo_back_to_the_whole() {
         let mut rng = Xorshift(0x0DD5_EED0_1234_5678);
         for _ in 0..300_u32 {
@@ -384,6 +430,7 @@ mod tests {
             for _ in 0..rng.below(12) {
                 steps.push(random_step(&mut rng, &mut order, &mut model));
                 assert_eq!(listed(&order), model);
+                assert_positions(&order, &model);
             }
             for step in steps.into_iter().rev() {
                 undo(step, &mut order);
