@@ -21,7 +21,7 @@ use nene_ledger_core::value::value;
 use crate::export_findings::ExportFindings;
 use crate::export_shape::ExportShape;
 use crate::located_record::LocatedRecord;
-use crate::record_columns::{RecordColumns, added_cells};
+use crate::record_columns::{RecordColumns, try_added_cells};
 use crate::record_lookup::{CHUNK_BYTES, CHUNK_RECORDS, RecordLookup};
 use crate::save_plan_failure::SavePlanFailure;
 use crate::table_changes::TableChanges;
@@ -388,10 +388,11 @@ where
         for &added in rows {
             let row = RowId::Added(added);
             let columns = self.columns.for_added(self.edits, row);
-            let cells = added_cells(self.edits, row, columns)
-                .into_iter()
-                .map(|value| Some(String::from(value)))
-                .collect();
+            let cells = try_added_cells(self.edits, row, columns, |value| {
+                (!(self.stopped)(self.context))
+                    .then(|| Some(String::from(value)))
+                    .ok_or(SavePlanFailure::Stopped)
+            })?;
             self.row(cells, (false, true))?;
         }
         Ok(())
