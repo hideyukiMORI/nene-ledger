@@ -3223,3 +3223,13 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - XFRM-17・ADR 0046 補足3・QLT-008/012/013。半角・全角の空白、タブ、半角・全角の角括弧と引用符、#、@、半角・全角の等号、数字、英字、漢字の計16字から3字を重複ありで並べた4,096通り。両隣が #2 と #02 の列で column_reference → name_references → encode → parse → Formula::parse → evaluate を通し、式ファイル上の名前、行番号、元の参照先と値を照合。名前と参照の符号化を調べる core の試験で、同じ名前の列を追加する操作は行わない。改行入り・長い見出しは第277・278節。
 - `cargo test --locked -j1 -p nene-ledger-core --lib short_names_round_trip -- --test-threads=1` Linux、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh short_names_round_trip` Windows で各1件、全組合せ一致。初回 Clippy の深いループの指摘で先頭2字を flat_map に変更。対象 rustfmt --check、cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps、git diff --check 成功。製品・スキーマ・抑制変更なし。
+
+## 320. 1.3.0 の Windows 配布候補（2026-12-14・GitHub Issue #1048）
+
+- ADR 0032/0035/0046・QLT-013・XFRM-17・SAVE-01・KEEP-02。v1.2.0 から main 5f72bf7 までの87件を対象に、Cargo.toml の版を 1.3.0 に更新。cargo metadata --offline で Cargo.lock を同期し、変更がワークスペース10パッケージの版だけであることを元のファイルと照合。README、リリースノート、Store 日英原稿、候補の記録を更新。製品コード・依存・スキーマ変更なし。抑制なし。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 make msix-check dist msix` 成功。版変換28例と引数2例、現行版 1.3.0 → 1.3.99.0、著作権表示の一致、Windows x64 release 構築と SDK の梱包成功。`cargo pkgid --locked -p nene-ledger` と変更点の版は一致。日英とも機能20件、各200字以内、短い説明200字以内、検索語7件。検査用 Python の tomllib が無くロックファイルを直接比較した。
+- `sha256sum -c` で ZIP を照合。両アーカイブの CRC、展開後の exe の一致、ライセンスと第三者表示（改行を統一）、ZIP の見本4件と原本の一致、MSIX の Identity・版・x64・resources.pri を確認。最初の検査で AppxBlockMap.xml の FileHash もブロックに数えたため検査側を修正。15ファイルの Block 136個を展開後64 KiB ごとに SHA-256 と照合し、exe 全体の FileHash も一致。[候補のハッシュ](../store/README.md)を参照。
+- Windows 上で両方の exe の `--version` が NeNe Ledger 1.3.0。補助的に試した `--help` は標準出力なし。MSIX から展開した exe を tools/winui.ps1 で自動操作。UTF-8 の id,Price,Qty で F1 → 式で列を作る → `Total = [Pr` から Tab で補完して数量を掛け、見本と確定後の列で 360 と 200、原本不変を確認。式の書き出しを一度取り消し、再度開いた。dialog:name が入力欄を取得できず、既定名での保存は前回使用した検証用フォルダーに出た。候補のダイアログだけを対象に UI Automation でファイル名欄を特定し別の検証先も指定。両ファイルが一致し `Total = [Price]*[Qty]` を確認。保存先について変更点に追記。
+- BOM 付き UTF-16LE の「品番,単価,数量」で `金額 = [単価]*[数量]` → 確定 → F1 から保存。見出し直後 CRLF、次の行末 LF、最終改行なし、品番 001/002 と計算結果 360/200 を含め期待値と全バイト一致。既存の機能試験は製品コードに変更がないため第245〜319節を再利用。git diff --check 成功。
+- 施主の実機確認・IME と表示倍率、パッケージ登録下での起動、WACK、署名済み更新は未確認。管理者権限がないことと同じ Identity の公開版が登録済みであることを確認。既存版は変更していない。タグ・公開・提出は未実施。
+- 最初の PR #1049 は版のピリオドを含むブランチ名で GIT-002 に失敗。ハイフン区切りのブランチで提出し直した。追加差分は本記録のみで、配布候補は同一。実機確認用の別ディレクトリに ZIP・MSIX・ハッシュ・変更点をコピーし、sha256sum -c で両方の一致を確認して ZIP を展開。

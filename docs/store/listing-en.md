@@ -1,6 +1,6 @@
 # Store listing (English) (ADR 0035 / GitHub Issue #342)
 
-> Draft for Microsoft Store 1.2.0 (GitHub Issue #869). Pending submission.
+> Draft for Microsoft Store 1.3.0 (GitHub Issue #1048). Pending submission.
 
 ## Product name
 
@@ -17,6 +17,7 @@ NeNe Ledger is a table editor for CSV and TSV files. Edit leading zeros, date-li
 • Displays rows while counting and indexing continue in the background. Processing time depends on the file and your PC.
 • Detects how the file is written — delimiter, encoding (UTF-8, Shift_JIS, UTF-16, EUC-JP and more), quoting and header rows — and lets you try another reading on the spot.
 • Edit and save — edit cells (including Japanese input), add and remove rows and columns, undo and redo, save as. Paste multi-cell ranges from Excel. Copy as TSV and HTML with text formatting; the receiving app decides which format to use.
+• Calculate a new column with a formula such as Total = [Price]*[Qty]. The CSV stores the results. Export formulas separately to reuse them in another table.
 • Check encodings before saving — locate characters that cannot be represented or may change when read back in Shift_JIS or EUC-JP. Normal saves check edited values remaining in the table; exports check the output table. Roundtrip changes require explicit confirmation. Replacement suggestions are limited to characters with a verified basis; copying a suggestion does not edit the cell.
 • Find and replace — case, full-/half-width and kana options, regular expressions. Before replacing everything it shows the change count and search/replacement terms, and warns when only part of a value changes. One Ctrl+Z undoes it all.
 • Spot broken rows — rows whose column count differs from the header are marked, and you can jump to the next or previous one.
@@ -30,22 +31,23 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 
 ## Current limitations
 
+- Formulas support tables of up to 100,000 rows after indexing and expressions of up to 1,000 characters. Recalculate manually after editing the inputs.
 - Numeric comparisons and statistics count leading zeros toward the 38-digit limit on the significand. Longer values are treated as nonnumeric.
 - A row-by-row preview of replacements is unavailable.
 - Normal cell edits can be undone after saving. Saves that change row or column identities reset undo/redo history.
 - Replacement suggestions are not available for every encoding problem.
 - The interface is available in Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish (it follows the Windows language and can be changed from the command palette). Text other than Japanese has not yet been checked by native speakers. In file dialogs, the title and file type names follow the display language; the rest follows the Windows language.
 
-## What's new (1.2.0)
+## What's new (1.3.0)
 
-Jump to any visible cell with two keys. Choose "Jump by labels" from the F1 list (in Vim mode, press \\ then l): short labels appear on the row numbers and column headings, never over the cells, so no value is hidden. You can also turn on an animated cursor frame that glides from the previous cell to the new one (off by default; choose "Toggle cursor animation" from the F1 list).
+Choose “New column from formula…” from the F1 menu to calculate totals from price and quantity. Pick column names and functions from suggestions, then preview the results before adding the column. Use “Export formulas…” to reuse formulas in another table. This update also fixes missing line endings when saving UTF-16 files and prevents replacements outside the selected range.
 
 ## Product features (up to 20, 200 characters each)
 
 - Sort and filter by column, including multiple values, text matches and numeric conditions
 - Optional Vim keys with an offline guide and interactive practice table
 - Jump to any visible cell with two keys, using labels on row numbers and column headings
-- Optional animated cursor frame (off by default)
+- Formula columns with live previews, column and function suggestions, and formula import and export
 - Never changes values on its own (leading zeros, dates, long numbers and scientific notation stay as written)
 - On a normal save, rows untouched by edits or row/column changes are kept byte for byte
 - Shows the table right away while rows are still being counted

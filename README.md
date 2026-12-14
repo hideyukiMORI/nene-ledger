@@ -56,14 +56,14 @@ A query stops if estimated result storage exceeds 128 MiB or a record cannot be 
 
 Press **Ctrl+Shift+Space** to switch between standard editing and Vim keys. Try `10j`, `/Tokyo`, `n` and `:s/Tokyo/Edo/`. Press **F1**, type `vim` and press **Enter** for an offline reference. Select the first entry to practise on three sample rows without editing your file. See the [Vim guide (Japanese)](docs/VIM.md).
 
-## In a source build (after 1.2.0): columns from formulas
+## In the [1.3.0 release candidate](docs/release/1.3.0.md) — columns from formulas
 
-Open the palette (**F1**), choose **New column from formula…** and type a formula such as `Total = ROUNDDOWN([Price]*[Qty]*110%, 0)`. The visible rows are previewed as you type, `[` lists the column names (**Tab** inserts the first), and **Enter** adds a column on the right. The results are written as plain values: the CSV stays a CSV, and the original columns are not touched. An empty cell is not treated as 0 (use `NZ([Col])`), and rows that cannot be calculated stay empty and are counted with the reason.
+Open the palette (**F1**), choose **New column from formula…** and type a formula such as `Total = ROUNDDOWN([Price]*[Qty]*110%, 0)`. The visible rows are previewed as you type, `[` lists the column names (use **↑ ↓** to select and **Tab** to insert), and **Enter** adds a column on the right. The results are written as plain values: the CSV stays a CSV, and the original columns are not touched. An empty cell is not treated as 0 (use `NZ([Col])`), and rows that cannot be calculated stay empty and are counted with the reason.
 
 - On a column made this way, the same command reopens its formula; **Enter** rewrites that column. **↑** recalls earlier formulas.
 - **Export formulas…** writes the names and formulas of those columns to a small text file (`name = formula`, one per line). **Import formulas…** on another table adds the same columns. Formulas are saved nowhere else.
 
-Not in a release yet. The decisions are in [ADR 0046](docs/adr/0046-formula-column.md) (Japanese).
+Available after indexing for tables of up to 100,000 rows. Recalculate manually after changing inputs. The decisions are in [ADR 0046](docs/adr/0046-formula-column.md) (Japanese).
 
 ## Where it is going
 
