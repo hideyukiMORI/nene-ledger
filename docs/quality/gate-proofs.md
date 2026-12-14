@@ -3084,3 +3084,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・FIND-01/02・UNDO-01・ADR 0030・QLT-012/013。範囲の設定後、カーソルを範囲外に置いて1件置換。Linux `cargo test --locked -j1 -p nene-ledger-application --lib -- replacing_one_outside --test-threads=1` で列の外の b2 が x2、行の外の c1 が cx に変わる2件を再現。
 - FindArea::includes を強調表示と単独置換で共用。対象外なら編集履歴に加えず、範囲内の次の一致を探す。移動後の1件置換とUndo、行の並びが変わったときの範囲解除も確認。
 - 上記フィルターを `replacing_one_ find_and_replace_are_scoped a_find_range found_cells_and_characters substitute` にして Linux 10件成功。同じフィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 11件成功。application の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。試験はカーソル位置を直接設定。実画面での範囲外移動は未検証。抑制・スキーマ変更なし。
+
+## 294. 正規表現の ASCII 検索・強調・置換の一致（2026-12-14・GitHub Issue #996）
+
+- M2・FIND-02/03・KEEP-01・ADR 0030/0031・QLT-008/012/013/014。Linux `cargo test --locked -j1 -p nene-ledger-core --lib -- ascii_regex_inline_case --test-threads=1` で、`(?-i:(?P<key>ABC))` が ABC abc ABC に当たるのに強調範囲が2件とも欠けることを再現。既存の検索が ASCII では元の文字列を正規表現に渡すため、位置の取得と置換も同じ入力を使う。大小の指定を式の途中で変えた場合、名前付きグループ、逆の不一致も確認。長いセルの比較は benchmarks 第67節。
+- 同じコマンドで find_query:: 32件成功。Clippy が関数長63行を指摘し、コピーの判定を分けた後に `ascii_regex a_regex_replacement bounded_spans regex_options_and_empty` 6件成功。core の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。同じ4フィルターと find_cancellation_tests:: で `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 8件成功。
+- ADR 0031 第3節の小文字化の説明と実装には既存の差がある。式はエスケープを保つため小文字化せず、正規表現エンジンの設定で大小を扱う。非 ASCII を含むセルでは従来の畳み込みを維持し、式内の大小の指定の効き方が ASCII だけのセルと異なる場合が残る。抑制・スキーマ変更なし。
