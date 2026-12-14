@@ -58,6 +58,17 @@ pub(crate) fn added_cells<'edits>(
     row: RowId,
     columns: &[ColumnId],
 ) -> Vec<&'edits str> {
+    let Ok(cells) = try_added_cells(edits, row, columns, Ok::<_, core::convert::Infallible>);
+    cells
+}
+
+/// 保存と書き出しで共通の列順で値を集める。中止したら途中の行を返さない。
+pub(crate) fn try_added_cells<'edits, T, E>(
+    edits: &'edits CellEdits,
+    row: RowId,
+    columns: &[ColumnId],
+    mut convert: impl FnMut(&'edits str) -> Result<T, E>,
+) -> Result<Vec<T>, E> {
     let mut source_end = None;
     let mut kept = 0;
     let mut cells = Vec::with_capacity(columns.len());
@@ -71,19 +82,38 @@ pub(crate) fn added_cells<'edits>(
             }
             (None, ColumnId::Added(_)) => Some(""),
         };
-        cells.push(value.unwrap_or(""));
+        cells.push(convert(value.unwrap_or(""))?);
         if value.is_some() {
             kept = cells.len();
         }
     }
     cells.truncate(kept);
-    cells
+    Ok(cells)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use alloc::string::String;
+
+    #[test]
+    fn added_cells_stop_before_converting_the_rest_of_a_wide_row() {
+        use crate::save_plan_failure::SavePlanFailure;
+
+        let columns: Vec<_> = (0..8192).map(ColumnId::Source).collect();
+        let mut calls = 0_usize;
+        let edits = CellEdits::empty();
+        let result = try_added_cells(&edits, RowId::Added(0), &columns, |value| {
+            calls += 1;
+            if calls == 2 {
+                Err(SavePlanFailure::<()>::Stopped)
+            } else {
+                Ok(value)
+            }
+        });
+        assert_eq!(result, Err(SavePlanFailure::Stopped));
+        assert_eq!(calls, 2);
+    }
 
     #[test]
     fn unedited_source_cells_keep_the_short_row_boundary_after_moving_columns() {

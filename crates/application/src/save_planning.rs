@@ -23,7 +23,7 @@ use nene_ledger_core::save_plan::SavePlan;
 
 use crate::added_row_shape::AddedRowShape;
 use crate::located_record::LocatedRecord;
-use crate::record_columns::{RecordColumns, added_cells};
+use crate::record_columns::{RecordColumns, try_added_cells};
 use crate::record_lookup::{CHUNK_BYTES, CHUNK_RECORDS, RecordLookup};
 use crate::save_plan_failure::SavePlanFailure;
 use crate::table_changes::TableChanges;
@@ -425,7 +425,12 @@ fn added_line<F>(
 ) -> Result<String, SavePlanFailure<F>> {
     let delimiter = char::from(dialect.delimiter().byte());
     let mut line = String::new();
-    let values = added_cells(edits, RowId::Added(added), columns);
+    let values = try_added_cells(edits, RowId::Added(added), columns, |value| {
+        if stopped() {
+            return Err(SavePlanFailure::Stopped);
+        }
+        Ok(value)
+    })?;
     let width = values.len().max(1);
     for column in 0..width {
         if column > 0 {
