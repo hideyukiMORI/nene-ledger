@@ -419,6 +419,43 @@ mod tests {
         );
     }
 
+    #[test]
+    fn exporting_after_appending_to_an_unterminated_csv_preserves_both_rows() {
+        let original = b"id,name,memo\r\n001,\"A\"\"B\",";
+        let path = fixture("appended", original);
+        let reader = reader_of(&path);
+        let target = path.with_file_name("out.tsv");
+        let destination = WriteDestination::new(&target).unwrap();
+        let mut rows = RowOrder::whole();
+        let added = rows.insert(2, 1)[0];
+        let columns = ColumnOrder::whole();
+        let mut edits = CellEdits::empty();
+        for (index, text) in [(0_usize, "002"), (1, "東\t京")] {
+            edits.set(
+                added,
+                ColumnId::Source(index),
+                CellValue::Text(String::from(text)),
+            );
+        }
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(3, LineEnding::CrLf),
+        );
+        let format = (
+            TextEncoding::Utf8WithBom,
+            shape(b'\t', QuotePolicy::All, LineEnding::Lf),
+        );
+        start_exporting(changes, &reader, &destination, format)
+            .unwrap()
+            .wait()
+            .unwrap();
+        let expected = "\u{feff}\"id\"\t\"name\"\t\"memo\"\n\"001\"\t\"A\"\"B\"\t\"\"\n\"002\"\t\"東\t京\"\t\"\"\n";
+        assert_eq!(std::fs::read(&target).unwrap(), expected.as_bytes());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(names(path.parent().unwrap()), ["out.tsv", "source.csv"]);
+    }
+
     /// フォルダに残ったファイルの名前（昇順）。
     fn names(folder: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(folder)
