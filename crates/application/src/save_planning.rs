@@ -77,6 +77,7 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
         source_length,
         dialect,
         plan: sink,
+        shape: changes.shape(),
         unterminated: false,
         after_cr: false,
         body_start: 0,
@@ -92,7 +93,7 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
                 planner.restructured_run((*first, *count), &edited)?;
             }
             OrderRun::Source { first, count } => planner.source_run((*first, *count), &edited)?,
-            OrderRun::Added(rows) => planner.added_rows(rows, changes.edits(), changes.shape())?,
+            OrderRun::Added(rows) => planner.added_rows(rows)?,
         }
         if planner.plan.stopped() {
             return Err(SavePlanFailure::Stopped);
@@ -109,6 +110,7 @@ struct Planner<'lookup, L, S: ?Sized> {
     source_length: u64,
     dialect: Dialect,
     plan: &'lookup mut S,
+    shape: AddedRowShape,
     unterminated: bool,
     after_cr: bool,
     body_start: u64,
@@ -130,6 +132,16 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         Ok(self.located(number)?.map(|located| located.offset()))
     }
 
+    /// 終端改行のない行の後ろに、実際に次の行を書くときだけ区切る。
+    fn separate_unterminated(&mut self) {
+        if self.unterminated {
+            let ending = self.shape.line_ending();
+            self.plan.text(line_text(ending));
+            self.unterminated = false;
+            self.after_cr = ending == LineEnding::Cr;
+        }
+    }
+
     /// 原本のレコード `first` から `count` 行（`None` は終わりまで）。書き換えた行は組み立て、ほかは写す。
     fn source_run(
         &mut self,
@@ -145,6 +157,7 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                 None => return Ok(()),
             }
         };
+        self.separate_unterminated();
         if self.after_cr
             && edited
                 .binary_search_by_key(&RowId::Source(first), |(row, _)| *row)
@@ -213,6 +226,9 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                 .records(number, left)
                 .map_err(SavePlanFailure::Lookup)?;
             let read = records.len();
+            if read > 0 {
+                self.separate_unterminated();
+            }
             for located in records {
                 let row = edited
                     .binary_search_by_key(&RowId::Source(number), |(row, _)| *row)
@@ -353,17 +369,11 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
     }
 
     /// 足した行 `rows` を方言どおりに書く（ADR 0027 の決定 5）。前が終わり方の無い最後の行なら、先に終わり方を書く。
-    fn added_rows(
-        &mut self,
-        rows: &[u64],
-        edits: &CellEdits,
-        shape: AddedRowShape,
-    ) -> Result<(), SavePlanFailure<L::Failure>> {
+    fn added_rows(&mut self, rows: &[u64]) -> Result<(), SavePlanFailure<L::Failure>> {
+        let edits = self.edits;
+        let shape = self.shape;
         let line_break = line_text(shape.line_ending());
-        if self.unterminated {
-            self.plan.text(line_break);
-            self.unterminated = false;
-        }
+        self.separate_unterminated();
         let columns: Vec<ColumnId> = self.restructured.as_mut().map_or_else(
             || (0..shape.columns()).map(ColumnId::Source).collect(),
             |columns| columns.for_source(0).to_vec(),
@@ -1114,6 +1124,50 @@ mod tests {
         let shape = AddedRowShape::new(3, LineEnding::Lf);
         let plan = plan_with_columns(input, (&order, &columns), (&edits, shape)).unwrap();
         assert_eq!(apply(input, &plan), b",a,b\nnew,,y\n");
+    }
+
+    #[test]
+    fn moved_unterminated_row_before_a_blank_lf_keeps_two_records() {
+        let input = b"\nlast";
+        let mut rows = RowOrder::whole();
+        let moved = rows.remove(1, 1);
+        rows.restore(0, moved);
+        let cr = AddedRowShape::new(1, LineEnding::Cr);
+        assert_eq!(
+            saved_with(input, (&rows, &CellEdits::empty(), cr)),
+            b"last\r\"\"\n"
+        );
+    }
+
+    #[test]
+    fn moved_unterminated_row_before_source_with_column_insert_keeps_two_records() {
+        let input = b"a,b\nc,d";
+        let mut rows = RowOrder::whole();
+        let moved = rows.remove(1, 1);
+        rows.restore(0, moved);
+        let mut columns = ColumnOrder::whole();
+        columns.insert(1, 1);
+        let plan = plan_with_columns(
+            input,
+            (&rows, &columns),
+            (&CellEdits::empty(), AddedRowShape::new(3, LineEnding::Lf)),
+        )
+        .unwrap();
+        assert_eq!(apply(input, &plan), b"c,,d\na,,b\n");
+    }
+
+    #[test]
+    fn moved_unterminated_row_before_an_edited_source_uses_table_ending() {
+        let input = b"a,b\nc,d";
+        let mut rows = RowOrder::whole();
+        let moved = rows.remove(1, 1);
+        rows.restore(0, moved);
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(0), ColumnId::Source(1), text("x,y"));
+        assert_eq!(
+            saved_with(input, (&rows, &edits, shape())),
+            b"c,d\r\na,\"x,y\"\n"
+        );
     }
 
     #[test]
