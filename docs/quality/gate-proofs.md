@@ -3326,3 +3326,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test --locked -p nene-ledger -p nene-ledger-application -- totals the_header_selects keys_select_whole` が app 8 件・application 16 件成功。3 行の合計 660 → 1,660 → 660、全行集計時のコピー 360・300、未保存状態と原本の不変を確認。100,002 行の CSV で 1 を 2 に変更し、表示行の裏処理を全行に切り替え、101,002 → 100,002 を描画命令で照合。元ファイルは同一。
 - `cargo clippy --locked -p nene-ledger -p nene-ledger-application --all-targets --no-deps`、対象 rustfmt --check と git diff --check 成功。スキーマ変更・抑制追加なし。Windows 実機未確認。
 - 追加確認で Esc が集計中止より先に絞り込みを解除していた。計算中の 1 回目は集計だけを止め、遅い完了通知を拒否し、次の Esc で表示を戻すよう修正。`cargo test --locked -p nene-ledger-application -- projected_totals a_range_over_the_row_limit` 3 件と application の対象 clippy が成功。集計完了・コピー経路は不変で上の結果を再利用。
+
+## 333. 手動で隠す行を区間で管理する（2026-12-15・GitHub Issue #1090）
+
+- #1070・VIEW-03。手動で隠す行を保存順の半開区間で持つ。隣接・重複を統合し、見出しと再表示部分を除く。各区間の累計件数を使い、隠す前後の位置を二分探索で対応させる。1 始まりの :hide と :show の範囲、選択を使う :hide、:show all の解釈まで。画面への接続と保存確認は後続。
+- `cargo test --locked -p nene-ledger-application -- hidden_rows row_visibility` 5 件成功。2〜4 行と 8 行の個別解除、複数見出し、u64 境界、8 行の小表で 44 × 44 通りを単純な行別判定と照合。不正な範囲は拒否。
+- Clippy の引数型、入れ子、複雑度の指摘を受け、型引数を明記。試験の列挙を反復子に変えても深かったため照合を別関数へ分離。再試験と `cargo clippy --locked -p nene-ledger-application --all-targets --no-deps --message-format=short`、対象 rustfmt --check、git diff --check 成功。スキーマ変更・抑制追加なし。
