@@ -239,10 +239,10 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                 .lookup
                 .records_prefix(number, left, CHUNK_BYTES)
                 .map_err(SavePlanFailure::Lookup)?;
-            let read = records.len();
-            if read > 0 {
-                self.separate_unterminated();
+            if records.is_empty() {
+                break;
             }
+            self.separate_unterminated();
             for located in records {
                 let row = edited
                     .binary_search_by_key(&RowId::Source(number), |(row, _)| *row)
@@ -252,12 +252,6 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                 self.restructured_record(number, &located, row)?;
                 ending = Some(located.record().terminator());
                 number = number.saturating_add(1);
-            }
-            if read == 0 {
-                break;
-            }
-            if self.plan.stopped() {
-                return Err(SavePlanFailure::Stopped);
             }
         }
         self.unterminated = ending == Some(LineEnding::EndOfInput);
@@ -272,6 +266,9 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         located: &LocatedRecord,
         cells: &[(ColumnId, &CellValue)],
     ) -> Result<(), SavePlanFailure<L::Failure>> {
+        if self.plan.stopped() {
+            return Err(SavePlanFailure::Stopped);
+        }
         if !located.is_whole() {
             return Err(SavePlanFailure::TooLong(number));
         }
@@ -1924,6 +1921,43 @@ mod tests {
             b"\xEF\xBB\xBF a ,\"\",,,x,\r\nshort,,\r\n\" q \",last,n"
         );
     }
+    #[test]
+    fn restructured_save_stops_before_the_next_buffered_row() {
+        #[derive(Default)]
+        struct StopOnFirstCopy {
+            stopped: bool,
+            later_rows: usize,
+        }
+        impl PlanSink for StopOnFirstCopy {
+            fn copy(&mut self, offset: u64, length: u64) {
+                self.stopped |= length > 0;
+                self.later_rows += usize::from(offset >= 4 && offset.is_multiple_of(4));
+            }
+            fn text(&mut self, _text: &str) {}
+            fn stopped(&self) -> bool {
+                self.stopped
+            }
+        }
+        let input = b"a,b\n".repeat(32);
+        let mut lookup = InMemory {
+            input: &input,
+            lookups: 0,
+        };
+        let rows = RowOrder::whole();
+        let mut columns = ColumnOrder::whole();
+        columns.insert(1, 1);
+        let edits = CellEdits::empty();
+        let changes = TableChanges::new((&rows, &columns), &edits, shape());
+        let mut sink = StopOnFirstCopy::default();
+        let source = (widen(input.len()), Dialect::rfc4180());
+        assert_eq!(
+            write_plan(changes, &mut lookup, source, &mut sink),
+            Err(SavePlanFailure::Stopped)
+        );
+        assert!(sink.stopped);
+        assert_eq!(sink.later_rows, 0);
+    }
+
     #[test]
     fn a_stop_during_a_large_edited_cell_reaches_the_planner() {
         struct StopAfter(core::cell::Cell<u32>);

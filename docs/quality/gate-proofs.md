@@ -3119,3 +3119,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・SAVE-02・BIG-14・QLT-008/012/013。通常保存だけが中止を渡さない ScanLookup::new を使っていた。spawn_saving の編集準備と計画で共用する読み取りに、書き出しでも使う stoppable を適用。中止操作のない --resave はそのまま。既存試験を残し差分で追加。
 - 引用内改行を含む2万行・空の索引で末尾の単独取得と先頭4,096行の取得をそれぞれ4回目の照会で中止。途中の行と目印を残さず、新しい読み取りで両方を取得できる。制御したコールバックによる試験で、実画面の中止所要時間は未計測。
 - `cargo test --locked -j1 -p nene-ledger -p nene-ledger-scan -p nene-ledger-store -- scan_lookup:: stoppable_window bounded_prefix_cancellation a_cancelled_save_job saving_long_rows_after_column_removal utf16_column_removal utf16_edit_and_trim --test-threads=1` Linux 10件、同じフィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 10件成功。対象 rustfmt --check、cargo clippy --locked -j1 -p nene-ledger --tests --no-deps、git diff --check 成功。抑制・スキーマ変更なし。
+
+## 300. 列変更後の保存で停止した書き先に次の行を渡さない（2026-12-14・GitHub Issue #1008）
+
+- M2・SAVE-02・BIG-14・QLT-008/012/013。32行に列を挿入。最初のコピーで止める試験は前書き0バイトで停止して修正前にも通った。最初の長さが正のコピーで停止させると、後続行先頭のコピー要求は31回。restructured_record の冒頭で停止を確認するようにして0回。空の取得では直ちにループを抜け、最後の行の後は既存の次回取得前または区間終了時の確認を使う。処理中の1行を分割する変更はない。
+- `cargo test --locked -j1 -p nene-ledger-application --lib save_planning:: -- --test-threads=1` Linux 41件成功。Clippy の入れ子の指摘を受け、判定を行の処理へ移し、試験の集計に usize::from を使用。再度41件成功。対象 rustfmt --check、cargo clippy --locked -j1 -p nene-ledger-application --tests --no-deps、git diff --check 成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh restructured_save_stops restructured_reversed_rows random_column_changes_rebuild columns_added_and_removed_rebuild a_stop_during_a_large_edited_cell saving_long_rows_after_column_removal` Windows 6件成功。後続行の計測は模擬書き先で、経過時間ではない。抑制・スキーマ変更なし。
