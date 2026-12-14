@@ -5182,16 +5182,29 @@ impl Document {
         if !self.formula_body(line) {
             return plans.iter().map(|_| None).collect();
         }
-        let last = self.widths.columns().len().saturating_sub(1);
-        // 結果の置き場を先に確定し、後続の式が読む行に1列ずつ参照を足す。
-        let mut made = vec![None; plans.len()];
-        let mut row = self.present_cells(line, cells, 0..=last);
-        row.reserve(plans.len());
-        for ((_, _, formula), slot) in plans.iter().zip(&mut made) {
-            *slot = formula.evaluate(&row).into_text();
-            row.push(slot.as_deref());
+        let width = self.widths.columns().len();
+        let row = self.shown_row(line).unwrap_or(RowId::Source(line));
+        let mut made: Vec<Option<String>> = Vec::with_capacity(plans.len());
+        for (_, _, formula) in plans {
+            let outcome = formula.evaluate_with(&|column| {
+                column.checked_sub(width).map_or_else(
+                    || Some(self.formula_input(row, column, cells)),
+                    |index| made.get(index).and_then(Option::as_deref),
+                )
+            });
+            made.push(outcome.into_text());
         }
         made
+    }
+
+    /// 式から見た既存列の値。列の並べ替えと編集を反映し、欠けたセルは空として読む。
+    fn formula_input<'cell>(
+        &'cell self,
+        row: RowId,
+        column: usize,
+        cells: &'cell CellRow,
+    ) -> &'cell str {
+        self.overlaid_cell(row, column, self.source_cell(column, cells))
     }
 
     /// 行の並びの位置 `line` が、式を評価する行か（見出しの行と、見出しより前の行でない）。
@@ -5214,7 +5227,7 @@ impl Document {
             } else {
                 index
             };
-            Some(self.overlaid_cell(row, column, self.source_cell(column, cells)))
+            Some(self.formula_input(row, column, cells))
         });
         tally.note(&outcome);
         outcome.into_text()
@@ -14904,6 +14917,37 @@ mod tests {
             [Some("税込"), Some("2400"), None, None, Some("1000")]
         );
         assert_eq!(document.formula_stage().1.as_deref(), Some("[単価]*2"));
+    }
+
+    /// 末尾の編集と、それまでの式の結果を名前・列番号で読む。
+    #[test]
+    fn sparse_sheet_on_wide_rows_reads_edits_and_prior_results() {
+        let rows = table(&[&vec!["h"; 2048], &["2"]]);
+        let mut document = closed(Document::open(
+            String::from("wide"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            rows.clone(),
+        ));
+        let plans = document
+            .sheet_plans("X = [#1]*[#2048]\nY = [X]&\"!\"\nZ = [#2049]&[Y]")
+            .unwrap();
+        for line in 1_u64..=512_u64 {
+            document.edits.set(
+                RowId::Source(line),
+                ColumnId::Source(2047),
+                CellValue::Text(String::from("3")),
+            );
+        }
+        for line in 1_u64..=513_u64 {
+            let result = document.sheet_cells(&plans, (line, &rows[1]));
+            if line == 513 {
+                assert_eq!(result[0], None);
+                assert_eq!(result[2].as_deref(), Some("!"));
+            } else {
+                assert_eq!(result[2].as_deref(), Some("66!"));
+            }
+        }
     }
 
     /// 式ごとに直前の式の結果を読む。途中に空の結果があっても後ろの位置は変わらない。
