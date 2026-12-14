@@ -58,6 +58,8 @@ pub enum CommandId {
     ZoomReset,
     /// カーソルの枠の動きを見せるかを切り替える（ADR 0045）。
     ToggleFocusMotion,
+    /// 全画面を切り替える（F11・WIN-10）。
+    ToggleFullscreen,
     /// 配色を選ぶ（2 段目で試して選ぶ）。
     ChooseTheme,
     /// 表示言語を選ぶ（言語の段へ入る・ADR 0011）。
@@ -190,7 +192,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 ];
 
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
-const WORDS: [(CommandId, CommandWord); 65] = [
+const WORDS: [(CommandId, CommandWord); 66] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -410,6 +412,10 @@ const WORDS: [(CommandId, CommandWord); 65] = [
         CommandWord::View(ViewCommandWord::ZoomReset),
     ),
     (
+        CommandId::ToggleFullscreen,
+        CommandWord::View(ViewCommandWord::ToggleFullscreen),
+    ),
+    (
         CommandId::ToggleFocusMotion,
         CommandWord::View(ViewCommandWord::ToggleFocusMotion),
     ),
@@ -554,12 +560,30 @@ impl CommandId {
         }
     }
 
-    /// 切り替えの操作の意図（詳細ペインの開閉・カーソルの枠の動き）。
+    /// 切り替えの操作の意図（全画面・詳細ペインの開閉・カーソルの枠の動き）。
     fn toggle_intent(self) -> Intent {
-        if self == Self::ToggleFocusMotion {
+        if self == Self::ToggleFullscreen {
+            Intent::Root(RootCommand::ToggleFullscreen)
+        } else if self == Self::ToggleFocusMotion {
             Intent::Root(RootCommand::ToggleFocusMotion)
         } else {
             Intent::Detail(DetailKey::Toggle)
+        }
+    }
+
+    fn edge_intent(self) -> Intent {
+        moving(if self == Self::Top {
+            CursorStep::Top
+        } else {
+            CursorStep::Bottom
+        })
+    }
+
+    fn toggle_key(self) -> &'static str {
+        if self == Self::ToggleFullscreen {
+            "F11"
+        } else {
+            "Ctrl+Shift+U"
         }
     }
 
@@ -625,6 +649,33 @@ impl CommandId {
         }
     }
 
+    /// 文字の大きさごとの読み・検索語・別名。
+    fn zoom_words(
+        self,
+    ) -> (
+        &'static str,
+        &'static [&'static str],
+        &'static [&'static str],
+    ) {
+        match self.zoom_step() {
+            ZoomStep::In => (
+                "もじをおおきくする",
+                &["zoom in", "bigger", "larger", "font"],
+                &["拡大", "ズーム"],
+            ),
+            ZoomStep::Out => (
+                "もじをちいさくする",
+                &["zoom out", "smaller", "font"],
+                &["縮小", "ズーム"],
+            ),
+            ZoomStep::Reset => (
+                "もじのおおきさをもどす",
+                &["zoom reset", "actual size", "font"],
+                &["ズーム", "等倍"],
+            ),
+        }
+    }
+
     /// 文字の大きさの操作の向き。
     fn zoom_step(self) -> ZoomStep {
         if self == Self::ZoomIn {
@@ -653,7 +704,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 66] = [
+    pub const ALL: [Self; 67] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -666,6 +717,7 @@ impl CommandId {
         Self::ZoomOut,
         Self::ZoomReset,
         Self::ToggleFocusMotion,
+        Self::ToggleFullscreen,
         Self::ChooseTheme,
         Self::ChooseLanguage,
         Self::ChooseDialect,
@@ -735,14 +787,10 @@ impl CommandId {
     /// 何も打っていない一覧での分類（GitHub Issue #420）。
     #[must_use]
     pub const fn section(self) -> PaletteHeading {
-        use PaletteHeading::Edit;
+        use CommandId::{ExportAs, NewTable, OpenFile, Reload, Save, SaveAs};
+        use PaletteHeading::{Edit, File};
         match self {
-            Self::OpenFile
-            | Self::Reload
-            | Self::Save
-            | Self::SaveAs
-            | Self::ExportAs
-            | Self::NewTable => PaletteHeading::File,
+            OpenFile | Reload | Save | SaveAs | ExportAs | NewTable => File,
             Self::Find
             | Self::FindNext
             | Self::FindPrevious
@@ -791,6 +839,7 @@ impl CommandId {
             | Self::ZoomOut
             | Self::ZoomReset
             | Self::ToggleFocusMotion
+            | Self::ToggleFullscreen
             | Self::ChooseTheme
             | Self::ChooseLanguage => PaletteHeading::View,
             Self::VimHelp | Self::ShowKeys | Self::ShowAbout => PaletteHeading::Help,
@@ -837,9 +886,8 @@ impl CommandId {
             Self::SelectColumns => "れつぜんたいをえらぶ",
             Self::ToggleDetail => "しょうさいぺいんをひらくとじる",
             Self::ToggleReadOnly => "よみとりせんようをきりかえる",
-            Self::ZoomIn => "もじをおおきくする",
-            Self::ZoomOut => "もじをちいさくする",
-            Self::ZoomReset => "もじのおおきさをもどす",
+            Self::ZoomIn | Self::ZoomOut | Self::ZoomReset => self.zoom_words().0,
+            Self::ToggleFullscreen => "ぜんがめんをきりかえる",
             Self::ToggleFocusMotion => "かーそるのわくのうごきをきりかえる",
             Self::ChooseTheme | Self::ChooseLanguage => self.look_reading(),
             Self::ChooseDialect => "はんべつのこうほからえらんでひらきなおす",
@@ -902,9 +950,8 @@ impl CommandId {
             Self::SelectColumns => &["select column", "whole column", "entire column"],
             Self::ToggleDetail => &["detail", "pane", "inspector", "toggle"],
             Self::ToggleReadOnly => &["read only", "readonly", "lock", "protect", "view only"],
-            Self::ZoomIn => &["zoom in", "bigger", "larger", "font"],
-            Self::ZoomOut => &["zoom out", "smaller", "font"],
-            Self::ZoomReset => &["zoom reset", "actual size", "font"],
+            Self::ZoomIn | Self::ZoomOut | Self::ZoomReset => self.zoom_words().1,
+            Self::ToggleFullscreen => &["fullscreen", "full screen", "f11"],
             Self::ToggleFocusMotion => &["focus", "cursor", "animation", "motion", "smooth"],
             Self::ChooseTheme | Self::ChooseLanguage => self.look_keywords(),
             Self::ChooseDialect => DIALECT_KEYWORDS,
@@ -964,9 +1011,8 @@ impl CommandId {
             Self::SelectAll | Self::SelectRows | Self::SelectColumns => &["選択"],
             Self::ToggleDetail => &["インスペクタ", "プロパティ"],
             Self::ToggleReadOnly => &["ロック", "保護", "閲覧"],
-            Self::ZoomIn => &["拡大", "ズーム"],
-            Self::ZoomOut => &["縮小", "ズーム"],
-            Self::ZoomReset => &["ズーム", "等倍"],
+            Self::ZoomIn | Self::ZoomOut | Self::ZoomReset => self.zoom_words().2,
+            Self::ToggleFullscreen => &["フルスクリーン"],
             Self::ToggleFocusMotion => &["アニメーション", "キャレット", "なめらか", "フォーカス"],
             Self::ChooseTheme | Self::ChooseLanguage => self.look_aliases(),
             Self::ChooseDialect => &["判定", "自動"],
@@ -1032,7 +1078,7 @@ impl CommandId {
             Self::SelectRows => Some("Shift+Space"),
             Self::SelectColumns => Some("Ctrl+Space"),
             Self::InsertRowsBelow => Some("Ctrl+Shift+Insert"),
-            Self::ToggleDetail => Some("Ctrl+Shift+U"),
+            Self::ToggleFullscreen | Self::ToggleDetail => Some(self.toggle_key()),
             Self::ZoomReset => Some("Ctrl+0"),
             Self::MoveColumnsLeft => Some("Ctrl+Shift+PageUp"),
             Self::MoveColumnsRight => Some("Ctrl+Shift+PageDown"),
@@ -1127,14 +1173,14 @@ impl CommandId {
     /// 実行する意図。配色と読み方を選ぶ操作は 2 段目を開くので `None`。
     #[must_use]
     pub fn intent(self) -> Option<Intent> {
+        use CommandId::{ToggleDetail, ToggleFocusMotion, ToggleFullscreen};
         match self {
-            Self::Top => Some(moving(CursorStep::Top)),
-            Self::Bottom => Some(moving(CursorStep::Bottom)),
+            Self::Top | Self::Bottom => Some(self.edge_intent()),
             Self::GoTo | Self::JumpByLabels => Some(self.jump_intent()),
             Self::SelectAll => Some(Intent::SelectAll),
             Self::SelectRows => Some(Intent::SelectRows),
             Self::SelectColumns => Some(Intent::SelectColumns),
-            Self::ToggleDetail | Self::ToggleFocusMotion => Some(self.toggle_intent()),
+            ToggleFullscreen | ToggleDetail | ToggleFocusMotion => Some(self.toggle_intent()),
             Self::ToggleReadOnly => Some(Intent::ToggleReadOnly),
             Self::ZoomIn | Self::ZoomOut | Self::ZoomReset => Some(Intent::Zoom(self.zoom_step())),
             Self::Problems
@@ -1269,7 +1315,7 @@ mod tests {
     }
 
     /// 文言の表へ移す前の日本語の名前（開閉で変わる「詳細ペイン」を除く 59 個）。
-    const BEFORE: [(CommandId, &str); 64] = [
+    const BEFORE: [(CommandId, &str); 65] = [
         (CommandId::OpenFile, "ファイルを開く…"),
         (CommandId::Save, "変えた所を保存する"),
         (CommandId::Reload, "ファイルを読み直す"),
@@ -1351,6 +1397,7 @@ mod tests {
             CommandId::ToggleFocusMotion,
             "カーソルの枠の動きを切り替える",
         ),
+        (CommandId::ToggleFullscreen, "全画面を切り替える"),
         (CommandId::ChooseTheme, "配色を選ぶ…"),
         (CommandId::ChooseLanguage, "表示言語を選ぶ (Language)…"),
         (CommandId::ShowKeys, "キーの一覧を見る…"),

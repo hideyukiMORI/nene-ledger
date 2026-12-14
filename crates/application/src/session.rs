@@ -19,6 +19,8 @@ pub type TextMeasure<'a> = &'a dyn Fn(&str) -> Option<u32>;
 
 /// 窓が描く相手の口（port）。合成ルートが組み、UI は描いて起こされたら取り込むだけ（ARC-011）。
 pub trait Session {
+    /// 未処理の全画面切り替え要求を一度だけ取り出す。
+    fn take_fullscreen_toggle(&mut self) -> bool;
     /// 表の操作に文字キーを直接使う間は IME を通さない。
     fn vim_normal(&self) -> bool;
     /// 今の窓 `view` の画面。

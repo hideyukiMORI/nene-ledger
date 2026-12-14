@@ -360,6 +360,20 @@ impl X11Window {
         )
     }
 
+    /// 以前の配置への復帰は EWMH に従い窓の管理者に任せる。
+    pub(crate) fn toggle_fullscreen(&self) -> Result<(), UiFailure> {
+        self.send_to_window_manager(
+            self.atoms.net_wm_state(),
+            [
+                NET_WM_STATE_TOGGLE,
+                self.atoms.fullscreen(),
+                0,
+                SOURCE_APPLICATION,
+                0,
+            ],
+        )
+    }
+
     /// ウィンドウマネージャーに、最小化するよう頼む（ICCCM の `WM_CHANGE_STATE`）。
     pub(crate) fn minimize(&self) -> Result<(), UiFailure> {
         self.send_to_window_manager(self.atoms.wm_change_state(), [ICONIC_STATE, 0, 0, 0, 0])

@@ -22,6 +22,8 @@ pub mod desktop;
 #[cfg(windows)]
 mod dropped_files;
 #[cfg(windows)]
+mod fullscreen;
+#[cfg(windows)]
 mod ime;
 #[cfg(windows)]
 mod pen;

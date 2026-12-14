@@ -126,6 +126,7 @@ const fn view(word: ViewCommandWord) -> &'static str {
         ViewCommandWord::ZoomIn => "글자 크게",
         ViewCommandWord::ZoomOut => "글자 작게",
         ViewCommandWord::ZoomReset => "글자 크기 원래대로",
+        ViewCommandWord::ToggleFullscreen => "전체 화면 전환",
         ViewCommandWord::ToggleFocusMotion => "커서 애니메이션 켜기/끄기",
         ViewCommandWord::ChooseTheme => "색 테마 선택…",
         ViewCommandWord::ChooseLanguage => "표시 언어 선택 (Language)…",

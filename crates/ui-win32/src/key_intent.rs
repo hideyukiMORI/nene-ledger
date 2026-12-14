@@ -51,6 +51,7 @@ const VK_H: u16 = 0x48;
 const VK_W: u16 = 0x57;
 const VK_R: u16 = 0x52;
 const VK_F3: u16 = 0x72;
+const VK_F11: u16 = 0x7A;
 const VK_F5: u16 = 0x74;
 const VK_F8: u16 = 0x77;
 const VK_P: u16 = 0x50;
@@ -118,6 +119,7 @@ pub(crate) fn key_intent(key: u16, modifiers: Modifiers) -> Option<Intent> {
         // 列の数が見出しと違う次の・前の行へ（VS Code の「次の問題へ」と同じ F8・GitHub Issue #377）。
         VK_F8 => return Some(Intent::Root(RootCommand::FindRagged { forward: !shift })),
         // 原本を読み直す（ブラウザーとエクスプローラーと同じ F5・ADR 0039 の決定 2）。
+        VK_F11 => return Some(Intent::Root(RootCommand::ToggleFullscreen)),
         VK_F5 => return Some(Intent::Root(RootCommand::Reload)),
         // 検索の欄の条件の切り替え（ADR 0030 の決定 3）。`WM_SYSKEYDOWN` で届く。表の上では何もしない。
         VK_C if alt && !control => return Some(Intent::FindToggle(FindToggle::Case)),
@@ -508,6 +510,14 @@ mod tests {
         assert_eq!(key_intent(VK_V, control()), Some(Intent::Paste));
     }
 
+    #[test]
+    fn fullscreen_from_f11() {
+        assert_eq!(
+            key_intent(VK_F11, plain()),
+            Some(Intent::Root(RootCommand::ToggleFullscreen))
+        );
+    }
+
     /// F5 は原本を読み直す（ADR 0039 の決定 2）。
     #[test]
     fn f5_reloads_the_file() {
@@ -595,11 +605,16 @@ mod tests {
     }
 
     #[test]
-    fn control_keys_zoom_and_plain_keys_edit() {
+    fn insert_below_requires_control_shift() {
         assert_eq!(
             key_intent(VK_INSERT, control_shift()),
             Some(Intent::InsertRows(RowPlace::Below))
         );
+        assert_eq!(key_intent(VK_INSERT, control()), None);
+    }
+
+    #[test]
+    fn control_keys_zoom_and_plain_keys_edit() {
         for key in [VK_OEM_PLUS, VK_ADD] {
             assert_eq!(key_intent(key, control()), Some(Intent::InsertHere));
         }

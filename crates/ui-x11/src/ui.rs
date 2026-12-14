@@ -103,6 +103,9 @@ impl Ui {
                 Step::Quit if session.close() => return Ok(()),
                 Step::Redraw | Step::Quit => self.redraw(session, &mut screen)?,
             }
+            if session.take_fullscreen_toggle() {
+                self.window.toggle_fullscreen()?;
+            }
             // 尋ねる画面で選んだ・保存が終わったので、描く相手が閉じると決めた。
             if session.finished() {
                 return Ok(());

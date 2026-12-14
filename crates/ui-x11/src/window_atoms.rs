@@ -16,6 +16,7 @@ pub(crate) struct WindowAtoms {
     motif_wm_hints: Atom,
     net_wm_moveresize: Atom,
     net_wm_state: Atom,
+    fullscreen: Atom,
     net_wm_state_maximized_vert: Atom,
     net_wm_state_maximized_horz: Atom,
     wm_change_state: Atom,
@@ -41,6 +42,7 @@ impl WindowAtoms {
             wake: atom(b"_NENE_LEDGER_WAKE")?,
             motif_wm_hints: atom(b"_MOTIF_WM_HINTS")?,
             net_wm_moveresize: atom(b"_NET_WM_MOVERESIZE")?,
+            fullscreen: atom(b"_NET_WM_STATE_FULLSCREEN")?,
             net_wm_state: atom(b"_NET_WM_STATE")?,
             net_wm_state_maximized_vert: atom(b"_NET_WM_STATE_MAXIMIZED_VERT")?,
             net_wm_state_maximized_horz: atom(b"_NET_WM_STATE_MAXIMIZED_HORZ")?,
@@ -95,6 +97,10 @@ impl WindowAtoms {
     /// 置かれ方（`_NET_WM_STATE`）。
     pub(crate) fn net_wm_state(self) -> Atom {
         self.net_wm_state
+    }
+
+    pub(crate) fn fullscreen(self) -> Atom {
+        self.fullscreen
     }
 
     /// 縦の最大化（`_NET_WM_STATE_MAXIMIZED_VERT`）。
