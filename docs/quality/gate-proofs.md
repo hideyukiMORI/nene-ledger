@@ -3108,3 +3108,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 参照実装で確定済みの FieldScan::next を Record が保持し、次の読み取り、通常編集・末尾セル削除・列再構築で写す終端、保存計画が次に写す位置に同じ end_with_terminator を使う。UTF-16 の無作為試験で各行の終端と、改行を元の単位で連結した長さを比較。実ファイルは LE/BE、BOM 有無、CRLF/LF/CR 混在、終端改行なし、日本語・引用内改行・絵文字を含め背景保存後の全バイトを比較。
 - `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- utf16_column_removal utf16_edit_and_trim utf16_cuts_the_same_table an_odd_trailing_byte row_writing:: save_planning:: saving_long_rows_after_column_removal --test-threads=1` Linux 53件成功。3パッケージの cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh utf16_column_removal utf16_edit_and_trim utf16_cuts_the_same_table an_odd_trailing_byte row_writing:: random_column_changes_rebuild trimming_to_one_empty_cell saving_long_rows_after_column_removal` Windows 17件成功。文字コードは試験側で指定。既に壊れたファイルの復旧や自動判別は対象外。Record が保持する値が usize 1個増える。抑制・スキーマ変更なし。
+
+## 298. UTF-16 の索引と範囲の境界（2026-12-14・GitHub Issue #1004）
+
+- M2・KEEP-02・ADR 0017/0019・QLT-008/012/013。範囲の参照試験は TextFormat を受け取り、BOM の位置を考慮し、終端には Record::end_with_terminator を使う。UTF-16LE/BE × BOM 有無 × 索引の塊7/4,096バイト × 7範囲の56条件。2,101行、目印3件、改行混在、引用内改行、日本語・絵文字、終端改行なし。先頭・1,024と2,048の前後・末尾と範囲外でオフセット・長さ・全バイト・終端・行の形とセル値を確認。
+- `cargo test --locked -j1 -p nene-ledger-scan --test reading -- utf16_windows_across_marks ranges_match_the_reference literal_reads_on_after --test-threads=1` Linux 5件成功。Clippy が入れ子と as 変換を指摘し符号化関数を引数で渡す形に変更。utf16_windows_across_marks 1件、cargo clippy --test reading --no-deps、対象 rustfmt --check、git diff --check 成功。同じ3フィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 5件成功。新規試験はメモリ上の原本。製品・抑制・スキーマ変更なし。
