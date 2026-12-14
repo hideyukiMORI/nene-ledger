@@ -25,6 +25,7 @@ Release notes (Japanese): [1.3.0](docs/release/1.3.0.md) (calculated columns and
 - **Broken rows are visible.** Rows whose number of cells differs from the header are marked and counted in the status line; structural problems (wrong cell count, unclosed quotes and others) are listed and can be walked by kind, and `F8` / `Shift+F8` jumps to the next / previous one. Missing cells are drawn apart from empty cells.
 - **Sort and filter.** From the arrow in a column heading, or with a query in the palette (below). The file itself keeps its row order.
 - **Move fast.** Jump labels on the row numbers and column headings take you to any visible cell in two or three keys; optional Vim keys (below); an optional animation shows where the cursor went.
+- **Check a column total.** Click a column heading or press `Ctrl+Space` in a cell. The status bar names the column and shows the row scope, numeric count and sum. Filtering excludes hidden results. Unsaved edits count and header rows do not. A column without numbers is marked separately from a sum of zero.
 - **Look.** Six interface languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish), frozen columns, column reordering, a resizable detail pane, sum and count of the selection, 125 colour themes, zoom, high contrast.
 
 Not yet: column statistics, validation against rules, isolating broken rows, and a row-by-row before/after preview for replace-all. Interface text other than Japanese has not been checked by native speakers.

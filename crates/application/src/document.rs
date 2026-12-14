@@ -9188,6 +9188,32 @@ impl Document {
             };
             return self.hint_text(word, &[]);
         }
+        self.selection_status()
+    }
+
+    fn selection_status(&self) -> String {
+        if let SelectionTotals::Counted(stats) = self.totals
+            && self.columns_selected()
+            && !self.ranges().is_multiple()
+            && self.selection.anchor().column() == self.selection.cursor().column()
+        {
+            // 索引がまだ終わっていないときの見積もりを全行の合計として出さない。
+            if !self.projected() && self.records().is_none() {
+                return crate::status_line::index_status(
+                    self.language,
+                    self.index,
+                    self.header_line(),
+                );
+            }
+            let column = self.selection.cursor().column();
+            let name = self.find_columns_label(&(column..column.saturating_add(1)));
+            let label = crate::cell_display::fitted(&crate::cell_display::single_line(&name), 20);
+            return crate::status_line::stats_status(
+                self.language,
+                stats,
+                Some((&label, self.projected())),
+            );
+        }
         totals_status(self.language, self.totals).unwrap_or_else(|| self.palette_hint())
     }
 
@@ -13222,6 +13248,48 @@ mod tests {
     }
 
     #[test]
+    fn column_totals_name_the_scope_and_distinguish_zero_from_no_numbers() {
+        let rows = table(&[&["金額"], &["360"], &["1000"], &["300"], &[""], &["abc"]]);
+        let mut document = closed(Document::open(
+            String::from("t"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            rows,
+        ));
+        document.apply(Intent::SelectColumns, normal());
+        document.refresh_totals();
+        assert!(!document.right_status().contains("全行"));
+        document.report(JobReport::Finished(IndexSummary::new(6, None)));
+        document.refresh_totals();
+        let all_rows = document.right_status();
+        assert!(
+            all_rows.starts_with("金額（全行） · 数値 3 · 合計 1,660"),
+            "{all_rows}"
+        );
+        assert!(all_rows.contains("数でない 1"));
+        assert!(all_rows.contains("空"));
+        document.project(Some(crate::query_results::QueryResults::new(
+            String::from(":filter 1"),
+            vec![1, 3, 4, 5],
+            0,
+            None,
+        )));
+        document.show(1, table(&[&["360"], &["300"], &[""], &["abc"]]));
+        document.apply(Intent::SelectColumns, normal());
+        document.refresh_totals();
+        let status = document.right_status();
+        assert!(
+            status.starts_with("金額（表示行） · 数値 2 · 合計 660"),
+            "{status}"
+        );
+        document.count_totals(1, (&table(&[&[""], &["abc"], &[""], &["abc"]]), &[]));
+        assert!(document.right_status().contains("数値なし"));
+        assert!(!document.right_status().contains("合計"));
+        document.count_totals(1, (&table(&[&["-1"], &["1"], &[""], &["abc"]]), &[]));
+        assert!(document.right_status().contains("数値 2 · 合計 0"));
+    }
+
+    #[test]
     fn the_header_selects_a_whole_column_and_the_gutter_a_whole_row() {
         let window = normal();
         let mut document = numbers();
@@ -13235,7 +13303,7 @@ mod tests {
         document.refresh_totals();
         assert_eq!(
             document.right_status(),
-            "件数 3 · 合計 60 · 平均 20 · 範囲 10〜30 · 数でない 0"
+            "n（全行） · 数値 3 · 合計 60 · 平均 20 · 範囲 10〜30 · 数でない 0"
         );
         // 行番号は行全体。Shift で前の起点の行から広げる。
         document.apply(pointing(10, 58, SelectionMode::Collapse), window);

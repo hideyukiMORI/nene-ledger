@@ -17,6 +17,14 @@ pub enum NoticeTotalsWord {
     RaggedRows,
     /// 件数（{0}）。
     Count,
+    /// 列名（{0}）と全行の指定。
+    AllRows,
+    /// 列名（{0}）と表示行の指定。
+    VisibleRows,
+    /// 数値の件数（{0}）。
+    Numbers,
+    /// 数値がない（合計 0 と区別する）。
+    NoNumbers,
     /// 合計（{0}）。
     Sum,
     /// 合計が桁あふれした。
@@ -35,7 +43,7 @@ pub enum NoticeTotalsWord {
 
 impl NoticeTotalsWord {
     /// 全部の語。
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 18] = [
         Self::Counting,
         Self::Stopped,
         Self::Failed,
@@ -43,6 +51,10 @@ impl NoticeTotalsWord {
         Self::RaggedHead,
         Self::RaggedRows,
         Self::Count,
+        Self::AllRows,
+        Self::VisibleRows,
+        Self::Numbers,
+        Self::NoNumbers,
         Self::Sum,
         Self::Overflow,
         Self::Average,
