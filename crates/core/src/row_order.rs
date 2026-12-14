@@ -150,7 +150,7 @@ impl RowOrder {
     fn split(&mut self, index: u64) -> usize {
         let mut rest = index;
         let mut position = 0_usize;
-        while let Some(run) = self.runs.get(position) {
+        while let Some(run) = self.runs.get_mut(position) {
             if rest == 0 {
                 return position;
             }
@@ -161,10 +161,8 @@ impl RowOrder {
                 position = position.saturating_add(1);
                 continue;
             }
-            let (head, tail) = split_run(run, rest);
-            self.runs.remove(position);
-            self.runs.insert(position, tail);
-            self.runs.insert(position, head);
+            let tail = split_run(run, rest);
+            self.runs.insert(position.saturating_add(1), tail);
             return position.saturating_add(1);
         }
         position
@@ -172,41 +170,31 @@ impl RowOrder {
 
     /// 空の区間を除き、続いた区間をまとめる（同じ並びが同じ形になる・消して戻すと元の形）。
     fn normalize(&mut self) {
-        let runs = core::mem::take(&mut self.runs);
-        for run in runs {
-            if run.is_empty() {
-                continue;
-            }
-            if let Some(joined) = self.runs.last().and_then(|last| joined(last, &run)) {
-                let _before = self.runs.pop();
-                self.runs.push(joined);
-            } else {
-                self.runs.push(run);
-            }
-        }
+        self.runs.retain(|run| !run.is_empty());
+        self.runs.dedup_by(merge_into_previous);
     }
 }
 
-/// 続いた 2 つの区間を 1 つにした区間。続いていなければ `None`。
-fn joined(last: &OrderRun, run: &OrderRun) -> Option<OrderRun> {
-    match (last, run) {
+/// `dedup_by` が渡す順は後ろ、前。連続したときは前にまとめて後ろを除く。
+fn merge_into_previous(run: &mut OrderRun, previous: &mut OrderRun) -> bool {
+    match (previous, run) {
         (
-            OrderRun::Source {
-                first,
-                count: Some(count),
-            },
+            OrderRun::Source { first, count },
             OrderRun::Source {
                 first: next,
                 count: rest,
             },
-        ) if first.saturating_add(*count) == *next => Some(OrderRun::Source {
-            first: *first,
-            count: rest.map(|rest| count.saturating_add(rest)),
-        }),
-        (OrderRun::Added(rows), OrderRun::Added(more)) => {
-            Some(OrderRun::Added(rows.iter().chain(more).copied().collect()))
+        ) if count.is_some_and(|length| first.saturating_add(length) == *next) => {
+            *count = count
+                .zip(*rest)
+                .map(|(left, right)| left.saturating_add(right));
+            true
         }
-        (OrderRun::Source { .. } | OrderRun::Added(_), _) => None,
+        (OrderRun::Added(rows), OrderRun::Added(more)) => {
+            rows.append(more);
+            true
+        }
+        (OrderRun::Source { .. } | OrderRun::Added(_), _) => false,
     }
 }
 
@@ -246,28 +234,29 @@ fn added_position(rows: &[u64], added: u64) -> Option<usize> {
     rows.iter().position(|&listed| listed == added)
 }
 
-/// 区間 `run` を、頭の `offset` 行とその後ろに割る。
-fn split_run(run: &OrderRun, offset: u64) -> (OrderRun, OrderRun) {
+/// 区間 `run` の頭の `offset` 行を残し、後ろを返す。
+fn split_run(run: &mut OrderRun, offset: u64) -> OrderRun {
     match run {
-        OrderRun::Source { first, count } => (
-            OrderRun::Source {
-                first: *first,
-                count: Some(offset),
-            },
+        OrderRun::Source { first, count } => {
+            let rest = count.map(|length| length.saturating_sub(offset));
+            *count = Some(offset);
             OrderRun::Source {
                 first: first.saturating_add(offset),
-                count: count.map(|count| count.saturating_sub(offset)),
-            },
-        ),
+                count: rest,
+            }
+        }
         OrderRun::Added(rows) => {
             let at = usize::try_from(offset)
                 .unwrap_or(usize::MAX)
                 .min(rows.len());
-            let (head, tail) = rows.split_at(at);
-            (
-                OrderRun::Added(head.to_vec()),
-                OrderRun::Added(tail.to_vec()),
-            )
+            // 小さな削除区間を履歴に残すとき、大きい側の領域を抱え込まない。
+            let tail = if at < rows.len().saturating_sub(at) {
+                let head = rows.drain(..at).collect();
+                core::mem::replace(rows, head)
+            } else {
+                rows.split_off(at)
+            };
+            OrderRun::Added(tail)
         }
     }
 }
@@ -438,6 +427,25 @@ mod tests {
             Some(runs) => order.restore(at, runs),
             None => drop(order.remove(at, count)),
         }
+    }
+
+    #[test]
+    fn repeated_appends_and_restores_keep_one_added_run_in_order() {
+        let mut order = RowOrder::whole();
+        for index in 0..1024_u64 {
+            order.insert(index, 1);
+        }
+        for at in [0_u64, 512, 1023] {
+            let removed = order.remove(at, 1);
+            assert_eq!(removed, [OrderRun::Added(vec![at])]);
+            order.restore(at, removed);
+        }
+        assert_eq!(order.runs().len(), 2);
+        assert_eq!(
+            order.runs().first(),
+            Some(&OrderRun::Added((0..1024_u64).collect()))
+        );
+        assert_eq!(order.row_at(1024), Some(RowId::Source(0)));
     }
 
     #[test]

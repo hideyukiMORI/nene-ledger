@@ -3030,3 +3030,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - BIG-12/13・EDIT-03・ADR 0024/0027・QLT-008/012/013/014。RowOrder::slice で全体を複製して前後を削る処理をやめ、重なった区間の必要な部分だけを返す。移動・挿入・削除のある並びで32位置×35件数を row_at と照合し、空範囲・原本末尾を調べずに読む区間・最大の開始位置も検査。単独の計測は benchmarks 第62節。
 - `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --lib -- row_order:: row_change:: rows_follow_the_row_order copying_across_a_header deleting_across_header_rows one_undo_takes_back_a_paste --test-threads=1` 初回16件成功。Clippy の入れ子の指摘を受けて区間を飛ばす条件を先に判断し、同16件成功。`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` に同じフィルターを渡し Windows 16件成功。core の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。画面の描画速度は未測定。抑制・スキーマ変更なし。
+
+## 285. 追加区間の結合と分割（2026-12-14・GitHub Issue #977）
+
+- EDIT-03・UNDO-01・BIG-13・ADR 0024/0027・QLT-008/012/013/014。RowOrder は空区間を除き、隣接する区間を既存の配列上で結合する。分割では大きい側に元の配列を残す。先頭・中央・末尾で1行を消し戻して追加番号の全順序を確認。比較は benchmarks 第63節。
+- `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --lib -- row_order:: column_order:: row_change:: column_change:: one_undo_takes_back_a_paste random_row_insertions random_column_changes inserted_columns_are_undone --test-threads=1` Linux 15件成功。Clippy が文書コメント内の dedup_by の表記を指摘し、コード表記にして core の cargo clippy --tests --no-deps 成功。対象 rustfmt --check、git diff --check 成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` に同じフィルターと a_batch_of_added_rows_saves を渡し Windows 16件成功。先頭や途中の削除では要素移動を伴う。画面未実施。抑制・スキーマ変更なし。
