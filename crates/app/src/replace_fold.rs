@@ -83,6 +83,15 @@ impl ReplaceFold {
 }
 
 impl RecordFold for ReplaceFold {
+    fn skips_record(&self, number: u64, bytes: &[u8]) -> bool {
+        // 上限を共有する別の部分が止まったら、次の record_checked で中止を引き継ぐ。
+        self.format.encoding().keeps_ascii()
+            && self.found.load(Ordering::Relaxed) <= self.limit
+            && self
+                .scope
+                .skips_ascii_record(RowId::Source(number), bytes, &self.format.dialect())
+    }
+
     fn record(&mut self, number: u64, record: &WindowRecord) {
         let _flow = self.record_checked(number, record, || ControlFlow::Continue(()));
     }
@@ -110,13 +119,6 @@ impl RecordFold for ReplaceFold {
             if self.scope.covers_row(row) {
                 self.skipped = self.skipped.saturating_add(1);
             }
-            return ControlFlow::Continue(());
-        }
-        if self.format.encoding().keeps_ascii()
-            && self
-                .scope
-                .skips_ascii_record(row, record.bytes(), &self.format.dialect())
-        {
             return ControlFlow::Continue(());
         }
         let dialect = self.format.dialect();
@@ -235,6 +237,94 @@ mod tests {
             .result();
         assert!(answers.iter().all(|answer| *answer == split), "{answers:?}");
         split
+    }
+
+    #[test]
+    fn replace_count_preserves_sparse_hits_after_skipping_plain_rows() {
+        use nene_ledger_core::dialect::Dialect;
+        use nene_ledger_core::text_encoding::TextEncoding;
+
+        let mut input = "item,book,ordinary,1200,active,001\r\n".repeat(65_536);
+        input.push_str("item,book,ＮＥＥＤＬＥ,1200,active,001\r\nitem,book,needle,1,x,2");
+        let format = TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180());
+        let from = IndexedSource::new(
+            Source::from_bytes(input.as_bytes()),
+            SparseIndex::empty(),
+            format,
+        );
+        let mut edits = CellEdits::empty();
+        edits.set(
+            RowId::Source(2),
+            ColumnId::Source(2),
+            CellValue::Text(String::from("needle")),
+        );
+        let scope = FindScope::new(
+            FindQuery::new("needle", FindOptions::standard()),
+            (0..6).map(ColumnId::Source).collect(),
+            edits,
+        );
+        let mut fold = ReplaceFold::new(
+            (scope, String::from("found")),
+            (format, None),
+            RowOrder::whole(),
+            3,
+        );
+        let flow = fold_range(
+            &from,
+            RecordRange::new(0, 65_538).chunks(4096),
+            &mut fold,
+            |_| ControlFlow::Continue(()),
+        );
+        assert_eq!(flow.unwrap(), ControlFlow::Continue(()));
+        let ((changes, skipped), too_many) = fold.result();
+        assert!(!too_many);
+        assert_eq!(skipped, 0);
+        let ids: Vec<_> = changes.iter().map(|(cell, _)| cell.row()).collect();
+        assert_eq!(
+            ids,
+            [
+                RowId::Source(2),
+                RowId::Source(65_536),
+                RowId::Source(65_537)
+            ]
+        );
+        assert!(changes.iter().all(|(cell, _)| cell.after() == "found"));
+    }
+
+    #[test]
+    fn replace_prefilter_only_skips_safe_ascii_misses() {
+        use nene_ledger_core::dialect::Dialect;
+        use nene_ledger_core::text_encoding::TextEncoding;
+
+        let mut edits = CellEdits::empty();
+        edits.set(
+            RowId::Source(1),
+            ColumnId::Source(0),
+            CellValue::Text(String::from("needle")),
+        );
+        let scope = FindScope::new(
+            FindQuery::new("needle", FindOptions::standard()),
+            vec![ColumnId::Source(0)],
+            edits,
+        );
+        for encoding in [TextEncoding::Utf8, TextEncoding::Utf16Le] {
+            let format = TextFormat::new(encoding, Dialect::rfc4180());
+            let fold = ReplaceFold::new(
+                (scope.clone(), String::from("new")),
+                (format, None),
+                RowOrder::whole(),
+                1,
+            );
+            assert_eq!(
+                fold.skips_record(0, b"other"),
+                encoding == TextEncoding::Utf8
+            );
+            assert!(!fold.skips_record(1, b"other"));
+            assert!(!fold.skips_record(2, b"NEEDLE"));
+            assert!(!fold.skips_record(3, "ＮＥＥＤＬＥ".as_bytes()));
+            fold.found.store(2, Ordering::Relaxed);
+            assert!(!fold.skips_record(4, b"other"));
+        }
     }
 
     #[test]

@@ -3072,3 +3072,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・FIND-05・ADR 0030・QLT-008/012/013。512 KiB の行を3行とも分割前に除外し、最初の進捗で中止する。Linux `cargo test --locked -j1 -p nene-ledger-scan --test folding -- skipped_records_check_cancellation --test-threads=1` は変更前に期待2行に対し3行まで進んだ。FoldChunk は塊内で除外行の長さを改行込みで累計し、1 MiB に達した行でも既存の中止確認を通す。取消結果を最後まで伝える。既存の塊終端の進捗は維持。
 - 同コマンドのフィルターを `skipped_ a_fold_that_is_done a_job_cancelled` として6件成功。Clippy が record_checked の文書表記を指摘、修正後 `cargo clippy --locked -j1 -p nene-ledger-scan --tests --no-deps`、対象 rustfmt --check、git diff --check 成功。`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh skipped_records_ skipped_short_records a_fold_that_is_done a_job_cancelled early_prefilter_keeps` Windows 7件成功。
 - 到達した行の末尾までは処理する。個々の読み取りや OS 待ちの時間上限は保証しない。抑制・スキーマ変更なし。
+
+## 292. 一括置換でも分割する前に不一致を判定（2026-12-14・GitHub Issue #989）
+
+- M2・FIND-02/05・ADR 0030・QLT-008/012/013/014。ReplaceFold は全体を取得した行で RecordFold::skips_record から通常検索と同じ FindScope::skips_ascii_record を呼ぶ。編集行や非 ASCII 行、UTF-16、他の部分が置換上限を超えた後はこの除外をしない。切り詰め行は以前と同じ計数処理に届く。連続除外中の中止は第291節。
+- Linux の比較試験は benchmarks 第66節。`cargo test --locked -j1 -p nene-ledger -- replace_prefilter_only_skips matching_cells_are_collected edits_removed_rows_and_the_limit skipped_long_rows_only_count find_cancellation_tests:: --test-threads=1` 6件成功。上記と replace_count_preserves_sparse_hits を `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` に渡し Windows 7件成功。app の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
+- UTF-16 は除外判定の単体確認。画面未検証。抑制・スキーマ変更なし。並行作業への配慮として第61節の比較用コピーも確認し、専用 target の再生成可能な出力のみ cargo clean で解放。
