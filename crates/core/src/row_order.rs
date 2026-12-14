@@ -18,14 +18,16 @@ pub struct RowOrder {
 }
 
 impl RowOrder {
+    const WHOLE: OrderRun = OrderRun::Source {
+        first: 0,
+        count: None,
+    };
+
     /// 開いた直後の並び（原本の頭から終わりまでの 1 区間）。
     #[must_use]
     pub fn whole() -> Self {
         Self {
-            runs: vec![OrderRun::Source {
-                first: 0,
-                count: None,
-            }],
+            runs: vec![Self::WHOLE],
             next_added: 0,
         }
     }
@@ -36,10 +38,10 @@ impl RowOrder {
         &self.runs
     }
 
-    /// 開いた直後のままか（行を足しも消しもしていない）。
+    /// 並びが原本の先頭から終わりまでの1区間か。行を足してから取り消した場合も含む。
     #[must_use]
     pub fn is_whole(&self) -> bool {
-        self.runs == Self::whole().runs
+        self.runs.as_slice() == [Self::WHOLE]
     }
 
     /// 行の数。原本のレコードの数 `source_records` から数える。
@@ -251,6 +253,20 @@ mod tests {
         assert_eq!(order.row_at(7), Some(RowId::Source(7)));
         // 索引を作り終える前は、終わりを確かめずに返す。
         assert_eq!(order.row_at(1_000), Some(RowId::Source(1_000)));
+    }
+
+    #[test]
+    fn only_an_open_run_from_zero_counts_as_the_whole_source() {
+        let mut order = RowOrder::whole();
+        let first = order.remove(0, 1);
+        assert!(!order.is_whole());
+        order.restore(0, first);
+        assert!(order.is_whole());
+        order.insert(0, 1);
+        assert!(!order.is_whole());
+        order.remove(0, 1);
+        assert!(order.is_whole());
+        assert_eq!(order.insert(0, 1), [RowId::Added(1)]);
     }
 
     #[test]
