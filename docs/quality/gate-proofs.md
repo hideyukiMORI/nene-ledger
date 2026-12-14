@@ -3277,3 +3277,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - ADR 0035 / QLT-013。第325節の保留後に既存版の扱いを確認。Get-AppxPackage と winget list で Store 版 1.2.99.0 を確認。設定を退避し、Get-FileHash で一致を確認。対象プロセスの不在とスクリプト・MSIX のハッシュを確認し、管理者 PowerShell で tools/wack.ps1 -Package に第324節の MSIX を指定。appcert reset と test を実行。終了コード 0。検査後の MSIX は同じ SHA-256。登録は引き続き Store 版 1.2.99.0。削除・再インストール不要。diff -qr で設定に差なし。
 - XML の総合判定は子要素から取得できず、REPORT の OVERALL_RESULT 属性で WARNING を確認。TEST の RESULT を集計し 24 件中 PASS 22、必須 DPIAwarenessValidation が WARNING、任意のブロック済みの実行可能ファイルが FAIL（CreateProcessW と cmd.exe への参照）。XML の SHA-256 は a8b636ec071321ea059119437d6beceb8d154b6dd8c4b004fa94a52cd8622b26。XML とログはローカル保管。判定の詳細は [Store の記録](../store/README.md) を参照。WACK 合格を条件とする規則は planned のまま。
 - 記録だけの変更。製品の試験は第321〜324節を再利用。スキーマ変更・抑制追加なし。Store への提出・認定・署名された更新の確認は未実施。
+
+## 327. Microsoft Store への 1.3.0 提出（2026-12-15・GitHub Issue #1065）
+
+- ADR 0035 / QLT-013。施主の提出指示を受けた。以前のブラウザーへの接続は HTTP 404。提出専用のブラウザーで施主がサインインし、製品 ID 9NWL80964HVB と公開中の Submission 3 を確認して更新を開始。画面の文字だけでは開けなかった項目はリンク先とアクセシビリティ上の名前で特定した。
+- sha256sum とアップロード直前の SHA-256 が第326節の MSIX と一致（32bab1215960b928120eb13a73b656efd8e577778f2af4d5698b3813ab833135）。Windows デスクトップで優先順位1、旧版は同じ対象の上位版があるため保存時に外れる旨を確認。保存後 Validated。runFullTrust の理由と、追加テスト情報に DPI とプロセス起動関連の説明が残っていることを確認。
+- v1.2.0 と v1.3.0 の日英掲載原稿を抽出。既存値を照合し、各3項目の差分だけを反映。保存後に開き直し、説明・新機能・短い説明・機能20件の各23項目が一致。画像は各5枚の表示を確認。画像の再アップロード・バイト照合はしていない。認定通過後すぐに公開する選択を確認。
+- 00:29:37 JST に Submit for certification を実行し、Submission 4 の In certification を確認。公開版はまだ Submission 3。認定・公開・署名済み更新は未確認。文書のみ変更し、製品試験は第321〜326節を再利用。スキーマ変更・抑制追加なし。

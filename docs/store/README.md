@@ -321,3 +321,12 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 | ブロック済みの実行可能ファイル（任意） | FAIL | CreateProcessW と cmd.exe への参照を検出。 |
 
 同一 Identity の Store 版を残したままパッケージファイルを指定して検査できた。開発登録下での起動と署名済み更新の検証は別に残る。Store 未提出。過去の認定結果は今回の合格を保証しない。[gate-proofs 第326節](../quality/gate-proofs.md) に検証記録を残した。
+
+## 2026-12-15 の 1.3.0 提出（GitHub Issue #1065）
+
+00:29:37 JST に NeNe Ledger（9NWL80964HVB）の Submission 4 を Partner Center で送信。「Update in certification」を確認した。確認時点の公開版は Submission 3（1.2.0）。認定を通過すると公開を開始する設定を維持した。
+
+- 直前の WACK と同じ NeNeLedger_1.3.99.0_x64.msix を提出。旧版と同じ Windows.Desktop、最小版 10.0.17763.0。保存後の候補は 1.3.99.0 x64 のみで Validated。
+- [日本語](listing-ja.md)・[英語](listing-en.md)とも説明（制限を含む）、新機能、機能一覧の4件目を更新。短い説明と他の機能は原稿と一致。掲載画像は各5枚を維持。検索語は変更していない。
+- 価格・配信地域・製品のプロパティ・年齢区分・提出オプションは変更なし。runFullTrust の承認が必要との警告に対し、既存の理由を確認。認定担当者向けの注記も維持した。
+- 認定結果、公開カタログへの反映、署名された更新の動作は未確認。[検証記録 第327節](../quality/gate-proofs.md)。
