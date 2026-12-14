@@ -140,7 +140,7 @@ pub fn column_candidates(typed: &str, headers: &[String]) -> Vec<usize> {
     starting.chain(holding).map(|(index, _)| index).collect()
 }
 
-/// `index` 番目（0 始まり）の列を式に書く形（`[` `]` の中身）。名前でただ 1 つに決まれば名前（中の `]` は `]]`）、
+/// `index` 番目（0 始まり）の列を式に書く形（`[` `]` の中身）。1 行の名前でただ 1 つに決まれば名前（中の `]` は `]]`）、
 /// 決まらなければ `#` と 1 始まりの番号。
 #[must_use]
 pub fn column_reference(index: usize, headers: &[String]) -> String {
@@ -150,7 +150,9 @@ pub fn column_reference(index: usize, headers: &[String]) -> String {
         .filter(|other| other.as_str() == name)
         .count()
         == 1;
-    let plain = !name.trim().is_empty() && !name.starts_with(['#', '@', '＃', '＠']);
+    let plain = !name.trim().is_empty()
+        && !name.contains(['\r', '\n'])
+        && !name.starts_with(['#', '@', '＃', '＠']);
     if alone && plain {
         escape_name(name)
     } else {

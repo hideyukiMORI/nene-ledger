@@ -2984,3 +2984,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - XFRM-17・KEEP-02・ADR 0005/0025/0046・QLT-008/012/013。変更前の Linux `cargo test --locked -j1 -p nene-ledger -- formula_write_refuses --test-threads=1` は失敗。テスト表の別名をハードリンクで作ると、元の単価と100が式に変わった。両アダプターで内容を消さずに開き、同じハンドルのリンク数を既存の check_link_count で検査してから長さを0にする。Windows は既存の links_of を crate 内で共有。
 - `cargo test --locked -j1 -p nene-ledger -p nene-ledger-adapters-x11 -- formula_file --test-threads=1` 5件成功。Linux の Clippy で items_after_statements を検出し use を先頭へ移動。app と adapters-x11 の cargo clippy --tests --no-deps、adapters-windows の同検査（--target x86_64-pc-windows-gnu）、対象 rustfmt --check と git diff --check 成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh formula_file a_hard_link_added` Windows 7件成功。原本と別名の両方で内容を保持し、独立した既存ファイルは短い内容で上書きできた。リンク数確認後にリンクを増やす競合、式ファイル自体の書き込み途中の障害は対象外。画面未実施。抑制の追加・スキーマ変更なし。
+
+## 277. 改行入りの見出しを指す式の読み戻し（2026-12-14・GitHub Issue #961）
+
+- XFRM-17・ADR 0046・QLT-008/012/013。変更前の `cargo test --locked -j1 -p nene-ledger-core --lib multiline_headers_remain -- --test-threads=1` で、改行を含む1列目から空白を含む2列目へ参照が変化した。生成時は改行を含む名前を衝突しない番号へ、手入力の改行入り参照は Formula::parse で解決して同じ番号へ直す。
+- `cargo test --locked -j1 -p nene-ledger-core --lib -- formula_complete:: formula_sheet:: --test-threads=1` 12件、application の同コマンドで multiline_header formulas_are_written_out formula_header_ 4件成功。CR/LF/CRLF、同名に見える空白、#1 という見出し、@名前を検証。値10・90・30の表から最初の列の倍を出し、別の同じ構成の表に読み込んでも20。core・application の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh multiline_header formulas_are_written_out formula_header_ numbered_candidates numbered_references` は Windows 8件成功。番号参照なので列の順が違う表は対象外。旧ファイルに既に空白として書いた名前は復元しない。抑制・スキーマ変更なし。
