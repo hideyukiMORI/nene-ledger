@@ -3271,3 +3271,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - ADR 0032・0035 / QLT-013。第324節の実機確認後、cargo pkgid --locked と git diff で版・候補からの製品と配布手順の不変性を確認。main d692b9e にタグを付けて送信。[Release](https://github.com/hideyukiMORI/nene-ledger/actions/runs/49316431945) 成功。checkout の Node.js 20 廃止に伴う 24 での実行の警告あり。gh release view で最新版、下書き・先行版ともに false。公開時刻 00:04:23 JST。
 - gh release download で取得し sha256sum -c、GitHub の digest、unzip -t で照合。ZIP は 2,611,428 バイト、SHA-256 は 566f489ea152b7f9e54c1c5d542065b0f495fabb6f5fe56745ca1a7011342d40。exe は ef5134a510fadde02a6c3d55ecb203eff7e2b21f4af01fd2969fd1d417cbc311。diff -qr で exe 以外が手元の候補と一致。Windows へコピー後もハッシュ一致、公開 exe の --version は NeNe Ledger 1.3.0。
 - Store は別工程。MSIX は第324節と同一。WACK 本体と開発者モードを確認。未昇格で同じ Identity の Store 版 1.2.99.0 が登録済み。仮想環境一覧の取得は権限不足。既存版の扱いを確認するまで登録変更を保留。公開時点で WACK 結果なし。文書のみ更新。スキーマ変更・抑制追加なし。
+
+## 326. Store 提出候補 1.3.99.0 の WACK（2026-12-15・GitHub Issue #1063）
+
+- ADR 0035 / QLT-013。第325節の保留後に既存版の扱いを確認。Get-AppxPackage と winget list で Store 版 1.2.99.0 を確認。設定を退避し、Get-FileHash で一致を確認。対象プロセスの不在とスクリプト・MSIX のハッシュを確認し、管理者 PowerShell で tools/wack.ps1 -Package に第324節の MSIX を指定。appcert reset と test を実行。終了コード 0。検査後の MSIX は同じ SHA-256。登録は引き続き Store 版 1.2.99.0。削除・再インストール不要。diff -qr で設定に差なし。
+- XML の総合判定は子要素から取得できず、REPORT の OVERALL_RESULT 属性で WARNING を確認。TEST の RESULT を集計し 24 件中 PASS 22、必須 DPIAwarenessValidation が WARNING、任意のブロック済みの実行可能ファイルが FAIL（CreateProcessW と cmd.exe への参照）。XML の SHA-256 は a8b636ec071321ea059119437d6beceb8d154b6dd8c4b004fa94a52cd8622b26。XML とログはローカル保管。判定の詳細は [Store の記録](../store/README.md) を参照。WACK 合格を条件とする規則は planned のまま。
+- 記録だけの変更。製品の試験は第321〜324節を再利用。スキーマ変更・抑制追加なし。Store への提出・認定・署名された更新の確認は未実施。
