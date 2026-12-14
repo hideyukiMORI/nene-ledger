@@ -3339,3 +3339,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test --locked -p nene-ledger-application -p nene-ledger -- row_visibility row_query projected_totals column_totals projected_added_rows` が app 10 件・application 11 件成功。2〜4 行と 8 行の個別解除、全行からの復帰、逆順から 1000 を隠し、合計 660 → 1660、コピー、非表示中の 9 への編集値を元の順で保存したバイト列を照合。既存の表示順検索も対象。
 - `cargo test --locked -p nene-ledger-application row_visibility` 3 件成功。追加した 2 件で挿入・削除の Undo と 10 万行超の背景集計に渡す区間を確認。製品コードは不変で他の結果は再利用。
 - 初回 Clippy の入れ子・冗長なクロージャ・関数長・変数名の指摘を選択と画面反映の分離などで解消。`cargo clippy --locked -p nene-ledger-application -p nene-ledger --all-targets --no-deps --message-format=short` と追加試験後の application の同検査、対象 rustfmt --check と git diff --check 成功。スキーマ変更・抑制追加なし。行番号脇の再表示操作と実機の視認性は未確認。
+
+## 335. 行番号欄から再表示（2026-12-15・GitHub Issue #1094）
+
+- #1070。非表示中だけ TableLayout の行番号欄に幅を加える。QueryResults::reveal で本文の +件数と左上の ↶総件数の対象を決め、クリックも操作欄と同じ処理に渡す。両側に隠した範囲があれば直前を優先する。表示順が元のままなら末尾を除いて次の行だけにボタンを置く。
+- `cargo build --locked -p nene-ledger`、`cargo test --locked -p nene-ledger-application -p nene-ledger-core -p nene-ledger -- row_visibility table_layout::tests the_header_selects` は app 2、application 5、core 10 件成功。Clippy の変数名と同一の分岐を整理し、row_visibility_gutter を再実行。対象 clippy（application・core、--all-targets --no-deps）と rustfmt --check、git diff --check 成功。
+- Xvfb 1024×640 の X11 版で検証。初回はソケット接続できず、既存の screenshot と同じ localhost 表示に変更。ウィンドウ名検索で入力先が空のため xwininfo で ID を取得し xdotool でフォーカス。見出しと本文 5 行の CSV を開き、F1 → :hide 3 で上下の +1 重複を見つけて修正。再度 3 行目を隠し (58,111) で個別に戻し、:hide 1-6 から見出しの (58,50) で全件復帰。import した両方の復帰後 PNG は md5sum が一致。空表示時の詳細案内は #1095。Windows 実機は未確認。スキーマ変更・抑制追加なし。

@@ -87,6 +87,13 @@ impl HiddenRows {
         self.spans.iter().map(|(span, _)| span.clone())
     }
 
+    /// 行番号の直前か直後に隠した範囲があるときの再表示先。両方なら直前を優先する。
+    pub(crate) fn adjacent(&self, line: u64) -> Option<Range<u64>> {
+        let index = self.spans.partition_point(|(range, _)| range.end < line);
+        let (range, _) = self.spans.get(index)?;
+        (range.end == line || line.checked_add(1) == Some(range.start)).then(|| range.clone())
+    }
+
     /// 表示位置から隠す前の位置へ。表の終端は呼び側が判定する。
     #[must_use]
     pub fn original(&self, visible: u64) -> Option<u64> {

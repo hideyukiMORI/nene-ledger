@@ -67,6 +67,17 @@ impl TableLayout {
         .with_frozen(0)
     }
 
+    /// 行番号の右端に操作欄を足し、固定列と移動列の両方を同じだけずらす。
+    #[must_use]
+    pub fn with_gutter_action(mut self, width: u32) -> Self {
+        if width == 0 {
+            return self;
+        }
+        self.gutter_width = self.gutter_width.saturating_add(width);
+        let frozen = self.frozen;
+        self.with_frozen(frozen)
+    }
+
     /// 左の `frozen` 列を固定した配置。固定は表示の位置で数え、列の数を超えれば列の数まで。表示の最初の列が
     /// 固定した列より前なら、固定した列の次から（固定した列は横に動かない・VIEW-01）。
     #[must_use]
