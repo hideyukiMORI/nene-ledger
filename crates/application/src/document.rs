@@ -2867,8 +2867,13 @@ impl Document {
             .map(|display| self.column_id(self.source_column(display)))
             .collect();
         let cursor = self.selection.cursor();
+        let mut scope = FindScope::structure(self.structure.selected(), expected, columns);
+        if let Some(view) = &self.projection {
+            // 構造検査は検索欄の選択範囲に限らず、固定した見出しも含めて巡る。
+            scope = self.project_scope(scope, 0..self.line_of(view.len()));
+        }
         let mut run = FindRun::new(
-            FindScope::structure(self.structure.selected(), expected, columns),
+            scope,
             forward,
             (start, cursor.column()),
             self.next_search_stamp(),
@@ -2887,19 +2892,21 @@ impl Document {
         let scope = FindScope::new(query, columns, self.edits.clone()).within(self.find_columns());
         if let Some(view) = &self.projection {
             let (first, last) = self.find_rows().unwrap_or((0, self.last_body()));
-            let positions = (first..last.saturating_add(1).min(view.len()))
-                .filter_map(|body| {
-                    let line = self.line_of(body);
-                    Some((self.shown_row(line)?, line))
-                })
-                .collect();
-            return scope.projected(positions);
+            let end = last.saturating_add(1).min(view.len());
+            return self.project_scope(scope, self.line_of(first)..self.line_of(end));
         }
         let rows = self.find_rows().map(|(first, last)| {
             let (from, to) = (self.line_of(first), self.line_of(last));
             self.runs_from(from, to.saturating_sub(from).saturating_add(1))
         });
         scope.rows(rows)
+    }
+
+    fn project_scope(&self, scope: FindScope, lines: Range<u64>) -> FindScope {
+        let positions = lines
+            .filter_map(|line| Some((self.shown_row(line)?, line)))
+            .collect();
+        scope.projected(positions)
     }
 
     /// 検索か置換の欄を開くとき：列全体を選んでいれば、照らす列をその列に限り、欄に出す名札（「範囲: 販売価格」）を返す

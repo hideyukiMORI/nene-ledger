@@ -4697,6 +4697,30 @@ mod tests {
     }
 
     #[test]
+    fn row_query_problem_navigation_follows_visible_order() {
+        use nene_ledger_core::structure_problem::StructureProblem;
+        let bytes = b"id,amount\na,1,x\nb,5\nc,3,x\nd,2,x\ne,4,x\n";
+        let path = fixture("query-problem", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":sort 2 num desc; filter 2 num >= 3");
+        assert_eq!(viewer.document.cursor_target().record(), 2);
+        viewer.settle(PaletteOutcome::Problem(StructureProblem::Columns), window());
+        finish_search_jobs(&mut viewer);
+        assert_eq!(viewer.document.cursor_target().record(), 5);
+        for (forward, expected) in [(true, 3), (true, 5), (false, 3), (false, 5)] {
+            viewer.find_ragged(forward);
+            finish_search_jobs(&mut viewer);
+            assert_eq!(viewer.document.cursor_target().record(), expected);
+        }
+        assert!(viewer.document.projected());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn row_query_search_follows_visible_order() {
         use nene_ledger_core::find_options::FindOptions;
         let path = fixture("query-find", b"id,amount\na,2\na,5\na,3\na,4\n");

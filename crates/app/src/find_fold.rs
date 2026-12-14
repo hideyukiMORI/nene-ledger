@@ -117,12 +117,18 @@ impl FindFold {
     /// 列の数の問い（GitHub Issue #338）：セルを読まずに、レコード `number` のセルの数 `cells` が `expected` と違い、境より
     /// 先（前へ探すなら手前）なら、その 1 列目に当たる。
     fn problem(&mut self, number: u64, matches: bool) {
-        let beyond = match self.bound {
-            FindBound::After(after) => after.is_none_or(|(at, _)| number > at),
-            FindBound::Before(before) => before.is_none_or(|(at, _)| number < at),
+        if !matches {
+            return;
+        }
+        let Some(line) = self.candidate_line(number) else {
+            return;
         };
-        if matches && beyond {
-            self.found = Some((number, 0));
+        let beyond = match self.bound {
+            FindBound::After(after) => after.is_none_or(|(at, _)| line > at),
+            FindBound::Before(before) => before.is_none_or(|(at, _)| line < at),
+        };
+        if beyond {
+            self.found = self.nearer(Some((line, 0)));
         }
     }
 }
