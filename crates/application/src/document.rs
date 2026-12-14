@@ -3021,6 +3021,13 @@ impl Document {
         replacement: &str,
     ) -> Option<(CellChange, String)> {
         let cursor = self.selection.cursor();
+        if !FindArea::includes(
+            self.find_columns().as_ref(),
+            self.find_rows(),
+            (Some(cursor.body()), cursor.column()),
+        ) {
+            return None;
+        }
         let table = self.source_column(cursor.column());
         let row = self
             .view_row(cursor.body())
@@ -18855,6 +18862,39 @@ mod tests {
             &nothing.frame(normal(), palette()),
             "置き換えるセルがありませんでした・1 MiB で切り詰めた 2 行は値の全体が見えないので飛ばしました",
         );
+    }
+
+    #[test]
+    fn replacing_one_outside_the_selected_column_only_moves_to_a_match() {
+        let mut document = indexed_editable();
+        document.apply(Intent::SelectColumns, normal());
+        assert!(document.scope_find_to_selection().is_some());
+        document.selection = Selection::at(CellPosition::new(1, 1));
+        let query = FindQuery::new("b", FindOptions::standard());
+        let skipped = document.replace_one(query.clone(), "x");
+        finish_finding(&mut document, skipped);
+        assert_eq!(cell_text(&document, 1, 1), None);
+        assert_eq!(document.selection().cursor(), CellPosition::new(1, 0));
+        let inside = document.replace_one(query, "x");
+        finish_finding(&mut document, inside);
+        assert_eq!(cell_text(&document, 1, 0), Some("x1"));
+        document.apply(Intent::Undo, normal());
+        assert!(!document.has_unsaved());
+    }
+
+    #[test]
+    fn replacing_one_outside_the_selected_rows_preserves_the_cursor_value() {
+        let mut document = indexed_editable();
+        document.apply(moving(CursorStep::Down), normal());
+        document.apply(extending(CursorStep::Right), normal());
+        assert!(document.scope_find_to_selection().is_some());
+        document.selection = Selection::at(CellPosition::new(2, 0));
+        let query = FindQuery::new("1", FindOptions::standard());
+        let skipped = document.replace_one(query, "x");
+        finish_finding(&mut document, skipped);
+        assert_eq!(cell_text(&document, 2, 0), None);
+        assert_eq!(document.selection().cursor(), CellPosition::new(1, 0));
+        assert!(!document.has_unsaved());
     }
 
     /// 1 つずつの置換：カーソルのセルが当たれば置き換えて次へ、当たらなければ次を探すだけ（ADR 0030 の決定 6）。

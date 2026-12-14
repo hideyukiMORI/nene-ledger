@@ -41,6 +41,18 @@ impl FindArea {
         }
     }
 
+    /// 表示位置が当たりの印と単独置換の対象か。本体以外は列だけで判定する。
+    pub(crate) fn includes(
+        columns: Option<&Range<usize>>,
+        rows: Option<(u64, u64)>,
+        (body, column): (Option<u64>, usize),
+    ) -> bool {
+        columns.is_none_or(|within| within.contains(&column))
+            && rows
+                .zip(body)
+                .is_none_or(|((first, last), at)| (first..=last).contains(&at))
+    }
+
     /// 表の並びが、欄を開いたときのままか（変わっていたら、覚えた行と列の番目は別の所を指す）。
     pub(crate) fn holds(&self, rows: &[OrderRun], columns: &[OrderRun], order: &[usize]) -> bool {
         self.shape.0 == rows && self.shape.1 == columns && self.shape.2 == order

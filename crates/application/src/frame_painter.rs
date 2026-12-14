@@ -667,15 +667,15 @@ impl<'view> FramePainter<'view> {
 
     /// 行（`style`）の表示の列 `column` のセルに、当たりの印を付けるか（検索と置換を列か範囲に限っていれば、その中だけ）。
     fn marks_found(&self, style: RowStyle, column: usize) -> bool {
-        let in_columns = self
-            .found_within
-            .as_ref()
-            .is_none_or(|within| within.contains(&column));
-        let in_rows = match (style, self.found_rows) {
-            (RowStyle::Body(body), Some((first, last))) => (first..=last).contains(&body),
-            (RowStyle::Body(_) | RowStyle::Header | RowStyle::Numbers, _) => true,
+        let body = match style {
+            RowStyle::Body(body) => Some(body),
+            RowStyle::Header | RowStyle::Numbers => None,
         };
-        in_columns && in_rows
+        crate::find_area::FindArea::includes(
+            self.found_within.as_ref(),
+            self.found_rows,
+            (body, column),
+        )
     }
 
     /// 上から `index` 番目の行の表示の列 `column` のセル（印 `mark`）が編集の欄なら、その描き方。欄は、見出しの名前を
