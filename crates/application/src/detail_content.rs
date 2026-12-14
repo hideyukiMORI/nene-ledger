@@ -9,6 +9,8 @@ pub enum DetailContent<'row> {
     OutOfView,
     /// 表に本体の行が無い（見出しの行だけ・空のファイル・GitHub Issue #256）。
     NoRows,
+    /// 表示条件に合う本文の行がない。
+    NoVisibleRows,
     /// カーソルの行にその列のセルが無い。
     Missing,
     /// セルの値（復号したまま。空のこともある）。

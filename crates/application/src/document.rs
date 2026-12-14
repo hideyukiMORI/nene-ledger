@@ -8921,13 +8921,14 @@ impl Document {
             .and_then(|index| self.view.rows().get(index));
         let Some(row) = row else {
             // 索引を作り終えて本体の行が無いと分かっていれば、「見えている範囲の外」でなくそう言う（GitHub Issue #256）。
-            let empty = self
-                .records()
-                .is_some_and(|records| self.body_lines(records) == 0);
-            return if empty {
-                DetailContent::NoRows
-            } else {
-                DetailContent::OutOfView
+            return match self.records() {
+                Some(records) if body_count(self.rows.len(records), self.file_header()) == 0 => {
+                    DetailContent::NoRows
+                }
+                Some(_) | None if self.projection.as_ref().is_some_and(|view| view.len() == 0) => {
+                    DetailContent::NoVisibleRows
+                }
+                Some(_) | None => DetailContent::OutOfView,
             };
         };
         let cut = self
@@ -20158,6 +20159,25 @@ mod tests {
             assert!(copied.as_str().contains(head), "{formula} → {copied:?}");
         }
         assert!(copied.as_str().contains("+cmd|' /C calc'!A0"));
+    }
+
+    #[test]
+    fn detail_distinguishes_hidden_rows_from_an_empty_table() {
+        let mut document = opened_with(&table(&[&["id", "n"], &["1", "10"]]));
+        document.report(JobReport::Finished(IndexSummary::new(2, None)));
+        document.change_row_visibility(":hide 2").unwrap();
+        let window = view(600, 400, WindowPlacement::Normal);
+        let hidden = document.frame(window, palette());
+        assert!(all_texts(&hidden).contains(&"〈表示対象の行がありません〉"));
+        document.change_row_visibility(":show all").unwrap();
+        document.project(Some(crate::query_results::QueryResults::new(
+            String::from(":filter 1 num >= 2"),
+            Vec::new(),
+            0,
+            None,
+        )));
+        let filtered = document.frame(window, palette());
+        assert!(all_texts(&filtered).contains(&"〈表示対象の行がありません〉"));
     }
 
     /// 見出しの行しかない表では、詳細ペインは「見えている範囲の外」でなく「表に行が無い」と出し、行の番号を言わない。

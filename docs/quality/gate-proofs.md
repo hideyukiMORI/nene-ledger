@@ -3345,3 +3345,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - #1070。非表示中だけ TableLayout の行番号欄に幅を加える。QueryResults::reveal で本文の +件数と左上の ↶総件数の対象を決め、クリックも操作欄と同じ処理に渡す。両側に隠した範囲があれば直前を優先する。表示順が元のままなら末尾を除いて次の行だけにボタンを置く。
 - `cargo build --locked -p nene-ledger`、`cargo test --locked -p nene-ledger-application -p nene-ledger-core -p nene-ledger -- row_visibility table_layout::tests the_header_selects` は app 2、application 5、core 10 件成功。Clippy の変数名と同一の分岐を整理し、row_visibility_gutter を再実行。対象 clippy（application・core、--all-targets --no-deps）と rustfmt --check、git diff --check 成功。
 - Xvfb 1024×640 の X11 版で検証。初回はソケット接続できず、既存の screenshot と同じ localhost 表示に変更。ウィンドウ名検索で入力先が空のため xwininfo で ID を取得し xdotool でフォーカス。見出しと本文 5 行の CSV を開き、F1 → :hide 3 で上下の +1 重複を見つけて修正。再度 3 行目を隠し (58,111) で個別に戻し、:hide 1-6 から見出しの (58,50) で全件復帰。import した両方の復帰後 PNG は md5sum が一致。空表示時の詳細案内は #1095。Windows 実機は未確認。スキーマ変更・抑制追加なし。
+
+## 336. 表示対象が無い場合の詳細欄（2026-12-15・GitHub Issue #1095）
+
+- §335 の画面確認で見つけた誤案内。元の本文が空のときの案内は維持し、手動非表示か絞り込みで空なら表示対象が無いと伝える。6 言語を変更。
+- `cargo test --locked -p nene-ledger-application -p nene-ledger-core -- detail_distinguishes a_header_only_table wording::tests`、同 2 クレートの clippy --all-targets --no-deps、変更ファイルの rustfmt --check と git diff --check が成功。新しい描画試験で手動非表示と絞り込みを確認。
+- `cargo build --locked -p nene-ledger` 後、§335 の Xvfb 操作を再現。英語の詳細欄で No rows are visible を確認。個別復帰と全件復帰の画像は cmp で一致。Windows 実機は未確認。スキーマ変更・抑制追加なし。

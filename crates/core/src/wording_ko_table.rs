@@ -114,6 +114,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::OriginalRow => "원본 행",
         TableDetailWord::OutOfView => "〈커서의 행이 보이는 범위 밖에 있습니다〉",
         TableDetailWord::Missing => "〈이 행에는 이 열의 셀이 없습니다〉",
+        TableDetailWord::NoVisibleRows => "〈표시할 행이 없습니다〉",
         TableDetailWord::NoRows => "〈표에 행이 없습니다(머리글만 있음)〉",
         TableDetailWord::EmptyCell => "〈빈 셀〉",
         TableDetailWord::MoreLines => "〈{0}줄 더 있음〉",

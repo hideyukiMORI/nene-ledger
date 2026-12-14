@@ -134,6 +134,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::OriginalRow => "Fila original",
         TableDetailWord::OutOfView => "〈La fila del cursor está fuera del área visible〉",
         TableDetailWord::Missing => "〈Esta fila no tiene celda en esta columna〉",
+        TableDetailWord::NoVisibleRows => "〈No hay filas visibles〉",
         TableDetailWord::NoRows => "〈La tabla no tiene filas (solo el encabezado)〉",
         TableDetailWord::EmptyCell => "〈Celda vacía〉",
         TableDetailWord::MoreLines => "〈Más líneas: {0}〉",
