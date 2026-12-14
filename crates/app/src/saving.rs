@@ -216,9 +216,18 @@ fn spawn_saving(
                 (&rows, &columns),
                 (format, shape, stopped),
             )?;
+            let protected = crate::prepared_edits::protect_prefix(
+                &mut edits,
+                &mut lookup,
+                (&rows, &columns),
+                format,
+            )?;
             let owned = TableChanges::new((&rows, &columns), &edits, shape);
             write_plan(owned, &mut lookup, (length, format.dialect()), sink)
                 .map_err(|failure| SaveFailure::Unplannable(format!("{failure:?}")))?;
+            if let Some((row, column)) = protected {
+                edits.clear(row, column);
+            }
             Ok(edits)
         })
     };
@@ -690,6 +699,96 @@ mod tests {
             std::sync::Arc::new(RescueWakeup),
         );
         (path, reader)
+    }
+
+    #[test]
+    fn unsafe_leading_feff_does_not_replace_the_original() {
+        use nene_ledger_core::delimiter::Delimiter;
+        use nene_ledger_core::dialect::Dialect;
+        use nene_ledger_core::quoting::Quoting;
+        for (quoting, tail) in [
+            (Quoting::Plain, b'x'),
+            (Quoting::Backslash, b'x'),
+            (Quoting::Doubled, 0xff),
+        ] {
+            let mut input = b"id\n\xef\xbb\xbf".to_vec();
+            input.push(tail);
+            let path = fixture(&format!("unsafe-{quoting:?}.csv"), &input);
+            let path = std::fs::canonicalize(path).unwrap();
+            let dialect = Dialect::new(Delimiter::new(b',').unwrap(), quoting, b'"').unwrap();
+            let reader = Reader::new(
+                (
+                    Source::open(&path).unwrap(),
+                    Some(path.clone()),
+                    Some(stamp_of(&path).unwrap()),
+                ),
+                TextFormat::new(TextEncoding::Utf8, dialect),
+                std::sync::Arc::new(RescueWakeup),
+            );
+            let mut rows = RowOrder::whole();
+            rows.remove(0, 1);
+            let columns = ColumnOrder::whole();
+            let edits = CellEdits::empty();
+            let changes = TableChanges::new(
+                (&rows, &columns),
+                &edits,
+                AddedRowShape::new(1, LineEnding::Lf),
+            );
+            let result = start_saving(changes, &reader, false).unwrap().wait();
+            assert!(matches!(result, Err(SaveFailure::Unplannable(_))));
+            assert_eq!(std::fs::read(path).unwrap(), input);
+        }
+    }
+
+    fn moved_feff(encoding: TextEncoding, remove_column: bool) {
+        let bytes = |text: &str| encoded(text, encoding).unwrap();
+        let (mut rows, mut columns) = (RowOrder::whole(), ColumnOrder::whole());
+        let (input, expected) = if remove_column {
+            columns.remove(0, 1);
+            ("x,\u{feff}東京,z\r\n1,2,3", "\"\u{feff}東京\",z\r\n2,3")
+        } else {
+            rows.remove(0, 1);
+            ("x,y\r\n\u{feff}東京,z\r\n1,2", "\"\u{feff}東京\",z\r\n1,2")
+        };
+        let path = fixture(
+            &format!("moved-{encoding:?}-{remove_column}.csv"),
+            &bytes(input),
+        );
+        let (saved_path, reader) = open_fixture(std::fs::canonicalize(path).unwrap(), encoding);
+        let edits = CellEdits::empty();
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(2, LineEnding::CrLf),
+        );
+        let result = start_saving(changes, &reader, false)
+            .unwrap()
+            .wait()
+            .unwrap();
+        assert!(result.into_parts().1.is_empty());
+        assert_eq!(std::fs::read(saved_path).unwrap(), bytes(expected));
+    }
+
+    #[test]
+    fn moving_feff_to_the_front_by_removing_a_row() {
+        for encoding in [
+            TextEncoding::Utf8,
+            TextEncoding::Utf16Le,
+            TextEncoding::Utf16Be,
+        ] {
+            moved_feff(encoding, false);
+        }
+    }
+
+    #[test]
+    fn moving_feff_to_the_front_by_removing_a_column() {
+        for encoding in [
+            TextEncoding::Utf8,
+            TextEncoding::Utf16Le,
+            TextEncoding::Utf16Be,
+        ] {
+            moved_feff(encoding, true);
+        }
     }
 
     fn save_utf16_rows(encoding: TextEncoding, remove_column: bool) {

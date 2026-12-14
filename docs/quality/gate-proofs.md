@@ -3135,3 +3135,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - M2・SAVE-01・KEEP-01/04・ADR 0024・QLT-008/012/013。修正前は `cargo test --locked -j1 -p nene-ledger -p nene-ledger-application --no-fail-fast -- saving_leading_feff save_planning::tests::leading_feff --test-threads=1` で直接編集、先頭行挿入、先頭列削除後の編集の3件が失敗。先頭が EF BB BF になった。出力先頭の行・列 ID を保存計画が保持し、core の needs_bom_quote を書き出しと共有。先頭以外は従来の引用のまま。実ファイルは再保存して全バイトを照合。
 - `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- save_planning:: leading_feff row_export:: cell_writing:: an_edited_cell_keeps --test-threads=1` Linux 55件、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh leading_feff row_export:: cell_writing:: an_edited_cell_keeps random_column_changes_rebuild` Windows 15件成功。対象 rustfmt --check、3パッケージの cargo clippy --locked -j1 --tests --no-deps（関数の import 整理前後）、git diff --check 成功。未編集のまま先頭へ移るセル、引用できない Plain / Backslash は別途検討。抑制・スキーマ変更なし。
+
+## 303. 未編集セルが移動して BOM になるのを防ぐ（2026-12-14・GitHub Issue #1014）
+
+- M2・SAVE-01・KEEP-01/03/04・ADR 0024・QLT-008/012/013。先頭行と先頭列の削除でそれぞれ UTF-8 の原本から EF BB BF が先頭に出る失敗を moving_feff 2件で確認。保存準備で移動後の先頭セルを確認し、該当時だけ通常の引用処理に渡す。保存成功時の編集値にこの一時差分は含めない。Clippy の複雑度指摘（11/10）で原本セルの取得を分離。
+- `cargo test --locked -j1 -p nene-ledger -- moving_feff leading_feff prepared_edits:: utf16_column_removal saving_after_deleting_an_edited_added_column saving_long_rows_after_column_removal --test-threads=1` Linux 15件、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh moving_feff leading_feff prepared_edits:: utf16_column_removal saving_after_deleting_an_edited_added_column saving_long_rows_after_column_removal` Windows 17件成功。対象 rustfmt --check、cargo clippy --locked -j1 -p nene-ledger --tests --no-deps、git diff --check 成功。
+- BOM なしの UTF-8 と UTF-16LE/BE を明示し、行・列削除後の全バイトと返る差分が空であることを実ファイルで確認。Plain / Backslash と UTF-8 の該当セル末尾が FF の場合は Unplannable と原本不変を確認。専用の案内画面なし。判別全般や過去に失われた文字の復旧は対象外。抑制・スキーマ変更なし。

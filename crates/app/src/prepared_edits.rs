@@ -4,12 +4,92 @@ use crate::scan_lookup::ScanLookup;
 use nene_ledger_application::added_row_shape::AddedRowShape;
 use nene_ledger_application::record_lookup::RecordLookup;
 use nene_ledger_core::cell_edits::CellEdits;
+use nene_ledger_core::cell_value::CellValue;
+use nene_ledger_core::column_id::ColumnId;
 use nene_ledger_core::column_order::ColumnOrder;
 use nene_ledger_core::line_ending::LineEnding;
 use nene_ledger_core::row_id::RowId;
 use nene_ledger_core::row_order::RowOrder;
 use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_store::save_failure::SaveFailure;
+
+/// 行列の移動で値の先頭が BOM になる場合だけ、保存計画用に引用させる。
+/// 戻り値のセルは書き込み後に差分から取り除く。
+pub(crate) fn protect_prefix(
+    edits: &mut CellEdits,
+    lookup: &mut ScanLookup<'_>,
+    (rows, columns): (&RowOrder, &ColumnOrder),
+    format: TextFormat,
+) -> Result<Option<(RowId, ColumnId)>, SaveFailure> {
+    use nene_ledger_core::text_encoding::TextEncoding;
+    let encoding = format.encoding();
+    if !matches!(
+        encoding,
+        TextEncoding::Utf8 | TextEncoding::Utf16Le | TextEncoding::Utf16Be
+    ) {
+        return Ok(None);
+    }
+    let Some((row, column)) = rows.row_at(0).zip(columns.column_at(0)) else {
+        return Ok(None);
+    };
+    if let Some(edit) = edits.get(row, column) {
+        if let CellValue::Text(text) = edit
+            && nene_ledger_core::cell_writing::needs_bom_quote(true, text)
+        {
+            require_quotes(format)?;
+        }
+        return Ok(None);
+    }
+    let (RowId::Source(number), ColumnId::Source(index)) = (row, column) else {
+        return Ok(None);
+    };
+    if number == 0 && index == 0 {
+        return Ok(None);
+    }
+    let Some(value) = moved_prefix(lookup, (number, index), format)? else {
+        return Ok(None);
+    };
+    edits.set(row, column, CellValue::Text(value));
+    Ok(Some((row, column)))
+}
+
+fn moved_prefix(
+    lookup: &mut ScanLookup<'_>,
+    (number, index): (u64, usize),
+    format: TextFormat,
+) -> Result<Option<String>, SaveFailure> {
+    let Some(located) = lookup
+        .record(number)
+        .map_err(|failure| SaveFailure::Unplannable(format!("{failure:?}")))?
+    else {
+        return Ok(None);
+    };
+    let Some(field) = located.record().fields().get(index) else {
+        return Ok(None);
+    };
+    let raw = field.raw().slice(located.bytes()).unwrap_or_default();
+    let decoded = nene_ledger_scan::decoding::decode(format.encoding(), raw);
+    if !nene_ledger_core::cell_writing::needs_bom_quote(true, decoded.text()) {
+        return Ok(None);
+    }
+    require_quotes(format)?;
+    if decoded.malformed() || !located.is_whole() {
+        return Err(SaveFailure::Unplannable(String::from(
+            "IncompleteLeadingCell",
+        )));
+    }
+    Ok(Some(String::from(decoded.text())))
+}
+
+fn require_quotes(format: TextFormat) -> Result<(), SaveFailure> {
+    use nene_ledger_core::quoting::Quoting;
+    match format.dialect().quoting() {
+        Quoting::Doubled | Quoting::QuotedBackslash => Ok(()),
+        Quoting::Plain | Quoting::Backslash => {
+            Err(SaveFailure::Unplannable(String::from("LeadingBom")))
+        }
+    }
+}
 
 /// 裏の保存が持つ差分だけを変える。失敗・取消時に画面の編集へ適用しない。
 pub(crate) fn prepare(
