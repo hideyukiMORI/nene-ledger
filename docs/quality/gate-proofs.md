@@ -3078,3 +3078,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・FIND-02/05・ADR 0030・QLT-008/012/013/014。ReplaceFold は全体を取得した行で RecordFold::skips_record から通常検索と同じ FindScope::skips_ascii_record を呼ぶ。編集行や非 ASCII 行、UTF-16、他の部分が置換上限を超えた後はこの除外をしない。切り詰め行は以前と同じ計数処理に届く。連続除外中の中止は第291節。
 - Linux の比較試験は benchmarks 第66節。`cargo test --locked -j1 -p nene-ledger -- replace_prefilter_only_skips matching_cells_are_collected edits_removed_rows_and_the_limit skipped_long_rows_only_count find_cancellation_tests:: --test-threads=1` 6件成功。上記と replace_count_preserves_sparse_hits を `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` に渡し Windows 7件成功。app の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
 - UTF-16 は除外判定の単体確認。画面未検証。抑制・スキーマ変更なし。並行作業への配慮として第61節の比較用コピーも確認し、専用 target の再生成可能な出力のみ cargo clean で解放。
+
+## 293. 1件置換と当たりの印の範囲を共通にする（2026-12-14・GitHub Issue #994）
+
+- M2・FIND-01/02・UNDO-01・ADR 0030・QLT-012/013。範囲の設定後、カーソルを範囲外に置いて1件置換。Linux `cargo test --locked -j1 -p nene-ledger-application --lib -- replacing_one_outside --test-threads=1` で列の外の b2 が x2、行の外の c1 が cx に変わる2件を再現。
+- FindArea::includes を強調表示と単独置換で共用。対象外なら編集履歴に加えず、範囲内の次の一致を探す。移動後の1件置換とUndo、行の並びが変わったときの範囲解除も確認。
+- 上記フィルターを `replacing_one_ find_and_replace_are_scoped a_find_range found_cells_and_characters substitute` にして Linux 10件成功。同じフィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 11件成功。application の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。試験はカーソル位置を直接設定。実画面での範囲外移動は未検証。抑制・スキーマ変更なし。
