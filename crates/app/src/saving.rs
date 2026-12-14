@@ -676,6 +676,10 @@ mod tests {
         let path = folder.join(format!("{name}.csv"));
         std::fs::write(&path, b"id,name\r\n1,\"old\"\r\n2,keep\r\n").unwrap();
         let path = std::fs::canonicalize(path).unwrap();
+        open_fixture(path)
+    }
+
+    fn open_fixture(path: PathBuf) -> (PathBuf, Reader) {
         let reader = Reader::new(
             (
                 Source::open(&path).unwrap(),
@@ -689,6 +693,43 @@ mod tests {
             std::sync::Arc::new(RescueWakeup),
         );
         (path, reader)
+    }
+
+    #[test]
+    fn saving_long_rows_after_column_removal_keeps_every_prefix() {
+        use std::fmt::Write as _;
+        use std::io::Write;
+
+        let path = fixture("long-rows.csv", b"id,note,tail\r\n");
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        let payload = "x".repeat(65_536);
+        let mut expected = String::from("id,tail\r\n");
+        for id in 1_i32..=129_i32 {
+            let ending = if id == 129_i32 { "" } else { "\r\n" };
+            write!(file, "{id},\"{payload}\n続き\",末尾{id}{ending}").unwrap();
+            write!(expected, "{id},末尾{id}{ending}").unwrap();
+        }
+        drop(file);
+        let (saved_path, reader) = open_fixture(std::fs::canonicalize(path).unwrap());
+        let mut columns = ColumnOrder::whole();
+        columns.remove(1, 1);
+        let rows = RowOrder::whole();
+        let edits = CellEdits::empty();
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(2, LineEnding::CrLf),
+        );
+        start_saving(changes, &reader, false)
+            .unwrap()
+            .wait()
+            .unwrap();
+        assert_eq!(std::fs::read(&saved_path).unwrap(), expected.as_bytes());
+        drop(reader);
+        std::fs::remove_file(saved_path).unwrap();
     }
 
     #[test]

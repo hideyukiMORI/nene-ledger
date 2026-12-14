@@ -4,6 +4,12 @@ use alloc::vec::Vec;
 
 use crate::located_record::LocatedRecord;
 
+/// 保存と書き出しでまとめて読む原本の最大行数。
+pub(crate) const CHUNK_RECORDS: usize = 4_096;
+
+/// 読み取りを区切る原本バイト数。最後の1行だけは超過できる。
+pub(crate) const CHUNK_BYTES: usize = 1024 * 1024;
+
 /// 原本のレコードを番号で引くポート（scan が実装し、合成ルートが結ぶ）。
 pub trait RecordLookup {
     /// 読み出しの失敗。

@@ -22,12 +22,9 @@ use nene_ledger_core::save_plan::SavePlan;
 use crate::added_row_shape::AddedRowShape;
 use crate::located_record::LocatedRecord;
 use crate::record_columns::{RecordColumns, added_cells};
-use crate::record_lookup::RecordLookup;
+use crate::record_lookup::{CHUNK_BYTES, CHUNK_RECORDS, RecordLookup};
 use crate::save_plan_failure::SavePlanFailure;
 use crate::table_changes::TableChanges;
-
-/// 列を足し消しした表で、続いた原本の行をまとめて読む数。
-const CHUNK_RECORDS: usize = 4_096;
 
 /// 原本（長さ `source_length`）に差分 `changes` を重ねた内容を書く、保存の計画。
 ///
@@ -52,7 +49,7 @@ pub fn save_plan<L: RecordLookup>(
 }
 
 /// [`save_plan`] と同じ計画を、歩を記憶に持たずに書き先 `sink` へ順に渡す（GitHub Issue #130）。
-/// 列を足し消しした巨大な表でも、記憶は塊（4,096 行）の大きさにしか比例しない。
+/// 列を足し消しした表の原本は 4,096 行か 1 MiB に達した行までで区切る。
 /// 書き先が書けなくなったら（[`PlanSink::stopped`]）、塊の境目でやめて [`SavePlanFailure::Stopped`] を返す。
 ///
 /// # Errors
@@ -240,7 +237,7 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
             }
             let records = self
                 .lookup
-                .records(number, left)
+                .records_prefix(number, left, CHUNK_BYTES)
                 .map_err(SavePlanFailure::Lookup)?;
             let read = records.len();
             if read > 0 {
@@ -256,7 +253,7 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                 ending = Some(located.record().terminator());
                 number = number.saturating_add(1);
             }
-            if read < left {
+            if read == 0 {
                 break;
             }
             if self.plan.stopped() {
@@ -606,6 +603,46 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn restructured_save_continues_at_each_short_prefix_and_respects_run_ends() {
+        struct Short<'a>(InMemory<'a>, Vec<u64>);
+        impl RecordLookup for Short<'_> {
+            type Failure = ();
+
+            fn record(&mut self, number: u64) -> Result<Option<LocatedRecord>, ()> {
+                self.0.record(number)
+            }
+
+            fn records_prefix(
+                &mut self,
+                first: u64,
+                count: usize,
+                byte_limit: usize,
+            ) -> Result<Vec<LocatedRecord>, ()> {
+                (byte_limit == 1_048_576).then_some(()).ok_or(())?;
+                self.1.push(first);
+                self.0.records(first, count.min(1))
+            }
+        }
+        let input = b"a,0\nb,1\nc,2\nd,3\ne,4";
+        let mut lookup = Short(InMemory { input, lookups: 0 }, Vec::new());
+        let mut rows = RowOrder::whole();
+        rows.remove(2, 1);
+        let mut columns = ColumnOrder::whole();
+        columns.remove(0, 1);
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(4), ColumnId::Source(1), text("last"));
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(1, LineEnding::Lf),
+        );
+        let length = u64::try_from(input.len()).unwrap();
+        let plan = save_plan(changes, &mut lookup, length, Dialect::rfc4180()).unwrap();
+        assert_eq!(apply(input, &plan), b"0\n1\n3\nlast");
+        assert_eq!(lookup.1, [0, 1, 3, 4, 5]);
     }
 
     /// 表の既知幅より広い後続行でも、列操作で選んでいない原本末尾は残す。
