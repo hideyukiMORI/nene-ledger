@@ -19,7 +19,7 @@ use nene_ledger_scan::window_record::WindowRecord;
 
 use nene_ledger_application::find_bound::FindBound;
 
-/// 原本のレコードを順に照らす。境（`FindBound`）より後ろを探すときは最初に当たった所で止まり、前を探すときは最後まで
+/// 原本のレコードを順に照らす。境（`FindBound`）より後ろを原本順に探すときは最初に当たった所で止まり、前を探すときは最後まで
 /// 読んで最後に当たった所を残す。見出しのレコードと、
 /// 並びから消したレコードは照らさない。列数の検査では前書きも除く（件数と同じ対象・GitHub Issue #556）。
 /// 足した行は application が探す（原本に無い）。
@@ -30,6 +30,7 @@ pub(crate) struct FindFold {
     header: Option<HeaderRows>,
     rows: RowOrder,
     bound: FindBound,
+    display_order: bool,
     found: Option<(u64, usize)>,
 }
 
@@ -42,6 +43,7 @@ impl FindFold {
         bound: FindBound,
     ) -> Self {
         Self {
+            display_order: scope.uses_display_order(&rows),
             scope: Arc::new(scope),
             format,
             header,
@@ -51,7 +53,7 @@ impl FindFold {
         }
     }
 
-    /// 当たったレコードの番号と表示の列（無ければ `None`）。
+    /// 当たったレコードの番号（表示順の検索なら表示位置）と表示の列（無ければ `None`）。
     pub(crate) fn found(&self) -> Option<(u64, usize)> {
         self.found
     }
@@ -62,7 +64,7 @@ impl FindFold {
         plan: FindCompletion,
         stopped: &mut F,
     ) -> ControlFlow<(), FoundCell> {
-        if self.scope.has_projection() {
+        if self.display_order {
             return plan.finish(&self.scope, self.found, stopped);
         }
         let source = self.found.and_then(|(record, column)| {
@@ -74,10 +76,15 @@ impl FindFold {
     }
 
     fn candidate_line(&self, number: u64) -> Option<u64> {
-        if !self.scope.has_projection() {
+        if !self.display_order {
             return Some(number);
         }
-        let line = self.scope.projected_line(RowId::Source(number))?;
+        let row = RowId::Source(number);
+        let line = if self.scope.has_projection() {
+            self.scope.projected_line(row)?
+        } else {
+            self.rows.position_of(row)?
+        };
         match self.bound {
             FindBound::After(Some((at, _))) if line < at => None,
             FindBound::Before(Some((at, _))) if line > at => None,
@@ -196,7 +203,7 @@ impl RecordFold for FindFold {
 
     fn is_done(&self) -> bool {
         match self.bound {
-            FindBound::After(_) => !self.scope.has_projection() && self.found.is_some(),
+            FindBound::After(_) => !self.display_order && self.found.is_some(),
             FindBound::Before(_) => false,
         }
     }
@@ -266,7 +273,15 @@ mod tests {
                     |_| ControlFlow::Continue(()),
                 );
                 assert_eq!(flow.unwrap(), ControlFlow::Continue(()));
-                fold.found()
+                let plan = FindCompletion::new(
+                    nene_ledger_application::search_stamp::SearchStamp::new(1, 0),
+                    matches!(bound, FindBound::After(_)),
+                    Vec::new(),
+                );
+                fold.complete(plan, &mut || false)
+                    .continue_value()
+                    .unwrap()
+                    .cell()
             })
             .collect();
         assert!(
@@ -296,6 +311,28 @@ mod tests {
             find("表", plain(), FindBound::Before(Some((2, 1)))),
             Some((1, 1))
         );
+    }
+
+    #[test]
+    fn moved_source_hits_follow_display_order_in_both_directions() {
+        let mut rows = RowOrder::whole();
+        let first = rows.remove(1, 1);
+        rows.restore(3, first);
+        // 原本 0,2,3,1 の順。表は表示位置 1,3、ソースは 2 にある。
+        for (text, bound, expected) in [
+            ("表", FindBound::After(Some((1, 1))), Some((3, 1))),
+            ("表", FindBound::Before(Some((3, 1))), Some((1, 1))),
+            ("表", FindBound::After(Some((3, 1))), None),
+            ("表", FindBound::Before(Some((1, 1))), None),
+            ("表", FindBound::After(None), Some((1, 1))),
+            ("表", FindBound::Before(None), Some((3, 1))),
+            ("ｿｰｽ", FindBound::After(None), Some((2, 1))),
+        ] {
+            assert_eq!(
+                find(text, (CellEdits::empty(), rows.clone()), bound),
+                expected
+            );
+        }
     }
 
     #[test]

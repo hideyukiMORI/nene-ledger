@@ -3539,14 +3539,19 @@ impl Document {
     fn find_pass(&self, run: &FindRun) -> FindPass {
         let (line, column) = run.start();
         let records = self.records();
-        if run.scope().has_projection() {
+        if run.scope().uses_display_order(&self.rows) {
             let at = (!run.wrapped()).then_some((line, column));
             let bound = if run.forward() {
                 FindBound::After(at)
             } else {
                 FindBound::Before(at)
             };
-            return FindPass::new(0, records.unwrap_or(u64::MAX), bound);
+            let pass = FindPass::new(0, records.unwrap_or(u64::MAX), bound);
+            return if run.scope().has_projection() || run.scope().seeks_blank() {
+                pass
+            } else {
+                self.narrowed(pass)
+            };
         }
         let rest = |first: u64| records.map_or(u64::MAX, |total| total.saturating_sub(first));
         let here = match self.shown_row(line) {
@@ -11233,6 +11238,32 @@ mod tests {
         );
         assert_eq!(fitted_status(status, 20), "データ 300 行 · …");
         assert_eq!(fitted_status(status, 5), status);
+    }
+
+    #[test]
+    fn moved_sources_make_find_pass_use_display_bounds_and_keep_the_selected_span() {
+        let rows = table(&[&["sku"], &["a"], &["b"], &["c"]]);
+        let mut document = opened_with(&rows);
+        document.report(JobReport::Finished(IndexSummary::new(4, None)));
+        let first = document.rows.remove(1, 1);
+        document.rows.restore(3, first);
+        document.apply(extending(CursorStep::Down), normal());
+        assert!(document.scope_find_to_selection().is_some());
+        let scope = document.find_scope(FindQuery::new("a", FindOptions::standard()));
+        let at = (1, 0);
+        for (forward, bounds) in [
+            (true, [FindBound::After(Some(at)), FindBound::After(None)]),
+            (
+                false,
+                [FindBound::Before(Some(at)), FindBound::Before(None)],
+            ),
+        ] {
+            let mut run = FindRun::new(scope.clone(), forward, at, document.next_search_stamp());
+            for bound in bounds {
+                assert_eq!(document.find_pass(&run), FindPass::new(2, 2, bound));
+                run.wrap();
+            }
+        }
     }
 
     /// 範囲に限っているとき、裏の仕事が読むのは範囲のレコードだけ（照らすかは `FindScope` が決める・GitHub Issue #534）。
