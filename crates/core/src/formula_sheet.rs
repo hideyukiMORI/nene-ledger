@@ -40,6 +40,7 @@ pub fn named(text: &str) -> (Option<&str>, &str) {
 #[must_use]
 pub fn name_references(text: &str, headers: &[String]) -> String {
     let mut out = String::new();
+    let mut spare = crate::formula_scanner::MAX_FORMULA_CHARS.saturating_sub(text.chars().count());
     let mut rest = text;
     let mut quoted = false;
     while let Some(letter) = rest.chars().next() {
@@ -47,7 +48,17 @@ pub fn name_references(text: &str, headers: &[String]) -> String {
             let raw = rest
                 .get(..rest.len().saturating_sub(tail.len()))
                 .unwrap_or("");
-            out.push_str(&renamed(&name, raw, headers));
+            let replacement = renamed(&name, raw, headers);
+            // 後ろの式が元のまま入る分を確保し、名前へ直しても再読込できるようにする。
+            let available = spare.saturating_add(raw.chars().count());
+            let length = replacement.chars().count();
+            // 改行入りの手入力だけは、収まらなくても別の列を指すより読込時の長さエラーを優先する。
+            if length <= available || name.contains(['\r', '\n']) {
+                out.push_str(&replacement);
+                spare = available.saturating_sub(length);
+            } else {
+                out.push_str(raw);
+            }
             rest = tail;
             continue;
         }
@@ -235,6 +246,59 @@ mod tests {
         assert_eq!(
             parse("\u{feff}\r\n# 注\r\n税込 ＝ [単価]*1.1\r\n").unwrap(),
             [(3, String::from("税込"), String::from("[単価]*1.1"))]
+        );
+    }
+
+    #[test]
+    fn long_header_references_keep_the_saved_formula_readable() {
+        use crate::formula_scanner::MAX_FORMULA_CHARS;
+        let limit = MAX_FORMULA_CHARS;
+        for name in [
+            "単".repeat(limit - 2),
+            "価".repeat(limit - 1),
+            "］".repeat(limit / 2),
+            "記".repeat(limit * 8),
+        ] {
+            let headers = [name, String::from("数量")];
+            let candidate = format!("[{}]", column_reference(0, &headers));
+            assert_eq!(Formula::parse(&candidate, &headers).unwrap().columns(), [0]);
+            for input in ["[#1]", "[#1]+1", "[#1]*[#2]", "[#1]+[#1]"] {
+                let kept = name_references(input, &headers);
+                let file = encode(&[(String::from("計"), kept)]);
+                let read = parse(&file).unwrap();
+                assert_eq!(
+                    Formula::parse(&read[0].2, &headers),
+                    Formula::parse(input, &headers)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn expanding_numbers_counts_each_escaped_bracket_and_the_rest_of_the_formula() {
+        use crate::formula_scanner::MAX_FORMULA_CHARS;
+        let name = "］".repeat((MAX_FORMULA_CHARS - 4) / 2);
+        let headers = [name.clone(), String::from("数量")];
+        let kept = name_references("[#1]+1", &headers);
+        assert_eq!(kept, format!("[{}]+1", escape_name(&name)));
+        assert_eq!(kept.chars().count(), MAX_FORMULA_CHARS);
+        assert_eq!(name_references("[#1]+12", &headers), "[#1]+12");
+        assert_eq!(name_references("[#1]*[#2]", &headers), "[#1]*[数量]");
+    }
+
+    #[test]
+    fn a_full_formula_never_falls_back_to_a_different_spaced_name() {
+        let headers = ["a\n", "a ", "#1"].map(String::from);
+        let input = format!(
+            "[a\n]{}+1",
+            " ".repeat(crate::formula_scanner::MAX_FORMULA_CHARS - 6)
+        );
+        assert_eq!(Formula::parse(&input, &headers).unwrap().columns(), [0]);
+        let kept = name_references(&input, &headers);
+        assert!(kept.starts_with("[#01]"));
+        assert_eq!(
+            Formula::parse(&kept, &headers).unwrap_err().fault(),
+            crate::formula_fault::FormulaFault::TooLong
         );
     }
 
