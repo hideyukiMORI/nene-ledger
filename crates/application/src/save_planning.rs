@@ -6,7 +6,9 @@ use alloc::vec::Vec;
 
 use nene_ledger_core::cell_edits::{CellEdits, EditedRows};
 use nene_ledger_core::cell_value::CellValue;
-use nene_ledger_core::cell_writing::{CellWriteFailure, written_cell, written_cell_checked};
+use nene_ledger_core::cell_writing::{
+    CellWriteFailure, needs_bom_quote, written_cell, written_cell_checked,
+};
 use nene_ledger_core::column_id::ColumnId;
 use nene_ledger_core::dialect::Dialect;
 use nene_ledger_core::line_ending::LineEnding;
@@ -84,6 +86,10 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
     };
     let width = changes.shape().columns();
     let mut planner = Planner {
+        first_cell: changes
+            .order()
+            .row_at(0)
+            .zip(changes.columns().column_at(0)),
         lookup,
         edits: changes.edits(),
         source_length,
@@ -126,6 +132,7 @@ struct Planner<'lookup, L, S: ?Sized> {
     unterminated: bool,
     after_cr: bool,
     body_start: u64,
+    first_cell: Option<(RowId, ColumnId)>,
     /// 列を足し消ししていれば、表の列の順の同一性（原本の行を全部組み立て直す）。
     columns: RecordColumns<'lookup>,
 }
@@ -286,8 +293,10 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                     .is_some_and(|field| field.quoted()),
                 ColumnId::Added(_) => false,
             };
+            let first = self.first_cell == Some((RowId::Source(number), column));
+            let quote = quoted || needs_bom_quote(first, text);
             let cell =
-                written_cell_checked(text, quoted, (&self.dialect, record.terminator()), &|| {
+                written_cell_checked(text, quote, (&self.dialect, record.terminator()), &|| {
                     self.plan.stopped()
                 })
                 .map_err(|failure| match failure {
@@ -351,7 +360,10 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
             return Err(SavePlanFailure::TooLong(number));
         }
         let pieces = row_pieces(
-            number,
+            (
+                number,
+                self.first_cell == Some((RowId::Source(number), ColumnId::Source(0))),
+            ),
             located.record(),
             cells,
             (self.dialect, &|| self.plan.stopped()),
@@ -385,7 +397,12 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         for &added in rows {
             let kept = self.columns.for_added(edits, RowId::Added(added));
             let line = added_line(
-                (added, kept),
+                (
+                    added,
+                    kept,
+                    self.first_cell
+                        .is_some_and(|(row, _)| row == RowId::Added(added)),
+                ),
                 edits,
                 shape,
                 (self.dialect, &|| self.plan.stopped()),
@@ -401,7 +418,7 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
 /// 足した行 `added` の 1 行（終わり方を除く）。セルは表の列の順 `columns`。書いていないセルは空のセル。
 /// 列が 1 つで空なら、空の行にしない。
 fn added_line<F>(
-    (added, columns): (u64, &[ColumnId]),
+    (added, columns, first_row): (u64, &[ColumnId], bool),
     edits: &CellEdits,
     shape: AddedRowShape,
     (dialect, stopped): (Dialect, &dyn Fn() -> bool),
@@ -416,12 +433,17 @@ fn added_line<F>(
         }
         let value = values.get(column).copied().unwrap_or("");
         let lone_empty = value.is_empty() && width == 1;
-        let cell =
-            written_cell_checked(value, lone_empty, (&dialect, shape.line_ending()), stopped)
-                .map_err(|failure| match failure {
-                    CellWriteFailure::Stopped => SavePlanFailure::Stopped,
-                    CellWriteFailure::NeedsQuoting => SavePlanFailure::UnwritableAdded { column },
-                })?;
+        let protect = needs_bom_quote(first_row && column == 0, value);
+        let cell = written_cell_checked(
+            value,
+            lone_empty || protect,
+            (&dialect, shape.line_ending()),
+            stopped,
+        )
+        .map_err(|failure| match failure {
+            CellWriteFailure::Stopped => SavePlanFailure::Stopped,
+            CellWriteFailure::NeedsQuoting => SavePlanFailure::UnwritableAdded { column },
+        })?;
         for part in nene_ledger_core::text_chunks::chunks(&cell) {
             if stopped() {
                 return Err(SavePlanFailure::Stopped);
@@ -444,7 +466,7 @@ fn line_text(ending: LineEnding) -> &'static str {
 
 /// 書き換えた 1 行の部分の列。
 fn row_pieces<F>(
-    number: u64,
+    (number, first_row): (u64, bool),
     record: &Record,
     cells: &[(ColumnId, &CellValue)],
     (dialect, stopped): (Dialect, &dyn Fn() -> bool),
@@ -468,7 +490,7 @@ fn row_pieces<F>(
         let lone_empty = text.is_empty() && kept.unwrap_or(record.fields().len()) == 1;
         let cell = written_cell_checked(
             text,
-            was_quoted || lone_empty,
+            was_quoted || lone_empty || needs_bom_quote(first_row && column == 0, text),
             (&dialect, record.terminator()),
             stopped,
         )
@@ -1025,6 +1047,33 @@ mod tests {
 
     fn text(value: &str) -> CellValue {
         CellValue::Text(String::from(value))
+    }
+
+    #[test]
+    fn leading_feff_follows_the_first_output_column() {
+        let input = b"a,b,c\n1,2,3\n";
+        let rows = RowOrder::whole();
+        let mut columns = ColumnOrder::whole();
+        columns.remove(0, 1);
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(0), ColumnId::Source(1), text("\u{feff}b"));
+        edits.set(RowId::Source(0), ColumnId::Source(2), text("\u{feff}c"));
+        let plan = plan_with_columns(input, (&rows, &columns), (&edits, shape())).unwrap();
+        assert_eq!(
+            apply(input, &plan),
+            "\"\u{feff}b\",\u{feff}c\n2,3\n".as_bytes()
+        );
+    }
+
+    #[test]
+    fn leading_feff_follows_an_inserted_first_row() {
+        let mut rows = RowOrder::whole();
+        let added = rows.insert(0, 1)[0];
+        let mut edits = CellEdits::empty();
+        edits.set(added, ColumnId::Source(0), text("\u{feff}x"));
+        edits.set(RowId::Source(0), ColumnId::Source(0), text("\u{feff}a"));
+        let output = saved_with(b"a,b\n", (&rows, &edits, shape()));
+        assert_eq!(output, "\"\u{feff}x\",\r\n\u{feff}a,b\n".as_bytes());
     }
 
     #[test]
