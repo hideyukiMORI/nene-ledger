@@ -1196,11 +1196,18 @@ impl Document {
 
     /// 操作欄の行番号は保存順。選択だけは現在の見た目から保存位置へ戻す。
     pub fn change_row_visibility(&mut self, input: &str) -> Option<DocumentEffect> {
-        use crate::row_visibility::RowVisibility;
         let records = self.rows.len(self.records()?);
+        self.apply_visibility(crate::row_visibility::RowVisibility::parse(input, records)?)
+    }
+
+    fn apply_visibility(
+        &mut self,
+        action: crate::row_visibility::RowVisibility,
+    ) -> Option<DocumentEffect> {
+        use crate::row_visibility::RowVisibility;
         let header = self.file_header();
         let mut hidden = self.hidden_rows();
-        match RowVisibility::parse(input, records)? {
+        match action {
             RowVisibility::ShowAll => hidden = crate::hidden_rows::HiddenRows::empty(),
             RowVisibility::Show(range) => hidden.show(range),
             RowVisibility::Hide(range) => hidden.hide(core::iter::once(range), header),
@@ -6512,6 +6519,50 @@ impl Document {
     /// 直している途中の確定より先に受ける押し。ダブルクリックと、詳細ペインの本文の押し（確定せずにカーソルを置く・
     /// GitHub Issue #460）。どちらでもなければ `None`。
     fn press_first(&mut self, intent: Intent, window: WindowView) -> Option<DocumentEffect> {
+        if let Intent::Point {
+            at,
+            mode: SelectionMode::Collapse,
+        } = intent
+            && self.editor.is_none()
+            && self.writing.is_none()
+            && let Some(action) = self.reveal_at(at, window)
+        {
+            return self.apply_visibility(action);
+        }
+        self.press_detail_or_repeat(intent, window)
+    }
+
+    fn reveal_at(
+        &self,
+        at: PixelPoint,
+        window: WindowView,
+    ) -> Option<crate::row_visibility::RowVisibility> {
+        let view = self.projection.as_ref()?;
+        let metrics = window.content_metrics();
+        let width = view.reveal_width(metrics.half_width());
+        if width == 0 {
+            return None;
+        }
+        let bars = self.bars(window);
+        let x = at.x().checked_sub(bars.body().origin().x())?;
+        let end = bars.fixed().gutter().saturating_sub(metrics.px(GRID_LINE));
+        if !(end.saturating_sub(width)..end).contains(&x) {
+            return None;
+        }
+        let y = at.y().checked_sub(bars.body().origin().y())?;
+        let original = match self.line_at(at, window)? {
+            LineHit::Row(body) => Some(view.original(body)?),
+            LineHit::All if y < bars.fixed().row() => None,
+            LineHit::All | LineHit::Column(_) => return None,
+        };
+        view.reveal(original).map(|(_, action)| action)
+    }
+
+    fn press_detail_or_repeat(
+        &mut self,
+        intent: Intent,
+        window: WindowView,
+    ) -> Option<DocumentEffect> {
         if let Intent::Point { at, mode } = intent
             && self.press_pane_text(at, mode, window)
         {
@@ -8633,6 +8684,11 @@ impl Document {
             first_column,
             self.last_number(),
             metrics,
+        )
+        .with_gutter_action(
+            self.projection
+                .as_ref()
+                .map_or(0, |view| view.reveal_width(metrics.half_width())),
         )
         .with_frozen(self.frozen)
     }
@@ -14539,6 +14595,34 @@ mod tests {
             .iter()
             .map(|row| row.cells().get(0).map(String::from).unwrap_or_default())
             .collect()
+    }
+
+    #[test]
+    fn row_visibility_gutter_buttons_reveal_one_range_or_everything() {
+        let mut document = editable();
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        document.change_row_visibility(":hide 1").unwrap();
+        document.change_row_visibility(":hide 3").unwrap();
+        reread(&mut document, &editable_rows());
+        let initial = document.frame(normal(), palette());
+        let (button, _) = text_at(&initial, "+1");
+        let effect = document.apply(
+            pointing(button.x(), button.y(), SelectionMode::Collapse),
+            normal(),
+        );
+        assert!(matches!(effect, DocumentEffect::Read { .. }));
+        assert_eq!(document.hidden_rows().count(), 1);
+        assert_eq!(document.visible_line(2), None);
+        document.change_row_visibility(":hide 1-3").unwrap();
+        reread(&mut document, &editable_rows());
+        let frame = document.frame(normal(), palette());
+        let (restore, _) = text_at(&frame, "↶3");
+        document.apply(
+            pointing(restore.x(), restore.y(), SelectionMode::Collapse),
+            normal(),
+        );
+        assert!(!document.projected());
+        assert!(!document.has_unsaved());
     }
 
     #[test]

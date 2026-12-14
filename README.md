@@ -49,7 +49,7 @@ For multiple sort keys and additional comparisons, open the command palette with
 | `:filter 2 num >= 100; sort 3 date desc; sort 1 natural` | At least 100 in column 2, newest date first, then a2 before a10 |
 | `:filter 1 text filled; filter 2 num <= 20` | Both conditions must hold |
 
-Row visibility commands use the underlying 1-based row numbers and require a finished index. Run each command separately. Clearing a sort or filter keeps manually hidden rows hidden. Use `:show all` to restore them. Undoing a change to the table structure resets the view.
+Click `+N` by a row number to restore an adjacent group of N hidden rows. The `↶N` button at the top of the row numbers restores all manually hidden rows. Row visibility commands use the underlying 1-based row numbers and require a finished index. Run each command separately. Clearing a sort or filter keeps manually hidden rows hidden. Use `:show all` to restore them. Undoing a change to the table structure resets the view.
 
 Use 1-based table columns. Choose `text`, `num`, `date`, `len` or `natural`. Sort defaults to `text asc`. Filters accept `=`, `>=`, `<=`, `empty`, `filled` and `contains`. A semicolon separates clauses (up to 32). Trailing spaces in text values count.
 

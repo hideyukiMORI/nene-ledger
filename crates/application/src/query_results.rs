@@ -40,6 +40,35 @@ impl QueryResults {
         self.natural.is_none()
     }
 
+    /// 行番号欄の再表示ボタンに必要な幅。描画と当たり判定で共用する。
+    pub(crate) fn reveal_width(&self, half: u32) -> u32 {
+        self.hidden
+            .count()
+            .checked_ilog10()
+            .map_or(0, |digits| half.saturating_mul(digits.saturating_add(5)))
+    }
+
+    /// 見出しでは全件、本文では直前または直後の範囲だけを戻す。
+    pub(crate) fn reveal(
+        &self,
+        original: Option<u64>,
+    ) -> Option<(u64, crate::row_visibility::RowVisibility)> {
+        use crate::row_visibility::RowVisibility;
+        if let Some(line) = original {
+            let range = self.hidden.adjacent(line)?;
+            // 通常の順では下側に 1 つだけ置く。末尾まで隠したときだけ上側に置く。
+            if range.end != line && self.natural.is_some_and(|records| range.end < records) {
+                return None;
+            }
+            return Some((
+                range.end.saturating_sub(range.start),
+                RowVisibility::Show(range),
+            ));
+        }
+        let count = self.hidden.count();
+        (count > 0).then_some((count, RowVisibility::ShowAll))
+    }
+
     pub(crate) fn hidden(&self) -> &HiddenRows {
         &self.hidden
     }
