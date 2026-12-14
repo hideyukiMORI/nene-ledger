@@ -293,16 +293,16 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 - WACK はこの版では走らせていない。ADR 0035 の planned（WACK の合格）は変えていない
 - **確かめていないこと**: ストアの公開カタログの更新の時刻と掲載の文。配られている包みの版。ストアが署名した包みでの更新（1.1.0 → 1.2.0）とインストール・起動。記録は gate-proofs 第 242 節
 
-## 2026-12-14 の 1.3.0 更新候補（GitHub Issue #1048）
+## 2026-12-14 の 1.3.0 更新候補（GitHub Issue #1048・#1055）
 
 公開中の 1.2.0 と区別する。1.3.0 は未提出。[変更点](../release/1.3.0.md)・[日本語原稿](listing-ja.md)・[英語原稿](listing-en.md)を更新。既存の掲載画像は変更していない。
 
-| 手元で確認した候補 | SHA-256 |
+| 依存順・詳細ペインの IME・補完表示の修正後（b40b368） | SHA-256 |
 | --- | --- |
-| `out/msix/NeNeLedger_1.3.99.0_x64.msix` | `7c5c4cffddd320c9a4301ae8f57dba0dee1f890c05cd55be4d34be956acfc488` |
-| `dist/nene-ledger-1.3.0-windows-x86_64.zip` | `cf9c939cefc12b2e2f9ae701aacfd6c48922c1f4478cd7293f572468028f8b5a` |
-| 上の両方の `nene-ledger.exe` | `669a6285435272fae1d123233ce0d4021174a0e82830f14a34ef0250c03bf931` |
+| `out/msix/NeNeLedger_1.3.99.0_x64.msix` | `32bab1215960b928120eb13a73b656efd8e577778f2af4d5698b3813ab833135` |
+| `dist/nene-ledger-1.3.0-windows-x86_64.zip` | `be52f460dbc658d8793708b8dca23220d1e2031465b7972cece69ebc7a9ab943` |
+| 上の両方の `nene-ledger.exe` | `fe55c77dad594750e533a9cf5c5b6182091e0f1bc3feb5c5e6a9c4a47c0c86d4` |
 
-- ビルド・内容の検査・Windows の exe の自動操作は [gate-proofs 第320節](../quality/gate-proofs.md) に記録。Store 版との同一 Identity の開発登録は行っていない。
+- ビルド・内容の検査・Windows の exe の自動操作は [gate-proofs 第324節](../quality/gate-proofs.md) に記録。Store 版との同一 Identity の開発登録は行っていない。
 - 実機確認には ZIP を展開して使う。F1 の「式で列を作る…」で日本語入力、見出しのクリック、候補の表示、Tab、Enter、Ctrl+Z と画面倍率ごとの見えを確認する。式の書き出し時はフォルダーを確認する。結果を記録してから公開タグを判断する（ADR 0032）。
 - Store は別の検証環境で登録下の起動と管理者権限での WACK を確認し、提出の直前に MSIX のハッシュを照合する。再構築時は再測定する。GitHub Release の ZIP はタグから CI が別に作るため、公開後に添付のハッシュで照合する。
