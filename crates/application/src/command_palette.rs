@@ -66,6 +66,8 @@ pub struct CommandPalette {
     formulas: FormulaRecall,
     /// 式の段の Tab で欄に入れる式と候補の総数（合成ルートが、打つたびに表から作る）。
     completion: Option<(String, usize)>,
+    /// 補完候補を見本に切り出すときの先頭。選択位置は候補全体で数える。
+    formula_first: usize,
     /// 式の見本と一緒に更新する、入力中の関数と引数の位置。
     argument: Option<(nene_ledger_core::formula_function::FormulaFunction, usize)>,
     /// 表示言語（ADR 0011）。文言と、文言の幅で決まる当たり判定に使う。作ったばかりのパレットは日本語。
@@ -114,6 +116,7 @@ impl CommandPalette {
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
             completion: None,
+            formula_first: 0,
             argument: None,
             language: Language::Japanese,
             scope: None,
@@ -142,6 +145,7 @@ impl CommandPalette {
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
             completion: None,
+            formula_first: 0,
             argument: None,
             language: Language::Japanese,
             scope: None,
@@ -171,6 +175,7 @@ impl CommandPalette {
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
             completion: None,
+            formula_first: 0,
             argument: None,
             language: Language::Japanese,
             scope: None,
@@ -358,6 +363,7 @@ impl CommandPalette {
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
             completion: None,
+            formula_first: 0,
             argument: None,
             language: Language::Japanese,
             scope: None,
@@ -396,6 +402,7 @@ impl CommandPalette {
             recent: Vec::new(),
             formulas: FormulaRecall::empty(),
             completion: None,
+            formula_first: 0,
             argument: None,
             language: Language::Japanese,
             scope: None,
@@ -615,9 +622,8 @@ impl CommandPalette {
     /// 選んでいる候補の番目（候補の数に収める）。
     #[must_use]
     pub fn selected(&self) -> usize {
-        // 補完する候補は見本の先頭に置いている。狭い窓でも Tab の案内を見せる。
         if self.completion.is_some() {
-            return 0;
+            return self.selected.saturating_sub(self.formula_first);
         }
         let items = self.items();
         let index = self.selected.min(items.len().saturating_sub(1));
@@ -990,7 +996,7 @@ impl CommandPalette {
         Some(PaletteOutcome::Stay)
     }
 
-    /// 段の Tab。式の段で列名や関数名を補完できれば、いちばん上の候補を欄に入れる。ほかは、分け方の種類（式なら
+    /// 段の Tab。式の段で列名や関数名を補完できれば、選択中の候補を欄に入れる。ほかは、分け方の種類（式なら
     /// 書く先）を替える。
     fn column_tab(&mut self, task: ColumnTask) -> PaletteOutcome {
         if let Some((text, _)) = self.completion.take() {
@@ -1034,8 +1040,22 @@ impl CommandPalette {
         limit: usize,
     ) {
         self.argument = nene_ledger_core::formula_complete::active_argument(&self.query);
-        (self.preview, self.completion) =
-            document.formula_preview((&self.query, place), limit, self.selected);
+        self.formula_first = self
+            .formula_first
+            .min(self.selected)
+            .max(self.selected.saturating_add(1).saturating_sub(limit.max(1)));
+        (self.preview, self.completion) = document.formula_preview(
+            (&self.query, place),
+            limit,
+            (self.formula_first, self.selected),
+        );
+    }
+
+    /// 補完中の候補の位置（1 始まり）と全件数。
+    pub(crate) fn completion_position(&self) -> Option<(usize, usize)> {
+        self.completion
+            .as_ref()
+            .map(|(_, count)| (self.selected.saturating_add(1), *count))
     }
 
     /// 式の入力中は引数の位置と意味を、ほかは段の操作を案内する。

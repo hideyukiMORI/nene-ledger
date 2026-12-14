@@ -111,7 +111,7 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::WithTax => "Añadir impuesto · {0}",
         PaletteFormulaWord::Multiply => "Multiplicar por tasa · {0}",
         PaletteFormulaWord::JoinColumns => "Unir dos columnas · {0}",
-        PaletteFormulaWord::Complete => "Tab inserta {0}",
+        PaletteFormulaWord::Complete => "Tab para insertar · {0}",
         PaletteFormulaWord::RewriteHint => "Enter reescribe esta columna · Tab: columna nueva",
         PaletteFormulaWord::BesideHint => "Enter añade una columna nueva · Tab: reescribir esta",
         PaletteFormulaWord::Field => "Fórmula, p. ej. Total = ROUNDDOWN([Precio]*110%, 0)",
