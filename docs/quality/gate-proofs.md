@@ -2936,3 +2936,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test --locked -j1 -p nene-ledger -p nene-ledger-store -p nene-ledger-application -- retry_checks_the_original retry_after_external_change hard_link_before_retry a_failed_replacement a_blocked_file_starts during_source_check a_save_failure_is_described --test-threads=1` Linux 8件成功。保存開始時の印を再試行前にも使うこと、外部変更通知と説明が6言語で一致することを検査。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh a_change_during_retry a_hard_link_added_during_retry a_file_held_without_sharing an_unheld_file_is_replaced retry_checks_the_original retry_after_external_change hard_link_before_retry a_failed_replacement a_blocked_file_starts during_source_check a_save_failure_is_described saving_after_a_delete_share_lock` Windows 13件成功。Windows 向け app・application・store・adapters-windows の Clippy 成功。試験追加後に Result 内での assert と入れ子の深さを指摘された。試験の実装をモジュール直下に出し、異なる失敗を返して呼び出し側で検査。Linux で app・application・store の Clippy、対象の rustfmt --check、git diff --check 成功。
 - 再試行用の一時ファイルを指定する retry_replace は、その呼び出しより前の変更までは検知しない。印が同じになる変更と、再確認後の競合は残る。実画面未実施。抑制・スキーマ変更なし。
+
+## 269. Windows の子プロセスが使う一時フォルダ（2026-12-14・GitHub Issue #944）
+
+- QLT-001/012/013。第258節の CARGO_TARGET_TMPDIR のほかに、std::env::temp_dir() を使う試験があり、特に file_replacing の固定名が同時実行で衝突し得る。試験用の仮想ドライブに test-temp を作り、試験ごとの cmd.exe でだけ TMP と TEMP をそこへ向けた。Windows の永続設定には触れない。
+- `bash -n tools/windows-tests.sh`、git diff --check 成功。`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash -x tools/windows-tests.sh a_change_during_retry a_hard_link_added_during_retry a_file_held_without_sharing an_unheld_file_is_replaced saving_after_a_delete_share_lock resaving_without_edits the_target_state_tells` は Windows 上で app 2件、adapters-windows 4件、store 1件成功。
+- 実行専用の作業場所を追跡し、実行中に root/test-temp/nene-ledger-replacing/unheld/t.csv ができたこと、終了後に作業場所自体が消えたこと、前後で独立した cmd.exe の set TMP と set TEMP の出力が変わらないことを確認。同時に2組は起動していない。製品・スキーマ変更、抑制なし。
