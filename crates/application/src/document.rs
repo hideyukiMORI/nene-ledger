@@ -4805,25 +4805,19 @@ impl Document {
             Err(line) => return Vec::from([line]),
         };
         let read = formula.columns();
-        let width = self.widths.columns().len();
         let mut tally = FormulaTally::zero();
-        let lines: Vec<String> = self
-            .view
-            .rows()
-            .iter()
-            .map(|row| {
-                let cells: Vec<Option<&str>> = (0..width)
-                    .map(|column| self.seen_cell(row, column))
-                    .collect();
-                let cells = without(cells, skip);
-                let outcome = formula.evaluate(&cells);
-                tally.note(&outcome);
-                self.formula_line(&read, &cells, &outcome)
-            })
-            .collect();
+        let mut lines = Vec::with_capacity(limit.min(self.view.rows().len()));
+        for row in self.view.rows() {
+            let cells = |index| self.seen_cell(row, formula_column_index(index, skip));
+            let outcome = formula.evaluate_with(&cells);
+            tally.note(&outcome);
+            if lines.len() < limit {
+                lines.push(self.formula_line(&read, &cells, &outcome));
+            }
+        }
         formula_counts(self.language, tally)
             .into_iter()
-            .chain(lines.into_iter().take(limit))
+            .chain(lines)
             .collect()
     }
 
@@ -4912,10 +4906,10 @@ impl Document {
     }
 
     /// 段の見本の 1 行。式が読んだ列 `read`（多くて 3 つ）の、行 `cells` の値と、結果 `outcome`（空になる行は理由）。
-    fn formula_line(
+    fn formula_line<'cell>(
         &self,
         read: &[usize],
-        cells: &[Option<&str>],
+        cells: &dyn Fn(usize) -> Option<&'cell str>,
         outcome: &FormulaOutcome,
     ) -> String {
         let result = match (outcome.text(), outcome.blank()) {
@@ -4933,7 +4927,7 @@ impl Document {
         let values: Vec<&str> = read
             .iter()
             .take(3)
-            .map(|&column| cells.get(column).copied().flatten().unwrap_or(""))
+            .map(|&column| cells(column).unwrap_or(""))
             .collect();
         if values.is_empty() {
             result
@@ -5222,11 +5216,7 @@ impl Document {
     ) -> Option<String> {
         let row = self.shown_row(line).unwrap_or(RowId::Source(line));
         let outcome = formula.evaluate_with(&|index| {
-            let column = if skip.is_some_and(|removed| index >= removed) {
-                index.saturating_add(1)
-            } else {
-                index
-            };
+            let column = formula_column_index(index, skip);
             Some(self.formula_input(row, column, cells))
         });
         tally.note(&outcome);
@@ -9383,7 +9373,15 @@ fn measured_columns(advances: &CharAdvances, value: &str, half: u32) -> u32 {
     width.div_ceil(half)
 }
 
-/// 最初に読んだ見出しと本文から、原本の列の数・最初のカーソル・表の見えを決める。
+/// 式から外した書き直し先の列を飛ばして表の位置に戻す。見本と書き込みで共通。
+fn formula_column_index(index: usize, skip: Option<usize>) -> usize {
+    if skip.is_some_and(|removed| index >= removed) {
+        index.saturating_add(1)
+    } else {
+        index
+    }
+}
+
 /// 並び `items` から、`skip` 番目を除いたもの（`None` か範囲の外ならそのまま）。
 fn without<T>(mut items: Vec<T>, skip: Option<usize>) -> Vec<T> {
     if let Some(index) = skip.filter(|&index| index < items.len()) {
@@ -9418,6 +9416,7 @@ fn open_candidates(text: &str, headers: &[String]) -> Option<(usize, Vec<usize>)
     Some((start, column_candidates(text.get(start..)?, headers)))
 }
 
+/// 最初に読んだ見出しと本文から、原本の列の数・最初のカーソル・表の見えを決める。
 fn initial_shape(header: &[ViewRow], rows: Vec<CellRow>) -> (usize, Selection, TableView) {
     let width = rows.iter().map(CellRow::len).max().unwrap_or(0);
     let first = header.first().map_or(0, ViewRow::line);
@@ -14677,6 +14676,31 @@ mod tests {
         document.report(JobReport::Finished(IndexSummary::new(5, None)));
         document.apply(moving(CursorStep::Right), normal());
         (document, rows)
+    }
+
+    #[test]
+    fn limited_formula_preview_counts_all_rows_after_skipping_a_column() {
+        let rows = table(&[
+            &vec!["h"; 2048],
+            &["2", "old", "4"],
+            &["2"],
+            &["1", "", "x"],
+        ]);
+        let document = closed(Document::open(
+            String::from("wide"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            rows,
+        ));
+        let headers = vec![String::new(); 2047];
+        let preview = |limit| document.formula_lines("[#1]*[#2]", (&headers, Some(1)), limit);
+        let all = preview(3);
+        assert_eq!(all.len(), 4);
+        assert_eq!(all[1], "2 ｜ 4 → 8");
+        assert_eq!(preview(0), all[..1]);
+        for _ in 0..512_usize {
+            assert_eq!(preview(1), all[..2]);
+        }
     }
 
     #[test]
