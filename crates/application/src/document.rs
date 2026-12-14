@@ -1156,16 +1156,19 @@ impl Document {
     /// 見出しから選んだ条件を、適用中のほかの条件と合わせる。
     #[must_use]
     pub fn column_query(&self, input: &str) -> String {
-        self.projection.as_ref().map_or_else(
-            || {
-                if crate::query_results::QueryResults::clearing(input) {
-                    String::from(":clear")
-                } else {
-                    String::from(input)
-                }
-            },
-            |view| view.combined(input),
-        )
+        self.projection
+            .as_ref()
+            .filter(|view| view.filtered())
+            .map_or_else(
+                || {
+                    if crate::query_results::QueryResults::clearing(input) {
+                        String::from(":clear")
+                    } else {
+                        String::from(input)
+                    }
+                },
+                |view| view.combined(input),
+            )
     }
 
     /// 表示だけの並べ替え・絞り込みが有効か。
@@ -1179,7 +1182,69 @@ impl Document {
         &mut self,
         results: Option<crate::query_results::QueryResults>,
     ) -> DocumentEffect {
-        self.projection = results;
+        let hidden = self.hidden_rows();
+        self.set_projection(results, hidden)
+    }
+
+    fn hidden_rows(&self) -> crate::hidden_rows::HiddenRows {
+        self.projection
+            .as_ref()
+            .map_or_else(crate::hidden_rows::HiddenRows::empty, |view| {
+                view.hidden().clone()
+            })
+    }
+
+    /// 操作欄の行番号は保存順。選択だけは現在の見た目から保存位置へ戻す。
+    pub fn change_row_visibility(&mut self, input: &str) -> Option<DocumentEffect> {
+        use crate::row_visibility::RowVisibility;
+        let records = self.rows.len(self.records()?);
+        let header = self.file_header();
+        let mut hidden = self.hidden_rows();
+        match RowVisibility::parse(input, records)? {
+            RowVisibility::ShowAll => hidden = crate::hidden_rows::HiddenRows::empty(),
+            RowVisibility::Show(range) => hidden.show(range),
+            RowVisibility::Hide(range) => hidden.hide(core::iter::once(range), header),
+            RowVisibility::HideSelection => self.hide_selection(&mut hidden)?,
+        }
+        let query = self.projection.take();
+        Some(self.set_projection(query, hidden))
+    }
+
+    fn hide_selection(&self, hidden: &mut crate::hidden_rows::HiddenRows) -> Option<()> {
+        let header = self.file_header();
+        if self.ranges().is_multiple() || self.row_total() == 0 {
+            return None;
+        }
+        let (first, last) = self.row_span();
+        if self
+            .projection
+            .as_ref()
+            .is_some_and(crate::query_results::QueryResults::filtered)
+        {
+            let ranges = (first..=last).filter_map(|body| {
+                let line = self.original_line(self.line_of(body))?;
+                Some(line..line.checked_add(1)?)
+            });
+            hidden.hide(ranges, header);
+        } else {
+            let start = self.original_line(self.line_of(first))?;
+            let end = self.original_line(self.line_of(last))?.checked_add(1)?;
+            hidden.hide(core::iter::once(start..end), header);
+        }
+        Some(())
+    }
+
+    fn set_projection(
+        &mut self,
+        results: Option<crate::query_results::QueryResults>,
+        hidden: crate::hidden_rows::HiddenRows,
+    ) -> DocumentEffect {
+        self.projection = crate::query_results::QueryResults::masked(
+            results,
+            hidden,
+            self.rows.len(self.records().unwrap_or(0)),
+            self.file_header(),
+        );
         self.totals_cache.select_visible();
         self.others.clear();
         self.view = TableView::from_rows(0, Vec::new(), None);
@@ -1802,7 +1867,12 @@ impl Document {
             self.totals = SelectionTotals::Stopped;
             return Some(DocumentEffect::StopTotals);
         }
-        if self.projected() && self.editor.is_none() {
+        if self
+            .projection
+            .as_ref()
+            .is_some_and(crate::query_results::QueryResults::filtered)
+            && self.editor.is_none()
+        {
             return Some(self.project(None));
         }
         None
@@ -4062,7 +4132,7 @@ impl Document {
         self.commit_edit();
         let reset = self.projected() && self.history.changes_order_next(redo);
         if reset {
-            let _read = self.project(None);
+            let _read = self.set_projection(None, crate::hidden_rows::HiddenRows::empty());
         }
         let effect = self.apply_history(redo, window);
         if reset && effect == DocumentEffect::Stay {
@@ -8992,7 +9062,18 @@ impl Document {
                 .map_or_else(String::new, |line| {
                     cursor_status(self.language, line, self.source_column(cursor.column()))
                 });
-            return format!("⇅  {count}{warning}   ·   Esc ↶   ·   {position}");
+            let hidden = view.hidden().count();
+            let restore = if hidden > 0 {
+                format!("   ·   {hidden} ↶ :show all")
+            } else {
+                String::new()
+            };
+            let reset = if view.filtered() {
+                "   ·   Esc ↶"
+            } else {
+                ""
+            };
+            return format!("⇅  {count}{warning}{restore}{reset}   ·   {position}");
         }
         let cursor = self.selection.cursor();
         format!(
@@ -14458,6 +14539,57 @@ mod tests {
             .iter()
             .map(|row| row.cells().get(0).map(String::from).unwrap_or_default())
             .collect()
+    }
+
+    #[test]
+    fn row_visibility_cannot_shift_to_a_neighbour_on_structural_undo() {
+        for action in [Intent::InsertRows(RowPlace::Above), Intent::RemoveRows] {
+            let mut document = editable();
+            document.report(JobReport::Finished(IndexSummary::new(3, None)));
+            document.apply(moving(CursorStep::Down), normal());
+            document.apply(action, normal());
+            reread(&mut document, &editable_rows());
+            document.change_row_visibility(":hide 2").unwrap();
+            assert!(document.projected());
+            assert_eq!(document.visible_line(1), None);
+            assert_eq!(
+                document.apply(Intent::RemoveRows, normal()),
+                DocumentEffect::Stay
+            );
+            assert_eq!(
+                document.apply(Intent::InsertRows(RowPlace::Above), normal()),
+                DocumentEffect::Stay
+            );
+            document.apply(Intent::Undo, normal());
+            assert!(!document.projected());
+            reread(&mut document, &editable_rows());
+            assert_eq!(first_cells(&document), ["0012", "b1", "c1"]);
+        }
+    }
+
+    #[test]
+    fn row_visibility_skips_headers_and_hidden_rows_in_background_totals() {
+        let mut document = headed();
+        let records = MAX_TOTAL_ROWS + 8;
+        document.report(JobReport::Finished(IndexSummary::new(records, None)));
+        document.change_row_visibility(":hide 1-2").unwrap();
+        document.change_row_visibility(":hide 8").unwrap();
+        document.apply(Intent::SelectColumns, normal());
+        let TotalsRequest::Background {
+            first_line,
+            count,
+            projected: Some(rows),
+        } = document.refresh_totals()
+        else {
+            panic!("background totals expected");
+        };
+        assert_eq!((first_line, count), (2, records - 2));
+        for line in [0, 1, 7, records] {
+            assert!(!rows.contains(line));
+        }
+        for line in [2, 6, 8, records - 1] {
+            assert!(rows.contains(line));
+        }
     }
 
     #[test]

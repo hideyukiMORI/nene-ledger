@@ -15,6 +15,7 @@ pub struct ProjectedRows {
 enum Members {
     Bits(Vec<u64>),
     Sparse(Vec<u64>),
+    Except(crate::hidden_rows::HiddenRows),
 }
 
 impl ProjectedRows {
@@ -45,6 +46,19 @@ impl ProjectedRows {
         })
     }
 
+    pub(crate) fn excluding(
+        first: u64,
+        last: u64,
+        skipped: crate::hidden_rows::HiddenRows,
+    ) -> Option<Self> {
+        let count = last.checked_sub(first)?.checked_add(1)?;
+        Some(Self {
+            first,
+            count,
+            members: Members::Except(skipped),
+        })
+    }
+
     pub(crate) fn span(&self) -> (u64, u64) {
         (self.first, self.count)
     }
@@ -53,6 +67,11 @@ impl ProjectedRows {
     #[must_use]
     pub fn contains(&self, line: u64) -> bool {
         match &self.members {
+            Members::Except(skipped) => {
+                line.checked_sub(self.first)
+                    .is_some_and(|offset| offset < self.count)
+                    && skipped.visible(line).is_some()
+            }
             Members::Sparse(lines) => lines.binary_search(&line).is_ok(),
             Members::Bits(bits) => {
                 let Some(offset) = line.checked_sub(self.first) else {

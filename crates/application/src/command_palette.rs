@@ -564,6 +564,9 @@ impl CommandPalette {
                 self.preview.push(String::from(
                     ":s/abc/def/g    :%s/abc/def/gi    :vim  Ctrl+Shift+Space",
                 ));
+            } else if self.query.starts_with(":hide") || self.query.starts_with(":show") {
+                self.preview
+                    .push(String::from(":hide   :hide 2-4   :show 8   :show all  ↵"));
             } else if self.querying() {
                 self.preview
                     .push(String::from(":sort 2 num desc; filter 1 text = Tokyo  ↵"));

@@ -3332,3 +3332,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - #1070・VIEW-03。手動で隠す行を保存順の半開区間で持つ。隣接・重複を統合し、見出しと再表示部分を除く。各区間の累計件数を使い、隠す前後の位置を二分探索で対応させる。1 始まりの :hide と :show の範囲、選択を使う :hide、:show all の解釈まで。画面への接続と保存確認は後続。
 - `cargo test --locked -p nene-ledger-application -- hidden_rows row_visibility` 5 件成功。2〜4 行と 8 行の個別解除、複数見出し、u64 境界、8 行の小表で 44 × 44 通りを単純な行別判定と照合。不正な範囲は拒否。
 - Clippy の引数型、入れ子、複雑度の指摘を受け、型引数を明記。試験の列挙を反復子に変えても深かったため照合を別関数へ分離。再試験と `cargo clippy --locked -p nene-ledger-application --all-targets --no-deps --message-format=short`、対象 rustfmt --check、git diff --check 成功。スキーマ変更・抑制追加なし。
+
+## 334. 行の非表示を操作欄と表示順に接続（2026-12-15・GitHub Issue #1092）
+
+- #1070。手動の非表示は保存位置に持つ。並べ替え・絞り込みがあるときは結果上の除外位置を作り、無ければ区間だけで行番号と表示位置を対応させる。:hide は選択、:hide 2-4 と :show 2-4 は保存位置、:show all は手動の非表示だけを戻す。索引完了が前提。絞り込み解除で隠した行は戻らない。構造編集は従来の表示中の制約を共有し、構造の Undo では表示を解除する。
+- `cargo test --locked -p nene-ledger-application -p nene-ledger -- row_visibility row_query projected_totals column_totals projected_added_rows` が app 10 件・application 11 件成功。2〜4 行と 8 行の個別解除、全行からの復帰、逆順から 1000 を隠し、合計 660 → 1660、コピー、非表示中の 9 への編集値を元の順で保存したバイト列を照合。既存の表示順検索も対象。
+- `cargo test --locked -p nene-ledger-application row_visibility` 3 件成功。追加した 2 件で挿入・削除の Undo と 10 万行超の背景集計に渡す区間を確認。製品コードは不変で他の結果は再利用。
+- 初回 Clippy の入れ子・冗長なクロージャ・関数長・変数名の指摘を選択と画面反映の分離などで解消。`cargo clippy --locked -p nene-ledger-application -p nene-ledger --all-targets --no-deps --message-format=short` と追加試験後の application の同検査、対象 rustfmt --check と git diff --check 成功。スキーマ変更・抑制追加なし。行番号脇の再表示操作と実機の視認性は未確認。
