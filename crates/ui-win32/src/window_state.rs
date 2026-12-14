@@ -104,6 +104,11 @@ impl<'session> WindowState<'session> {
         }
     }
 
+    /// 全画面切り替えの要求を取り出す。
+    pub(crate) fn take_fullscreen_toggle(&mut self) -> bool {
+        self.session.take_fullscreen_toggle()
+    }
+
     /// 今の窓の見え方（描く相手に渡す）。
     fn view(&self) -> WindowView {
         WindowView::new(self.size, self.metrics.0, self.placement, self.hovered)

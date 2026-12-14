@@ -183,12 +183,20 @@ impl Ui {
             let _was_visible = ShowWindow(self.window, SW_SHOW);
         }
         let mut message = MSG::default();
+        let mut fullscreen: Option<crate::fullscreen::Fullscreen> = None;
         // SAFETY: このスレッドのメッセージを、WM_QUIT（WM_DESTROY で積む）まで取り出して配る。
         while unsafe { GetMessageW(&raw mut message, None, 0, 0) }.as_bool() {
             // SAFETY: 取り出したばかりのメッセージを訳して配る。
             unsafe {
                 let _translated = TranslateMessage(&raw const message);
                 DispatchMessageW(&raw const message);
+            }
+            // 同期の WM_SIZE を受け取れるように借用を手放してから窓を置き直す。
+            if cell.borrow_mut().take_fullscreen_toggle() {
+                fullscreen = match fullscreen {
+                    Some(saved) => saved.leave(self.window),
+                    None => crate::fullscreen::Fullscreen::enter(self.window),
+                };
             }
         }
         // SAFETY: 窓はもう壊れているが、念のため結び目を外す（cell はこの後で落ちる）。

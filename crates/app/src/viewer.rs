@@ -139,6 +139,7 @@ pub(crate) struct Viewer {
     replacement: String,
     /// パレットで最近使った操作（新しい順・この窓の間だけ・GitHub Issue #309）。
     recent_commands: Vec<CommandId>,
+    fullscreen_requested: bool,
     /// 書いた式の履歴（新しい順・窓を閉じるまで・式で列を作る段の ↑ ↓ で呼び戻す・ADR 0046 の補足）。
     formula_history: Vec<String>,
     /// 検索と置換の欄が開いている間の、表の印の問い（欄の文字と条件が変わったときだけ作り直す・描くたびに正規表現を
@@ -193,6 +194,7 @@ impl Viewer {
             replacing: None,
             replacement: String::new(),
             recent_commands: Vec::new(),
+            fullscreen_requested: false,
             formula_history: Vec::new(),
             found: None,
             trial: None,
@@ -1874,6 +1876,7 @@ impl Viewer {
             RootCommand::ExportFormulas => self.export_formulas(),
             RootCommand::ImportFormulas => self.import_formulas(),
             RootCommand::EditRecord => self.edit_record(),
+            RootCommand::ToggleFullscreen => self.fullscreen_requested = true,
             RootCommand::ToggleFocusMotion => self.toggle_focus_motion(),
         }
         None
@@ -2525,6 +2528,10 @@ impl Viewer {
 }
 
 impl Session for Viewer {
+    fn take_fullscreen_toggle(&mut self) -> bool {
+        core::mem::take(&mut self.fullscreen_requested)
+    }
+
     fn vim_normal(&self) -> bool {
         self.startup.is_none() && self.palette.is_none() && self.document.vim_normal()
     }
@@ -4783,6 +4790,28 @@ mod tests {
         viewer.commit_text(command, window());
         viewer.intent(Intent::Confirm, window());
         assert!(viewer.palette.is_none(), "{command}");
+    }
+
+    #[test]
+    fn fullscreen_preserves_pending_edit_and_selection_from_key_and_palette() {
+        let path = fixture("fullscreen", b"a,b\n1,2\n3,4\n");
+        let mut viewer = edited_viewer(&path);
+        viewer.intent(Intent::Type('q'), window());
+        let before = viewer.document.selection();
+        viewer.intent(Intent::Root(RootCommand::ToggleFullscreen), window());
+        assert!(viewer.take_fullscreen_toggle());
+        assert!(!viewer.take_fullscreen_toggle());
+        viewer.resized(window());
+        assert_eq!(viewer.document.selection(), before);
+        assert_eq!(viewer.document.editor().unwrap().field().text(), "q");
+        viewer.intent(Intent::Cancel, window());
+        viewer.intent(Intent::SelectRows, window());
+        let selected = viewer.document.selection();
+        palette_command(&mut viewer, "fullscreen");
+        assert!(viewer.take_fullscreen_toggle());
+        assert_eq!(viewer.document.selection(), selected);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

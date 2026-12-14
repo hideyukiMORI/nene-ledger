@@ -128,6 +128,7 @@ const fn view(word: ViewCommandWord) -> &'static str {
         ViewCommandWord::ZoomIn => "Make text larger",
         ViewCommandWord::ZoomOut => "Make text smaller",
         ViewCommandWord::ZoomReset => "Reset text size",
+        ViewCommandWord::ToggleFullscreen => "Toggle full screen",
         ViewCommandWord::ToggleFocusMotion => "Toggle cursor animation",
         ViewCommandWord::ChooseTheme => "Choose color theme…",
         ViewCommandWord::ChooseLanguage => "Choose display language…",

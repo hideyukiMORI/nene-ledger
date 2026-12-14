@@ -28,4 +28,6 @@ pub enum RootCommand {
     EditRecord,
     /// カーソルの枠の動きを見せるかを切り替えて、設定に残す（パレット・ADR 0045）。
     ToggleFocusMotion,
+    /// 全画面を切り替える（F11・WIN-10）。
+    ToggleFullscreen,
 }
