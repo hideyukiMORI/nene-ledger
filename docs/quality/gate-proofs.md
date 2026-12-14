@@ -3054,3 +3054,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・FIND-01/02/05・ADR 0030・QLT-012/013/014。FindScope の判定専用の写しだけ追加行番号を区間内で整列し、所属を二分探索する。検索は列を辿る前に所属を1回調べる。置換は単独セルでも引き続き行と列の両方を確認。列順と検索方向、選択外の行・列、追加列を含む試験は benchmarks 第65節。
 - `cargo test --locked -j1 -p nene-ledger-application -p nene-ledger -- find_scope:: find_completion:: replace_completion:: find_and_replace_are_scoped find_cancellation_tests:: find_fold:: replace_fold:: --test-threads=1` Linux 22件成功。同じフィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 22件成功。初回 Clippy が区間を辿る入れ子を指摘し、flatten で整理後 `cargo clippy --locked -j1 -p nene-ledger-application --tests --no-deps`、対象 rustfmt --check、git diff --check 成功。
 - 複数区間の走査は残る。表示操作は未確認。抑制・スキーマ変更なし。
+
+## 289. 置換で飛ばした長い行と範囲の境界（2026-12-14・GitHub Issue #986）
+
+- M2・FIND-01/02・ADR 0030・QLT-008/012/013。原本行0と3が短い一致、1と2は各1 MiB + 1バイト。表示順を0,2,3,1に変え、先頭3行を選ぶと、原本の走査区間に含まれる選択外の1まで除外件数に加えていた。Linux `cargo test --locked -j1 -p nene-ledger -- skipped_long_rows_only_count --test-threads=1` で期待1に対し2を再現。ReplaceFold は切り詰め行の計数にも FindScope::covers_row を使う。4行選択なら2、3行選択なら1。置換対象は双方とも0と3。
+- `cargo test --locked -j1 -p nene-ledger-application -p nene-ledger -- replace_fold:: find_and_replace_are_scoped a_scoped_find_reads_only replace_completion:: --test-threads=1` Linux 9件成功。同フィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 9件成功。両パッケージの cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。画面表示は未検証。抑制・スキーマ変更なし。
