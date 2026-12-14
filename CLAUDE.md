@@ -148,7 +148,7 @@ Issue / 規則 ID:
 2026-11-04 に公開リポジトリへ移った（[ADR 0021](docs/adr/0021-public-repository-on-github.md)）。過程の記録（Issue のファイル）は持ち込まず、
 残した記録（gate-proofs・benchmarks・FEATURES）の `Issue #N` は公開前の番号である。**残りの M1**（IME・ドラッグ＆ドロップ・判別の候補の提示・改行の混在・壊れた行の隔離・左の列の固定など）は current.md の表。
 
-2026-12-09 に 1.0.0 が Microsoft Store で公開された（<https://apps.microsoft.com/detail/9NWL80964HVB>・ADR 0035・手順と記録は `docs/store/README.md`）。2026-12-13 に 1.1.0、同じ日に 1.2.0 へ更新され、GitHub Releases にも v1.1.0 と v1.2.0 を置いた。フェーズ 1 の全項目が `確認済み` になる前に出た版で、M4 の終わりの条件は変わっていない。
+2026-12-09 に 1.0.0 が Microsoft Store で公開された（<https://apps.microsoft.com/detail/9NWL80964HVB>・ADR 0035・手順と記録は `docs/store/README.md`）。2026-12-13 に 1.1.0、同じ日に 1.2.0 へ更新され、GitHub Releases にも v1.1.0 と v1.2.0 を置いた。2026-12-15 に 1.3.0 を GitHub Releases と Microsoft Store で公開した。フェーズ 1 の全項目が `確認済み` になる前に出た版で、M4 の終わりの条件は変わっていない。
 
 ### 機能の状態を正直に書く
 

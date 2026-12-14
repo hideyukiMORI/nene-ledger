@@ -2,7 +2,7 @@
 
 A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files, and it never changes your data on its own.
 
-> **Status (2026-12-15):** **1.2.0 is on the Microsoft Store**: **[NeNe Ledger](https://apps.microsoft.com/detail/9NWL80964HVB)** (free; Store ID `9NWL80964HVB`). **1.3.0** is available as a ZIP on [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest). The interface comes in six languages. Viewing (M1), most of editing and saving (M2), and sorting and filtering work; column statistics, most transforms and validation (M3–M4) are not done, so 1.3.0 is not feature-complete. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
+> **Status (2026-12-15):** **1.3.0 is on the Microsoft Store**: **[NeNe Ledger](https://apps.microsoft.com/detail/9NWL80964HVB)** (free; Store ID `9NWL80964HVB`). **1.3.0** is available as a ZIP on [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest). The interface comes in six languages. Viewing (M1), most of editing and saving (M2), and sorting and filtering work; column statistics, most transforms and validation (M3–M4) are not done, so 1.3.0 is not feature-complete. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
 
 ## Download (Windows)
 
@@ -12,7 +12,7 @@ A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files,
 
 Without the Store: [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) has a zip of 1.3.0. It needs no installer and is not code-signed (SmartScreen: **More info** → **Run anyway**).
 
-Release notes (Japanese): [1.3.0](docs/release/1.3.0.md) (calculated columns and reusable formulas), [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13.
+Release notes (Japanese): [1.3.0](docs/release/1.3.0.md) (calculated columns and reusable formulas), [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13. Version 1.3.0 followed on 2026-12-15.
 
 ## Features shared by 1.2.0 and 1.3.0
 

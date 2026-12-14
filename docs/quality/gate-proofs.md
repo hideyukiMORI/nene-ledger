@@ -3284,3 +3284,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - sha256sum とアップロード直前の SHA-256 が第326節の MSIX と一致（32bab1215960b928120eb13a73b656efd8e577778f2af4d5698b3813ab833135）。Windows デスクトップで優先順位1、旧版は同じ対象の上位版があるため保存時に外れる旨を確認。保存後 Validated。runFullTrust の理由と、追加テスト情報に DPI とプロセス起動関連の説明が残っていることを確認。
 - v1.2.0 と v1.3.0 の日英掲載原稿を抽出。既存値を照合し、各3項目の差分だけを反映。保存後に開き直し、説明・新機能・短い説明・機能20件の各23項目が一致。画像は各5枚の表示を確認。画像の再アップロード・バイト照合はしていない。認定通過後すぐに公開する選択を確認。
 - 00:29:37 JST に Submit for certification を実行し、Submission 4 の In certification を確認。公開版はまだ Submission 3。認定・公開・署名済み更新は未確認。文書のみ変更し、製品試験は第321〜326節を再利用。スキーマ変更・抑制追加なし。
+
+## 328. 1.3.0 の Store 公開確認（2026-12-15・GitHub Issue #1068）
+
+- ADR 0035 / QLT-013。Store の製品ページはブラウザー外の取得に失敗、winget show は版が Unknown。curl で https://displaycatalog.mp.microsoft.com/v7.0/products/9NWL80964HVB の market と languages に JP・ja-jp、US・en-us を指定。01:15 JST に双方の DisplaySkuAvailabilities の PackageFullName が HideyukiMori.NeNeLedger_1.3.99.0_x64__3sft4ch5kzywy であることを確認。LastModifiedDate は 00:48:02 JST。認定や公開の時刻とみなさない。
+- 説明の取得項目を Description から実際の ProductDescription に修正。Python で両言語の説明と制限を見出し込みでつなぎ、空白を正規化して一致。ShortDescription も各原稿と完全一致。Get-AppxPackage では確認端末はまだ Store 署名の 1.2.99.0。インストール・更新・起動は行っていない。文書のみ変更。スキーマ変更・抑制追加なし。
