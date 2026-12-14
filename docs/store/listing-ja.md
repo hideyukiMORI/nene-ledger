@@ -1,6 +1,6 @@
 # ストアの掲載の文（日本語）（ADR 0035・GitHub Issue #342）
 
-> Microsoft Store 1.3.0 提出用の原稿（GitHub Issue #1048）。未提出。
+> Microsoft Store 1.3.0 の提出原稿（GitHub Issue #1048・#1065）。2026-12-15 に Submission 4 として提出。
 
 ## 製品名
 

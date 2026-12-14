@@ -1,6 +1,6 @@
 # Store listing (English) (ADR 0035 / GitHub Issue #342)
 
-> Draft for Microsoft Store 1.3.0 (GitHub Issue #1048). Pending submission.
+> Microsoft Store 1.3.0 listing (GitHub Issues #1048 and #1065). Submitted on 2026-12-15 as Submission 4.
 
 ## Product name
 
