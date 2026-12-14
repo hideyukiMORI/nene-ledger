@@ -5031,6 +5031,67 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    fn start_value_picker(viewer: &mut Viewer) {
+        let menu = CommandPalette::column_menu(1, viewer.preferences.language());
+        viewer.palette = Some(viewer.opened(menu, viewer.preferences.theme().palette()));
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.row_job.is_some());
+    }
+
+    fn finish_value_picker(viewer: &mut Viewer) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while viewer.row_job.is_some() {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn value_picker_keeps_hidden_filtered_and_unsaved_values_but_skips_header() {
+        let path = fixture("picker-all", b"code,city\n001,A\n1,B\n3,A\n4,B\n");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 2 text = A");
+        palette_command(&mut viewer, ":hide 4");
+        start_value_picker(&mut viewer);
+        finish_value_picker(&mut viewer);
+        let menu = viewer.palette.as_ref().unwrap().state();
+        assert_eq!(menu.preview().get(3..).unwrap(), ["1", "3", "4", "x"]);
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.document.projected());
+        assert!(viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn value_picker_cancel_and_overflow_never_apply_a_partial_list() {
+        let mut bytes = String::from("code,city\n");
+        for i in 0_u32..12_000 {
+            use core::fmt::Write;
+            writeln!(bytes, "{i},B").unwrap();
+        }
+        let path = fixture("picker-stop", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        start_value_picker(&mut viewer);
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.row_job.is_none() && viewer.palette.is_none());
+        start_value_picker(&mut viewer);
+        finish_value_picker(&mut viewer);
+        let menu = viewer.palette.as_ref().unwrap().state();
+        assert_eq!(menu.loading_column(), None);
+        assert_eq!(
+            menu.preview(),
+            CommandPalette::column_menu(1, viewer.preferences.language()).preview()
+        );
+        assert!(!viewer.document.projected());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn row_query_cancel_keeps_source() {
         let bytes = b"id,amount\n1,2\n2,10\n";

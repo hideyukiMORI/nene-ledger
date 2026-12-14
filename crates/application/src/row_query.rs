@@ -142,6 +142,14 @@ impl RowQuery {
         }
     }
 
+    /// 値の一覧が上限を超え、候補を破棄した。残りの行を読まず条件入力へ戻せる。
+    #[must_use]
+    pub fn values_limited(&self) -> bool {
+        self.distinct
+            .as_ref()
+            .is_some_and(|(_, values)| values.overflow)
+    }
+
     /// 位置を最後の鍵にして同値の順を保つ。上限を超えたら結果全体を破棄する。
     #[must_use]
     pub fn push(&mut self, position: u64, row: &[Option<String>]) -> bool {

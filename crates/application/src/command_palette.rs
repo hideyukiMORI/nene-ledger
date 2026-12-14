@@ -499,6 +499,40 @@ impl CommandPalette {
             .is_some_and(|values| !values.overflow)
     }
 
+    pub(crate) fn column_checked(&self, index: usize) -> Option<bool> {
+        let values = self
+            .menu_column
+            .as_ref()?
+            .values
+            .as_ref()
+            .filter(|v| !v.overflow)?;
+        if index == 2 {
+            return Some(values.all());
+        }
+        let value = values.visible.get(index.checked_sub(3)?)?;
+        Some(values.checked.contains(value))
+    }
+
+    /// 一覧の先頭3行は適用・取消・全選択。全選択の右に件数の対象を示す。
+    pub(crate) fn column_aside(&self, index: usize) -> Option<String> {
+        let values = self
+            .menu_column
+            .as_ref()?
+            .values
+            .as_ref()
+            .filter(|v| !v.overflow)?;
+        if index == 2 {
+            return Some(String::from(crate::column_menu::count_scope(self.language)));
+        }
+        let value = values.visible.get(index.checked_sub(3)?)?;
+        values
+            .counts
+            .values()
+            .get(value)
+            .copied()
+            .map(crate::status_line::group_digits)
+    }
+
     pub(crate) fn column_anchor(&self) -> Option<nene_ledger_core::pixel_point::PixelPoint> {
         self.menu_column.as_ref()?.anchor
     }
@@ -525,7 +559,7 @@ impl CommandPalette {
         if let Some(menu) = self.menu_column.as_mut() {
             menu.loading = false;
             menu.values = results.into_values().map(|mut values| {
-                values.checked = document.checked_values(menu.column, &values.values);
+                values.checked = document.checked_values(menu.column, values.counts.values());
                 values
             });
             self.selected = 2;
