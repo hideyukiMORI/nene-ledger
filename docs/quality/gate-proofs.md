@@ -3101,3 +3101,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・FIND-01/03・KEEP-01・EDIT-08・ADR 0030/0031/0037・QLT-008/012/013/014。強調範囲の取得は一致が前から並ぶので通常検索と同じ forward_origins を使い、文字ごとの全位置表を持たない。重なる元の字と空の一致は除く。入れ子の捕捉を使う置換は対象外。列分割の条件は全て区別するため元の文字列を直接使う。比較は benchmarks 第68節。
 - `cargo test --locked -j1 -p nene-ledger-core --lib -- bounded_spans spans_are_ a_pattern_splits every_split_kind ascii_regex_inline_case --test-threads=1` Linux 7件成功（部分一致で列幅試験1件も選ばれた）。Clippy が入れ子を指摘し空一致の除外を filter に分け、`bounded_spans find_query::tests::spans_are_` に絞り3件成功。core の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh long_folded_regex_marks bounded_spans find_query::tests::spans_are_ a_pattern_splits every_split_kind ascii_regex_inline_case found_cells_and_characters` Windows 9件成功。画面描画の実測なし。抑制・スキーマ変更なし。
+
+## 297. UTF-16 の列変更で行末を欠かさない（2026-12-14・GitHub Issue #1002）
+
+- M2・SAVE-01・KEEP-02・EDIT-03・ADR 0019/0024/0025・QLT-008/012/013。Linux `cargo test --locked -j1 -p nene-ledger -- utf16_column_removal utf16_edit_and_trim --test-threads=1` で UTF-16LE/BE の列削除2件が失敗。改行を CRLF なら2バイト、LF/CR なら1バイトしか写さず、出力が期待値より4バイト短い。編集と余分な末尾セルの削除だけの場合は成功。
+- 参照実装で確定済みの FieldScan::next を Record が保持し、次の読み取り、通常編集・末尾セル削除・列再構築で写す終端、保存計画が次に写す位置に同じ end_with_terminator を使う。UTF-16 の無作為試験で各行の終端と、改行を元の単位で連結した長さを比較。実ファイルは LE/BE、BOM 有無、CRLF/LF/CR 混在、終端改行なし、日本語・引用内改行・絵文字を含め背景保存後の全バイトを比較。
+- `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- utf16_column_removal utf16_edit_and_trim utf16_cuts_the_same_table an_odd_trailing_byte row_writing:: save_planning:: saving_long_rows_after_column_removal --test-threads=1` Linux 53件成功。3パッケージの cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh utf16_column_removal utf16_edit_and_trim utf16_cuts_the_same_table an_odd_trailing_byte row_writing:: random_column_changes_rebuild trimming_to_one_empty_cell saving_long_rows_after_column_removal` Windows 17件成功。文字コードは試験側で指定。既に壊れたファイルの復旧や自動判別は対象外。Record が保持する値が usize 1個増える。抑制・スキーマ変更なし。

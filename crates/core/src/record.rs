@@ -13,13 +13,14 @@ use crate::row_shape::RowShape;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Record {
     raw: ByteRange,
+    end: usize,
     terminator: LineEnding,
     fields: Vec<Field>,
     shape: RowShape,
 }
 
 impl Record {
-    /// レコードを作る。`raw` は改行を含まない区間。
+    /// 改行の1文字が1バイトのレコードを作る。`raw` は改行を含まない区間。
     #[must_use]
     pub fn new(
         raw: ByteRange,
@@ -27,8 +28,20 @@ impl Record {
         fields: Vec<Field>,
         shape: RowShape,
     ) -> Self {
+        let end = raw.end().saturating_add(terminator.len());
+        Self::from_scan(raw, (terminator, end), fields, shape)
+    }
+
+    /// 切り出しで確定した次のバイト位置を保持する。UTF-16 の改行は1文字2バイト。
+    pub(crate) fn from_scan(
+        raw: ByteRange,
+        (terminator, end): (LineEnding, usize),
+        fields: Vec<Field>,
+        shape: RowShape,
+    ) -> Self {
         Self {
             raw,
+            end,
             terminator,
             fields,
             shape,
@@ -39,6 +52,12 @@ impl Record {
     #[must_use]
     pub fn raw(&self) -> ByteRange {
         self.raw
+    }
+
+    /// 改行を含むレコードの直後のバイト位置。`raw` と同じ入力の先頭から数える。
+    #[must_use]
+    pub fn end_with_terminator(&self) -> usize {
+        self.end
     }
 
     /// 終わり方（原本の改行）。

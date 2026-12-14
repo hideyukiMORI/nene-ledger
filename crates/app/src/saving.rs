@@ -676,23 +676,84 @@ mod tests {
         let path = folder.join(format!("{name}.csv"));
         std::fs::write(&path, b"id,name\r\n1,\"old\"\r\n2,keep\r\n").unwrap();
         let path = std::fs::canonicalize(path).unwrap();
-        open_fixture(path)
+        open_fixture(path, TextEncoding::Utf8)
     }
 
-    fn open_fixture(path: PathBuf) -> (PathBuf, Reader) {
+    fn open_fixture(path: PathBuf, encoding: TextEncoding) -> (PathBuf, Reader) {
         let reader = Reader::new(
             (
                 Source::open(&path).unwrap(),
                 Some(path.clone()),
                 Some(stamp_of(&path).unwrap()),
             ),
-            TextFormat::new(
-                TextEncoding::Utf8,
-                nene_ledger_core::dialect::Dialect::rfc4180(),
-            ),
+            TextFormat::new(encoding, nene_ledger_core::dialect::Dialect::rfc4180()),
             std::sync::Arc::new(RescueWakeup),
         );
         (path, reader)
+    }
+
+    fn save_utf16_rows(encoding: TextEncoding, remove_column: bool) {
+        let bytes = |value: &str| {
+            let mut out = encoding.bom().to_vec();
+            out.extend(nene_ledger_store::encoding::encoded(value, encoding).unwrap());
+            out
+        };
+        let input = bytes("id,note,tail\r\n1,\"東\n京\",😀\n2,大阪,z\r3,京都,last");
+        let path = fixture(&format!("wide-{encoding:?}-{remove_column}.csv"), &input);
+        let (saved_path, reader) = open_fixture(std::fs::canonicalize(path).unwrap(), encoding);
+        let mut columns = ColumnOrder::whole();
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(1), ColumnId::Source(0), text("一"));
+        let (width, expected) = if remove_column {
+            columns.remove(1, 1);
+            (2, "id,tail\r\n一,😀\n2,z\r3,last")
+        } else {
+            edits.set(RowId::Source(2), ColumnId::Source(2), CellValue::Absent);
+            (3, "id,note,tail\r\n一,\"東\n京\",😀\n2,大阪\r3,京都,last")
+        };
+        let rows = RowOrder::whole();
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(width, LineEnding::CrLf),
+        );
+        start_saving(changes, &reader, false)
+            .unwrap()
+            .wait()
+            .unwrap();
+        assert_eq!(
+            std::fs::read(&saved_path).unwrap(),
+            bytes(expected),
+            "{encoding:?}"
+        );
+        drop(reader);
+        std::fs::remove_file(saved_path).unwrap();
+    }
+
+    #[test]
+    fn utf16_column_removal_keeps_mixed_terminators_le() {
+        for encoding in [TextEncoding::Utf16Le, TextEncoding::Utf16LeWithBom] {
+            save_utf16_rows(encoding, true);
+        }
+    }
+
+    #[test]
+    fn utf16_column_removal_keeps_mixed_terminators_be() {
+        for encoding in [TextEncoding::Utf16Be, TextEncoding::Utf16BeWithBom] {
+            save_utf16_rows(encoding, true);
+        }
+    }
+
+    #[test]
+    fn utf16_edit_and_trim_keep_mixed_terminators() {
+        for encoding in [
+            TextEncoding::Utf16Le,
+            TextEncoding::Utf16LeWithBom,
+            TextEncoding::Utf16Be,
+            TextEncoding::Utf16BeWithBom,
+        ] {
+            save_utf16_rows(encoding, false);
+        }
     }
 
     #[test]
@@ -713,7 +774,8 @@ mod tests {
             write!(expected, "{id},末尾{id}{ending}").unwrap();
         }
         drop(file);
-        let (saved_path, reader) = open_fixture(std::fs::canonicalize(path).unwrap());
+        let (saved_path, reader) =
+            open_fixture(std::fs::canonicalize(path).unwrap(), TextEncoding::Utf8);
         let mut columns = ColumnOrder::whole();
         columns.remove(1, 1);
         let rows = RowOrder::whole();

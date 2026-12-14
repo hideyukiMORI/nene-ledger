@@ -43,9 +43,9 @@ impl<'input> Records<'input> {
             Boundary::Terminator(ending) => ending,
             Boundary::Delimiter | Boundary::End => LineEnding::EndOfInput,
         };
-        Record::new(
+        Record::from_scan(
             ByteRange::between(start, last.stop()),
-            terminator,
+            (terminator, last.next()),
             fields,
             shape,
         )
@@ -70,8 +70,9 @@ impl Iterator for Records<'_> {
                 shape = scan.shape();
             }
             if scan.boundary() != Boundary::Delimiter {
-                self.position = scan.next();
-                return Some(Self::close(start, scan, fields, shape));
+                let record = Self::close(start, scan, fields, shape);
+                self.position = record.end_with_terminator();
+                return Some(record);
             }
             cursor = scan.next();
         }
@@ -616,6 +617,7 @@ mod tests {
             for &byte in record.terminator().bytes() {
                 units.push_ascii(&mut out, byte);
             }
+            assert_eq!(record.end_with_terminator(), out.len());
         }
         out
     }
