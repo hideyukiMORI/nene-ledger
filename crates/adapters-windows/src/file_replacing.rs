@@ -30,7 +30,16 @@ impl Replacing for FileReplacing {
     type Location = Path;
 
     fn replace(&self, replacement: &Path, target: &Path) -> Result<(), ReplaceFailure> {
-        self.replace_waiting(replacement, target, std::thread::sleep)
+        self.replace_with_retry_check(replacement, target, &|| true)
+    }
+
+    fn replace_with_retry_check(
+        &self,
+        replacement: &Path,
+        target: &Path,
+        unchanged: &dyn Fn() -> bool,
+    ) -> Result<(), ReplaceFailure> {
+        self.replace_waiting((replacement, target), unchanged, std::thread::sleep)
     }
 
     fn check_links(&self, target: &Path) -> Result<(), ReplaceFailure> {
@@ -51,8 +60,8 @@ impl Replacing for FileReplacing {
 impl FileReplacing {
     fn replace_waiting(
         self,
-        replacement: &Path,
-        target: &Path,
+        (replacement, target): (&Path, &Path),
+        unchanged: &dyn Fn() -> bool,
         mut pause: impl FnMut(Duration),
     ) -> Result<(), ReplaceFailure> {
         let replaced = HSTRING::from(target);
@@ -69,6 +78,9 @@ impl FileReplacing {
             }
             pause(wait);
             self.check_links(target)?;
+            if !unchanged() {
+                return Err(ReplaceFailure::ChangedOutside);
+            }
             wait = wait.saturating_mul(2);
             attempt = attempt.saturating_add(1);
         }
@@ -178,6 +190,33 @@ mod tests {
     }
 
     #[test]
+    fn a_change_during_retry_preserves_the_other_writers_bytes() {
+        let folder = folder("change-during-retry");
+        let target = folder.join("t.csv");
+        let replacement = folder.join("t.tmp");
+        fs::write(&target, b"old").unwrap();
+        fs::write(&replacement, b"new").unwrap();
+        let mut held = Some(
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&target)
+                .unwrap(),
+        );
+        let result = FileReplacing.replace_waiting(
+            (&replacement, &target),
+            &|| fs::read(&target).is_ok_and(|bytes| bytes == b"old"),
+            |_delay| {
+                drop(held.take());
+                fs::write(&target, b"another writer").unwrap();
+            },
+        );
+        assert_eq!(result, Err(ReplaceFailure::ChangedOutside));
+        assert_eq!(fs::read(&target).unwrap(), b"another writer");
+        assert_eq!(fs::read(&replacement).unwrap(), b"new");
+    }
+
+    #[test]
     fn a_hard_link_added_during_retry_prevents_replacement() {
         let folder = folder("link-during-retry");
         let target = folder.join("t.csv");
@@ -192,7 +231,7 @@ mod tests {
                 .open(&target)
                 .unwrap(),
         );
-        let result = FileReplacing.replace_waiting(&replacement, &target, |_delay| {
+        let result = FileReplacing.replace_waiting((&replacement, &target), &|| true, |_delay| {
             drop(held.take());
             fs::hard_link(&target, &alias).unwrap();
         });

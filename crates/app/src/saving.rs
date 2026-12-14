@@ -386,9 +386,14 @@ pub(crate) fn problem_of(failure: &SavingFailure, encoding: TextEncoding) -> Sav
         | SavingFailure::Plan(_)
         | SavingFailure::Save(SaveFailure::Unplannable(_)) => SaveProblem::Unplannable,
         SavingFailure::Untitled => SaveProblem::Untitled,
-        SavingFailure::Save(SaveFailure::ChangedOutside | SaveFailure::SourceShrank) => {
-            SaveProblem::ChangedOutside
-        }
+        SavingFailure::Save(
+            SaveFailure::ChangedOutside
+            | SaveFailure::SourceShrank
+            | SaveFailure::Replace {
+                failure: ReplaceFailure::ChangedOutside,
+                ..
+            },
+        ) => SaveProblem::ChangedOutside,
         SavingFailure::Save(
             SaveFailure::Blocked(ReplaceFailure::Interrupted)
             | SaveFailure::Replace {
@@ -461,10 +466,14 @@ fn described_save(failure: &SaveFailure) -> (FailureSaveWord, Vec<String>) {
             FailureSaveWord::ReplaceInterrupted,
             vec![temporary.display().to_string()],
         ),
+        SaveFailure::Replace {
+            failure: ReplaceFailure::ChangedOutside,
+            ..
+        }
+        | SaveFailure::ChangedOutside => (FailureSaveWord::ChangedOutside, Vec::new()),
         SaveFailure::Replace { failure, .. } => {
             (FailureSaveWord::ReplaceFailed, vec![format!("{failure:?}")])
         }
-        SaveFailure::ChangedOutside => (FailureSaveWord::ChangedOutside, Vec::new()),
         SaveFailure::Blocked(_) => (FailureSaveWord::Blocked, Vec::new()),
         SaveFailure::Cancelled => (FailureSaveWord::Cancelled, Vec::new()),
         SaveFailure::NoSpace { needed, free } => (
@@ -804,6 +813,22 @@ mod tests {
         drop(bytes);
         drop(reader);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn retry_after_external_change_reports_the_same_problem_as_initial_save() {
+        let retry = SavingFailure::Save(SaveFailure::Replace {
+            failure: ReplaceFailure::ChangedOutside,
+            temporary: PathBuf::from("out.tmp"),
+        });
+        let initial = SavingFailure::Save(SaveFailure::ChangedOutside);
+        assert_eq!(
+            problem_of(&retry, TextEncoding::Utf8),
+            SaveProblem::ChangedOutside
+        );
+        for language in Language::ALL {
+            assert_eq!(describe(&retry, language), describe(&initial, language));
+        }
     }
 
     #[test]

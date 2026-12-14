@@ -122,7 +122,7 @@ where
     let written = written_stamp(&temporary)?;
     keep_permissions(&temporary, &metadata);
     check_before_replace(&temporary, (&target, expected), replacing, stopped)?;
-    replace_with(replacing, temporary, &target)?;
+    replace_with(replacing, temporary, &target, opened)?;
     Ok(written)
 }
 
@@ -273,11 +273,14 @@ pub fn retry_replace<R: Replacing<Location = Path>>(
 ) -> Result<(), SaveFailure> {
     let checked = std::fs::metadata(target)
         .map_err(|_metadata_error| ReplaceFailure::Other)
-        .and_then(|metadata| check_links(&metadata, target, replacing));
-    if let Err(failure) = checked {
-        return Err(SaveFailure::Replace { failure, temporary });
+        .and_then(|metadata| {
+            check_links(&metadata, target, replacing)?;
+            Ok(stamp_of_metadata(&metadata))
+        });
+    match checked {
+        Ok(opened) => replace_with(replacing, temporary, target, opened),
+        Err(failure) => Err(SaveFailure::Replace { failure, temporary }),
     }
-    replace_with(replacing, temporary, target)
 }
 
 /// 置き換えに失敗して残った一時ファイルを消す（「やめる」を選んだとき）。消せなくても知らせない。
@@ -289,9 +292,10 @@ fn replace_with<R: Replacing<Location = Path>>(
     replacing: &R,
     temporary: PathBuf,
     target: &Path,
+    opened: FileStamp,
 ) -> Result<(), SaveFailure> {
     replacing
-        .replace(&temporary, target)
+        .replace_with_retry_check(&temporary, target, &|| stamp_of(target) == Ok(opened))
         .map_err(|failure: ReplaceFailure| SaveFailure::Replace { failure, temporary })
 }
 

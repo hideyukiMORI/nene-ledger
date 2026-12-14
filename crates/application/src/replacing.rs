@@ -19,6 +19,21 @@ pub trait Replacing {
         target: &Self::Location,
     ) -> Result<(), ReplaceFailure>;
 
+    /// 自動で再試行する実装は、待ち時間の後に `unchanged` を照会してから次の置き換えを試す。
+    /// 最初の確認は呼び出し側が済ませる。既定は自動再試行をしない。
+    ///
+    /// # Errors
+    ///
+    /// 再確認で元の状態を確認できなければ [`ReplaceFailure::ChangedOutside`]。ほかは置き換えの失敗。
+    fn replace_with_retry_check(
+        &self,
+        replacement: &Self::Location,
+        target: &Self::Location,
+        _unchanged: &dyn Fn() -> bool,
+    ) -> Result<(), ReplaceFailure> {
+        self.replace(replacement, target)
+    }
+
     /// 標準のファイル情報でリンク数を読めない OS で、保存先のリンク数を調べる。
     /// 標準の情報で調べられる場合は既定のままでよい。
     ///
