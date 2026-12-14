@@ -61,7 +61,7 @@ impl FilterCondition {
             FilterTest::Between(low, high) => {
                 operand(self.comparison, low).is_none() || operand(self.comparison, high).is_none()
             }
-            FilterTest::Empty | FilterTest::NotEmpty => false,
+            FilterTest::TextIn(_) | FilterTest::Empty | FilterTest::NotEmpty => false,
             FilterTest::Find(query) => query.is_broken(),
         }
     }
@@ -85,6 +85,7 @@ impl FilterCondition {
     #[must_use]
     pub fn holds(&self, cell: Option<&str>) -> bool {
         match &self.test {
+            FilterTest::TextIn(values) => cell.is_some_and(|text| values.contains(text)),
             FilterTest::Equal(text) => self.against(cell, text) == Some(Ordering::Equal),
             FilterTest::AtLeast(text) => self
                 .against(cell, text)
