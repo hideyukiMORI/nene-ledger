@@ -3,24 +3,36 @@
 use core::ops::ControlFlow;
 use encoding_rs::{EUC_JP, EncoderResult, Encoding, SHIFT_JIS, WINDOWS_1252};
 use nene_ledger_core::text_encoding::TextEncoding;
+use std::borrow::Cow;
 
 /// `text` を `encoding` で符号化したバイト列（BOM を除く）。表せない字があれば `None`（SAVE-04・JP-03）。
 ///
 /// UTF-16 は `encoding_rs` が符号化しないので、ここで書く。
 #[must_use]
 pub fn encoded(text: &str, encoding: TextEncoding) -> Option<Vec<u8>> {
+    encoded_bytes(text, encoding).map(Cow::into_owned)
+}
+
+/// 書き込み中だけ必要なバイト列。符号化で変わらない場合は元の文字列を借りる。
+pub(crate) fn encoded_bytes(text: &str, encoding: TextEncoding) -> Option<Cow<'_, [u8]>> {
     match encoding {
-        TextEncoding::Utf8 | TextEncoding::Utf8WithBom => return Some(text.as_bytes().to_vec()),
+        TextEncoding::Utf8 | TextEncoding::Utf8WithBom => {
+            return Some(Cow::Borrowed(text.as_bytes()));
+        }
         TextEncoding::Utf16LeWithBom | TextEncoding::Utf16Le => {
-            return Some(text.encode_utf16().flat_map(u16::to_le_bytes).collect());
+            return Some(Cow::Owned(
+                text.encode_utf16().flat_map(u16::to_le_bytes).collect(),
+            ));
         }
         TextEncoding::Utf16BeWithBom | TextEncoding::Utf16Be => {
-            return Some(text.encode_utf16().flat_map(u16::to_be_bytes).collect());
+            return Some(Cow::Owned(
+                text.encode_utf16().flat_map(u16::to_be_bytes).collect(),
+            ));
         }
         TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252 => {}
     }
     let (bytes, _, unmappable) = legacy(encoding)?.encode(text);
-    (!unmappable).then(|| bytes.into_owned())
+    (!unmappable).then_some(bytes)
 }
 
 /// 既存の符号化表で表せない最初の文字。Unicodeならすべて表せる。
