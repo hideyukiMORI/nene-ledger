@@ -353,6 +353,7 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
         PaletteEncodingWord::LastPage => "마지막 100건으로",
         PaletteEncodingWord::ContinueSave => "{0} 저장을 계속할까요? (↑ ↓ · Enter 확인)",
         PaletteEncodingWord::ContinueExport => "{0} 내보내기를 계속할까요? (↑ ↓ · Enter 확인)",
+        PaletteEncodingWord::HiddenRow => "{1}행 {2}열은 숨겨져 있습니다 · {0}",
         PaletteEncodingWord::InHeader => "{0} · 머리글 {1}행, {2}열",
         PaletteEncodingWord::InTable => "{0} · 표 {1}행, {2}열",
     }

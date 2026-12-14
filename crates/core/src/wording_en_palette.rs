@@ -373,6 +373,7 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
         PaletteEncodingWord::ContinueExport => {
             "Continue exporting as {0}? (↑ ↓ · Enter to confirm)"
         }
+        PaletteEncodingWord::HiddenRow => "Row {1}, column {2} is hidden · {0}",
         PaletteEncodingWord::InHeader => "{0} · Header row {1}, column {2}",
         PaletteEncodingWord::InTable => "{0} · Table row {1}, column {2}",
     }

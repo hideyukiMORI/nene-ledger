@@ -889,12 +889,25 @@ impl CommandPalette {
 
     /// 見出しへの移動は本体の選択と区別して表示する。
     pub fn encoding_location(&mut self, issue: crate::encoding_issue::EncodingIssue, header: bool) {
+        let place = if header {
+            PaletteEncodingWord::InHeader
+        } else {
+            PaletteEncodingWord::InTable
+        };
+        self.show_encoding_location(issue, place);
+    }
+
+    /// 表示されていない行は元の位置だけを案内する。
+    pub fn hidden_encoding_location(&mut self, issue: crate::encoding_issue::EncodingIssue) {
+        self.show_encoding_location(issue, PaletteEncodingWord::HiddenRow);
+    }
+
+    fn show_encoding_location(
+        &mut self,
+        issue: crate::encoding_issue::EncodingIssue,
+        place: PaletteEncodingWord,
+    ) {
         if let Some(listing) = self.encoding() {
-            let place = if header {
-                PaletteEncodingWord::InHeader
-            } else {
-                PaletteEncodingWord::InTable
-            };
             self.scope = Some(wording::fill(
                 self.language,
                 Word::Palette(PaletteWord::Encoding(place)),

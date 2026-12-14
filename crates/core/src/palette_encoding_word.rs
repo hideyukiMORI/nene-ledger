@@ -33,11 +33,13 @@ pub enum PaletteEncodingWord {
     InHeader,
     /// `{0} · 表 {1} 行・{2} 列`（{0} は検査の範囲の名前・{1} は行・{2} は列）。
     InTable,
+    /// 表示中の行に含まれない問題の位置。引数は `InTable` と同じ。
+    HiddenRow,
 }
 
 impl PaletteEncodingWord {
     /// 全部の語。
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::ScopeSave,
         Self::ScopeExport,
         Self::Counting,
@@ -53,5 +55,6 @@ impl PaletteEncodingWord {
         Self::ContinueExport,
         Self::InHeader,
         Self::InTable,
+        Self::HiddenRow,
     ];
 }

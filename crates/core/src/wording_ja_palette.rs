@@ -349,6 +349,7 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
         PaletteEncodingWord::ContinueExport => {
             "{0}の書き出しを続けますか（↑ ↓ で選ぶ・Enter 確定）"
         }
+        PaletteEncodingWord::HiddenRow => "{1} 行・{2} 列は非表示です · {0}",
         PaletteEncodingWord::InHeader => "{0} · 見出し {1} 行・{2} 列",
         PaletteEncodingWord::InTable => "{0} · 表 {1} 行・{2} 列",
     }

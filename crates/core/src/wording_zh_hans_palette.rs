@@ -331,6 +331,7 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
         PaletteEncodingWord::LastPage => "最后 100 项",
         PaletteEncodingWord::ContinueSave => "要继续以 {0} 保存吗？（↑ ↓ · Enter 确定）",
         PaletteEncodingWord::ContinueExport => "要继续以 {0} 导出吗？（↑ ↓ · Enter 确定）",
+        PaletteEncodingWord::HiddenRow => "第 {1} 行、第 {2} 列已隐藏 · {0}",
         PaletteEncodingWord::InHeader => "{0} · 表头 第 {1} 行、第 {2} 列",
         PaletteEncodingWord::InTable => "{0} · 表格 第 {1} 行、第 {2} 列",
     }

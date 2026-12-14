@@ -329,6 +329,7 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
         PaletteEncodingWord::LastPage => "前往最後 100 項",
         PaletteEncodingWord::ContinueSave => "要繼續以 {0} 儲存嗎？（↑ ↓ · Enter 確定）",
         PaletteEncodingWord::ContinueExport => "要繼續以 {0} 匯出嗎？（↑ ↓ · Enter 確定）",
+        PaletteEncodingWord::HiddenRow => "第 {1} 列、第 {2} 欄已隱藏 · {0}",
         PaletteEncodingWord::InHeader => "{0} · 標題 第 {1} 列、第 {2} 欄",
         PaletteEncodingWord::InTable => "{0} · 表格 第 {1} 列、第 {2} 欄",
     }
