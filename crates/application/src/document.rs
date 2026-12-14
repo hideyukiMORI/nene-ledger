@@ -467,6 +467,15 @@ impl Document {
         TableChanges::new((&self.rows, &self.columns), &self.edits, shape)
     }
 
+    /// 行の表示条件があるときだけ、表示順の書き出しに使う範囲を得る。
+    #[must_use]
+    pub fn export_view(&self) -> Option<crate::export_view::ExportView> {
+        Some(crate::export_view::ExportView::new(
+            self.projection.as_ref()?,
+            self.file_header(),
+        ))
+    }
+
     /// 保存していない変更があるか（セルの書き換え・行の並び・列の並び）。未保存の印・保存・閉じるときの確認・
     /// 読み方を変えてよいかの判断は、すべてこれで決める（GitHub Issue #107）。編集中のセルは確定するまで数えない。
     #[must_use]
@@ -1272,13 +1281,7 @@ impl Document {
         let Some(view) = &self.projection else {
             return Some(line);
         };
-        if self
-            .header_line()
-            .is_some_and(|header| header.contains(line))
-        {
-            return self.file_header()?.first().checked_add(line);
-        }
-        view.original(body_of(line, self.header_line()))
+        view.original_line(line, self.file_header())
     }
 
     fn shown_row(&self, line: u64) -> Option<RowId> {

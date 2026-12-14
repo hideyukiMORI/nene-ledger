@@ -3392,3 +3392,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - cargo test --locked -p nene-ledger-application -p nene-ledger -- column_menu column_values value_picker は11＋2件、同 --target x86_64-pc-windows-gnu も11＋2件成功。column_menu_counts_raw_values_across_filters_and_restores_checks で復元と検索後の選択、value_picker の実ジョブで他列と非表示と編集値・取消・超過を照合。初回の row_query を含む22件も成功。上限ちょうどの重複、9999候補の往復も確認。
 - cargo build --locked -p nene-ledger、Xvfb で見出しの矢印から Enter。空欄1、001 と 1 は各2。Enter・↓・↓・Enter・Home・Enter で 001 の2行だけ残った。チェック記号が潰れていたので枠と塗りに変更し、1項目だけ選択した画像で判別を確認。12万種類は初回に行番号の幅が違いボタンを外したため座標修正。条件入力への案内と、再度走査直後に Esc を押して元の表に戻ることを確認。Windowsの同画面は未確認。
 - 試験の複雑度・数値型・文字列への追記を直して対象2パッケージの cargo clippy --locked --all-targets --no-deps が成功。追記を直した value_picker_cancel を再実行。変更Rustの rustfmt --edition 2024 --check --config skip_children=true、git diff --check 成功。
+
+## 343. 表示順の書き出しと検査を同じ順にする（GitHub #1106・#1074 / ADR 0036・0040）
+
+- QueryResults の位置配列を Arc で共有し、Document の画面用と ExportView の出力用で同じ original_line を使う。表示順のうち保存順で連続する部分を塊の上限までまとめる。構造変更がある場合も行IDを保つ。出力の区切りは出力位置、問題セルは保存順の位置で知らせる。行が不足したら中断。通常保存には指定しない。
+- cargo test --locked -p nene-ledger-application -- export_planning::tests row_visibility row_query hidden_find が33件成功。初回の試験で no_std の vec! に alloc の指定を補った。projected_export 2件で前書き・固定2段見出し・引用符内改行・非表示と編集済みの文字検査・取消・本文0件・見出しなし0件・追加行・既定出力を確認。application と app の cargo clippy --locked --all-targets --no-deps、変更Rustの rustfmt --edition 2024 --check --config skip_children=true、git diff --check 成功。画面と実ファイルへの接続は後続。
