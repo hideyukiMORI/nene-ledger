@@ -361,9 +361,13 @@ impl FindQuery {
             {
                 return ControlFlow::Continue(false);
             }
-            has_long_match(regex, cell)
+            has_long_match_checked(regex, cell, stopped)?
         } else {
-            has_long_match(regex, &fold_for_find_checked(cell, self.options, stopped)?)
+            has_long_match_checked(
+                regex,
+                &fold_for_find_checked(cell, self.options, stopped)?,
+                stopped,
+            )?
         };
         check(stopped)?;
         ControlFlow::Continue(found)
@@ -640,8 +644,20 @@ fn append_checked<F: FnMut() -> bool>(
 }
 
 /// `haystack` に長さのある当たりがあるか（長さ 0 の当たりは当たりにしない・空の式がどのセルにも当たらないように）。
-fn has_long_match(regex: &Regex, haystack: &str) -> bool {
-    regex.find_iter(haystack).any(|found| !found.is_empty())
+fn has_long_match_checked<F: FnMut() -> bool>(
+    regex: &Regex,
+    haystack: &str,
+    stopped: &mut F,
+) -> ControlFlow<(), bool> {
+    for (index, found) in regex.find_iter(haystack).enumerate() {
+        if !found.is_empty() {
+            return ControlFlow::Continue(true);
+        }
+        if index.is_multiple_of(1024) {
+            check(stopped)?;
+        }
+    }
+    ControlFlow::Continue(false)
 }
 
 /// 左から並んだ元の範囲 `ranges` のうち、前に残した範囲と重なるものを飛ばした並び。
@@ -761,6 +777,11 @@ fn regex_replaced_checked<F: FnMut() -> bool>(
 mod tests {
     use super::*;
     use crate::delimiter::Delimiter;
+
+    /// 先探しや中止確認を挟まない比較用の照合。
+    fn has_long_match(regex: &Regex, haystack: &str) -> bool {
+        regex.find_iter(haystack).any(|found| !found.is_empty())
+    }
 
     fn query(text: &str) -> FindQuery {
         FindQuery::new(text, FindOptions::standard())
@@ -1411,6 +1432,32 @@ mod tests {
     }
 
     /// 正規表現の大文字小文字・セル全体の条件と、長さ 0 の当たり。
+    #[test]
+    fn empty_regex_hits_allow_cancellation_before_finishing_the_cell() {
+        let query = regex("a*");
+        let cell = "b".repeat(8192);
+        let cancel = || {
+            let mut calls = 0_usize;
+            move || {
+                calls += 1;
+                calls >= 6
+            }
+        };
+        assert_eq!(
+            query.matches_checked(&cell, &mut cancel()),
+            ControlFlow::Break(())
+        );
+        assert_eq!(
+            query.replaced_checked(&cell, "x", &mut cancel()),
+            ControlFlow::Break(())
+        );
+        assert!(!query.matches(&cell));
+        assert_eq!(query.replaced(&cell, "x"), None);
+        let tail = format!("{cell}aaa");
+        assert!(query.matches(&tail));
+        assert_eq!(query.replaced(&tail, "x"), Some(format!("{cell}x")));
+    }
+
     #[test]
     fn regex_options_and_empty_matches() {
         let case = FindQuery::new(
