@@ -1797,11 +1797,13 @@ impl Document {
         if let Some(effect) = self.cancel_drag(window) {
             return Some(effect);
         }
+        if let SelectionTotals::Counting(_) = self.totals {
+            // 中止と完了が競合しても遅れて来た結果を受け取らない。
+            self.totals = SelectionTotals::Stopped;
+            return Some(DocumentEffect::StopTotals);
+        }
         if self.projected() && self.editor.is_none() {
             return Some(self.project(None));
-        }
-        if let SelectionTotals::Counting(_) = self.totals {
-            return Some(DocumentEffect::StopTotals);
         }
         None
     }
@@ -12117,6 +12119,15 @@ mod tests {
             }
         );
         assert_eq!(document.refresh_totals(), TotalsRequest::Unchanged);
+        assert_eq!(
+            document.apply(Intent::Cancel, normal()),
+            DocumentEffect::StopTotals
+        );
+        assert!(document.projected());
+        document.totals_report(SelectionTotals::Counted(SelectionStats::empty()));
+        assert_eq!(document.totals, SelectionTotals::Stopped);
+        document.apply(Intent::Cancel, normal());
+        assert!(!document.projected());
     }
 
     #[test]

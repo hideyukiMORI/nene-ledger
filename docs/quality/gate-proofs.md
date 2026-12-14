@@ -3325,3 +3325,4 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 試験は最初に未対応の「<」を指定し操作欄が閉じなかったため、既存の「<= 360」に訂正。試験関数を切り出した際に残ったクロージャの開始行を除去。Clippy の初期化関数の長さ超過を、再利用条件と対象切替を TotalsCache に集約して解消。
 - `cargo test --locked -p nene-ledger -p nene-ledger-application -- totals the_header_selects keys_select_whole` が app 8 件・application 16 件成功。3 行の合計 660 → 1,660 → 660、全行集計時のコピー 360・300、未保存状態と原本の不変を確認。100,002 行の CSV で 1 を 2 に変更し、表示行の裏処理を全行に切り替え、101,002 → 100,002 を描画命令で照合。元ファイルは同一。
 - `cargo clippy --locked -p nene-ledger -p nene-ledger-application --all-targets --no-deps`、対象 rustfmt --check と git diff --check 成功。スキーマ変更・抑制追加なし。Windows 実機未確認。
+- 追加確認で Esc が集計中止より先に絞り込みを解除していた。計算中の 1 回目は集計だけを止め、遅い完了通知を拒否し、次の Esc で表示を戻すよう修正。`cargo test --locked -p nene-ledger-application -- projected_totals a_range_over_the_row_limit` 3 件と application の対象 clippy が成功。集計完了・コピー経路は不変で上の結果を再利用。
