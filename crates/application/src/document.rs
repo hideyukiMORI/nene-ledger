@@ -14788,6 +14788,24 @@ mod tests {
         assert_eq!(document.formula_stage().1.as_deref(), Some("[単価]*2"));
     }
 
+    #[test]
+    fn a_multiline_header_gives_the_same_result_after_formula_import() {
+        let rows = table(&[&["売上\n金額", "売上 金額", "#1"], &["10", "90", "30"]]);
+        let open = || {
+            let mut document = closed(opened_with(&rows));
+            document.report(JobReport::Finished(IndexSummary::new(2, None)));
+            document.apply(moving(CursorStep::Right), normal());
+            document
+        };
+        let mut document = open();
+        document.formula_column(0, (&rows, &[]), "計 = [#01]*2");
+        assert_eq!(written_in(&document, 2, 2), [Some("計"), Some("20")]);
+        let (_, sheet) = document.formula_sheet().unwrap();
+        let mut other = open();
+        other.formula_sheet_columns(0, (&rows, &[]), &sheet);
+        assert_eq!(written_in(&other, 3, 2), [Some("計"), Some("20")]);
+    }
+
     /// 式で作った列の名前と式を、表の列の順に式のファイルの形で出せる。別の表でそれを読み込むと、右の端に同じ列ができ、
     /// 後の式は前の式の列を読む。Ctrl+Z 1 回で全部戻る（ADR 0046 の補足 3）。
     #[test]

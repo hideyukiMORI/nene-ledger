@@ -62,6 +62,13 @@ pub fn name_references(text: &str, headers: &[String]) -> String {
 
 /// `[…]` の中身 `name`（元の字は `raw`）が番号の参照で、名前に直せるなら直した参照。直せなければ元の字。
 fn renamed(name: &str, raw: &str, headers: &[String]) -> String {
+    // 改行を空白にすると別の見出しを指し得る。手入力の @名前 も通常の式と同じ規則で解決する。
+    if name.contains(['\r', '\n'])
+        && let Ok(formula) = Formula::parse(raw, headers)
+        && let [index] = formula.columns().as_slice()
+    {
+        return format!("[{}]", column_reference(*index, headers));
+    }
     let numbered = name
         .strip_prefix('#')
         .and_then(|digits| digits.parse::<usize>().ok())
@@ -229,6 +236,31 @@ mod tests {
             parse("\u{feff}\r\n# 注\r\n税込 ＝ [単価]*1.1\r\n").unwrap(),
             [(3, String::from("税込"), String::from("[単価]*1.1"))]
         );
+    }
+
+    #[test]
+    fn multiline_headers_remain_distinct_from_spaces_after_formula_export() {
+        for ending in ["\n", "\r", "\r\n"] {
+            let name = format!("売上{ending}金額");
+            let headers = [name.clone(), one_line(&name), String::from("#1")];
+            let generated = format!("[{}]", column_reference(0, &headers));
+            for input in [
+                generated,
+                format!("[{name}]"),
+                format!("[@{name}]"),
+                String::from("[#01]"),
+            ] {
+                assert_eq!(Formula::parse(&input, &headers).unwrap().columns(), [0]);
+                let kept = name_references(&input, &headers);
+                let file = encode(&[(String::from("結果"), kept)]);
+                let read = parse(&file).unwrap();
+                assert_eq!(
+                    Formula::parse(&read[0].2, &headers).unwrap().columns(),
+                    [0],
+                    "{file}"
+                );
+            }
+        }
     }
 
     #[test]
