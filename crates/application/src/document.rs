@@ -1731,6 +1731,7 @@ impl Document {
             Some(ReplaceFailure::Locked) => ReadOnlyNotice::OpenedLocked,
             Some(
                 ReplaceFailure::Denied
+                | ReplaceFailure::ChangedOutside
                 | ReplaceFailure::HardLinked(_)
                 | ReplaceFailure::Interrupted
                 | ReplaceFailure::Other,

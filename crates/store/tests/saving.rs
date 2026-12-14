@@ -403,6 +403,62 @@ mod saving {
         assert!(leftovers(&dir).is_empty());
     }
 
+    struct DuringWait;
+
+    impl Replacing for DuringWait {
+        type Location = Path;
+
+        fn replace(&self, _: &Path, _: &Path) -> Result<(), ReplaceFailure> {
+            Err(ReplaceFailure::Locked)
+        }
+
+        fn replace_with_retry_check(
+            &self,
+            _: &Path,
+            target: &Path,
+            unchanged: &dyn Fn() -> bool,
+        ) -> Result<(), ReplaceFailure> {
+            if !unchanged() {
+                return Err(ReplaceFailure::Other);
+            }
+            std::fs::write(target, b"another writer").map_err(|_error| ReplaceFailure::Other)?;
+            if unchanged() {
+                return Err(ReplaceFailure::Other);
+            }
+            Err(ReplaceFailure::ChangedOutside)
+        }
+    }
+
+    /// 自動再試行の照会は、待ち時間に入る前の印と比べる。失敗時の一時ファイルを保つ。
+    #[test]
+    fn a_retry_checks_the_original_target_stamp_after_waiting() {
+        let dir = folder("during-wait");
+        let target = dir.join("t.csv");
+        std::fs::write(&target, b"old").unwrap();
+        let mut plan = SavePlan::empty();
+        plan.text("new");
+        let result = save(
+            &target,
+            (
+                &plan,
+                TextEncoding::Utf8,
+                SaveTarget::Existing(stamp_of(&target).unwrap()),
+            ),
+            &mut Bytes(Vec::new()),
+            &DuringWait,
+        );
+        let Err(SaveFailure::Replace {
+            failure: ReplaceFailure::ChangedOutside,
+            temporary,
+        }) = result
+        else {
+            panic!("{result:?}");
+        };
+        assert_eq!(std::fs::read(&target).unwrap(), b"another writer");
+        assert_eq!(std::fs::read(&temporary).unwrap(), b"new");
+        discard(&temporary);
+    }
+
     /// 起こされた回数を数える口。
     struct Counting(std::sync::atomic::AtomicUsize);
 

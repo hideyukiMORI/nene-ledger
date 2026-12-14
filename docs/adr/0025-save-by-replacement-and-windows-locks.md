@@ -186,3 +186,9 @@ Viewerは背景仕事の間、一回のSaveRequestと確認前の保存先の印
 リンク数は保存先の大きさと更新日時のみからは分からない。書き始めと置き換え直前に加え、一時ファイルからの再試行時にも調べる。Unix はファイル情報の nlink、Windows の FileReplacing は属性の照会用に開いたハンドルで [GetFileInformationByHandle](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfileinformationbyhandle) の [nNumberOfLinks](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information) を使う。Windows の自動再試行では待ち時間の後にも確認する。Windows の取得に失敗したら置き換えを始めない。
 
 2 以上なら既存の HardLinked の通知で保存を止める。別名への保存は従来の操作を使う。リンクを切って続行する選択肢は追加しない。置き換えに入る前に中止したときの一時ファイルは従来どおり破棄し、置き換えの失敗で残った再試行用の一時ファイルは再試行が失敗しても保つ。確認後と OS 呼び出しの間の競合は残る。
+
+### 自動再試行の前に保存先の印を確かめ直す（2026-12-14・GitHub Issue #943）
+
+Windows の共有違反などで次の置き換えまで待った場合、その間に別のアプリが保存先を更新してから閉じることがある。store は最初の保存に使った印を保持したまま、同じ stamp_of で比較する処理を Replacing に渡す。FileReplacing は毎回の待機後にリンクを調べ、印が一致した場合だけ置き換えを試す。印を確認できない場合も再試行を止める。外部変更の通知を使い、置き換えの失敗として一時ファイルの場所を呼び出し側に返す。
+
+既に残った一時ファイルを使う retry_replace は呼び出し時点の印をその回の基準にする。それ以前の変更には遡れない。これは表の保存の再試行に関する確認で、設定の書き込みには適用しない。変更後に印が一致する場合と最終確認後の競合は引き続き検出できない。
