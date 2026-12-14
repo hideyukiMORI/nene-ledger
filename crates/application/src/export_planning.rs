@@ -61,8 +61,8 @@ where
 /// 原本に差分 `changes` を重ねた表の全部の行を、書き出しの形 `shape` で書き先 `sink` へ順に渡す。
 ///
 /// 原本のセルは、原本の方言 `source` で引用符とエスケープを外し、`decode` で復号した値を書く。BOM は書かない
-/// （呼ぶ側が先に書く）。行の終わり方は `shape` の 1 つにそろえる。原本の最後の行に終わり方が無ければ、書き出しの
-/// 最後の行にも付けない。「セルが無い」所は書かない（短い行は短いまま・KEEP-05）。原本の塊は4,096行か1MiBに達した行までに区切る。
+/// （呼ぶ側が先に書く）。行の終わり方は `shape` の 1 つにそろえる。原本の終端改行が無い行にも、
+/// 後ろに続く行があれば区切りを付ける。最後の行に付けるかはその行の終わり方に従う。「セルが無い」所は書かない（短い行は短いまま・KEEP-05）。原本の塊は4,096行か1MiBに達した行までに区切る。
 /// 記憶は原本の塊と、その1行を復号・編集・引用した値に比例する。
 ///
 /// # Errors
@@ -79,25 +79,25 @@ where
     D: Fn(&[u8]) -> String,
     S: PlanSink + ?Sized,
 {
-    let mut pending = false;
+    let mut terminate_last = false;
     each_row(
         changes,
         (lookup, source, decode),
         CHUNK_RECORDS,
-        |_position, cells: &[String], (blank, ended): RowTraits| {
+        |position, cells: &[String], (blank, ended): RowTraits| {
             if sink.stopped() {
                 return Err(SavePlanFailure::Stopped);
             }
-            if pending {
+            if position > 0 {
                 sink.text(shape.line_break());
             }
-            pending = ended;
+            terminate_last = ended;
             let written = written_row(cells, blank, shape).ok_or(SavePlanFailure::Unsupported)?;
             sink.text(&written);
             Ok(())
         },
     )?;
-    if pending {
+    if terminate_last {
         sink.text(shape.line_break());
     }
     Ok(())
@@ -650,6 +650,49 @@ mod tests {
             untouched("a\r\n", shape(b',', QuotePolicy::AsNeeded, LineEnding::Lf)),
             "a\n"
         );
+    }
+
+    #[test]
+    fn added_rows_after_an_unterminated_record_read_back_separately() {
+        let input = "id,name,memo\n001,\"A\"\"B\",";
+        let mut order = RowOrder::whole();
+        let added = order.insert(2, 2);
+        let mut edits = CellEdits::empty();
+        edits.set(
+            added[0],
+            ColumnId::Source(0),
+            CellValue::Text(String::from("002")),
+        );
+        edits.set(
+            added[0],
+            ColumnId::Source(1),
+            CellValue::Text(String::from("東\t京")),
+        );
+        let expected = table(
+            "id,name,memo\n001,\"A\"\"B\",\n002,東\t京,\n,,\n",
+            dialect(b','),
+        );
+        for policy in [QuotePolicy::All, QuotePolicy::AsNeeded] {
+            for ending in [LineEnding::Lf, LineEnding::CrLf] {
+                let format = shape(b'\t', policy, ending);
+                let out = exported(input, (&order, &ColumnOrder::whole(), &edits), format);
+                assert_eq!(table(&out, dialect(b'\t')), expected, "{out:?}");
+                assert!(out.ends_with(format.line_break()));
+            }
+        }
+    }
+
+    #[test]
+    fn an_unterminated_record_moved_before_another_row_gets_a_separator() {
+        let mut order = RowOrder::whole();
+        let moved = order.remove(1, 1);
+        order.restore(0, moved);
+        let out = exported(
+            "a,b\nc,d",
+            (&order, &ColumnOrder::whole(), &CellEdits::empty()),
+            shape(b';', QuotePolicy::AsNeeded, LineEnding::CrLf),
+        );
+        assert_eq!(out, "c;d\r\na;b\r\n");
     }
 
     #[test]

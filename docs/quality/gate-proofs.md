@@ -2942,3 +2942,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - QLT-001/012/013。第258節の CARGO_TARGET_TMPDIR のほかに、std::env::temp_dir() を使う試験があり、特に file_replacing の固定名が同時実行で衝突し得る。試験用の仮想ドライブに test-temp を作り、試験ごとの cmd.exe でだけ TMP と TEMP をそこへ向けた。Windows の永続設定には触れない。
 - `bash -n tools/windows-tests.sh`、git diff --check 成功。`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash -x tools/windows-tests.sh a_change_during_retry a_hard_link_added_during_retry a_file_held_without_sharing an_unheld_file_is_replaced saving_after_a_delete_share_lock resaving_without_edits the_target_state_tells` は Windows 上で app 2件、adapters-windows 4件、store 1件成功。
 - 実行専用の作業場所を追跡し、実行中に root/test-temp/nene-ledger-replacing/unheld/t.csv ができたこと、終了後に作業場所自体が消えたこと、前後で独立した cmd.exe の set TMP と set TEMP の出力が変わらないことを確認。同時に2組は起動していない。製品・スキーマ変更、抑制なし。
+
+## 270. 終端改行のない行の後ろに行が続く書き出し（2026-12-14・GitHub Issue #947）
+
+- M2・SAVE-03・KEEP-04/05・JP-05・ADR 0027/0036・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-application --lib unterminated_record -- --test-threads=1` は2件失敗。追加後の4行が3行、移動後の2行が1行になった。write_export で2行目以降の直前に必ず区切りを書き、最後の終端の有無だけは最後に書いた行に従う。
+- `cargo test --locked -j1 -p nene-ledger-application --lib -- unterminated_record short_rows_blank_rows exported_tables_read_back edits_row_order short_prefixes_are_not_eof every_row_is_rewritten --test-threads=1` 7件成功。必要時引用・全引用、LF・CRLF の組合せで TSV を読み戻し、セル配列が一致。実ファイル試験の列番号を u64 と書いて E0308、usize に直し `cargo test --locked -j1 -p nene-ledger -- exporting_after_appending a_shift_jis_table_is_exported --test-threads=1` 2件成功。末尾区切り・先頭ゼロ・二重引用符・セル内タブ・日本語の BOM 付き TSV、元の CSV、残るファイル名を確認。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh unterminated_record exporting_after_appending a_shift_jis_table_is_exported short_rows_blank_rows exported_tables_read_back` は Windows 上で6件成功。application・app の Clippy、対象 rustfmt --check と git diff --check 成功。通常保存は別途 #948。画面未実施。抑制・スキーマ変更なし。
