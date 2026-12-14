@@ -1294,10 +1294,7 @@ impl Document {
         let Some(view) = &self.projection else {
             return Some(original);
         };
-        if let Some(header) = self.file_header().filter(|h| h.contains(original)) {
-            return original.checked_sub(header.first());
-        }
-        Some(self.line_of(view.body(original)?))
+        view.visible_line(original, self.file_header())
     }
 
     /// 本体の `body` 番目の行の、行の並びの位置（読み始める所・前書きと見出しも数える）。
@@ -3048,6 +3045,11 @@ impl Document {
     }
 
     fn project_scope(&self, scope: FindScope, lines: Range<u64>) -> FindScope {
+        if self.rows.is_whole()
+            && let Some(view) = self.projection.as_ref().filter(|view| !view.filtered())
+        {
+            return scope.natural(view, self.file_header(), lines);
+        }
         let positions = lines
             .filter_map(|line| Some((self.shown_row(line)?, line)))
             .collect();
@@ -14741,6 +14743,52 @@ mod tests {
             .iter()
             .map(|row| row.cells().get(0).map(String::from).unwrap_or_default())
             .collect()
+    }
+
+    #[test]
+    fn hidden_find_matches_the_visible_sequence_for_every_subrange() {
+        let (mut doc, _) = two_header_rows();
+        for action in [":hide 4", ":hide 1", ":hide 5", ":show 4", ":show 1"] {
+            doc.change_row_visibility(action).unwrap();
+            check_hidden_find_ranges(&doc, action);
+        }
+    }
+
+    fn check_hidden_find_ranges(doc: &Document, action: &str) {
+        let end = doc.line_of(doc.row_total());
+        for lines in (0..=end).flat_map(|first| (first..=end).map(move |last| first..last)) {
+            let base = FindScope::new(
+                FindQuery::new("a", FindOptions::standard()),
+                Vec::new(),
+                CellEdits::empty(),
+            );
+            let scope = doc.project_scope(base, lines.clone());
+            for record in 0..=5 {
+                let row = RowId::Source(record);
+                let expected = lines.clone().find(|&line| doc.shown_row(line) == Some(row));
+                assert_eq!(
+                    scope.projected_line(row),
+                    expected,
+                    "{action} {lines:?} {record}"
+                );
+            }
+            assert!(!scope.covers_row(RowId::Added(0)));
+        }
+    }
+
+    #[test]
+    fn hidden_find_snapshot_keeps_its_original_range_after_reveal() {
+        let mut doc = editable();
+        doc.report(JobReport::Finished(IndexSummary::new(4_000_000, None)));
+        doc.change_row_visibility(":hide 2").unwrap();
+        let scope = doc.find_scope(FindQuery::new("z", FindOptions::standard()));
+        doc.change_row_visibility(":show all").unwrap();
+        assert_eq!(scope.projected_line(RowId::Source(1)), None);
+        assert_eq!(
+            scope.projected_line(RowId::Source(3_999_999)),
+            Some(3_999_998)
+        );
+        assert_eq!(scope.projected_line(RowId::Source(4_000_000)), None);
     }
 
     #[test]

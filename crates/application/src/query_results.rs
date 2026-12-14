@@ -207,6 +207,17 @@ impl QueryResults {
         self.positions.get(usize::try_from(index).ok()?).copied()
     }
 
+    /// 投影時は見出しを先頭に集め、本文の表示位置には見出しの行数を足す。
+    pub(crate) fn visible_line(&self, original: u64, header: Option<HeaderRows>) -> Option<u64> {
+        if let Some(fixed) = header.filter(|h| h.contains(original)) {
+            return original.checked_sub(fixed.first());
+        }
+        Some(crate::body_mapping::record_of(
+            self.body(original)?,
+            header.and_then(|h| h.at(0)),
+        ))
+    }
+
     pub(crate) fn body(&self, original: u64) -> Option<u64> {
         if let Some(records) = self.natural {
             return self

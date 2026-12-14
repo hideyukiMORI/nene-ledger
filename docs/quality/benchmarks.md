@@ -1668,3 +1668,14 @@ Linux debug、変更前 22f165f に sparse_sheet_on_wide_rows_reads_edits_and_pr
 Linux debug、変更前 7a3d026 に limited_formula_preview_counts_all_rows_after_skipping_a_column を追加。2,048列、本文3行、書き直す2列目を飛ばした掛け算。全3行・0行の見本と集計を照合し、上限1行で512回繰り返す。式の解析を含み、見出しは事前に作成。候補表示・描画は含まない。
 
 第70節と同じ方法で試験バイナリを取得し `/usr/bin/time -f '%M KiB %e s' nice -n 15 "$bin" limited_formula_preview --test-threads=1` 各3回成功。変更前 0.23 / 0.23 / 0.24 秒、最大 RSS 10276 / 10276 / 10468 KiB。変更後 0.05 / 0.05 / 0.05 秒、10268 / 10268 / 10332 KiB。メモリの差は小さい。
+
+## 76. 手動で非表示にした行があるときの検索範囲の準備（2026-12-15・GitHub #1101）
+
+原本順のまま1行隠した大きな表。変更前は表示全行を (RowId, 表示位置) にして同一性で整列、変更後は非表示区間を保持して照合時に位置を引く。比較対象は準備だけ。CSV 読み取り、文字照合、検索全体の所要時間は測っていない。
+
+| 同じ試験を別プロセスで各3回 | find_scope の時間 | 試験プロセス全体の最大 RSS（KiB） |
+| --- | --- | --- |
+| 0907348 | 70.7027 / 68.0756 / 73.6047 ms | 99068 / 99132 / 99132 |
+| #1101 | 11.5 / 13.0 / 19.7 µs | 5624 / 5752 / 5624 |
+
+再現条件。application の document の試験に一時的な計測を置いた。editable() で見出しなしの表に JobReport::Finished(IndexSummary::new(4_000_000, None)) を渡し、change_row_visibility(":hide 2")。標準の FindQuery("z") を作成後に Instant で black_box(doc.find_scope(query)) を1回計測。原本の0始まりの1が対象外、3999999は3999998に対応することを検査。cargo test --locked --release -p nene-ledger-application --no-run でビルドし、/usr/bin/time -f %M で試験実行ファイルをこの1件に限定して起動。初回は no_std の試験で時計を参照できず、試験内でのみ std を明示した。計測コードは外し、対応関係を hidden_find_snapshot_keeps_its_original_range_after_reveal に残した。
