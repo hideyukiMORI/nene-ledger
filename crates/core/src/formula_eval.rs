@@ -19,15 +19,25 @@ use crate::round_mode::RoundMode;
 /// 評価の結果。値か、空にする理由。
 type Evaluated = Result<FormulaValue, FormulaBlank>;
 
+type CellLookup<'row, 'text> = &'row dyn Fn(usize) -> Option<&'text str>;
+
 /// 式 `expr` を、行 `row`（「セルが無い」所は `None`）で評価する。列の値の `%` を読み替えたら `percent` を立てる。
 ///
 /// # Errors
 ///
 /// その行の結果を空にする理由。
 pub fn evaluate(expr: &FormulaExpr, row: &[Option<&str>], percent: &mut bool) -> Evaluated {
+    evaluate_with(expr, &|index| row.get(index).copied().flatten(), percent)
+}
+
+pub(crate) fn evaluate_with(
+    expr: &FormulaExpr,
+    row: CellLookup<'_, '_>,
+    percent: &mut bool,
+) -> Evaluated {
     match expr {
         FormulaExpr::Column(index) => {
-            let cell = row.get(*index).copied().flatten().unwrap_or("");
+            let cell = row(*index).unwrap_or("");
             Ok(FormulaValue::Text(cell.to_owned()))
         }
         FormulaExpr::Number(number) => Ok(FormulaValue::Number(*number)),
@@ -62,10 +72,10 @@ pub fn written(value: FormulaValue) -> Result<String, FormulaBlank> {
 /// 式 `expr` の値を数として使う。
 fn number(
     expr: &FormulaExpr,
-    row: &[Option<&str>],
+    row: CellLookup<'_, '_>,
     percent: &mut bool,
 ) -> Result<Ratio, FormulaBlank> {
-    match evaluate(expr, row, percent)? {
+    match evaluate_with(expr, row, percent)? {
         FormulaValue::Number(number) => Ok(number),
         FormulaValue::Text(text) => {
             let (number, rate) = read(&text)?;
@@ -80,19 +90,19 @@ fn number(
 /// 式 `expr` の値を文字列として使う。
 fn text(
     expr: &FormulaExpr,
-    row: &[Option<&str>],
+    row: CellLookup<'_, '_>,
     percent: &mut bool,
 ) -> Result<String, FormulaBlank> {
-    written(evaluate(expr, row, percent)?)
+    written(evaluate_with(expr, row, percent)?)
 }
 
 /// 式 `expr` の値を条件として使う。
 fn truth(
     expr: &FormulaExpr,
-    row: &[Option<&str>],
+    row: CellLookup<'_, '_>,
     percent: &mut bool,
 ) -> Result<bool, FormulaBlank> {
-    match evaluate(expr, row, percent)? {
+    match evaluate_with(expr, row, percent)? {
         FormulaValue::Truth(truth) => Ok(truth),
         // 条件に真偽でない値を置く式は、読む時点で断っている。
         FormulaValue::Text(_) | FormulaValue::Number(_) => Err(FormulaBlank::Argument),
@@ -103,7 +113,7 @@ fn truth(
 fn binary(
     operator: FormulaOperator,
     (left, right): (&FormulaExpr, &FormulaExpr),
-    row: &[Option<&str>],
+    row: CellLookup<'_, '_>,
     percent: &mut bool,
 ) -> Evaluated {
     if operator == FormulaOperator::Concat {
@@ -131,7 +141,7 @@ fn binary(
 fn compare(
     (comparison, numeric): (FormulaComparison, bool),
     (left, right): (&FormulaExpr, &FormulaExpr),
-    row: &[Option<&str>],
+    row: CellLookup<'_, '_>,
     percent: &mut bool,
 ) -> Evaluated {
     let ordering = if numeric {
@@ -148,7 +158,7 @@ fn compare(
 fn call(
     function: FormulaFunction,
     arguments: &[FormulaExpr],
-    row: &[Option<&str>],
+    row: CellLookup<'_, '_>,
     percent: &mut bool,
 ) -> Evaluated {
     match function {
@@ -161,7 +171,7 @@ fn call(
             } else {
                 no
             };
-            evaluate(chosen, row, percent)
+            evaluate_with(chosen, row, percent)
         }
         FormulaFunction::And => every(arguments, false, row, percent),
         FormulaFunction::Or => every(arguments, true, row, percent),
@@ -181,7 +191,7 @@ fn call(
 fn every(
     arguments: &[FormulaExpr],
     stop: bool,
-    row: &[Option<&str>],
+    row: CellLookup<'_, '_>,
     percent: &mut bool,
 ) -> Evaluated {
     for argument in arguments {
@@ -196,7 +206,7 @@ fn every(
 fn rounded(
     mode: RoundMode,
     arguments: &[FormulaExpr],
-    row: &[Option<&str>],
+    row: CellLookup<'_, '_>,
     percent: &mut bool,
 ) -> Evaluated {
     let [value, places] = arguments else {
@@ -211,22 +221,22 @@ fn rounded(
 }
 
 /// `NZ`。値が空（空白だけを含む）なら代わり（省けば 0）、そうでなければ値をそのまま。
-fn replaced(arguments: &[FormulaExpr], row: &[Option<&str>], percent: &mut bool) -> Evaluated {
+fn replaced(arguments: &[FormulaExpr], row: CellLookup<'_, '_>, percent: &mut bool) -> Evaluated {
     let first = arguments.first().ok_or(FormulaBlank::Argument)?;
-    let value = evaluate(first, row, percent)?;
+    let value = evaluate_with(first, row, percent)?;
     let blank = match &value {
         FormulaValue::Text(text) => is_blank(text),
         FormulaValue::Number(_) | FormulaValue::Truth(_) => false,
     };
     match (blank, arguments.get(1)) {
         (false, _) => Ok(value),
-        (true, Some(fallback)) => evaluate(fallback, row, percent),
+        (true, Some(fallback)) => evaluate_with(fallback, row, percent),
         (true, None) => Ok(FormulaValue::Number(Ratio::ZERO)),
     }
 }
 
 /// `LEFT`。頭から数えた字（Unicode の 1 文字を 1 字と数える・分割の固定幅と同じ）。字の数を省けば 1。
-fn left_part(arguments: &[FormulaExpr], row: &[Option<&str>], percent: &mut bool) -> Evaluated {
+fn left_part(arguments: &[FormulaExpr], row: CellLookup<'_, '_>, percent: &mut bool) -> Evaluated {
     let first = arguments.first().ok_or(FormulaBlank::Argument)?;
     let whole = text(first, row, percent)?;
     let count = match arguments.get(1) {
