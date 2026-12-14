@@ -2966,3 +2966,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・SAVE-01/03/04・KEEP-05・ADR 0027/0036・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-application --lib wide_added_row -- --test-threads=1` は3件失敗。既知3列で追加行の5列目に書いた far が通常保存で欠落、列挿入後は書き出しでも欠落し、絵文字を探す事前検査も0件だった。
 - RecordColumns で追加行の編集幅を列の順に写す。列変更のない原本行も同じ列一覧の領域を再利用し、各行の幅だけを借りる。変更直後と、この原本行の複製を省いた後に `cargo test --locked -j1 -p nene-ledger-application --lib -- save_planning:: export_planning:: record_columns:: --test-threads=1` は各51件、application の cargo clippy --tests --no-deps も成功。列の追加・削除・移動、欠落セル、次の短い行、事前検査の1件（0始まりで行1・列5）を確認。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh wide_added_row wide_source_does unseen_wide_tail raw_split_added_rows short_rows_blank_rows record_columns:: random_column_changes` は Windows 11件成功。対象 rustfmt --check、git diff --check 成功。表の差分を直接与えた検証。画面から同じ差分を作る手順は未確認。抑制・スキーマ変更なし。
+
+## 274. 書き出しで長いセルを引用・連結する間の中止（2026-12-14・GitHub Issue #955）
+
+- M2・SAVE-02/03・ADR 0036・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-application --lib export_stops_inside -- --test-threads=1` は失敗。日本語・引用符・LF の組を65,536回繰り返し、6回目の確認で止める書き先に対して、確認回数に届かず成功で458,756バイト渡した。変更後は Stopped で0バイト。core の exported_row_checked は通常保存と同じ written_cell_checked を使い、行への連結でも最大16 KiBごとに確認。引用不能の Unsupported と中止を区別する。
+- `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --lib -- row_export:: export_planning:: --test-threads=1` 2+16件成功。追加の `cargo test --locked -j1 -p nene-ledger-core --lib export_can_stop_while -- --test-threads=1` 1件成功。引用までの照会数を測り、連結2回目に中止。両 crate の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh export_stops_inside row_export:: exported_tables_read_back exporting_after_appending a_shift_jis_table_is_exported a_utf8_table_is_exported` は Windows で core 3、application 2、実ファイル3件成功。引用前のデコード・差分の複製は対象外。Esc からの実時間は未計測。抑制・スキーマ変更なし。
