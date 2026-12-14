@@ -3228,7 +3228,15 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - ADR 0032/0035/0046・QLT-013・XFRM-17・SAVE-01・KEEP-02。v1.2.0 から main 5f72bf7 までの87件を対象に、Cargo.toml の版を 1.3.0 に更新。cargo metadata --offline で Cargo.lock を同期し、変更がワークスペース10パッケージの版だけであることを元のファイルと照合。README、リリースノート、Store 日英原稿、候補の記録を更新。製品コード・依存・スキーマ変更なし。抑制なし。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 make msix-check dist msix` 成功。版変換28例と引数2例、現行版 1.3.0 → 1.3.99.0、著作権表示の一致、Windows x64 release 構築と SDK の梱包成功。`cargo pkgid --locked -p nene-ledger` と変更点の版は一致。日英とも機能20件、各200字以内、短い説明200字以内、検索語7件。検査用 Python の tomllib が無くロックファイルを直接比較した。
-- `sha256sum -c` で ZIP を照合。両アーカイブの CRC、展開後の exe の一致、ライセンスと第三者表示（改行を統一）、ZIP の見本4件と原本の一致、MSIX の Identity・版・x64・resources.pri を確認。最初の検査で AppxBlockMap.xml の FileHash もブロックに数えたため検査側を修正。15ファイルの Block 136個を展開後64 KiB ごとに SHA-256 と照合し、exe 全体の FileHash も一致。[候補のハッシュ](../store/README.md)を参照。
+- `sha256sum -c` で ZIP を照合。両アーカイブの CRC、展開後の exe の一致、ライセンスと第三者表示（改行を統一）、ZIP の見本4件と原本の一致、MSIX の Identity・版・x64・resources.pri を確認。最初の検査で AppxBlockMap.xml の FileHash もブロックに数えたため検査側を修正。15ファイルの Block 136個を展開後64 KiB ごとに SHA-256 と照合し、exe 全体の FileHash も一致。初回候補のハッシュは以下の通り。差し替え後は第324節を参照。
+
+| 手元で確認した候補 | SHA-256 |
+| --- | --- |
+| `out/msix/NeNeLedger_1.3.99.0_x64.msix` | `7c5c4cffddd320c9a4301ae8f57dba0dee1f890c05cd55be4d34be956acfc488` |
+| `dist/nene-ledger-1.3.0-windows-x86_64.zip` | `cf9c939cefc12b2e2f9ae701aacfd6c48922c1f4478cd7293f572468028f8b5a` |
+| 上の両方の `nene-ledger.exe` | `669a6285435272fae1d123233ce0d4021174a0e82830f14a34ef0250c03bf931` |
+
+
 - Windows 上で両方の exe の `--version` が NeNe Ledger 1.3.0。補助的に試した `--help` は標準出力なし。MSIX から展開した exe を tools/winui.ps1 で自動操作。UTF-8 の id,Price,Qty で F1 → 式で列を作る → `Total = [Pr` から Tab で補完して数量を掛け、見本と確定後の列で 360 と 200、原本不変を確認。式の書き出しを一度取り消し、再度開いた。dialog:name が入力欄を取得できず、既定名での保存は前回使用した検証用フォルダーに出た。候補のダイアログだけを対象に UI Automation でファイル名欄を特定し別の検証先も指定。両ファイルが一致し `Total = [Price]*[Qty]` を確認。保存先について変更点に追記。
 - BOM 付き UTF-16LE の「品番,単価,数量」で `金額 = [単価]*[数量]` → 確定 → F1 から保存。見出し直後 CRLF、次の行末 LF、最終改行なし、品番 001/002 と計算結果 360/200 を含め期待値と全バイト一致。既存の機能試験は製品コードに変更がないため第245〜319節を再利用。git diff --check 成功。
 - 施主の実機確認・IME と表示倍率、パッケージ登録下での起動、WACK、署名済み更新は未確認。管理者権限がないことと同じ Identity の公開版が登録済みであることを確認。既存版は変更していない。タグ・公開・提出は未実施。
@@ -3250,3 +3258,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - XFRM-17 / FR-034 / QLT-008 / QLT-012 / QLT-013。初回候補の手動確認で⑥検索・置換と⑦保存は良好。③と⑧で、次に選ばれる候補が読みにくいとの指摘。候補を回転して先頭に選択項目を移し、見本行に選択色が付かない実装を確認。Canvas は使えず文章で設計を検討した。
 - document.rs で列・関数・ひな形の候補を元の順で切り出す。command_palette.rs が全体の選択位置と表示範囲を管理し、palette_painter.rs は選択した行に既存の強調色と Tab の案内・位置を表示。6 言語の文言、ADR 0046 とリリースノートを更新。
 - cargo test --locked -j1 と tools/windows-tests.sh で補完・プレビュー・見出し・履歴・文言の対象各21件成功。formula_candidates_take_priority_over_history_and_reset_after_input で2行枠の上下端と逆方向、formula_function_selection_inserts_the_call_then_offers_columns で2/3と挿入結果、viewer の formula_candidates_beyond_the_preview_can_be_inserted で枠外の8件目を確認。変更 Rust の rustfmt --check、core・application・app の cargo clippy --tests --no-deps、git diff --cached --check 成功。スキーマ変更・抑制追加なし。配布画面の実見は #1055 で確認する。
+
+## 324. 1.3.0 の配布候補を更新（2026-12-14・GitHub Issue #1055）
+
+- ADR 0032/0035/0046・QLT-013・XFRM-17。初回の①起動、②計算、④再利用、⑥検索・置換、⑦保存はおおむね良好。④の依存順と⑤の詳細ペイン IME を反映した 1184ea4 の中間版（ZIP 825eb16e3ec509b361a8882861ff9aaa3928f895cd26a3d706ecf10e2ca9c6ad、MSIX 520528a2f6f27bff6488f207fc80ecc7c4b94320bdc32106a2d20f9bf783497d）は15ファイル・136ブロックの照合後に退避。③⑧の補完も含む b40b368 に差し替え。Tab 連続入力後の Enter で開始列に戻す提案は現行の下移動を変えるため今回保留。
+- CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 make dist msix で構築。作業ブランチと統合後のツリーは git diff --exit-code で同一。2度のリンクで exe の PE 時刻とチェックサムに差（cmp -l の137、138、217バイト目）。ZIP を退避し、同じビルド出力から make dist で再梱包。第320節のロックファイル・掲載文・アーカイブ検査を再適用し成功。15ファイル・136ブロック、exe 全バイト一致。Windows 側で sha256sum -c と両方の --version（1.3.0）を確認。[今回の SHA-256](../store/README.md)。
+- MSIX から展開した exe と専用の CSV で Windows 実行。F1 で式作成、[ から ↓ で商品コード・商品名・単価・数量の2行目を強調し「Tab で挿入 · 2 / 4」。Tab で [商品名] と果物の見本を確認。式を読み込むダイアログの入力欄は保存時の ID では取得できず、検証プロセスの UI Automation で特定。閉じたダイアログの撮影に失敗し、親画面を再取得。循環は2行目の金額を示し列を追加せず。続けて逆順の式を読み、税込金額・消費税・金額の順に 396/36/360、1100/100/1000、330/30/300、単価なしと abc は空。cmp で CSV と式2件の原本不変を確認。
+- 変更は記録のみ。第321〜323節の試験を再利用。スキーマ変更・抑制追加なし。実際の日本語変換位置と操作感は再確認待ち。開発登録、WACK、タグ、公開、提出は未実施。
