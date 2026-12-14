@@ -691,6 +691,34 @@ mod tests {
         (path, reader)
     }
 
+    #[test]
+    fn saving_after_deleting_an_edited_added_column_keeps_visible_edits() {
+        let (path, reader) = rescue_reader("removed-column");
+        let mut columns = ColumnOrder::whole();
+        let added = columns.insert(1, 1)[0];
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(1), added, text("😀"));
+        edits.set(RowId::Source(2), ColumnId::Source(1), text("new"));
+        columns.remove(1, 1);
+        let rows = RowOrder::whole();
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(2, LineEnding::CrLf),
+        );
+        assert!(representable(&changes, TextEncoding::ShiftJis, &|| false).is_ok());
+        start_saving(changes, &reader, false)
+            .unwrap()
+            .wait()
+            .unwrap();
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"id,name\r\n1,\"old\"\r\n2,new\r\n"
+        );
+        drop(reader);
+        std::fs::remove_file(path).unwrap();
+    }
+
     fn replace_for_rescue(path: &Path) {
         use nene_ledger_application::replacing::Replacing;
         let replacement = path.with_extension("replacement");
