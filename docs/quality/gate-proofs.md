@@ -3095,3 +3095,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - M2・FIND-03/05・ADR 0030/0031・QLT-012/013。b が8,192字のセルで a* を探し、6回目の照会から中止を返す。Linux `cargo test --locked -j1 -p nene-ledger-core --lib -- empty_regex_hits --test-threads=1` は変更前に中止に至らず Continue(false) を返した。正規表現の最初の空一致と以後1,024件ごとに既存の中止確認を通す。検索と置換で中止を返すこと、中止なしなら不一致、末尾に aaa があればその部分だけを置き換えることを確認。
 - 上記のフィルターを `empty_regex_hits regex_options_and_empty a_regex_replacement ascii_regex_inline_case a_regex_matches_folded` にして Linux 6件成功。同じフィルターと find_cancellation_tests:: で `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 8件成功。core の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。各探索そのものの内部は分割しない。抑制・スキーマ変更なし。
+
+## 296. 正規表現で一致した位置を元の表記に戻す（2026-12-14・GitHub Issue #999）
+
+- M2・FIND-01/03・KEEP-01・EDIT-08・ADR 0030/0031/0037・QLT-008/012/013/014。強調範囲の取得は一致が前から並ぶので通常検索と同じ forward_origins を使い、文字ごとの全位置表を持たない。重なる元の字と空の一致は除く。入れ子の捕捉を使う置換は対象外。列分割の条件は全て区別するため元の文字列を直接使う。比較は benchmarks 第68節。
+- `cargo test --locked -j1 -p nene-ledger-core --lib -- bounded_spans spans_are_ a_pattern_splits every_split_kind ascii_regex_inline_case --test-threads=1` Linux 7件成功（部分一致で列幅試験1件も選ばれた）。Clippy が入れ子を指摘し空一致の除外を filter に分け、`bounded_spans find_query::tests::spans_are_` に絞り3件成功。core の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh long_folded_regex_marks bounded_spans find_query::tests::spans_are_ a_pattern_splits every_split_kind ascii_regex_inline_case found_cells_and_characters` Windows 9件成功。画面描画の実測なし。抑制・スキーマ変更なし。

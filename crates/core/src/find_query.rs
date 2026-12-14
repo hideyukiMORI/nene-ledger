@@ -13,8 +13,7 @@ use regex_syntax::hir::literal::{ExtractKind, Extractor};
 
 use crate::dialect::Dialect;
 use crate::find_folding::{
-    fold_for_find, fold_for_find_checked, fold_with_origins, fold_with_origins_checked,
-    forward_origins,
+    fold_for_find, fold_for_find_checked, fold_with_origins_checked, forward_origins,
 };
 use crate::find_options::FindOptions;
 use crate::quoting::Quoting;
@@ -240,11 +239,19 @@ impl FindQuery {
                     .map(|found| found.range())
                     .collect();
             }
-            let (folded, origins) = fold_with_origins(cell, self.options);
+            // 一致範囲は前から順に得られる。置換の入れ子の捕捉と違い、後戻りしない。
+            let folded = fold_for_find(cell, self.options);
+            let mut origin = forward_origins(cell, self.options);
+            let mut stopped = || false;
             let found = regex
                 .find_iter(folded.as_str())
                 .filter(|found| !found.is_empty())
-                .filter_map(|found| original_range(&origins, found.range()));
+                .filter_map(|found| {
+                    let first = origin(found.start(), &mut stopped).continue_value()?;
+                    let last =
+                        origin(found.end().saturating_sub(1), &mut stopped).continue_value()?;
+                    Some(first.start..last.end)
+                });
             return without_overlaps(found, limit);
         }
         if self.options.whole_cell() {
@@ -777,6 +784,7 @@ fn regex_replaced_checked<F: FnMut() -> bool>(
 mod tests {
     use super::*;
     use crate::delimiter::Delimiter;
+    use crate::find_folding::fold_with_origins;
 
     /// 先探しや中止確認を挟まない比較用の照合。
     fn has_long_match(regex: &Regex, haystack: &str) -> bool {
@@ -1487,6 +1495,22 @@ mod tests {
         assert!(!lower.matches("ABC"));
         assert!(lower.spans("ABC").is_empty());
         assert_eq!(lower.replaced("ABC", "new"), None);
+    }
+
+    #[test]
+    fn long_folded_regex_marks_keep_original_kana_at_both_ends() {
+        let cell = "ｶﾞＡか".repeat(87_381);
+        let width = "ｶﾞ".len();
+        assert!(regex("外").spans(&cell).is_empty());
+        let first = regex("ガ").spans_up_to(&cell, 1);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first.first(), Some(&(0..width)));
+        let tail = regex("ガAか$").spans(&cell);
+        assert_eq!(tail.len(), 1);
+        assert_eq!(
+            tail.first(),
+            Some(&(cell.len() - "ｶﾞＡか".len()..cell.len()))
+        );
     }
 
     #[test]
