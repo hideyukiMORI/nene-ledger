@@ -1655,3 +1655,10 @@ Linux debug、変更前 daa1a6f に large_replace_pass_keeps_the_initial_edit_an
 Linux debug、変更前 d1b00c9 に wide_formula_uses_only_the_selected_cells_after_excluding_the_rewritten_column を追加。2列目を書き直すため参照から外し、3セルの行に最終列の編集を重ねた512行で `IF([#1]>0,[#2]*[#2047],0)` がすべて12、編集のない次の行が結果なしになることを確認。ファイル読み込み・描画を含まない。
 
 第70節と同じ試験バイナリの取得方法。`/usr/bin/time -f '%M KiB %e s' nice -n 15 "$bin" wide_formula_uses_only --test-threads=1` 各3回成功。変更前 0.36 / 0.35 / 0.35 秒、最大 RSS 10624 / 10304 / 10304 KiB。変更後 0.00 / 0.00 / 0.00 秒、10304 / 10616 / 10432 KiB。変更後は表示精度未満で倍率は出さない。RSS の減少は確認できない。
+
+## 74. 式ファイルの既存列と先行する結果の参照（2026-12-14・GitHub Issue #1036）
+
+Linux debug、変更前 22f165f に sparse_sheet_on_wide_rows_reads_edits_and_prior_results を追加。第70節と同じ方法で取得した試験バイナリを `/usr/bin/time -f '%M KiB %e s' nice -n 15 "$bin" "$name" --test-threads=1` で各3回測定。全12回成功。プロセス起動・式の解析を含み、ファイルの入出力・画面は含まない。
+
+- sparse_sheet_on_wide は2,048列で3式を513行に適用。変更前 0.35 / 0.35 / 0.35 秒、最大 RSS 11008 / 10816 / 10752 KiB、変更後 0.01 / 0.01 / 0.00 秒、11008 / 11008 / 10880 KiB。時間は表示精度に近く、メモリ減少は見られない。
+- a_chain_of_sheet は256式を256回。変更前 0.01 / 0.01 / 0.01 秒、10688 / 10368 / 10688 KiB、変更後 0.01 / 0.01 / 0.01 秒、10688 / 10688 / 10688 KiB。時間差は判別できない。
