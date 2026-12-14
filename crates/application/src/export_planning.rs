@@ -252,22 +252,20 @@ where
     T: FnMut(u64, Vec<Option<String>>, RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
 {
     let width = changes.shape().columns();
-    let restructured =
-        (!changes.columns().is_whole()).then(|| RecordColumns::new(changes.columns(), width));
     let mut exporter = Exporter {
         lookup,
         source,
         decode,
         take,
         edits: changes.edits(),
-        restructured,
+        columns: RecordColumns::new(changes.columns(), width),
         position: 0,
         chunk_records,
     };
     for run in changes.order().runs() {
         match run {
             OrderRun::Source { first, count } => exporter.source_run(*first, *count)?,
-            OrderRun::Added(rows) => exporter.added_rows(rows, width)?,
+            OrderRun::Added(rows) => exporter.added_rows(rows)?,
         }
     }
     Ok(())
@@ -280,7 +278,7 @@ struct Exporter<'export, L, D, T> {
     decode: D,
     take: T,
     edits: &'export CellEdits,
-    restructured: Option<RecordColumns<'export>>,
+    columns: RecordColumns<'export>,
     position: u64,
     chunk_records: usize,
 }
@@ -335,16 +333,10 @@ where
         let row = RowId::Source(number);
         let touched = self.edits.touches_row(row);
         let fields = located.record().fields();
-        let columns = match &mut self.restructured {
-            Some(columns) => columns
-                .for_source(fields.len().max(self.edits.edited_width(row)))
-                .to_vec(),
-            None => (0..self.edits.edited_width(row).max(fields.len()))
-                .map(ColumnId::Source)
-                .collect(),
-        };
+        let width = self.edits.edited_width(row).max(fields.len());
+        let columns = self.columns.for_source(width);
         let mut cells: Vec<Option<String>> = Vec::with_capacity(columns.len());
-        for column in columns {
+        for &column in columns {
             let edit = if touched {
                 self.edits.get(row, column)
             } else {
@@ -365,20 +357,12 @@ where
         self.row(cells, (blank, ended))
     }
 
-    /// 足した行 `rows`（表の列の数 `width`）。
-    fn added_rows(
-        &mut self,
-        rows: &[u64],
-        width: usize,
-    ) -> Result<(), SavePlanFailure<L::Failure>> {
+    /// 足した行 `rows` を行ごとの幅で渡す。
+    fn added_rows(&mut self, rows: &[u64]) -> Result<(), SavePlanFailure<L::Failure>> {
         for &added in rows {
             let row = RowId::Added(added);
-            let row_width = self.edits.added_width(row, width);
-            let columns = self.restructured.as_mut().map_or_else(
-                || (0..row_width).map(ColumnId::Source).collect(),
-                |columns| columns.for_source(0).to_vec(),
-            );
-            let cells = added_cells(self.edits, row, &columns)
+            let columns = self.columns.for_added(self.edits, row);
+            let cells = added_cells(self.edits, row, columns)
                 .into_iter()
                 .map(|value| Some(String::from(value)))
                 .collect();
@@ -583,6 +567,48 @@ mod tests {
             .unwrap();
             assert_eq!((findings.count(), findings.first()), (1, Some((1, column))));
         }
+    }
+
+    #[test]
+    fn wide_added_row_is_inspected_without_extending_the_next_row() {
+        let mut order = RowOrder::whole();
+        let added = order.insert(1, 2);
+        let mut columns = ColumnOrder::whole();
+        columns.insert(1, 1);
+        let mut edits = CellEdits::empty();
+        edits.set(
+            added[0],
+            ColumnId::Source(4),
+            CellValue::Text(String::from("😀")),
+        );
+        let changes = TableChanges::new(
+            (&order, &columns),
+            &edits,
+            AddedRowShape::new(4, LineEnding::Lf),
+        );
+        let mut lookup = InMemory {
+            input: b"a,b,c\n",
+            dialect: dialect(b','),
+        };
+        let findings = count_cells(
+            changes,
+            (&mut lookup, dialect(b','), decode),
+            (
+                |value: &str| value.contains('😀').then_some('😀'),
+                |_| None,
+                || false,
+            ),
+        )
+        .unwrap();
+        assert_eq!((findings.count(), findings.first()), (1, Some((1, 5))));
+        assert_eq!(
+            exported(
+                "a,b,c\n",
+                (&order, &columns, &edits),
+                shape(b';', QuotePolicy::AsNeeded, LineEnding::Lf)
+            ),
+            "a;;b;c\n;;;;;😀\n;;;\n"
+        );
     }
 
     #[test]

@@ -69,8 +69,6 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
         core::ops::ControlFlow::Break(()) => return Err(SavePlanFailure::Stopped),
     };
     let width = changes.shape().columns();
-    let restructured =
-        (!changes.columns().is_whole()).then(|| RecordColumns::new(changes.columns(), width));
     let mut planner = Planner {
         lookup,
         edits: changes.edits(),
@@ -81,15 +79,15 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
         unterminated: false,
         after_cr: false,
         body_start: 0,
-        restructured,
+        columns: RecordColumns::new(changes.columns(), width),
     };
-    if !changes.order().is_whole() || planner.restructured.is_some() {
+    if !changes.order().is_whole() || !planner.columns.is_whole() {
         planner.body_start = planner.offset_of(0)?.unwrap_or(source_length);
         planner.plan.copy(0, planner.body_start);
     }
     for run in changes.order().runs() {
         match run {
-            OrderRun::Source { first, count } if planner.restructured.is_some() => {
+            OrderRun::Source { first, count } if !planner.columns.is_whole() => {
                 planner.restructured_run((*first, *count), &edited)?;
             }
             OrderRun::Source { first, count } => planner.source_run((*first, *count), &edited)?,
@@ -115,7 +113,7 @@ struct Planner<'lookup, L, S: ?Sized> {
     after_cr: bool,
     body_start: u64,
     /// 列を足し消ししていれば、表の列の順の同一性（原本の行を全部組み立て直す）。
-    restructured: Option<RecordColumns<'lookup>>,
+    columns: RecordColumns<'lookup>,
 }
 
 impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
@@ -299,10 +297,7 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
             .fields()
             .len()
             .max(self.edits.edited_width(RowId::Source(number)));
-        let columns = self
-            .restructured
-            .as_mut()
-            .map_or(&[][..], |columns| columns.for_source(source_width));
+        let columns = self.columns.for_source(source_width);
         let pieces = restructured_row(record, columns, &values, (delimiter, &lone));
         for piece in pieces {
             match piece {
@@ -376,17 +371,8 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         let shape = self.shape;
         let line_break = line_text(shape.line_ending());
         self.separate_unterminated();
-        let columns: Vec<ColumnId> = self.restructured.as_mut().map_or_else(
-            || (0..shape.columns()).map(ColumnId::Source).collect(),
-            |columns| columns.for_source(0).to_vec(),
-        );
         for &added in rows {
-            let width = if self.restructured.is_some() {
-                columns.len()
-            } else {
-                edits.added_width(RowId::Added(added), columns.len())
-            };
-            let kept = columns.get(..width).unwrap_or(&columns);
+            let kept = self.columns.for_added(edits, RowId::Added(added));
             let line = added_line(
                 (added, kept),
                 edits,
@@ -730,6 +716,34 @@ mod tests {
             ),
         ] {
             assert_eq!(short_added_output(&columns, extra), expected.as_bytes());
+        }
+    }
+
+    #[test]
+    fn wide_added_row_keeps_the_last_edit_in_save_and_export() {
+        let far = (ColumnId::Source(4), text("far"));
+        assert_eq!(
+            short_added_output(&ColumnOrder::whole(), Some(far)),
+            b"a,b,c\nnew,,,,far\n"
+        );
+    }
+
+    #[test]
+    fn wide_added_row_keeps_the_last_edit_after_column_changes() {
+        let mut inserted = ColumnOrder::whole();
+        inserted.insert(1, 1);
+        let mut removed = ColumnOrder::whole();
+        removed.remove(1, 1);
+        let mut moved = ColumnOrder::whole();
+        let block = moved.remove(0, 1);
+        moved.restore(2, block);
+        for (columns, expected) in [
+            (inserted, "a,,b,c\nnew,,,,,far\n"),
+            (removed, "a,c\nnew,,,far\n"),
+            (moved, "b,c,a\n,,new,,far\n"),
+        ] {
+            let far = (ColumnId::Source(4), text("far"));
+            assert_eq!(short_added_output(&columns, Some(far)), expected.as_bytes());
         }
     }
 

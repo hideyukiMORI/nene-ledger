@@ -20,12 +20,31 @@ impl<'order> RecordColumns<'order> {
         Self {
             order,
             minimum,
-            ids: order.columns(minimum),
+            ids: Vec::new(),
         }
     }
 
-    /// 必要な位置だけを延長して再利用する。後続の短い行や追加行へ以前の広い幅を漏らさない。
+    pub(crate) fn is_whole(&self) -> bool {
+        self.order.is_whole()
+    }
+
+    /// 追加行でも、既知の幅より右に書いたセルまで列の操作を適用する。
+    pub(crate) fn for_added(&mut self, edits: &CellEdits, row: RowId) -> &[ColumnId] {
+        let width = if self.is_whole() {
+            edits.added_width(row, self.minimum)
+        } else {
+            edits.edited_width(row)
+        };
+        self.for_source(width)
+    }
+
+    /// 列の操作がないときは行ごとの幅をそのまま使う。広げた領域は後の行にも再利用する。
     pub(crate) fn for_source(&mut self, source_width: usize) -> &[ColumnId] {
+        if self.is_whole() {
+            self.ids
+                .extend((self.ids.len()..source_width).map(ColumnId::Source));
+            return self.ids.get(..source_width).unwrap_or(&self.ids);
+        }
         let width = self.minimum.max(self.order.len(source_width));
         self.ids
             .extend((self.ids.len()..width).filter_map(|at| self.order.column_at(at)));
