@@ -209,7 +209,7 @@ fn spawn_saving(
         let inspected = TableChanges::new((&rows, &columns), &edits, shape);
         inspect_edits(&inspected, format.encoding(), (confirmed, checking_stopped))?;
         Ok(move |sink: &mut dyn PlanSink, stopped: &dyn Fn() -> bool| {
-            let mut lookup = ScanLookup::new(&source, &index, format);
+            let mut lookup = ScanLookup::stoppable(&source, (&index, format), stopped);
             crate::prepared_edits::prepare(
                 &mut edits,
                 &mut lookup,

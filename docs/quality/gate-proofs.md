@@ -3113,3 +3113,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - M2・KEEP-02・ADR 0017/0019・QLT-008/012/013。範囲の参照試験は TextFormat を受け取り、BOM の位置を考慮し、終端には Record::end_with_terminator を使う。UTF-16LE/BE × BOM 有無 × 索引の塊7/4,096バイト × 7範囲の56条件。2,101行、目印3件、改行混在、引用内改行、日本語・絵文字、終端改行なし。先頭・1,024と2,048の前後・末尾と範囲外でオフセット・長さ・全バイト・終端・行の形とセル値を確認。
 - `cargo test --locked -j1 -p nene-ledger-scan --test reading -- utf16_windows_across_marks ranges_match_the_reference literal_reads_on_after --test-threads=1` Linux 5件成功。Clippy が入れ子と as 変換を指摘し符号化関数を引数で渡す形に変更。utf16_windows_across_marks 1件、cargo clippy --test reading --no-deps、対象 rustfmt --check、git diff --check 成功。同じ3フィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 5件成功。新規試験はメモリ上の原本。製品・抑制・スキーマ変更なし。
+
+## 299. 通常保存でも原本の読み取りに中止を伝える（2026-12-14・GitHub Issue #1006）
+
+- M2・SAVE-02・BIG-14・QLT-008/012/013。通常保存だけが中止を渡さない ScanLookup::new を使っていた。spawn_saving の編集準備と計画で共用する読み取りに、書き出しでも使う stoppable を適用。中止操作のない --resave はそのまま。既存試験を残し差分で追加。
+- 引用内改行を含む2万行・空の索引で末尾の単独取得と先頭4,096行の取得をそれぞれ4回目の照会で中止。途中の行と目印を残さず、新しい読み取りで両方を取得できる。制御したコールバックによる試験で、実画面の中止所要時間は未計測。
+- `cargo test --locked -j1 -p nene-ledger -p nene-ledger-scan -p nene-ledger-store -- scan_lookup:: stoppable_window bounded_prefix_cancellation a_cancelled_save_job saving_long_rows_after_column_removal utf16_column_removal utf16_edit_and_trim --test-threads=1` Linux 10件、同じフィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 10件成功。対象 rustfmt --check、cargo clippy --locked -j1 -p nene-ledger --tests --no-deps、git diff --check 成功。抑制・スキーマ変更なし。
