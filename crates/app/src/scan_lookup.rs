@@ -35,7 +35,7 @@ impl<'a> ScanLookup<'a> {
         }
     }
 
-    /// 検査では長い行の境界を探す間も中止を受ける。
+    /// 保存・書き出し・検査では長い行の境界を探す間も中止を受ける。
     pub(crate) fn stoppable(
         source: &'a Source,
         (index, format): (&'a SparseIndex, TextFormat),
@@ -120,6 +120,36 @@ mod tests {
     use nene_ledger_core::dialect::Dialect;
     use nene_ledger_core::text_encoding::TextEncoding;
     use nene_ledger_core::unclosed_quote::UnclosedQuote;
+
+    #[test]
+    fn cancelled_save_lookup_keeps_neither_partial_rows_nor_resume_marks() {
+        let input = "1,\"東京\n大阪\"\r\n".repeat(20_000);
+        let source = Source::from_bytes(input.as_bytes());
+        let index = SparseIndex::empty();
+        let format = TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180());
+        let calls = std::cell::Cell::new(0_usize);
+        let stopped = || {
+            calls.set(calls.get().saturating_add(1));
+            calls.get() >= 4
+        };
+        let mut lookup = ScanLookup::stoppable(&source, (&index, format), &stopped);
+        assert!(lookup.record(19_999).unwrap().is_none());
+        assert_eq!(lookup.known, [None, None]);
+        calls.set(0);
+        assert!(
+            lookup
+                .records_prefix(0, 4096, 1024 * 1024)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(lookup.known, [None, None]);
+        let mut retry = ScanLookup::stoppable(&source, (&index, format), &|| false);
+        assert!(retry.record(19_999).unwrap().is_some());
+        assert_eq!(
+            retry.records_prefix(0, 4096, 1024 * 1024).unwrap().len(),
+            4096
+        );
+    }
 
     #[test]
     fn bounded_lookup_continues_at_the_next_row_for_multibyte_and_literal_input() {
