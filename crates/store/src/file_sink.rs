@@ -7,7 +7,7 @@ use nene_ledger_application::source_bytes::SourceBytes;
 use nene_ledger_core::plan_sink::PlanSink;
 use nene_ledger_core::text_encoding::TextEncoding;
 
-use crate::encoding::encoded;
+use crate::encoding::encoded_bytes;
 use crate::save_failure::SaveFailure;
 
 /// 原本を読み置く塊の大きさ（と書く側の緩衝の大きさ）。
@@ -116,7 +116,7 @@ impl<'source, S: SourceBytes<Failure = ErrorKind>> FileSink<'source, S> {
 
     /// 文字列の 1 つ。
     fn write_text(&mut self, text: &str) -> Result<(), SaveFailure> {
-        let bytes = encoded(text, self.encoding)
+        let bytes = encoded_bytes(text, self.encoding)
             .ok_or_else(|| SaveFailure::Unrepresentable(String::from(text)))?;
         self.out
             .write_all(&bytes)

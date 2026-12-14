@@ -14,7 +14,7 @@ use nene_ledger_core::save_plan::SavePlan;
 use nene_ledger_core::save_step::SaveStep;
 use nene_ledger_core::text_encoding::TextEncoding;
 
-use crate::encoding::encoded;
+use crate::encoding::first_unrepresentable;
 use crate::file_sink::FileSink;
 use crate::save_failure::SaveFailure;
 use crate::stamping::{stamp_of, stamp_of_metadata};
@@ -57,7 +57,7 @@ where
 
 /// [`save`] と同じ手順で、計画を記憶に持たずに書く（GitHub Issue #130）。`produce` が計画の歩を書き先へ順に渡し、
 /// 書き先が一時ファイルに直に書く。`produce` が失敗すれば（`SaveFailure::Plan`）書いた一時ファイルを消す。
-/// 表せない字は書きながら見つける（呼ぶ側が書き換えた値を先に [`encoded`] で確かめておけば、書く前に止められる）。
+/// 表せない字は書きながら見つける（呼ぶ側が書き換えた値を先に [`first_unrepresentable`] で確かめておけば、書く前に止められる）。
 ///
 /// # Errors
 ///
@@ -339,7 +339,7 @@ fn link_failure(failure: ReplaceFailure) -> SaveFailure {
 pub(crate) fn encodable(plan: &SavePlan, encoding: TextEncoding) -> Result<(), SaveFailure> {
     for step in plan.steps() {
         if let SaveStep::Text(text) = step
-            && encoded(text, encoding).is_none()
+            && first_unrepresentable(text, encoding).is_some()
         {
             return Err(SaveFailure::Unrepresentable(text.clone()));
         }

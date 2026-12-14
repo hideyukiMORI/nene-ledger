@@ -142,6 +142,34 @@ mod saving {
     }
 
     #[test]
+    fn long_utf8_plan_keeps_every_byte_of_the_merged_text() {
+        use std::io::Read;
+        let dir = folder("long-utf8");
+        let target = dir.join("t.csv");
+        let block = "東京\r\n".repeat(1024);
+        let mut plan = SavePlan::empty();
+        for _ in 0_i32..1_024_i32 {
+            plan.text(&block);
+        }
+        assert_eq!(plan.steps().len(), 1);
+        save(
+            &target,
+            (&plan, TextEncoding::Utf8, SaveTarget::Absent),
+            &mut Bytes(Vec::new()),
+            &RenameReplacing,
+        )
+        .unwrap();
+        let mut file = std::fs::File::open(&target).unwrap();
+        let mut buf = vec![0_u8; block.len()];
+        for _ in 0_i32..1_024_i32 {
+            file.read_exact(&mut buf).unwrap();
+            assert_eq!(buf, block.as_bytes());
+        }
+        assert_eq!(file.read(&mut buf).unwrap(), 0);
+        assert!(leftovers(&dir).is_empty());
+    }
+
+    #[test]
     fn a_rewritten_cell_is_encoded_in_the_file_encoding() {
         let dir = folder("sjis");
         let original = b"a,\x93\xfa\r\nb,c\r\n".to_vec();
