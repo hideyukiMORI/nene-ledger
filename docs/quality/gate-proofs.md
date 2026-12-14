@@ -2960,3 +2960,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・BIG-14・SAVE-02・KEEP-03・QLT-008/012/013/014。CellEdits の行別一覧は RowId 昇順なので、列変更のない原本区間では partition_point で先頭を探し、次の区間か追加行に達したら止める。差分収集と対象行での中止確認はそのまま。
 - `cargo test --locked -j1 -p nene-ledger-application --lib fragmented_source_only -- --test-threads=1`。Linux で同じ a と LF の256行を全件編集して奇数番（0始まり）を削除し、keep と LF の128行に一致した後に PlanSink::stopped の回数を検査。変更前は33,795回で上限2,048の検査に失敗。変更後は値を読むため一時的に1未満を要求して1,283回を確認し、上限を元に戻した。これは走査中を含む呼び出し回数。実ファイルの保存時間は測っていない。
 - `cargo test --locked -j1 -p nene-ledger-application --lib -- save_planning:: --test-threads=1` 33件、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh fragmented_source_only random_row_insertions_and_removals moved_unterminated stopping_while_collecting_edits removed_rows_are_skipped` Windows 7件成功。application の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。抑制・スキーマ変更なし。
+
+## 273. 追加した行の既知幅を越える編集（2026-12-14・GitHub Issue #952）
+
+- M2・SAVE-01/03/04・KEEP-05・ADR 0027/0036・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-application --lib wide_added_row -- --test-threads=1` は3件失敗。既知3列で追加行の5列目に書いた far が通常保存で欠落、列挿入後は書き出しでも欠落し、絵文字を探す事前検査も0件だった。
+- RecordColumns で追加行の編集幅を列の順に写す。列変更のない原本行も同じ列一覧の領域を再利用し、各行の幅だけを借りる。変更直後と、この原本行の複製を省いた後に `cargo test --locked -j1 -p nene-ledger-application --lib -- save_planning:: export_planning:: record_columns:: --test-threads=1` は各51件、application の cargo clippy --tests --no-deps も成功。列の追加・削除・移動、欠落セル、次の短い行、事前検査の1件（0始まりで行1・列5）を確認。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh wide_added_row wide_source_does unseen_wide_tail raw_split_added_rows short_rows_blank_rows record_columns:: random_column_changes` は Windows 11件成功。対象 rustfmt --check、git diff --check 成功。表の差分を直接与えた検証。画面から同じ差分を作る手順は未確認。抑制・スキーマ変更なし。
