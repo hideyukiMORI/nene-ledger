@@ -3036,3 +3036,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - EDIT-03・UNDO-01・BIG-13・ADR 0024/0027・QLT-008/012/013/014。RowOrder は空区間を除き、隣接する区間を既存の配列上で結合する。分割では大きい側に元の配列を残す。先頭・中央・末尾で1行を消し戻して追加番号の全順序を確認。比較は benchmarks 第63節。
 - `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --lib -- row_order:: column_order:: row_change:: column_change:: one_undo_takes_back_a_paste random_row_insertions random_column_changes inserted_columns_are_undone --test-threads=1` Linux 15件成功。Clippy が文書コメント内の dedup_by の表記を指摘し、コード表記にして core の cargo clippy --tests --no-deps 成功。対象 rustfmt --check、git diff --check 成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` に同じフィルターと a_batch_of_added_rows_saves を渡し Windows 16件成功。先頭や途中の削除では要素移動を伴う。画面未実施。抑制・スキーマ変更なし。
+
+## 286. 書き込み途中のファイルサイズ上限（2026-12-14・GitHub Issue #979）
+
+- M2・SAVE-01/02・KEEP-02・QLT-008/012/013。Linux の子プロセスだけに RLIMIT_FSIZE を設定し SIGXFSZ を無視して、実ファイルで EFBIG を返させた。予備試験は 1,048,580 バイトの CSV に対し上限 0、1,048,577 で終了値1と Write(FileTooLarge)、全文と同じ上限で終了値0。
+- `nice -n 15 cargo build --locked -j1 -p nene-ledger` 成功後、`nice -n 15 python3 tools/check-resave-write-failure.py` 成功。日本語 CRLF、終端改行なしの 1,048,586 バイトに対し上限 0、1 MiB の前後1バイトとちょうど、終端1バイト前の5件が同じ書き込み失敗。毎回原本の全バイト・inode・更新日時が一致。上限を全文と同じにすると同じパスで成功、inode が変わり全バイト一致。6件とも作業ファイル残存なし。git diff --cached --check 成功。
+- 空き容量枯渇、同期の失敗、Windows は対象外。製品・抑制・スキーマ変更なし。
