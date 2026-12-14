@@ -5147,16 +5147,13 @@ impl Document {
             return plans.iter().map(|_| None).collect();
         }
         let last = self.widths.columns().len().saturating_sub(1);
-        let base = self.present_cells(line, cells, 0..=last);
-        let mut made: Vec<Option<String>> = Vec::new();
-        for (_, _, formula) in plans {
-            let row: Vec<Option<&str>> = base
-                .iter()
-                .copied()
-                .chain(made.iter().map(Option::as_deref))
-                .collect();
-            let value = formula.evaluate(&row).text().map(String::from);
-            made.push(value);
+        // 結果の置き場を先に確定し、後続の式が読む行に1列ずつ参照を足す。
+        let mut made = vec![None; plans.len()];
+        let mut row = self.present_cells(line, cells, 0..=last);
+        row.reserve(plans.len());
+        for ((_, _, formula), slot) in plans.iter().zip(&mut made) {
+            *slot = formula.evaluate(&row).into_text();
+            row.push(slot.as_deref());
         }
         made
     }
@@ -5178,7 +5175,7 @@ impl Document {
         let row = without(self.present_cells(line, cells, 0..=last), skip);
         let outcome = formula.evaluate(&row);
         tally.note(&outcome);
-        outcome.text().map(String::from)
+        outcome.into_text()
     }
 
     /// 行の並びの位置 `line` の行（原本の順のセル `cells`）の、新しい列に書く値。見出しの最初の行は名前 `name`、見出しの
@@ -14786,6 +14783,30 @@ mod tests {
             [Some("税込"), Some("2400"), None, None, Some("1000")]
         );
         assert_eq!(document.formula_stage().1.as_deref(), Some("[単価]*2"));
+    }
+
+    /// 式ごとに直前の式の結果を読む。途中に空の結果があっても後ろの位置は変わらない。
+    #[test]
+    fn a_chain_of_sheet_formulas_reads_each_previous_result() {
+        use core::fmt::Write;
+
+        let (document, rows) = sales();
+        let mut sheet = String::from("X0 = [数量]\nX1 = 1/0\nX2 = [X0]+1\n");
+        for index in 3..256_usize {
+            writeln!(sheet, "X{index} = [X{}]", index - 1).unwrap();
+        }
+        let plans = document.sheet_plans(&sheet).unwrap();
+        for _ in 0..256_usize {
+            let result = document.sheet_cells(&plans, (1, &rows[1]));
+            assert_eq!(result.len(), 256);
+            assert_eq!(result[0].as_deref(), Some("3"));
+            assert_eq!(result[1], None);
+            assert!(
+                result[2..]
+                    .iter()
+                    .all(|value| value.as_deref() == Some("4"))
+            );
+        }
     }
 
     #[test]
