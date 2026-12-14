@@ -3218,3 +3218,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - XFRM-17・ADR 0046 補足1/3・QLT-008/012/013。#880・#885 の事前調査。取消と未解決の列名は履歴を増やさず、確定した名前付きの式は列番号と文字列定数を含む入力のまま保存前の窓で呼び出せる。別の Viewer と開き直した Viewer の履歴は空で原本の内容は不変。調査と未決事項は [式の履歴](../research/2026-12-14-formula-history.md) に記録。実装・設定・スキーマ・抑制の変更なし。
 - `cargo test --locked -j1 -p nene-ledger-application -p nene-ledger -- formula_history_keeps formula_recall:: the_formula_stage_recalls --test-threads=1` Linux 4件、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh formula_history_keeps formula_recall:: the_formula_stage_recalls` Windows 4件成功。対象 rustfmt --check、cargo clippy --locked -j1 -p nene-ledger --tests --no-deps、git diff --check 成功。OS の窓操作と別プロセス起動は対象外。
+
+## 319. 短い列名の式ファイルと列参照を往復する（2026-12-14・GitHub Issue #1046）
+
+- XFRM-17・ADR 0046 補足3・QLT-008/012/013。半角・全角の空白、タブ、半角・全角の角括弧と引用符、#、@、半角・全角の等号、数字、英字、漢字の計16字から3字を重複ありで並べた4,096通り。両隣が #2 と #02 の列で column_reference → name_references → encode → parse → Formula::parse → evaluate を通し、式ファイル上の名前、行番号、元の参照先と値を照合。名前と参照の符号化を調べる core の試験で、同じ名前の列を追加する操作は行わない。改行入り・長い見出しは第277・278節。
+- `cargo test --locked -j1 -p nene-ledger-core --lib short_names_round_trip -- --test-threads=1` Linux、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh short_names_round_trip` Windows で各1件、全組合せ一致。初回 Clippy の深いループの指摘で先頭2字を flat_map に変更。対象 rustfmt --check、cargo clippy --locked -j1 -p nene-ledger-core --tests --no-deps、git diff --check 成功。製品・スキーマ・抑制変更なし。

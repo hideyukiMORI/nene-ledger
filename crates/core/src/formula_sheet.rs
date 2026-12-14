@@ -208,6 +208,37 @@ fn one_line(text: &str) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn short_names_round_trip_as_sheet_names_and_cell_references() {
+        let marks = [
+            ' ', '　', '\t', '[', '［', ']', '］', '"', '＂', '#', '@', '=', '＝', '1', 'A', '名',
+        ];
+        let pairs = marks
+            .iter()
+            .flat_map(|first| marks.iter().map(move |middle| (first, middle)));
+        for (first, middle) in pairs {
+            for last in marks {
+                check_short_name(&format!("{first}{middle}{last}"));
+            }
+        }
+    }
+
+    fn check_short_name(name: &str) {
+        let headers = ["#2", name, "#02"].map(String::from);
+        let reference = format!("[{}]", column_reference(1, &headers));
+        let body = name_references(&reference, &headers);
+        let sheet = encode(&[(String::from(name), body)]);
+        let entries = parse(&sheet).unwrap();
+        assert_eq!(entries.len(), 1, "{sheet:?}");
+        let (line, saved, text) = &entries[0];
+        assert_eq!(*line, 2);
+        assert_eq!(saved, name, "{sheet:?}");
+        let formula = Formula::parse(text, &headers).unwrap();
+        assert_eq!(formula.columns(), [1], "{sheet:?}");
+        let row = [Some("left"), Some("middle"), Some("right")];
+        assert_eq!(formula.evaluate(&row).text(), Some("middle"), "{sheet:?}");
+    }
+
     /// 段の字は、左が名前として読めるときだけ名前と式に分かれる。比べる式・数・頭の `=` は名前にならない。
     #[test]
     fn a_plain_left_side_is_the_name_and_comparisons_stay_formulas() {
