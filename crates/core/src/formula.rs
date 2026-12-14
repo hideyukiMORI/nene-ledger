@@ -1,13 +1,13 @@
 //! 式で列を作るための式（ADR 0046）。読むことと、1 行で評価することの入口。
 //!
 //! 式は保存しない。評価の結果は文字列の値で、呼ぶ側が新しい列に書く（ADR 0022）。段の見本と書く値は、どちらも
-//! [`Formula::evaluate`] を通る。
+//! [`Formula::evaluate_with`] を通る。
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::formula_error::FormulaError;
-use crate::formula_eval::{evaluate, written};
+use crate::formula_eval::{evaluate_with, written};
 use crate::formula_expr::FormulaExpr;
 use crate::formula_outcome::FormulaOutcome;
 use crate::formula_parser::FormulaParser;
@@ -40,8 +40,17 @@ impl Formula {
     /// 行 `row`（「セルが無い」所は `None`）で評価する。
     #[must_use]
     pub fn evaluate(&self, row: &[Option<&str>]) -> FormulaOutcome {
+        self.evaluate_with(&|index| row.get(index).copied().flatten())
+    }
+
+    /// 評価中に参照した列の値だけを `row` から読む。列番号は 0 始まり。同じ列は複数回読むことがある。
+    #[must_use]
+    pub fn evaluate_with<'text>(
+        &self,
+        row: &dyn Fn(usize) -> Option<&'text str>,
+    ) -> FormulaOutcome {
         let mut percent = false;
-        let value = evaluate(&self.expr, row, &mut percent).and_then(written);
+        let value = evaluate_with(&self.expr, row, &mut percent).and_then(written);
         FormulaOutcome::new(value, percent)
     }
 
@@ -75,6 +84,16 @@ mod tests {
 
     fn headers() -> Vec<String> {
         HEADERS.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn skipped_branches_do_not_read_cells() {
+        let formula = Formula::parse("IF(1>0,[#1],[#2])", &headers()).unwrap();
+        let result = formula.evaluate_with(&|index| {
+            assert_eq!(index, 0);
+            Some("hit")
+        });
+        assert_eq!(result.text(), Some("hit"));
     }
 
     /// 式 `text` を見本の行（`cells` で頭から差し替える）で評価する。

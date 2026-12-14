@@ -5207,9 +5207,15 @@ impl Document {
         (line, cells): (u64, &CellRow),
         tally: &mut FormulaTally,
     ) -> Option<String> {
-        let last = self.widths.columns().len().saturating_sub(1);
-        let row = without(self.present_cells(line, cells, 0..=last), skip);
-        let outcome = formula.evaluate(&row);
+        let row = self.shown_row(line).unwrap_or(RowId::Source(line));
+        let outcome = formula.evaluate_with(&|index| {
+            let column = if skip.is_some_and(|removed| index >= removed) {
+                index.saturating_add(1)
+            } else {
+                index
+            };
+            Some(self.overlaid_cell(row, column, self.source_cell(column, cells)))
+        });
         tally.note(&outcome);
         outcome.into_text()
     }
@@ -14658,6 +14664,35 @@ mod tests {
         document.report(JobReport::Finished(IndexSummary::new(5, None)));
         document.apply(moving(CursorStep::Right), normal());
         (document, rows)
+    }
+
+    #[test]
+    fn wide_formula_uses_only_the_selected_cells_after_excluding_the_rewritten_column() {
+        let width = 2048_usize;
+        let rows = table(&[&vec!["h"; width], &["2", "old", "4"]]);
+        let mut document = closed(Document::open(
+            String::from("wide"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            rows.clone(),
+        ));
+        assert_eq!(document.widths.columns().len(), width);
+        let headers = vec![String::new(); width - 1];
+        let formula = Formula::parse("IF([#1]>0,[#2]*[#2047],0)", &headers).unwrap();
+        let mut tally = FormulaTally::zero();
+        for line in 1_u64..=512_u64 {
+            document.edits.set(
+                RowId::Source(line),
+                ColumnId::Source(width - 1),
+                CellValue::Text(String::from("3")),
+            );
+        }
+        for line in 1_u64..=512_u64 {
+            let result = document.formula_value((&formula, Some(1)), (line, &rows[1]), &mut tally);
+            assert_eq!(result.as_deref(), Some("12"));
+        }
+        let missing = document.formula_value((&formula, Some(1)), (513, &rows[1]), &mut tally);
+        assert_eq!(missing, None);
     }
 
     /// 式で列を作ると、カーソルの列のすぐ右に 1 列を足して結果を書く。見出しは `計算1`。空のセル・数として読めない値の

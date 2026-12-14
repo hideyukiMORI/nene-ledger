@@ -1649,3 +1649,9 @@ Linux debug、変更前 b6f8521 に projected_added_rows_find_and_replace_only_v
 Linux debug、変更前 daa1a6f に large_replace_pass_keeps_the_initial_edit_and_leaves_no_second_request を追加。8 MiB の編集値と1 MiB の置換文字列で仕事を取り出し、再取得不可、文字列の一致、画面側の値を変えても取得した検索範囲では元の値が見つかることと中止を確認。実際の全件置換は行わない。
 
 第70節と同じ試験バイナリの取得方法。`/usr/bin/time -f '%M KiB %e s' nice -n 15 "$bin" large_replace_pass --test-threads=1` 各3回成功。変更前の最大 RSS は37268 / 37268 / 37524 KiB、変更後は28308 / 28180 / 28116 KiB。中央値は37268から28180 KiB、差は9088 KiB。経過秒は変更前0.02 / 0.02 / 0.02、変更後0.02 / 0.01 / 0.02で速度の差は判断できない。初回に現在表の編集値を写す領域は残る。
+
+## 73. 2,048列の表で3か所を参照する式（2026-12-14・GitHub Issue #1034）
+
+Linux debug、変更前 d1b00c9 に wide_formula_uses_only_the_selected_cells_after_excluding_the_rewritten_column を追加。2列目を書き直すため参照から外し、3セルの行に最終列の編集を重ねた512行で `IF([#1]>0,[#2]*[#2047],0)` がすべて12、編集のない次の行が結果なしになることを確認。ファイル読み込み・描画を含まない。
+
+第70節と同じ試験バイナリの取得方法。`/usr/bin/time -f '%M KiB %e s' nice -n 15 "$bin" wide_formula_uses_only --test-threads=1` 各3回成功。変更前 0.36 / 0.35 / 0.35 秒、最大 RSS 10624 / 10304 / 10304 KiB。変更後 0.00 / 0.00 / 0.00 秒、10304 / 10616 / 10432 KiB。変更後は表示精度未満で倍率は出さない。RSS の減少は確認できない。
