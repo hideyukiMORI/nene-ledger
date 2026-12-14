@@ -97,7 +97,7 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::WithTax => "세금 포함 · {0}",
         PaletteFormulaWord::Multiply => "비율 곱하기 · {0}",
         PaletteFormulaWord::JoinColumns => "두 열 연결 · {0}",
-        PaletteFormulaWord::Complete => "Tab 으로 {0} 입력",
+        PaletteFormulaWord::Complete => "Tab으로 삽입 · {0}",
         PaletteFormulaWord::RewriteHint => "Enter 로 이 열 다시 쓰기 · Tab: 오른쪽에 새 열",
         PaletteFormulaWord::BesideHint => "Enter 로 오른쪽에 새 열 추가 · Tab: 이 열 다시 쓰기",
         PaletteFormulaWord::Field => "수식(예: 합계 = ROUNDDOWN([단가]*110%, 0))",

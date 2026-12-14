@@ -25,7 +25,7 @@ pub enum PaletteFormulaWord {
     Multiply,
     /// 2 列をつなぐひな形（{0} は挿入する部分）。
     JoinColumns,
-    /// 列の名前を打っている途中の、いちばん上の候補の案内（{0} は入れる形）。
+    /// 選択中の補完候補の案内（{0} は現在位置と総数）。
     Complete,
     /// {0} · 第{1}引数 · {2}。
     Argument,

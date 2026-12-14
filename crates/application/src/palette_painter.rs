@@ -832,6 +832,23 @@ impl<'state> PalettePainter<'state> {
         );
     }
 
+    /// 選択した候補の右に操作と全体での位置を添える。
+    fn completion_aside(&self, index: usize) -> String {
+        let Some((position, total)) = self.palette.completion_position() else {
+            return String::new();
+        };
+        if index != self.palette.selected() {
+            return String::new();
+        }
+        wording::fill(
+            self.palette.language(),
+            Word::Palette(PaletteWord::Formula(
+                nene_ledger_core::palette_formula_word::PaletteFormulaWord::Complete,
+            )),
+            &[&format!("{position} / {total}")],
+        )
+    }
+
     /// 列の分割の見本の `index` 番目の行。
     fn preview_text(&self, index: usize) -> String {
         self.palette
@@ -1076,7 +1093,8 @@ impl<'state> PalettePainter<'state> {
         }
         // このアプリについてと、列の分割の見本は読むだけなので、選んだ色を付けない（GitHub Issue #312）。
         if self.layout.item_index(slot) == self.palette.selected()
-            && (self.palette.choosing_column_query()
+            && (self.palette.completion_position().is_some()
+                || self.palette.choosing_column_query()
                 || self.palette.querying()
                 || !matches!(item, PaletteItem::About(_) | PaletteItem::Preview(_)))
         {
@@ -1145,7 +1163,7 @@ impl<'state> PalettePainter<'state> {
                 String::from(crate::encoding_wording::page_name(language, request)),
                 String::new(),
             ),
-            PaletteItem::Preview(index) => (self.preview_text(index), String::new()),
+            PaletteItem::Preview(index) => (self.preview_text(index), self.completion_aside(index)),
             PaletteItem::RoundtripDecision(proceed) => (
                 String::from(roundtrip_decision_name(
                     language,

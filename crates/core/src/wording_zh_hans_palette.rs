@@ -97,7 +97,7 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::WithTax => "含税 · {0}",
         PaletteFormulaWord::Multiply => "乘以比率 · {0}",
         PaletteFormulaWord::JoinColumns => "拼接两列 · {0}",
-        PaletteFormulaWord::Complete => "按 Tab 输入 {0}",
+        PaletteFormulaWord::Complete => "按 Tab 插入 · {0}",
         PaletteFormulaWord::RewriteHint => "Enter 重写此列 · Tab：改为在右侧新建列",
         PaletteFormulaWord::BesideHint => "Enter 在右侧新建列 · Tab：改为重写此列",
         PaletteFormulaWord::Field => "公式（例如 含税 = ROUNDDOWN([单价]*110%, 0)）",

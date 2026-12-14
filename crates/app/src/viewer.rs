@@ -4299,7 +4299,8 @@ mod tests {
         }
         let palette = viewer.palette.as_ref().unwrap().state();
         assert_eq!(palette.query(), "2*[");
-        assert!(palette.preview()[0].contains("[h]"));
+        assert_eq!(palette.preview()[palette.selected()], "[h]");
+        assert_eq!(palette.preview().last().unwrap(), "[h]");
         viewer.intent(Intent::Advance(CursorStep::Right), window());
         assert_eq!(viewer.palette.as_ref().unwrap().state().query(), "2*[h]");
         viewer.intent(Intent::Confirm, window());

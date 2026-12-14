@@ -99,7 +99,7 @@ const fn formula(word: PaletteFormulaWord) -> &'static str {
         PaletteFormulaWord::WithTax => "税込 · {0}",
         PaletteFormulaWord::Multiply => "掛け率 · {0}",
         PaletteFormulaWord::JoinColumns => "2 列をつなぐ · {0}",
-        PaletteFormulaWord::Complete => "Tab で {0} を入れる",
+        PaletteFormulaWord::Complete => "Tab で挿入 · {0}",
         PaletteFormulaWord::RewriteHint => "Enter でこの列を書き直す · Tab で右に新しい列",
         PaletteFormulaWord::BesideHint => "Enter で右に新しい列を足す · Tab でこの列を書き直す",
         PaletteFormulaWord::Field => "式（例: 税込 = ROUNDDOWN([単価]*110%, 0)）",
