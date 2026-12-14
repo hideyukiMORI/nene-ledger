@@ -470,6 +470,17 @@ fn row_pieces<F>(
         })?;
         written.push((column, cell));
     }
+    // 余計なセルを消すだけでも、先頭の空セルがただ1つ残れば行が消え得る（ADR 0024）。
+    if kept == Some(1)
+        && written.is_empty()
+        && record
+            .fields()
+            .first()
+            .is_some_and(|field| field.raw().is_empty())
+    {
+        let lone = written_cell("", true, &dialect, record.terminator()).unwrap_or_default();
+        written.push((0, lone));
+    }
     let delimiter = char::from(dialect.delimiter().byte());
     let pieces = match kept {
         Some(kept) => trimmed_row(record, written, delimiter, kept),
@@ -821,15 +832,27 @@ mod tests {
         }
     }
 
+    fn test_window() -> crate::window_view::WindowView {
+        use crate::window_view::WindowView;
+        use nene_ledger_core::{
+            glyph_metrics::GlyphMetrics, pixel_size::PixelSize, window_placement::WindowPlacement,
+        };
+        WindowView::new(
+            PixelSize::new(800, 600),
+            GlyphMetrics::new(8, 16, 12),
+            WindowPlacement::Normal,
+            None,
+        )
+    }
+
     fn narrow_document() -> (crate::document::Document, crate::window_view::WindowView) {
         use crate::{
             cell_row::CellRow, document::Document, format_summary::FormatSummary,
-            index_summary::IndexSummary, job_report::JobReport, window_view::WindowView,
+            index_summary::IndexSummary, job_report::JobReport,
         };
         use nene_ledger_core::{
-            glyph_metrics::GlyphMetrics, line_ending_counts::LineEndingCounts,
-            pixel_size::PixelSize, text_encoding::TextEncoding, text_format::TextFormat,
-            window_placement::WindowPlacement,
+            line_ending_counts::LineEndingCounts, text_encoding::TextEncoding,
+            text_format::TextFormat,
         };
         let format = FormatSummary::new(
             TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180()),
@@ -842,12 +865,7 @@ mod tests {
             vec![CellRow::new(&["a", "b"])],
         );
         document.report(JobReport::Finished(IndexSummary::new(2, None)));
-        let window = WindowView::new(
-            PixelSize::new(800, 600),
-            GlyphMetrics::new(8, 16, 12),
-            WindowPlacement::Normal,
-            None,
-        );
+        let window = test_window();
         document.apply(
             crate::intent::Intent::Move {
                 step: crate::cursor_step::CursorStep::Down,
@@ -1015,6 +1033,50 @@ mod tests {
         let mut edits = CellEdits::empty();
         edits.set(RowId::Source(1), ColumnId::Source(0), text(""));
         assert_eq!(saved(input, &edits), b"a\r\"\"\nc");
+    }
+
+    #[test]
+    fn trimming_to_one_empty_cell_keeps_an_unterminated_row_and_undo() {
+        use crate::{
+            cell_row::CellRow, document::Document, format_summary::FormatSummary, intent::Intent,
+        };
+        use nene_ledger_core::{
+            header_rows::HeaderRows, line_ending_counts::LineEndingCounts,
+            text_encoding::TextEncoding, text_format::TextFormat,
+        };
+        let input = b"id\n,x";
+        let format = FormatSummary::new(
+            TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180()),
+            LineEndingCounts::tally([LineEnding::Lf].into_iter()),
+        );
+        let mut document = Document::open(
+            String::from("t.csv"),
+            format,
+            Some(HeaderRows::single(0)),
+            vec![CellRow::new(&["id"]), CellRow::new(&["", "x"])],
+        );
+        let window = test_window();
+        document.apply(Intent::TrimExtraCells, window);
+        let output = document_output(&document, input);
+        assert_eq!(output, b"id\n\"\"");
+        assert_eq!(Records::new(&output, Dialect::rfc4180()).count(), 2);
+        document.apply(Intent::Undo, window);
+        assert_eq!(document_output(&document, input), input);
+    }
+
+    #[test]
+    fn trimming_to_one_empty_cell_after_cr_cannot_swallow_the_lf() {
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(1), ColumnId::Source(1), CellValue::Absent);
+        for (input, expected) in [
+            ("id\r,x\n", "id\r\"\"\n"),
+            ("id\r\"\",x\n", "id\r\"\"\n"),
+            ("id\r ,x\n", "id\r \n"),
+        ] {
+            assert_eq!(saved(input.as_bytes(), &edits), expected.as_bytes());
+        }
+        edits.set(RowId::Source(1), ColumnId::Source(0), text("v"));
+        assert_eq!(saved(b"id\r,x\n", &edits), b"id\rv\n");
     }
 
     /// 行の後ろの余計なセルを「セルが無い」にしたら、残すセルまでを原本のまま写し、終わり方を残す。ほかの行はそのまま。
