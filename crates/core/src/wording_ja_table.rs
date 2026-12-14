@@ -118,6 +118,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::OriginalRow => "元の行",
         TableDetailWord::OutOfView => "〈カーソルの行は見えている範囲の外〉",
         TableDetailWord::Missing => "〈この行にはこの列のセルが無い〉",
+        TableDetailWord::NoVisibleRows => "〈表示対象の行がありません〉",
         TableDetailWord::NoRows => "〈表に行が無い（見出しの行だけ）〉",
         TableDetailWord::EmptyCell => "〈空のセル〉",
         TableDetailWord::MoreLines => "〈あと {0} 行〉",

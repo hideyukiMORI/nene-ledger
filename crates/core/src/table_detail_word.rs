@@ -15,6 +15,8 @@ pub enum TableDetailWord {
     Missing,
     /// 表に行が無い。
     NoRows,
+    /// 表示条件に合う本文の行がない。
+    NoVisibleRows,
     /// 空のセル。
     EmptyCell,
     /// 下に続く折り返した行の数（{0}）。
@@ -35,13 +37,14 @@ pub enum TableDetailWord {
 
 impl TableDetailWord {
     /// 全部の語。
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::CloseHint,
         Self::EditingHint,
         Self::OriginalRow,
         Self::OutOfView,
         Self::Missing,
         Self::NoRows,
+        Self::NoVisibleRows,
         Self::EmptyCell,
         Self::MoreLines,
         Self::RowTooWide,

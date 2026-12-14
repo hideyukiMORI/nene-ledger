@@ -124,6 +124,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::OriginalRow => "Original row",
         TableDetailWord::OutOfView => "〈The cursor row is outside the visible range〉",
         TableDetailWord::Missing => "〈This row has no cell in this column〉",
+        TableDetailWord::NoVisibleRows => "〈No rows are visible〉",
         TableDetailWord::NoRows => "〈The table has no rows (only the header)〉",
         TableDetailWord::EmptyCell => "〈Empty cell〉",
         TableDetailWord::MoreLines => "〈More lines: {0}〉",

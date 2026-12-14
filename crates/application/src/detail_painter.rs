@@ -224,7 +224,8 @@ impl DetailPainter {
             DetailContent::Cut { .. }
             | DetailContent::OutOfView
             | DetailContent::Missing
-            | DetailContent::NoRows => None,
+            | DetailContent::NoRows
+            | DetailContent::NoVisibleRows => None,
         });
         let shown = match editing {
             Some((caret, value)) => {
@@ -432,6 +433,7 @@ fn body_lines(
     let value = match content {
         DetailContent::OutOfView => return note_only(TableDetailWord::OutOfView),
         DetailContent::Missing => return note_only(TableDetailWord::Missing),
+        DetailContent::NoVisibleRows => return note_only(TableDetailWord::NoVisibleRows),
         DetailContent::NoRows => return note_only(TableDetailWord::NoRows),
         DetailContent::Value("") | DetailContent::Cut { value: "", .. } => {
             return note_only(TableDetailWord::EmptyCell);
@@ -444,7 +446,8 @@ fn body_lines(
         DetailContent::Cut { .. }
         | DetailContent::OutOfView
         | DetailContent::Missing
-        | DetailContent::NoRows => None,
+        | DetailContent::NoRows
+        | DetailContent::NoVisibleRows => None,
     };
     let all = wrap(pretty.as_deref().unwrap_or(value), columns, usize::MAX);
     let total = all.lines().len();
@@ -712,7 +715,7 @@ fn aux_text(
         DetailContent::Cut { cut, .. } => format!("{position}　{}", cut.describe(language)),
         DetailContent::OutOfView | DetailContent::Missing => position,
         // 本体の行が無いので、行の番号は言わない（列の名前だけ・GitHub Issue #256）。
-        DetailContent::NoRows => match place.name() {
+        DetailContent::NoRows | DetailContent::NoVisibleRows => match place.name() {
             Some(_) => String::from(column),
             None => String::new(),
         },

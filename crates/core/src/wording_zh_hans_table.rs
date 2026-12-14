@@ -110,6 +110,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::OriginalRow => "原始行",
         TableDetailWord::OutOfView => "〈光标所在行在可见范围之外〉",
         TableDetailWord::Missing => "〈此行没有此列的单元格〉",
+        TableDetailWord::NoVisibleRows => "〈没有可见的行〉",
         TableDetailWord::NoRows => "〈表格中没有行（只有表头）〉",
         TableDetailWord::EmptyCell => "〈空单元格〉",
         TableDetailWord::MoreLines => "〈还有 {0} 行〉",
