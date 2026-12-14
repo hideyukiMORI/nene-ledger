@@ -795,6 +795,8 @@ impl Document {
         self.edits = CellEdits::empty();
         self.source_width = self.columns.len(self.logical_source_width());
         self.rows = RowOrder::whole();
+        self.formula
+            .saved(&self.columns, self.widths.columns().len());
         self.keep_saved_widths();
         self.columns = ColumnOrder::whole();
         self.baseline = (self.rows.runs().to_vec(), self.columns.runs().to_vec());
@@ -4962,7 +4964,7 @@ impl Document {
             .collect();
         let at = last.saturating_add(1);
         self.write_new_columns((at, 1), first_line, &written);
-        self.formula.note(self.column_id(at), &kept);
+        self.formula.note_created(self.column_id(at), &kept);
         self.notice = Some(Notice::Columns(ColumnsNotice::Formula(tally)));
         self.after_columns_changed(at, window)
     }
@@ -5036,12 +5038,14 @@ impl Document {
     /// 式で作った列の名前と式を、式のファイルの形にする（式を作った順・ADR 0046 の補足 3）。後の式が前の式の列を読めるよう、
     /// 表の列の順ではなく作った順に並べる。消した列と、取り消して無くなった列は入らない。見出しの無い列は `計算1` のような名前で書く。式の数も返す。式で作った列が無ければ、知らせて `None`。
     pub fn formula_sheet(&mut self) -> Option<(usize, String)> {
-        let width = self.widths.columns().len();
+        let positions = self
+            .formula
+            .positions(&self.columns, self.widths.columns().len());
         let entries: Vec<(String, String)> = self
             .formula
             .made()
             .filter_map(|(made, text)| {
-                let column = (0..width).find(|&column| self.column_id(column) == made)?;
+                let column = (*positions.get(&made)?)?;
                 Some((
                     self.column_name(column).unwrap_or_default(),
                     String::from(text),
@@ -5098,7 +5102,7 @@ impl Document {
         let at = self.widths.columns().len();
         self.write_new_columns((at, plans.len()), first_line, &written);
         for ((_, body, _), column) in plans.iter().zip(at..) {
-            self.formula.note(self.column_id(column), body);
+            self.formula.note_created(self.column_id(column), body);
         }
         let read = SheetNotice::Read(plans.len());
         self.notice = Some(Notice::Columns(ColumnsNotice::Sheet(read)));
@@ -5113,9 +5117,10 @@ impl Document {
             return Err(SheetNotice::Empty);
         }
         let mut headers = self.formula_headers();
-        let mut plans = Vec::new();
+        let mut names: BTreeSet<String> = headers.iter().cloned().collect();
+        let mut plans = Vec::with_capacity(entries.len());
         for (line, name, body) in entries {
-            if headers.contains(&name) {
+            if !names.insert(name.clone()) {
                 return Err(SheetNotice::Name(line));
             }
             let formula = Formula::parse(&body, &headers)
@@ -14807,6 +14812,56 @@ mod tests {
                     .all(|value| value.as_deref() == Some("4"))
             );
         }
+    }
+
+    #[test]
+    fn saving_keeps_formulas_on_their_columns_and_not_on_new_ones() {
+        let (mut document, rows) = sales();
+        document.formula_column(0, (&rows, &[]), "金額 = [単価]*[数量]");
+        let expected = document.formula_sheet().unwrap();
+        document.saved(document.edits().clone());
+        assert_eq!(
+            document.formula_stage(),
+            (FormulaPlace::Rewrite, Some(String::from("[単価]*[数量]")))
+        );
+        assert_eq!(document.formula_sheet(), Some(expected.clone()));
+        document.report(JobReport::Finished(IndexSummary::new(5, None)));
+        document.apply(Intent::InsertColumns(ColumnPlace::Right), normal());
+        assert_eq!(document.formula_stage(), (FormulaPlace::Right, None));
+        assert_eq!(document.formula_sheet(), Some(expected));
+    }
+
+    #[test]
+    fn saving_after_removing_a_formula_does_not_revive_it_on_another_column() {
+        let (mut document, rows) = sales();
+        document.formula_column(0, (&rows, &[]), "金額 = [単価]*[数量]");
+        document.apply(Intent::RemoveColumns, normal());
+        assert_eq!(document.formula_sheet(), None);
+        document.saved(document.edits().clone());
+        document.report(JobReport::Finished(IndexSummary::new(5, None)));
+        document.apply(Intent::InsertColumns(ColumnPlace::Right), normal());
+        assert_eq!(document.widths.columns().len(), 5);
+        assert_eq!(document.formula_sheet(), None);
+    }
+
+    #[test]
+    fn a_wide_formula_sheet_keeps_order_names_results_and_one_step_undo() {
+        use core::fmt::Write;
+
+        let (mut document, rows) = sales();
+        let mut sheet = String::from("# NeNe Ledger formulas 1\n");
+        for index in 0..1024_usize {
+            writeln!(sheet, "X{index} = {index}").unwrap();
+        }
+        document.formula_sheet_columns(0, (&rows, &[]), &sheet);
+        assert_eq!(document.formula_sheet(), Some((1024, sheet)));
+        assert_eq!(
+            written_in(&document, 1027, 2),
+            [Some("X1023"), Some("1023")]
+        );
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.formula_sheet(), None);
+        assert_eq!(document.widths.columns().len(), 4);
     }
 
     #[test]
