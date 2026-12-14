@@ -83,21 +83,39 @@ impl RowOrder {
     /// `index` 番目から `count` 行の区間（原本の区間は行の数を決めて返す）。原本を読む側が区間ごとに読む。
     /// 終わりまでの区間に落ちる分は、原本の終わりを確かめずに `count` 行まで返す（読む側で短くなる）。
     #[must_use]
-    pub fn slice(&self, index: u64, count: u64) -> Vec<OrderRun> {
-        let mut copy = self.clone();
-        let _head = copy.remove(0, index);
-        let end = copy.split(count);
-        copy.runs
-            .into_iter()
-            .take(end)
-            .map(|run| match run {
-                OrderRun::Source { first, count: None } => OrderRun::Source {
-                    first,
-                    count: Some(count),
+    pub fn slice(&self, mut index: u64, mut count: u64) -> Vec<OrderRun> {
+        let mut result = Vec::new();
+        for run in &self.runs {
+            if count == 0 {
+                break;
+            }
+            let open = matches!(run, OrderRun::Source { count: None, .. });
+            let length = run.len(0);
+            if !open && index >= length {
+                index = index.saturating_sub(length);
+                continue;
+            }
+            let take = if open {
+                count
+            } else {
+                count.min(length.saturating_sub(index))
+            };
+            result.push(match run {
+                OrderRun::Source { first, .. } => OrderRun::Source {
+                    first: first.saturating_add(index),
+                    count: Some(take),
                 },
-                other @ (OrderRun::Source { .. } | OrderRun::Added(_)) => other,
-            })
-            .collect()
+                OrderRun::Added(rows) => {
+                    // index と take はこの区間の実際の要素数の範囲内。
+                    let start = usize::try_from(index).unwrap_or(rows.len());
+                    let end = usize::try_from(index.saturating_add(take)).unwrap_or(rows.len());
+                    OrderRun::Added(rows.get(start..end).unwrap_or_default().to_vec())
+                }
+            });
+            index = 0;
+            count = count.saturating_sub(take);
+        }
+        result
     }
 
     /// `index` 番目の前に `count` 行を足し、足した行を返す。並びの終わりより後ろなら終わりに足す。
@@ -315,6 +333,33 @@ mod tests {
         assert_eq!(order.len(SOURCE), SOURCE - 1);
         let added = order.insert(SOURCE - 1, 1);
         assert_eq!(order.row_at(SOURCE - 1), added.first().copied());
+    }
+
+    #[test]
+    fn slices_match_row_lookup_across_moved_and_disjoint_runs() {
+        let mut order = RowOrder::whole();
+        order.insert(3, 13);
+        order.remove(7, 2);
+        let moved = order.remove(1, 6);
+        order.restore(11, moved);
+        order.insert(20, 4);
+        for start in 0..32_u64 {
+            for count in 0..35_u64 {
+                let runs = order.slice(start, count);
+                assert!(runs.iter().all(|run| !run.is_empty()));
+                let actual = runs
+                    .iter()
+                    .flat_map(|run| (0..run.len(0)).map(|offset| run.row_at(offset)));
+                assert!(actual.eq((start..start + count).map(|position| order.row_at(position))));
+            }
+        }
+        assert_eq!(
+            RowOrder::whole().slice(u64::MAX, 1),
+            [OrderRun::Source {
+                first: u64::MAX,
+                count: Some(1)
+            }]
+        );
     }
 
     #[test]
