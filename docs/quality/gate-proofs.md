@@ -3042,3 +3042,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・SAVE-01/02・KEEP-02・QLT-008/012/013。Linux の子プロセスだけに RLIMIT_FSIZE を設定し SIGXFSZ を無視して、実ファイルで EFBIG を返させた。予備試験は 1,048,580 バイトの CSV に対し上限 0、1,048,577 で終了値1と Write(FileTooLarge)、全文と同じ上限で終了値0。
 - `nice -n 15 cargo build --locked -j1 -p nene-ledger` 成功後、`nice -n 15 python3 tools/check-resave-write-failure.py` 成功。日本語 CRLF、終端改行なしの 1,048,586 バイトに対し上限 0、1 MiB の前後1バイトとちょうど、終端1バイト前の5件が同じ書き込み失敗。毎回原本の全バイト・inode・更新日時が一致。上限を全文と同じにすると同じパスで成功、inode が変わり全バイト一致。6件とも作業ファイル残存なし。git diff --cached --check 成功。
 - 空き容量枯渇、同期の失敗、Windows は対象外。製品・抑制・スキーマ変更なし。
+
+## 287. 列操作後の原本取得をバイト数でも区切る（2026-12-14・GitHub Issue #982）
+
+- M2・SAVE-01・KEEP-02・BIG-13/14・ADR 0024/0025/0036・QLT-008/012/013/014。通常保存の列再構築も書き出しと同じ RecordLookup::records_prefix と行数・バイト予算を使う。短い取得の直後から再開し、空か指定区間の終わりで止める。1行ずつ返す試験では削除した行を飛ばし、末尾編集と終端改行なしを維持。実ファイルの比較は benchmarks 第64節。
+- Linux `cargo test --locked -j1 -p nene-ledger-application --lib -- save_planning:: export_planning:: --test-threads=1` 56件成功。Clippy が文書表記、試験の整数型・文字列組立て・Result 内の assert と入れ子を指摘。途中の fmt::Write 取込漏れ（E0599）も直し、`cargo clippy --locked -j1 -p nene-ledger -p nene-ledger-application --tests --no-deps` 成功。試験修正後に同じ application の restructured_save_continues 1件、`cargo test --locked -j1 -p nene-ledger -- saving_long_rows_after_column_removal bounded_lookup_continues --test-threads=1` 2件成功。対象 rustfmt --check、git diff --check 成功。
+- `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh saving_long_rows_after_column_removal bounded_lookup_continues restructured_save_continues a_stopped_sink_stops_the_plan short_prefixes_are_not_eof random_column_changes moved_unterminated_row_before_source` Windows 7件成功。Windows メモリ未測定。抑制・スキーマ変更なし。

@@ -22,15 +22,9 @@ use crate::export_findings::ExportFindings;
 use crate::export_shape::ExportShape;
 use crate::located_record::LocatedRecord;
 use crate::record_columns::{RecordColumns, added_cells};
-use crate::record_lookup::RecordLookup;
+use crate::record_lookup::{CHUNK_BYTES, CHUNK_RECORDS, RecordLookup};
 use crate::save_plan_failure::SavePlanFailure;
 use crate::table_changes::TableChanges;
-
-/// 続いた原本の行をまとめて読む数。
-const CHUNK_RECORDS: usize = 4_096;
-
-/// 短行はまとめ、長行では最後の1行の超過だけに抑える。
-const CHUNK_BYTES: usize = 1024 * 1024;
 
 /// 書き出す 1 行の様子。`blank` は、触っていない原本の空の行か。`ended` は、行の終わり方があるか（原本の最後の行に
 /// 終わり方が無ければ `false`）。
