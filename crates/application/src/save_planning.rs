@@ -171,15 +171,17 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
             None => self.source_length,
         };
         let mut cursor = start;
-        for (row, cells) in edited {
+        // rows_checked は行の昇順。区間ごとに全編集を読み直さず、最初の候補から走査する。
+        let from = edited.partition_point(|(row, _)| *row < RowId::Source(first));
+        for (row, cells) in edited.iter().skip(from) {
             if self.plan.stopped() {
                 return Err(SavePlanFailure::Stopped);
             }
             let RowId::Source(number) = *row else {
-                continue;
+                break;
             };
-            if number < first || end_record.is_some_and(|end_record| number >= end_record) {
-                continue;
+            if end_record.is_some_and(|end_record| number >= end_record) {
+                break;
             }
             cursor = self.edited_row(number, cells, cursor)?;
             // 書き換えた行ごとに原本を引くので、書き先が止まったら（中止）ここでもやめる。
@@ -1607,6 +1609,63 @@ mod tests {
         );
         assert_eq!(stopped, Err(SavePlanFailure::Stopped));
         assert_eq!(lookup.lookups, 0);
+    }
+
+    /// 区間外の編集まで毎回走査していないことを、中止確認の回数で検査する。
+    #[test]
+    fn fragmented_source_only_visits_edits_in_each_run() {
+        struct Count {
+            plan: SavePlan,
+            calls: core::cell::Cell<usize>,
+        }
+        impl PlanSink for Count {
+            fn copy(&mut self, offset: u64, length: u64) {
+                self.plan.copy(offset, length);
+            }
+            fn text(&mut self, value: &str) {
+                self.plan.text(value);
+            }
+            fn stopped(&self) -> bool {
+                self.calls.set(self.calls.get() + 1);
+                false
+            }
+        }
+        let input = b"a\n".repeat(256);
+        let mut rows = RowOrder::whole();
+        let mut edits = CellEdits::empty();
+        for number in (0..256_u64).rev() {
+            let even = number % 2 == 0;
+            edits.set(
+                RowId::Source(number),
+                ColumnId::Source(0),
+                text(if even { "keep" } else { "gone" }),
+            );
+            if !even {
+                rows.remove(number, 1);
+            }
+        }
+        let mut sink = Count {
+            plan: SavePlan::empty(),
+            calls: core::cell::Cell::new(0),
+        };
+        let columns = ColumnOrder::whole();
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(1, LineEnding::Lf),
+        );
+        write_plan(
+            changes,
+            &mut InMemory {
+                input: &input,
+                lookups: 0,
+            },
+            (widen(input.len()), Dialect::rfc4180()),
+            &mut sink,
+        )
+        .unwrap();
+        assert_eq!(apply(&input, &sink.plan), b"keep\n".repeat(128));
+        assert!(sink.calls.get() < 128 * 16, "{}", sink.calls.get());
     }
 
     #[test]
