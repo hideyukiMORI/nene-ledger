@@ -450,6 +450,7 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
         NoticeSheetWord::Formula => {
             "No se puede leer la fórmula de la línea {0} del archivo de fórmulas: {1}"
         }
+        NoticeSheetWord::Cycle => "Referencia circular en la línea {0} del archivo de fórmulas",
         NoticeSheetWord::Read => {
             "Columnas añadidas desde el archivo de fórmulas: {0} (Ctrl+Z para deshacer)"
         }

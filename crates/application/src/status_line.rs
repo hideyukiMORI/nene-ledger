@@ -658,6 +658,7 @@ fn sheet_status(language: Language, notice: SheetNotice) -> String {
                 wording::text(language, Word::Palette(PaletteWord::Fault(fault))),
             ],
         ),
+        SheetNotice::Cycle(line) => sheet(NoticeSheetWord::Cycle, &[&format!("{line}")]),
         SheetNotice::Read(count) => sheet(NoticeSheetWord::Read, &[&format!("{count}")]),
         SheetNotice::Written(count) => sheet(NoticeSheetWord::Written, &[&format!("{count}")]),
         SheetNotice::Unwritable => sheet(NoticeSheetWord::Unwritable, &[]),

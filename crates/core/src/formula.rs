@@ -3,6 +3,7 @@
 //! 式は保存しない。評価の結果は文字列の値で、呼ぶ側が新しい列に書く（ADR 0022）。段の見本と書く値は、どちらも
 //! [`Formula::evaluate_with`] を通る。
 
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -28,6 +29,28 @@ impl Formula {
     pub fn parse(text: &str, headers: &[String]) -> Result<Self, FormulaError> {
         let tokens = FormulaScanner::scan(text)?;
         let (expr, _) = FormulaParser::parse(&tokens, headers, text.chars().count())?;
+        Ok(Self { expr })
+    }
+
+    /// 式ファイルの追加列も参照できるように読む。既存列と先行する追加列の解決を優先する。
+    /// `added` は追加列の名前と表での列番号、`before` は今回の式の列番号（ともに 0 始まり）。
+    ///
+    /// # Errors
+    ///
+    /// 読めなければ式の中の位置と理由。
+    pub fn parse_in_sheet(
+        text: &str,
+        headers: &[String],
+        added: &BTreeMap<String, usize>,
+        before: usize,
+    ) -> Result<Self, FormulaError> {
+        let tokens = FormulaScanner::scan(text)?;
+        let (expr, _) = FormulaParser::parse_with_columns(
+            &tokens,
+            headers,
+            text.chars().count(),
+            Some((added, before)),
+        )?;
         Ok(Self { expr })
     }
 
