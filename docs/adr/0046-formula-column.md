@@ -333,3 +333,7 @@
 - **active**（テスト・#889）: core の `numbered_references_become_names_when_the_name_decides_the_column`、アダプターの
   `formula_file` の 2 つ（書いて読み戻す・大きすぎる／UTF-8 でないファイルを断る）、app の `formula_files` の 2 つ
   （初めの名前・表のファイルそのものには書かない）。Windows の実画面の記録は gate-proofs 第 244 節。
+
+## 式ファイルの読み戻し上限（2026-12-14・GitHub Issue #1032）
+
+補足3の読み込み上限は UTF-8 の 1,048,576 バイト（1 MiB）。自分で読み戻せない大きさのファイルで既存の式を上書きしないよう、書き出しでも同じ判定を開く前に行う。上限を超えた場合は容量超過を知らせる。検証は gate-proofs 第312節。

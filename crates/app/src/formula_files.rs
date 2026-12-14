@@ -61,10 +61,12 @@ pub(crate) fn write(
 ) -> SheetNotice {
     if same_file(current, path) {
         SheetNotice::Source
-    } else if formula_file::write(path, text).is_ok() {
-        SheetNotice::Written(count)
     } else {
-        SheetNotice::Unwritable
+        match formula_file::write(path, text) {
+            Ok(()) => SheetNotice::Written(count),
+            Err(error) if error.kind() == std::io::ErrorKind::FileTooLarge => SheetNotice::TooLarge,
+            Err(_) => SheetNotice::Unwritable,
+        }
     }
 }
 
@@ -97,6 +99,30 @@ mod tests {
             "売上.2026.formulas.txt"
         );
         assert_eq!(file_name(None, Language::Japanese), "無題.formulas.txt");
+    }
+
+    #[test]
+    fn formula_output_over_the_read_limit_keeps_the_previous_file() {
+        let root = scratch("limit");
+        let sheet = root.join("table.formulas.txt");
+        let absent = root.join("new.formulas.txt");
+        let limit = usize::try_from(formula_file::LIMIT).unwrap();
+        let mut text = String::from("税込 = [単価]*1.1\n#");
+        text.push_str(&"a".repeat(limit - text.len()));
+        assert_eq!(write(None, &sheet, (1, &text)), SheetNotice::Written(1));
+        assert_eq!(read(&sheet).as_deref(), Some(text.as_str()));
+        text.push('b');
+        let result = write(None, &sheet, (1, &text));
+        assert_eq!(
+            std::fs::metadata(&sheet).unwrap().len(),
+            formula_file::LIMIT
+        );
+        assert_eq!(result, SheetNotice::TooLarge);
+        assert_eq!(write(None, &absent, (1, &text)), result);
+        assert!(!absent.exists());
+        text.pop();
+        assert_eq!(read(&sheet), Some(text));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

@@ -409,6 +409,7 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
         NoticeSheetWord::Read => "수식 파일에서 {0}개 열을 추가했습니다(Ctrl+Z 로 되돌리기)",
         NoticeSheetWord::Written => "수식 {0}개를 내보냈습니다",
         NoticeSheetWord::Unwritable => "수식 파일에 쓸 수 없습니다",
+        NoticeSheetWord::TooLarge => "수식 파일이 너무 커서 내보낼 수 없습니다",
         NoticeSheetWord::Unreadable => "수식 파일을 읽을 수 없습니다(UTF-8 텍스트, 1 MB 까지)",
         NoticeSheetWord::Source => "열려 있는 표의 파일에는 수식을 내보낼 수 없습니다",
     }

@@ -433,6 +433,7 @@ const fn sheet(word: NoticeSheetWord) -> &'static str {
         NoticeSheetWord::Read => "Columns added from the formula file: {0} (Ctrl+Z to undo)",
         NoticeSheetWord::Written => "Formulas exported: {0}",
         NoticeSheetWord::Unwritable => "Could not write the formula file",
+        NoticeSheetWord::TooLarge => "The formula file is too large to export",
         NoticeSheetWord::Unreadable => "Could not read the formula file (UTF-8 text, up to 1 MB)",
         NoticeSheetWord::Source => "Formulas cannot be exported to the open table's file",
     }
