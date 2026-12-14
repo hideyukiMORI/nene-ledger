@@ -173,6 +173,12 @@ where
             if check() {
                 return Err(SavePlanFailure::Stopped);
             }
+            let position = match changes.export_view() {
+                Some(view) => view
+                    .original(position)
+                    .ok_or(SavePlanFailure::Missing(position))?,
+                None => position,
+            };
             for (column, cell) in cells.iter().enumerate() {
                 if check() {
                     return Err(SavePlanFailure::Stopped);
@@ -278,13 +284,10 @@ where
         position: 0,
         chunk_records,
     };
-    for run in changes.order().runs() {
-        match run {
-            OrderRun::Source { first, count } => exporter.source_run(*first, *count)?,
-            OrderRun::Added(rows) => exporter.added_rows(rows)?,
-        }
+    if let Some(view) = changes.export_view() {
+        return exporter.visible(changes.order(), view);
     }
-    Ok(())
+    exporter.runs(changes.order().runs())
 }
 
 /// 行を辿る途中の状態。`position` は、次に渡す行の位置。
@@ -312,6 +315,51 @@ where
         RowTraits,
     ) -> Result<(), SavePlanFailure<L::Failure>>,
 {
+    fn runs(&mut self, runs: &[OrderRun]) -> Result<(), SavePlanFailure<L::Failure>> {
+        for run in runs {
+            match run {
+                OrderRun::Source { first, count } => self.source_run(*first, *count)?,
+                OrderRun::Added(rows) => self.added_rows(rows)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// 保存順で続いている間だけまとめて読む。作業域は全表示行数によらない。
+    fn visible(
+        &mut self,
+        order: &nene_ledger_core::row_order::RowOrder,
+        view: &crate::export_view::ExportView,
+    ) -> Result<(), SavePlanFailure<L::Failure>> {
+        let end = view.lines();
+        let chunk = u64::try_from(self.chunk_records).unwrap_or(u64::MAX);
+        while self.position < end {
+            if (self.stopped)(self.context) {
+                return Err(SavePlanFailure::Stopped);
+            }
+            let first = view
+                .original(self.position)
+                .ok_or(SavePlanFailure::Missing(self.position))?;
+            let mut count = 1_u64;
+            while count < chunk
+                && self.position.saturating_add(count) < end
+                && view.original(self.position.saturating_add(count)) == first.checked_add(count)
+            {
+                count = count.saturating_add(1);
+            }
+            let expected = self.position.saturating_add(count);
+            if order.is_whole() {
+                self.source_run(first, Some(count))?;
+            } else {
+                self.runs(&order.slice(first, count))?;
+            }
+            if self.position != expected {
+                return Err(SavePlanFailure::Missing(first));
+            }
+        }
+        Ok(())
+    }
+
     /// 原本のレコード `first` から `count` 行（`None` は終わりまで）。
     fn source_run(
         &mut self,
@@ -967,6 +1015,112 @@ mod tests {
     }
 
     /// 書けないセルを、書き出す表の所で数える（消した行の値は数えない・書き換えた値を見る）。
+    fn projection(
+        positions: Vec<u64>,
+        header: Option<nene_ledger_core::header_rows::HeaderRows>,
+    ) -> crate::export_view::ExportView {
+        let rows = crate::query_results::QueryResults::new(String::new(), positions, 0, None);
+        crate::export_view::ExportView::new(&rows, header)
+    }
+
+    fn projected_text(changes: TableChanges<'_>, input: &str) -> String {
+        let source = dialect(b',');
+        let mut lookup = InMemory {
+            input: input.as_bytes(),
+            dialect: source,
+        };
+        let mut out = Collected(String::new());
+        write_export(
+            changes,
+            (&mut lookup, source, decode),
+            shape(b',', QuotePolicy::AsNeeded, LineEnding::Lf),
+            &mut out,
+        )
+        .unwrap();
+        out.0
+    }
+
+    #[test]
+    fn projected_export_uses_the_fixed_header_and_the_order_of_visible_rows() {
+        use nene_ledger_core::header_rows::HeaderRows;
+        let input = "note,x\nid,name\nunit,y\n1,😀\n2,\"a\nb\"\n3,end\n";
+        let mut edits = CellEdits::empty();
+        edits.set(
+            RowId::Source(5),
+            ColumnId::Source(1),
+            CellValue::Text(String::from("edit,😀")),
+        );
+        let order = RowOrder::whole();
+        let cols = ColumnOrder::whole();
+        let changes = TableChanges::new(
+            (&order, &cols),
+            &edits,
+            AddedRowShape::new(2, LineEnding::Lf),
+        );
+        let view = projection(alloc::vec![5, 4, 0], HeaderRows::new(1, 2));
+        let shown = changes.with_export_view(Some(&view));
+        assert_eq!(
+            projected_text(shown, input),
+            "id,name\nunit,y\n3,\"edit,😀\"\n2,\"a\nb\"\nnote,x\n"
+        );
+        let source = dialect(b',');
+        let mut lookup = InMemory {
+            input: input.as_bytes(),
+            dialect: source,
+        };
+        let emoji = |text: &str| text.contains('😀').then_some('😀');
+        let found = count_cells(
+            shown,
+            (&mut lookup, source, decode),
+            (emoji, |_| None, || false),
+        )
+        .unwrap();
+        assert_eq!((found.count(), found.first()), (1, Some((5, 1))));
+        let stopped = count_cells(
+            shown,
+            (&mut lookup, source, decode),
+            (emoji, |_| None, || true),
+        );
+        assert!(matches!(stopped, Err(SavePlanFailure::Stopped)));
+        let none = projection(Vec::new(), HeaderRows::new(1, 2));
+        assert_eq!(
+            projected_text(changes.with_export_view(Some(&none)), input),
+            "id,name\nunit,y\n"
+        );
+        assert_eq!(
+            projected_text(
+                changes.with_export_view(Some(&projection(Vec::new(), None))),
+                input
+            ),
+            ""
+        );
+    }
+
+    #[test]
+    fn projected_export_resolves_added_rows_by_identity_and_preserves_normal_output() {
+        let input = "1,A\n2,B\n3,C\n";
+        let mut order = RowOrder::whole();
+        let added = order.insert(1, 1);
+        let mut edits = CellEdits::empty();
+        edits.set(
+            added[0],
+            ColumnId::Source(0),
+            CellValue::Text(String::from("new")),
+        );
+        let cols = ColumnOrder::whole();
+        let changes = TableChanges::new(
+            (&order, &cols),
+            &edits,
+            AddedRowShape::new(2, LineEnding::Lf),
+        );
+        let view = projection(alloc::vec![3, 1, 2], None);
+        assert_eq!(
+            projected_text(changes.with_export_view(Some(&view)), input),
+            "3,C\nnew,\n2,B\n"
+        );
+        assert_eq!(projected_text(changes, input), "1,A\nnew,\n2,B\n3,C\n");
+    }
+
     #[test]
     fn unwritable_cells_are_counted_where_they_will_be_written() {
         let input = "id,name\n1,😀\n2,y\n3,z😀\n";

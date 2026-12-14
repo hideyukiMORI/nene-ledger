@@ -13,6 +13,7 @@ pub struct TableChanges<'changes> {
     columns: &'changes ColumnOrder,
     edits: &'changes CellEdits,
     shape: AddedRowShape,
+    export_view: Option<&'changes crate::export_view::ExportView>,
 }
 
 impl<'changes> TableChanges<'changes> {
@@ -29,7 +30,24 @@ impl<'changes> TableChanges<'changes> {
             columns,
             edits,
             shape,
+            export_view: None,
         }
+    }
+
+    /// 表示順の別ファイル書き出し・同じ対象の文字コード検査だけに使う。
+    #[must_use]
+    pub fn with_export_view(
+        mut self,
+        view: Option<&'changes crate::export_view::ExportView>,
+    ) -> Self {
+        self.export_view = view;
+        self
+    }
+
+    /// 書き出し用の表示順。通常保存と全行の書き出しは None。
+    #[must_use]
+    pub const fn export_view(&self) -> Option<&'changes crate::export_view::ExportView> {
+        self.export_view
     }
 
     /// 列の並び。

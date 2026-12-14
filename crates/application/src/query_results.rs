@@ -9,7 +9,7 @@ use nene_ledger_core::header_rows::HeaderRows;
 pub struct QueryResults {
     distinct: Option<crate::column_values::ColumnValues>,
     input: String,
-    positions: Vec<u64>,
+    positions: alloc::sync::Arc<Vec<u64>>,
     /// 並べ替えも絞り込みも無いときは位置の配列を作らず表の長さだけを持つ。
     natural: Option<u64>,
     /// 保存順で指定した非表示と、照合結果の上で除く位置。
@@ -28,7 +28,7 @@ impl QueryResults {
         Self {
             distinct,
             input,
-            positions,
+            positions: alloc::sync::Arc::new(positions),
             natural: None,
             hidden: HiddenRows::empty(),
             skipped: HiddenRows::empty(),
@@ -197,6 +197,15 @@ impl QueryResults {
         let first = usize::try_from(*rows.start()).ok()?;
         let last = usize::try_from(*rows.end()).ok()?;
         crate::projected_rows::ProjectedRows::new(self.positions.get(first..=last)?)
+    }
+
+    /// 画面の固定見出しと本文を保存順の位置へ戻す。表示順書き出しでも同じ対応を使う。
+    pub(crate) fn original_line(&self, line: u64, header: Option<HeaderRows>) -> Option<u64> {
+        let fixed = header.and_then(|h| h.at(0));
+        if fixed.is_some_and(|h| h.contains(line)) {
+            return header?.first().checked_add(line);
+        }
+        self.original(crate::body_mapping::body_of(line, fixed))
     }
 
     pub(crate) fn original(&self, body: u64) -> Option<u64> {
