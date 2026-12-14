@@ -64,7 +64,24 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
     (source_length, dialect): (u64, Dialect),
     sink: &mut S,
 ) -> Result<(), SavePlanFailure<L::Failure>> {
-    let edited = match changes.edits().rows_checked(&|| sink.stopped()) {
+    // 追加行は added_rows が列順に直接読む。削除した列の差分は Undo 用にだけ残す。
+    let whole = changes.columns().is_whole();
+    let mut kept = BTreeMap::new();
+    let keep = |row, column| {
+        if matches!(row, RowId::Added(_)) {
+            return false;
+        }
+        if whole {
+            return matches!(column, ColumnId::Source(_));
+        }
+        *kept
+            .entry(column)
+            .or_insert_with(|| changes.columns().position_of(column).is_some())
+    };
+    let edited = match changes
+        .edits()
+        .rows_matching_checked(keep, &|| sink.stopped())
+    {
         core::ops::ControlFlow::Continue(rows) => rows,
         core::ops::ControlFlow::Break(()) => return Err(SavePlanFailure::Stopped),
     };
@@ -1129,6 +1146,56 @@ mod tests {
         assert_eq!(
             saved_with(input, (&order, &edits, shape())),
             b"a,b\r\n\"x,y\",\r\n,z\r\n\"c\",d\r\n"
+        );
+    }
+
+    #[test]
+    fn removed_added_column_edits_do_not_block_saving_the_remaining_cells() {
+        let input = b"id,name\n01,A\n02,B";
+        let mut columns = ColumnOrder::whole();
+        let added = columns.insert(1, 1)[0];
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(1), added, text("hidden"));
+        edits.set(RowId::Source(2), ColumnId::Source(1), text("new"));
+        let removed = columns.remove(1, 1);
+        let rows = RowOrder::whole();
+        let save = |order: &ColumnOrder| {
+            let plan = plan_with_columns(input, (&rows, order), (&edits, shape())).unwrap();
+            apply(input, &plan)
+        };
+        assert_eq!(save(&columns), b"id,name\n01,A\n02,new");
+        columns.restore(1, removed);
+        assert_eq!(save(&columns), b"id,,name\n01,hidden,A\n02,,new");
+    }
+
+    #[test]
+    fn removed_source_column_edits_do_not_require_quoting() {
+        use nene_ledger_core::{delimiter::Delimiter, quoting::Quoting};
+        let input = b"1,x\n2,y";
+        let dialect = Dialect::new(Delimiter::COMMA, Quoting::Plain, b'"').unwrap();
+        let mut columns = ColumnOrder::whole();
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(0), ColumnId::Source(1), text("a,b"));
+        let rows = RowOrder::whole();
+        let save = |order: &ColumnOrder| {
+            let changes = TableChanges::new(
+                (&rows, order),
+                &edits,
+                AddedRowShape::new(order.len(2), LineEnding::Lf),
+            );
+            save_plan(
+                changes,
+                &mut InMemory { input, lookups: 0 },
+                widen(input.len()),
+                dialect,
+            )
+        };
+        let removed = columns.remove(1, 1);
+        assert_eq!(apply(input, &save(&columns).unwrap()), b"1\n2");
+        columns.restore(1, removed);
+        assert_eq!(
+            save(&columns),
+            Err(SavePlanFailure::Unwritable { row: 0, column: 1 })
         );
     }
 

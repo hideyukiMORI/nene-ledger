@@ -3013,3 +3013,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - EDIT-03・BIG-13/14・KEEP-02・ADR 0024・QLT-008/012/013/014。RowOrder の初期区間を定数にして、同じ定数1個の配列と区間列を比較する。追加した番号の発行履歴は比較しない。最初の行を消した状態、復元、挿入、削除、再挿入で順と番号を確認。単独の測定は benchmarks 第60節。
 - `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application --lib -- row_order:: column_order:: without_edits_the_whole random_row_insertions random_column_changes wide_added_row --test-threads=1`、同じフィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` は Linux・Windows とも core 7件と application 6件成功。core の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。画面未実施。抑制・スキーマ変更なし。
+
+## 282. 消した列の編集を通常保存の計画から除く（2026-12-14・GitHub Issue #972）
+
+- M2・SAVE-01/04・KEEP-03・UNDO-01・ADR 0024/0027・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-application --lib -- removed_added_column_edits removed_source_column_edits --test-threads=1` は2件失敗。追加した後で消した列が Unsupported、引用のない方言で消した原本列が Unwritable。行別の一覧に残す原本行・列を絞り、列操作後は同じ列の位置の有無を再利用する。追加行は従来どおり直接読む。
+- core・application の cell_edits:: save_planning:: table_changes:: 42件成功後、Clippy の impl Trait 引数の指摘を受けて型引数に変更し、列の判定の再利用と中止の検査を追加。`cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_edits:: save_planning:: table_changes:: saving_after_deleting_an_edited --test-threads=1` 43件成功。削除列の絵文字が Shift_JIS の事前検査を止めない。実ファイルは UTF-8 で別セルだけを変更し、引用と CRLF を保持。列を戻せば値と引用不能の検査も戻る。
+- Clippy で試験の変数名の重複を指摘され、修正中に補助関数名も変えて E0425。呼び出しを戻して該当2件成功。3 crate の cargo clippy --tests --no-deps（修正後は application）、対象 rustfmt --check、git diff --check 成功。`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh removed_added_column_edits removed_source_column_edits saving_after_deleting_an_edited row_collection_can_stop random_column_changes a_removed_row_with_an_unrepresentable` Windows 6件成功。列の判定の記憶は編集した異なる列数に比例。画面未実施。抑制・スキーマ変更なし。

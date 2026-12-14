@@ -128,10 +128,22 @@ impl CellEdits {
         &self,
         stopped: &dyn Fn() -> bool,
     ) -> core::ops::ControlFlow<(), EditedRows<'_>> {
+        self.rows_matching_checked(|_, _| true, stopped)
+    }
+
+    /// 対象のセルだけを行別に借りる。対象外の差分が続く間にも中止を確認する。
+    pub fn rows_matching_checked<F: FnMut(RowId, ColumnId) -> bool>(
+        &self,
+        mut keep: F,
+        stopped: &dyn Fn() -> bool,
+    ) -> core::ops::ControlFlow<(), EditedRows<'_>> {
         let mut rows: Vec<(RowId, Vec<(ColumnId, &CellValue)>)> = Vec::new();
         for (index, (row, column, value)) in self.cells().enumerate() {
             if index % 1024 == 0 && stopped() {
                 return core::ops::ControlFlow::Break(());
+            }
+            if !keep(row, column) {
+                continue;
             }
             match rows.last_mut() {
                 Some((last, cells)) if *last == row => cells.push((column, value)),
@@ -167,6 +179,12 @@ mod tests {
         };
         assert_eq!(
             edits.rows_checked(&stopped),
+            core::ops::ControlFlow::Break(())
+        );
+        assert_eq!(calls.get(), 2);
+        calls.set(0);
+        assert_eq!(
+            edits.rows_matching_checked(|_, _| false, &stopped),
             core::ops::ControlFlow::Break(())
         );
         assert_eq!(calls.get(), 2);
