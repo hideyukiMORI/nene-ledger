@@ -24,6 +24,12 @@ impl FormulaOutcome {
         self.value.as_deref().ok()
     }
 
+    /// 書く値を複製せずに取り出す。空にする行は `None`。
+    #[must_use]
+    pub fn into_text(self) -> Option<String> {
+        self.value.ok()
+    }
+
     /// 空にする理由。値を書く行は `None`。
     #[must_use]
     pub fn blank(&self) -> Option<FormulaBlank> {

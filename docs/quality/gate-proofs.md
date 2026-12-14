@@ -2996,3 +2996,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - XFRM-17・FR-031・ADR 0046・QLT-008/012/013。変更前 `cargo test --locked -j1 -p nene-ledger-core --lib -- long_header_references expanding_numbers --test-threads=1` は2件失敗。読めた式が名前化で TooLong。候補は括弧込みの長さを確認し、式を覚えるときは後続部分の字数を確保して入る参照だけを名前に直す。極端に長い見出しは候補文字列を複製しない。
 - 同コマンドの対象を formula_sheet:: formula_complete:: にして14件成功。998字・999字・8,000字の見出し、閉じ括弧の二重化、同じ参照の反復と複数列、1,000字ちょうどと超過を確認。#961 と組み合わせ、手入力の改行入り見出しの番号化でのみ上限を超える場合は、空白を含む別の見出しへ変えず TooLong になるようにし、formula_sheet:: 10件成功。core の cargo clippy --tests --no-deps、対象 rustfmt --check、git diff --check 成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh long_header_references expanding_numbers a_full_formula multiline_header formulas_are_written_out numbered_candidates` Windows 7件成功。番号は列順に依存。画面未実施。抑制・スキーマ変更なし。
+
+## 279. 式のファイルの行ごとの評価（2026-12-14・GitHub Issue #965）
+
+- XFRM-17・ADR 0046・QLT-008/012/013/014。sheet_cells で結果の置き場を先に確定し、1本評価するたびに参照を1つ足す。FormulaOutcome::into_text で評価結果を移す。単独の式も集計の後に同じ取り出し方にした。計測の全試行は benchmarks 第58節。
+- `cargo test --locked -j1 -p nene-ledger-application --lib -- chain_of_sheet_formulas a_formula_writes_one formulas_count_percent a_formula_column_can_be_rewritten rewrites_of_a_formula multiline_header formulas_are_written_out an_unreadable_formula_file --test-threads=1` は8件成功。同じフィルターを `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` に渡し Windows 9件成功。式同士の参照、途中が空の列、単独の式、書き直し、Undo、読めない式を確認。
+- core・application の cargo clippy --tests --no-deps で追加試験の整数の型と format! の連結を指摘され、試験を修正後 application 成功。対象 rustfmt --check、git diff --check 成功。式の結果そのものの記憶は必要。画面未実施。抑制・スキーマ変更なし。
