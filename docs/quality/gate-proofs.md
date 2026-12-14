@@ -3380,3 +3380,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 行が原本順のまま、並べ替え・絞り込みがないときに限って、検索開始時の非表示区間と見出し・対象範囲を保持。画面と同じ QueryResults::visible_line で引く。構造変更や行クエリ時は従来の行IDの位置表。
 - cargo test --locked -p nene-ledger-application -p nene-ledger -- row_visibility hidden_find projected_lookup projected_added_rows_find projected_problem_pass row_query_search row_query_problem で9＋5件成功。前書きと2段見出しを含む小表の全区間を表示列挙と照合。全件非表示と部分復帰、検索開始後の復帰、実ジョブの前後検索・折り返し・再表示、問題箇所への移動も確認。
 - 対象2パッケージの cargo clippy --locked --all-targets --no-deps で照合試験の入れ子が深く、関数分割だけでは足りず範囲の列挙も平坦化。再検査と変更した hidden_find_matches、変更Rustの rustfmt --edition 2024 --check --config skip_children=true、git diff --check 成功。準備時間と最大RSSの比較は benchmarks 第76節。
+
+## 341. 値の選択を文字列集合で照合する（GitHub #1103・#1073 / FILT-01 / ADR 0040）
+
+- 既存の text in の復号結果を列条件に渡し、選択項目ごとの Equal の OR を置換。空文字・0・00・a・A・末尾空白つきの a の64部分集合×欠落と未登録値を含む8入力について従来結果と比較。別の列との AND でも空欄・欠落・001・1 を確認。
+- cargo test --locked -p nene-ledger-application -p nene-ledger-core -- row_query column_values filter_condition::tests filter::tests column_menu は15＋11件成功。初回 clippy の試験内の入れ子をフィルターで削減し、残った未使用変数も修正。row_query_value_set_matches_the_previous 再実行、同2パッケージの cargo clippy --locked --all-targets --no-deps、変更Rustの rustfmt --edition 2024 --check --config skip_children=true、git diff --check 成功。部分計測は benchmarks 第77節。

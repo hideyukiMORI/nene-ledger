@@ -1679,3 +1679,13 @@ Linux debug、変更前 7a3d026 に limited_formula_preview_counts_all_rows_afte
 | #1101 | 11.5 / 13.0 / 19.7 µs | 5624 / 5752 / 5624 |
 
 再現条件。application の document の試験に一時的な計測を置いた。editable() で見出しなしの表に JobReport::Finished(IndexSummary::new(4_000_000, None)) を渡し、change_row_visibility(":hide 2")。標準の FindQuery("z") を作成後に Instant で black_box(doc.find_scope(query)) を1回計測。原本の0始まりの1が対象外、3999999は3999998に対応することを検査。cargo test --locked --release -p nene-ledger-application --no-run でビルドし、/usr/bin/time -f %M で試験実行ファイルをこの1件に限定して起動。初回は no_std の試験で時計を参照できず、試験内でのみ std を明示した。計測コードは外し、対応関係を hidden_find_snapshot_keeps_its_original_range_after_reveal に残した。
+
+## 77. 文字列一覧を選択した絞り込みの照合（2026-12-15・GitHub #1103）
+
+同じ10万件の合成列で Filter::matches だけを比較。0始まりの行番号を512で割った余りを5桁ゼロ埋めした文字列にした。選択値は00000から連続した指定種類。cargo build --release --locked -p nene-ledger-core のライブラリを rustc --edition 2024 -O の計測用実行ファイルにリンクし、旧 Filter::Any（Text の Equal の列）、新 TextIn（BTreeSet）の順に各3回。フィルターを black_box に渡して一致数を数えた。列準備、条件の組み立て、読み取り、表示は計測外。
+
+| 選択種類 | 一致行数（両方） | 旧 ms | 新 ms |
+| ---: | ---: | --- | --- |
+| 1 | 196 | 2.307 / 2.554 / 2.907 | 1.634 / 1.636 / 2.128 |
+| 32 | 6272 | 53.552 / 42.225 / 43.853 | 3.618 / 3.425 / 3.461 |
+| 256 | 50080 | 295.974 / 300.902 / 281.831 | 6.060 / 6.082 / 6.206 |

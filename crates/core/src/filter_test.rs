@@ -12,6 +12,8 @@ use crate::find_query::FindQuery;
 pub enum FilterTest {
     /// 比較の方法で読んだ値が、相手の値と等しい（数なら `1.10` と `1.1` は等しい）。
     Equal(String),
+    /// 値の一覧で選んだ文字列のどれかに完全一致する。比較の方法は見ず、セルの欠落は除く。
+    TextIn(alloc::collections::BTreeSet<String>),
     /// 比較の方法で読んだ値が、相手の値以上。
     AtLeast(String),
     /// 比較の方法で読んだ値が、相手の値以下。

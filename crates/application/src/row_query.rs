@@ -72,12 +72,7 @@ fn column_filter(column: ColumnId, comparison: Comparison, arg: &str) -> Option<
     };
     if comparison == Comparison::Text && (arg == "in" || arg.starts_with("in ")) {
         let values = crate::column_values::decode(arg.strip_prefix("in")?)?;
-        return Some(Filter::Any(
-            values
-                .into_iter()
-                .map(|v| wrap(FilterTest::Equal(v)))
-                .collect(),
-        ));
+        return Some(wrap(FilterTest::TextIn(values)));
     }
     Some(wrap(condition(arg)?))
 }
@@ -216,6 +211,67 @@ mod tests {
             assert!(query.push(line, &values));
         }
         query.rows.iter().map(|entry| entry.position).collect()
+    }
+
+    #[test]
+    fn row_query_value_set_matches_any_equal_text_and_other_columns() {
+        let rows: &[&[Option<&str>]] = &[
+            &[None, Some("a")],
+            &[Some(""), Some("a")],
+            &[Some("001"), Some("a")],
+            &[Some("1"), Some("a")],
+            &[Some("001"), Some("b")],
+        ];
+        assert!(records(":filter 1 text in", rows).is_empty());
+        assert_eq!(
+            records(":filter 1 text in + +303031; filter 2 text = a", rows),
+            vec![1, 2]
+        );
+    }
+
+    #[test]
+    fn row_query_value_set_matches_the_previous_or_for_all_subsets() {
+        use core::fmt::Write;
+        let options = [
+            ("", "+"),
+            ("0", "+30"),
+            ("00", "+3030"),
+            ("a", "+61"),
+            ("A", "+41"),
+            ("a ", "+6120"),
+        ];
+        for mask in 0_u32..64 {
+            let mut input = String::from(":filter 1 text in");
+            let mut expected = Vec::new();
+            for (_, (text, encoded)) in options
+                .iter()
+                .enumerate()
+                .filter(|(bit, _)| mask & (1_u32 << bit) != 0)
+            {
+                write!(input, " {encoded}").unwrap();
+                expected.push(
+                    column_filter(
+                        ColumnId::Source(0),
+                        Comparison::Text,
+                        &alloc::format!("= {text}"),
+                    )
+                    .unwrap(),
+                );
+            }
+            let query = RowQuery::parse(&input, 1).unwrap();
+            let reference = Filter::Any(expected);
+            for cell in options
+                .iter()
+                .map(|(text, _)| Some(*text))
+                .chain([None, Some("x")])
+            {
+                assert_eq!(
+                    query.filter.matches(&|_| cell),
+                    reference.matches(&|_| cell),
+                    "{input} {cell:?}"
+                );
+            }
+        }
     }
 
     #[test]
