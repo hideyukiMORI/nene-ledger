@@ -3125,3 +3125,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・SAVE-02・BIG-14・QLT-008/012/013。32行に列を挿入。最初のコピーで止める試験は前書き0バイトで停止して修正前にも通った。最初の長さが正のコピーで停止させると、後続行先頭のコピー要求は31回。restructured_record の冒頭で停止を確認するようにして0回。空の取得では直ちにループを抜け、最後の行の後は既存の次回取得前または区間終了時の確認を使う。処理中の1行を分割する変更はない。
 - `cargo test --locked -j1 -p nene-ledger-application --lib save_planning:: -- --test-threads=1` Linux 41件成功。Clippy の入れ子の指摘を受け、判定を行の処理へ移し、試験の集計に usize::from を使用。再度41件成功。対象 rustfmt --check、cargo clippy --locked -j1 -p nene-ledger-application --tests --no-deps、git diff --check 成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh restructured_save_stops restructured_reversed_rows random_column_changes_rebuild columns_added_and_removed_rebuild a_stop_during_a_large_edited_cell saving_long_rows_after_column_removal` Windows 6件成功。後続行の計測は模擬書き先で、経過時間ではない。抑制・スキーマ変更なし。
+
+## 301. 書き出し先頭の U+FEFF を値として残す（2026-12-14・GitHub Issue #1010）
+
+- M2・SAVE-03・KEEP-01/04・ADR 0036・QLT-008/012/013。空行と単独空セルは既に written_row が区別し、画面の書き出しは Doubled を使う。一方、実際の BOM に続けて引用内に U+FEFF を持つ原本から UTF-8（BOM なし、必要時引用）に書き出すと、再読時に Utf8WithBom と判定された。exported_row_at に出力順を渡し、先頭の値が U+FEFF で始まる場合のみ従来の引用処理を指定。単独行の API は位置0として扱う。
+- `cargo test --locked -j1 -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_export:: export_planning:: exporting:: --test-threads=1` Linux 28件、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh row_export:: export_planning:: exporting::` Windows 28件成功。exporting_leading_feff_keeps_cell_data_distinct_from_the_bom は原本不変、BOM 有無の再判定と全出力バイト（2行目の両セルも U+FEFF 開始）を照合。3パッケージの cargo clippy --locked -j1 --tests --no-deps、対象 rustfmt --check、git diff --check 成功。通常保存は別経路。抑制・スキーマ変更なし。

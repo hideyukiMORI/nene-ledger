@@ -420,6 +420,24 @@ mod tests {
     }
 
     #[test]
+    fn exporting_leading_feff_keeps_cell_data_distinct_from_the_bom() {
+        let original = "\u{feff}\"\u{feff}番号\",名前\n\u{feff}1,\u{feff}東京\n";
+        let path = fixture("leading-feff", original.as_bytes());
+        for (name, encoding, prefix) in [
+            ("plain.csv", TextEncoding::Utf8, ""),
+            ("bom.csv", TextEncoding::Utf8WithBom, "\u{feff}"),
+        ] {
+            let target = path.with_file_name(name);
+            let format = (encoding, shape(b',', QuotePolicy::AsNeeded, LineEnding::Lf));
+            exported(&path, &CellEdits::empty(), &target, format).unwrap();
+            assert_eq!(reader_of(&target).format().encoding(), encoding);
+            let expected = format!("{prefix}\"\u{feff}番号\",名前\n\u{feff}1,\u{feff}東京\n");
+            assert_eq!(std::fs::read(&target).unwrap(), expected.as_bytes());
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), original.as_bytes());
+    }
+
+    #[test]
     fn exporting_after_appending_to_an_unterminated_csv_preserves_both_rows() {
         let original = b"id,name,memo\r\n001,\"A\"\"B\",";
         let path = fixture("appended", original);
