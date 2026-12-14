@@ -54,7 +54,13 @@ impl FindScope {
 
     /// 照らす行を、行の並びの区間 `rows` に限る（`None` なら全部・GitHub Issue #513）。
     #[must_use]
-    pub fn rows(self, rows: Option<Vec<OrderRun>>) -> Self {
+    pub fn rows(self, mut rows: Option<Vec<OrderRun>>) -> Self {
+        // この写しは所属の判定専用。表示の順は呼び出し側の行の並びで決まる。
+        for run in rows.iter_mut().flatten() {
+            if let OrderRun::Added(ids) = run {
+                ids.sort_unstable();
+            }
+        }
         Self { rows, ..self }
     }
 
@@ -87,7 +93,7 @@ impl FindScope {
             (OrderRun::Source { first, count }, RowId::Source(record)) => {
                 record >= *first && count.is_none_or(|count| record.saturating_sub(*first) < count)
             }
-            (OrderRun::Added(added), RowId::Added(id)) => added.contains(&id),
+            (OrderRun::Added(added), RowId::Added(id)) => added.binary_search(&id).is_ok(),
             (OrderRun::Source { .. }, RowId::Added(_)) | (OrderRun::Added(_), RowId::Source(_)) => {
                 false
             }
@@ -216,8 +222,11 @@ impl FindScope {
         if stopped() {
             return ControlFlow::Break(());
         }
+        if !self.covers_row(row) {
+            return ControlFlow::Continue(None);
+        }
         if self.blank_rows {
-            if !self.covers_row(row) || !columns.into_iter().any(|index| index == 0) {
+            if !columns.into_iter().any(|index| index == 0) {
                 return ControlFlow::Continue(None);
             }
             return self.blank_hit(row, &source, stopped);
@@ -322,7 +331,7 @@ impl FindScope {
         if stopped() {
             return ControlFlow::Break(());
         }
-        if self.problem.is_some() || !self.covers(display) || !self.covers_row(row) {
+        if self.problem.is_some() || !self.covers(display) {
             return ControlFlow::Continue(false);
         }
         let Some(&column) = self.columns.get(display) else {
@@ -457,6 +466,40 @@ mod tests {
                 .replaced_cell((RowId::Source(0), 1), &source, "無料")
                 .is_some()
         );
+    }
+
+    #[test]
+    fn moved_added_rows_use_the_same_rectangle_for_find_and_replace() {
+        let mut edits = CellEdits::empty();
+        let mut ids = Vec::new();
+        for id in (0_u64..4096).rev() {
+            if id % 5 != 0 {
+                ids.push(id);
+            }
+            for column in [ColumnId::Source(0), ColumnId::Source(1), ColumnId::Added(0)] {
+                edits.set(RowId::Added(id), column, CellValue::Text(String::from("x")));
+            }
+        }
+        ids.rotate_left(137);
+        let selected = scope("x", edits)
+            .rows(Some(vec![OrderRun::Added(ids)]))
+            .within(Some(1..3));
+        for id in 0_u64..4096 {
+            let row = RowId::Added(id);
+            let inside = id % 5 != 0;
+            assert_eq!(
+                selected.first_in_row(row, 0..3, |_| None),
+                inside.then_some(1)
+            );
+            assert_eq!(
+                selected.last_in_row(row, 0..3, |_| None),
+                inside.then_some(2)
+            );
+            for display in 0..3 {
+                let change = selected.replaced_cell((row, display), &|_| None, "y");
+                assert_eq!(change.is_some(), inside && display > 0);
+            }
+        }
     }
 
     /// 行の区間に限ると、区間の外の行は当たらない。原本の行は番号の範囲で、足した行は通し番号で照らす（GitHub Issue

@@ -3048,3 +3048,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・SAVE-01・KEEP-02・BIG-13/14・ADR 0024/0025/0036・QLT-008/012/013/014。通常保存の列再構築も書き出しと同じ RecordLookup::records_prefix と行数・バイト予算を使う。短い取得の直後から再開し、空か指定区間の終わりで止める。1行ずつ返す試験では削除した行を飛ばし、末尾編集と終端改行なしを維持。実ファイルの比較は benchmarks 第64節。
 - Linux `cargo test --locked -j1 -p nene-ledger-application --lib -- save_planning:: export_planning:: --test-threads=1` 56件成功。Clippy が文書表記、試験の整数型・文字列組立て・Result 内の assert と入れ子を指摘。途中の fmt::Write 取込漏れ（E0599）も直し、`cargo clippy --locked -j1 -p nene-ledger -p nene-ledger-application --tests --no-deps` 成功。試験修正後に同じ application の restructured_save_continues 1件、`cargo test --locked -j1 -p nene-ledger -- saving_long_rows_after_column_removal bounded_lookup_continues --test-threads=1` 2件成功。対象 rustfmt --check、git diff --check 成功。
 - `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh saving_long_rows_after_column_removal bounded_lookup_continues restructured_save_continues a_stopped_sink_stops_the_plan short_prefixes_are_not_eof random_column_changes moved_unterminated_row_before_source` Windows 7件成功。Windows メモリ未測定。抑制・スキーマ変更なし。
+
+## 288. 選択範囲の追加行の照合（2026-12-14・GitHub Issue #984）
+
+- M2・FIND-01/02/05・ADR 0030・QLT-012/013/014。FindScope の判定専用の写しだけ追加行番号を区間内で整列し、所属を二分探索する。検索は列を辿る前に所属を1回調べる。置換は単独セルでも引き続き行と列の両方を確認。列順と検索方向、選択外の行・列、追加列を含む試験は benchmarks 第65節。
+- `cargo test --locked -j1 -p nene-ledger-application -p nene-ledger -- find_scope:: find_completion:: replace_completion:: find_and_replace_are_scoped find_cancellation_tests:: find_fold:: replace_fold:: --test-threads=1` Linux 22件成功。同じフィルターで `CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh` Windows 22件成功。初回 Clippy が区間を辿る入れ子を指摘し、flatten で整理後 `cargo clippy --locked -j1 -p nene-ledger-application --tests --no-deps`、対象 rustfmt --check、git diff --check 成功。
+- 複数区間の走査は残る。表示操作は未確認。抑制・スキーマ変更なし。
