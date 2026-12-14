@@ -1,5 +1,6 @@
 //! 選んだ範囲の集計を、裏の仕事で 1 レコードずつ足す畳み込み。
 
+use nene_ledger_application::projected_rows::ProjectedRows;
 use nene_ledger_application::row_band::RowBand;
 use nene_ledger_application::selection_stats::SelectionStats;
 use nene_ledger_core::cell_edits::CellEdits;
@@ -19,6 +20,7 @@ pub(crate) struct TotalsFold {
     stats: SelectionStats,
     edits: CellEdits,
     decoded: String,
+    projected: Option<ProjectedRows>,
     truncated: bool,
     bands: Vec<RowBand>,
     header: Option<HeaderRows>,
@@ -34,12 +36,30 @@ impl TotalsFold {
             stats: SelectionStats::empty(),
             edits: CellEdits::empty(),
             decoded: String::new(),
+            projected: None,
             truncated: false,
             bands,
             header,
             format,
             expected: None,
         }
+    }
+
+    /// 表示順の単一範囲に含まれる原本の番号。見出しは既に除外済み。
+    pub(crate) fn with_projection(self, projected: Option<ProjectedRows>) -> Self {
+        Self { projected, ..self }
+    }
+
+    fn selected_band(&self, number: u64) -> Option<usize> {
+        if let Some(lines) = &self.projected {
+            return lines.contains(number).then_some(0);
+        }
+        if self.header.is_some_and(|header| header.contains(number)) {
+            return None;
+        }
+        self.bands
+            .iter()
+            .position(|band| band.rows().contains(&number))
     }
 
     /// 集計開始時点の未保存の差分を原本に重ねる。
@@ -64,10 +84,10 @@ impl RecordFold for TotalsFold {
     }
 
     fn record(&mut self, number: u64, record: &WindowRecord) {
-        if self.header.is_some_and(|header| header.contains(number)) {
-            return;
-        }
-        let Some(band) = self.bands.iter().find(|band| band.rows().contains(&number)) else {
+        let Some(band) = self
+            .selected_band(number)
+            .and_then(|index| self.bands.get(index))
+        else {
             return;
         };
         if record.is_truncated() {
@@ -108,6 +128,30 @@ mod tests {
     use nene_ledger_scan::source::Source;
     use nene_ledger_scan::sparse_index::SparseIndex;
     use std::path::PathBuf;
+
+    #[test]
+    fn projected_totals_skip_gaps_and_use_source_not_display_numbers() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/ragged.csv");
+        let source = Source::open(&path).unwrap();
+        let format = guess_format(&source).unwrap().format();
+        let from = IndexedSource::new(source, SparseIndex::empty(), format);
+        let mut fold = TotalsFold::new(
+            vec![RowBand::new(1..=2, core::iter::once(0..=0).collect())],
+            Some(HeaderRows::single(0)),
+            format,
+        )
+        .with_projection(ProjectedRows::new(&[1, 3]));
+        let flow = fold_range(&from, RecordRange::new(0, 5).chunks(2), &mut fold, |_| {
+            ControlFlow::Continue(())
+        })
+        .unwrap();
+        assert_eq!(flow, ControlFlow::Continue(()));
+        let stats = fold.stats().unwrap();
+        assert_eq!(
+            (stats.cells(), stats.sum().unwrap().to_plain()),
+            (2, String::from("5"))
+        );
+    }
 
     #[test]
     fn edited_totals_distinguish_missing_empty_and_extended_rows() {

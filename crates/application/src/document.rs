@@ -8237,18 +8237,39 @@ impl Document {
             .saturating_sub(first_line)
             .saturating_add(1);
         if last.saturating_sub(first) >= MAX_TOTAL_ROWS {
-            // 🔴 裏の集計は原本の連続したレコードを数える。行を足し消しした後は、位置とレコードがずれるので出さない
-            // （保存すれば数えられる・ADR 0027）。
-            if self.projected() || !self.rows.is_whole() || !self.columns.is_whole() {
-                self.totals = SelectionTotals::Failed;
-                return TotalsRequest::Settled;
-            }
-            self.totals = SelectionTotals::Counting(JobProgress::new(0, count, None));
-            return TotalsRequest::Background { first_line, count };
+            return self.background_totals(first_line, count);
         }
         // 読めなければ出さないまま（前の範囲の集計を残さない）。
         self.totals = SelectionTotals::Hidden;
         TotalsRequest::Read { first_line, count }
+    }
+
+    /// 並べ替え・絞り込み後の単一範囲は、選んだ行だけを原本順に数える。
+    /// 行列の構成を変えた場合や表示順で複数の帯がある場合は、原本の連続範囲で代用しない。
+    fn background_totals(&mut self, first_line: u64, count: u64) -> TotalsRequest {
+        self.totals = SelectionTotals::Failed;
+        if !self.rows.is_whole() || !self.columns.is_whole() {
+            return TotalsRequest::Settled;
+        }
+        let (first_line, count, projected) = if let Some(view) = &self.projection {
+            if self.ranges().is_multiple() {
+                return TotalsRequest::Settled;
+            }
+            let (first, last) = self.row_span();
+            let Some(lines) = view.source_lines(first..=last) else {
+                return TotalsRequest::Settled;
+            };
+            let (start, length) = lines.span();
+            (start, length, Some(lines))
+        } else {
+            (first_line, count, None)
+        };
+        self.totals = SelectionTotals::Counting(JobProgress::new(0, count, None));
+        TotalsRequest::Background {
+            first_line,
+            count,
+            projected,
+        }
     }
 
     /// 本体の `first` 番目から続く行 `rows`（復号した値）を、選んだ範囲の帯で数える（重なりは 1 回だけ）。
@@ -12006,6 +12027,34 @@ mod tests {
     }
 
     #[test]
+    fn projected_totals_scan_only_the_selected_source_lines() {
+        let mut document = headed();
+        let end = MAX_TOTAL_ROWS + 4;
+        document.report(JobReport::Finished(IndexSummary::new(end + 1, None)));
+        let positions = (1..=end).rev().filter(|&line| line != 3).collect();
+        document.project(Some(crate::query_results::QueryResults::new(
+            String::from(":sort 1 number desc"),
+            positions,
+            0,
+            None,
+        )));
+        document.selection = Selection::at(CellPosition::new(1, 0)).moved(
+            CellPosition::new(MAX_TOTAL_ROWS + 1, 0),
+            SelectionMode::Extend,
+        );
+        let expected: Vec<_> = (2..end).filter(|&line| line != 3).collect();
+        assert_eq!(
+            document.refresh_totals(),
+            TotalsRequest::Background {
+                first_line: 2,
+                count: end - 2,
+                projected: crate::projected_rows::ProjectedRows::new(&expected),
+            }
+        );
+        assert_eq!(document.refresh_totals(), TotalsRequest::Unchanged);
+    }
+
+    #[test]
     fn a_range_over_the_row_limit_is_counted_in_the_background_and_esc_stops_it() {
         let mut document = headed();
         let records = MAX_TOTAL_ROWS + 2;
@@ -12016,7 +12065,8 @@ mod tests {
             document.refresh_totals(),
             TotalsRequest::Background {
                 first_line: 1,
-                count: MAX_TOTAL_ROWS + 1
+                count: MAX_TOTAL_ROWS + 1,
+                projected: None,
             }
         );
         assert_eq!(
