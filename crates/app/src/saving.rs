@@ -1123,6 +1123,19 @@ mod tests {
     }
 
     #[test]
+    fn saving_leading_feff_keeps_the_value_without_adding_a_bom() {
+        let path = fixture("leading-feff.csv", b"id,name\n1,A\n");
+        let mut edits = CellEdits::empty();
+        edits.set(RowId::Source(0), ColumnId::Source(0), text("\u{feff}番号"));
+        edits.set(RowId::Source(1), ColumnId::Source(0), text("\u{feff}1"));
+        save_edited(&path, &edits).unwrap();
+        let expected = "\"\u{feff}番号\",name\n\u{feff}1,A\n";
+        assert_eq!(std::fs::read(&path).unwrap(), expected.as_bytes());
+        save_edited(&path, &CellEdits::empty()).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), expected.as_bytes());
+    }
+
+    #[test]
     fn a_shift_jis_file_is_saved_in_shift_jis() {
         // 「名前」「佐藤」（CP932）。
         let original = b"id,\x96\xbc\x91\x4f\r\n1,\x8d\xb2\x93\xa1\r\n".to_vec();

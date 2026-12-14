@@ -55,7 +55,7 @@ pub fn exported_row_at<S: AsRef<str>>(
             row.push(delimiter);
         }
         let text = cell.as_ref();
-        let protect_bom = position == 0 && index == 0 && text.starts_with('\u{feff}');
+        let protect_bom = crate::cell_writing::needs_bom_quote(position == 0 && index == 0, text);
         let value =
             written_cell_checked(text, quoted || protect_bom, (dialect, line_break), stopped)?;
         for part in crate::text_chunks::chunks(&value) {

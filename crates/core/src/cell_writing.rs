@@ -6,6 +6,12 @@ use crate::dialect::Dialect;
 use crate::line_ending::LineEnding;
 use crate::quoting::Quoting;
 
+/// 出力の先頭セルの値を、読み直しでファイルの BOM として落とさないために引用するか。
+#[must_use]
+pub fn needs_bom_quote(first_cell: bool, text: &str) -> bool {
+    first_cell && text.starts_with('\u{feff}')
+}
+
 /// 編集したセルを書けない理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellWriteFailure {
