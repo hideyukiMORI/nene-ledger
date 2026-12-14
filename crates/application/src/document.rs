@@ -219,7 +219,7 @@ pub struct Document {
     find_area: FindArea,
     others: Vec<Selection>,
     order: Vec<usize>,
-    counted: Option<Vec<Selection>>,
+    counted: Option<(Vec<Selection>, u64)>,
     hold: Option<PointerHold>,
     /// 指が乗っている、見た目の変わる所（つまみ・タイトルバーの「≡ 操作」・GitHub Issue #448）。
     hovered: Option<HoverTarget>,
@@ -5825,11 +5825,8 @@ impl Document {
     fn vim_value(&self, body: u64, display: usize) -> Option<&str> {
         let column = self.source_column(display);
         let row = self.view_row(body)?;
-        match self.edits.get(row.row(), self.column_id(column)) {
-            Some(CellValue::Text(text)) => Some(text.as_str()),
-            Some(CellValue::Absent) => None,
-            None => row.values().get(column),
-        }
+        self.edits
+            .resolved(row.row(), self.column_id(column), row.values().get(column))
     }
 
     fn has_text(&self, body: u64, column: usize) -> bool {
@@ -8202,12 +8199,12 @@ impl Document {
     pub fn refresh_totals(&mut self) -> TotalsRequest {
         let ranges: Vec<Selection> = self.ranges().all().collect();
         // ドラッグ中は数えず、離してから数える（裏の計算が指の動きのたびに始まっては止まるのを避ける）。
-        if self.counted.as_ref() == Some(&ranges)
-            || self.hold.is_some_and(PointerHold::dragging_cells)
+        let key = (ranges, self.history.revision());
+        if self.counted.as_ref() == Some(&key) || self.hold.is_some_and(PointerHold::dragging_cells)
         {
             return TotalsRequest::Unchanged;
         }
-        self.counted = Some(ranges);
+        self.counted = Some(key);
         let (top, bottom) = (self.selection.top_left(), self.selection.bottom_right());
         if top == bottom && !self.ranges().is_multiple() {
             self.totals = SelectionTotals::Hidden;
@@ -8273,15 +8270,16 @@ impl Document {
             let Some(band) = bands.iter().find(|band| band.rows().contains(&body)) else {
                 continue;
             };
-            let source = matches!(
-                self.shown_row(self.line_of(body)),
-                None | Some(RowId::Source(_))
-            );
-            if let Some(expected) = expected.filter(|_| source) {
+            let line = self.line_of(body);
+            let id = self.shown_row(line).unwrap_or(RowId::Source(line));
+            if let Some(expected) = expected.filter(|_| matches!(id, RowId::Source(_))) {
                 stats.add_shape(width(&row), expected);
             }
             stats.add_cells(
-                |column| cell(&row, column),
+                |column| {
+                    self.edits
+                        .resolved(id, self.column_id(column), cell(&row, column))
+                },
                 &self.source_columns(band.columns()),
             );
         }
@@ -8338,9 +8336,17 @@ impl Document {
         }
         let body = self.body_cells(first_record, rows);
         let (first, _) = self.ranges().row_span();
+        // 窓内と同じ列順で差分を重ねる。列の構成がそのままなら行を複製しない。
+        let arranged = body.into_iter().map(|row| {
+            if self.columns.is_whole() {
+                alloc::borrow::Cow::Borrowed(row)
+            } else {
+                alloc::borrow::Cow::Owned(self.arranged_row(row))
+            }
+        });
         let stats = self.stats_of(
             first,
-            body.into_iter(),
+            arranged,
             (|row, column| row.get(column), |row| row.len()),
         );
         self.totals = SelectionTotals::Counted(stats);
@@ -11938,6 +11944,34 @@ mod tests {
             command,
             DrawCommand::Text { text, color, .. } if text == wanted && *color == palette().danger()
         )));
+    }
+
+    #[test]
+    fn edited_totals_match_after_rereading_and_undo() {
+        let mut document = headed();
+        document.apply(moving(CursorStep::Down), normal());
+        extend(&mut document, CursorStep::Up);
+        assert_eq!(document.refresh_totals(), TotalsRequest::Settled);
+        assert!(document.right_status().contains("合計 3"));
+        let original = document.selection;
+        document.apply(moving(CursorStep::Up), normal());
+        typed(&mut document, "-2");
+        document.apply(Intent::Confirm, normal());
+        extend(&mut document, CursorStep::Up);
+        assert_eq!(document.selection, original);
+        assert_eq!(document.refresh_totals(), TotalsRequest::Settled);
+        assert!(
+            document.right_status().contains("合計 0"),
+            "{}",
+            document.right_status()
+        );
+        let before = document.totals;
+        document.count_totals(1, (&table(&[&["1", "a"], &["2", "b"]]), &[]));
+        assert_eq!(document.totals, before);
+        document.apply(Intent::Undo, normal());
+        extend(&mut document, CursorStep::Down);
+        document.refresh_totals();
+        assert!(document.right_status().contains("合計 3"));
     }
 
     #[test]

@@ -3289,3 +3289,11 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - ADR 0035 / QLT-013。Store の製品ページはブラウザー外の取得に失敗、winget show は版が Unknown。curl で https://displaycatalog.mp.microsoft.com/v7.0/products/9NWL80964HVB の market と languages に JP・ja-jp、US・en-us を指定。01:15 JST に双方の DisplaySkuAvailabilities の PackageFullName が HideyukiMori.NeNeLedger_1.3.99.0_x64__3sft4ch5kzywy であることを確認。LastModifiedDate は 00:48:02 JST。認定や公開の時刻とみなさない。
 - 説明の取得項目を Description から実際の ProductDescription に修正。Python で両言語の説明と制限を見出し込みでつなぎ、空白を正規化して一致。ShortDescription も各原稿と完全一致。Get-AppxPackage では確認端末はまだ Store 署名の 1.2.99.0。インストール・更新・起動は行っていない。文書のみ変更。スキーマ変更・抑制追加なし。
+
+## 329. 未保存の編集を選択範囲の集計に重ねる（2026-12-15・GitHub Issue #1082）
+
+- #1071 の調査で、窓内・再読・裏の集計がいずれも原本の値を読んでいた。修正前に `cargo test -p nene-ledger-application edited_totals` で 1 を -2 に直して 2 と選ぶと合計が 3 のままになることを再現した。
+- ARC-001・RS-004・ADR 0024。CellEdits::resolved で行と列の同一性から値を引き、明示した欠落を空文字と区別する。再読時は窓と列順を揃える。集計の再利用に履歴の更新番号を含め、裏の処理には開始時の差分を渡す。原本の幅の警告は従来どおり。
+- `cargo test --locked -p nene-ledger-application -p nene-ledger totals` は app 5 件と application 11 件が成功。裏の試験は当初 -1.5 と 1.5 の合計に 0 を期待し、実際は小数桁を保つ 0.0 だったため期待値を訂正。見出し、短い行への追記、欠落と空欄、切り詰めも対象。
+- 履歴番号の追加後に `cargo test --locked -p nene-ledger-application -- totals a_range_outside_the_visible_rows a_range_over_the_row_limit a_cell_chosen_twice vim_value` が 14 件成功。同一範囲の再選択、再読、Undo、重複、10 万行境界と中止を確認。裏の畳み込み自体は変更がなく 5 件を再利用（QLT-001・012）。
+- 変更した Rust ファイルの rustfmt --check は条件式の改行を整えて成功。git diff --check と `cargo clippy --locked -p nene-ledger-application -p nene-ledger -p nene-ledger-core --all-targets --no-deps` も成功。スキーマ変更と抑制追加なし。大量編集時の差分複製コストは未測定。並べ替え・絞り込み中の大範囲の制約と列合計の操作は #1071 に残る。
