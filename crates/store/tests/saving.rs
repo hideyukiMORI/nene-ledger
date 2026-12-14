@@ -937,6 +937,89 @@ mod saving {
         keep_concurrent_write("destination-created", false);
     }
 
+    struct PausedRead {
+        entered: std::sync::mpsc::Sender<()>,
+        resume: std::sync::mpsc::Receiver<()>,
+        first: Option<Result<usize, ErrorKind>>,
+    }
+
+    impl SourceBytes for PausedRead {
+        type Failure = ErrorKind;
+
+        fn read_at(&mut self, _: u64, buffer: &mut [u8]) -> Result<usize, ErrorKind> {
+            let Some(result) = self.first.take() else {
+                return Err(ErrorKind::PermissionDenied);
+            };
+            self.entered
+                .send(())
+                .map_err(|_closed| ErrorKind::BrokenPipe)?;
+            self.resume
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .map_err(|failure| match failure {
+                    std::sync::mpsc::RecvTimeoutError::Timeout => ErrorKind::TimedOut,
+                    std::sync::mpsc::RecvTimeoutError::Disconnected => ErrorKind::BrokenPipe,
+                })?;
+            buffer[0] = b'x';
+            result
+        }
+    }
+
+    fn cancel_during_read(name: &str, first: Result<usize, ErrorKind>, expected: SaveFailure) {
+        use nene_ledger_store::save_job::SaveJob;
+        use std::sync::{Arc, mpsc};
+
+        let dir = folder(name);
+        let target = dir.join("t.csv");
+        std::fs::write(&target, b"keep").unwrap();
+        let opened = SaveTarget::Existing(stamp_of(&target).unwrap());
+        let (entered, wait) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        let source = PausedRead {
+            entered,
+            resume,
+            first: Some(first),
+        };
+        let mut plan = SavePlan::empty();
+        plan.copy(0, 4);
+        let job = SaveJob::spawn(
+            target.clone(),
+            (plan, TextEncoding::Utf8, opened),
+            (source, RenameReplacing),
+            Arc::new(Quiet),
+        )
+        .unwrap();
+        wait.recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        job.cancel();
+        release.send(()).unwrap();
+        assert_eq!(job.wait(), Err(expected));
+        assert_eq!(std::fs::read(&target).unwrap(), b"keep");
+        assert!(leftovers(&dir).is_empty());
+    }
+
+    #[test]
+    fn cancelled_refill_does_not_retry_interrupted() {
+        cancel_during_read(
+            "cancel-interrupted",
+            Err(ErrorKind::Interrupted),
+            SaveFailure::Cancelled,
+        );
+    }
+
+    #[test]
+    fn cancelled_refill_does_not_request_the_next_byte() {
+        cancel_during_read("cancel-short", Ok(1), SaveFailure::Cancelled);
+    }
+
+    #[test]
+    fn cancelled_refill_preserves_the_first_io_error() {
+        cancel_during_read(
+            "cancel-error",
+            Err(ErrorKind::InvalidData),
+            SaveFailure::Read(ErrorKind::InvalidData),
+        );
+    }
+
     struct Rechecking {
         entered: std::sync::mpsc::Sender<()>,
         resume: std::sync::mpsc::Receiver<()>,

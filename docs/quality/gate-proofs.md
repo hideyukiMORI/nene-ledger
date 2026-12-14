@@ -3141,3 +3141,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - M2・SAVE-01・KEEP-01/03/04・ADR 0024・QLT-008/012/013。先頭行と先頭列の削除でそれぞれ UTF-8 の原本から EF BB BF が先頭に出る失敗を moving_feff 2件で確認。保存準備で移動後の先頭セルを確認し、該当時だけ通常の引用処理に渡す。保存成功時の編集値にこの一時差分は含めない。Clippy の複雑度指摘（11/10）で原本セルの取得を分離。
 - `cargo test --locked -j1 -p nene-ledger -- moving_feff leading_feff prepared_edits:: utf16_column_removal saving_after_deleting_an_edited_added_column saving_long_rows_after_column_removal --test-threads=1` Linux 15件、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh moving_feff leading_feff prepared_edits:: utf16_column_removal saving_after_deleting_an_edited_added_column saving_long_rows_after_column_removal` Windows 17件成功。対象 rustfmt --check、cargo clippy --locked -j1 -p nene-ledger --tests --no-deps、git diff --check 成功。
 - BOM なしの UTF-8 と UTF-16LE/BE を明示し、行・列削除後の全バイトと返る差分が空であることを実ファイルで確認。Plain / Backslash と UTF-8 の該当セル末尾が FF の場合は Unplannable と原本不変を確認。専用の案内画面なし。判別全般や過去に失われた文字の復旧は対象外。抑制・スキーマ変更なし。
+
+## 304. 短い読み取りと割り込みの再試行中に保存を中止する（2026-12-14・GitHub Issue #1016）
+
+- M2・SAVE-02・BIG-14・ADR 0025・QLT-008/012/013。最初の read_at を通信で待機させ中止してから再開。2度目は必ず PermissionDenied を返す試験で、修正前は短い読み取り（1バイト）と Interrupted の両方で再読して失敗。最初の InvalidData は正しく Read。既存・新規ファイルの書き込みに既存の中止判定を渡し、FileSink が読み取りの直前に毎回確認する。既に出た読み取りエラーの優先順位を保つ。
+- 試験の通信エラー処理で Clippy が Result 内の unwrap と map_err のワイルドカードを指摘。切断と時間切れを区別するよう修正。対象 rustfmt --check、cargo clippy --locked -j1 -p nene-ledger-store --tests --no-deps、git diff --check 成功。
+- `cargo test --locked -j1 -p nene-ledger-store --test saving -- cancelled_refill short_reads_retry cancel_before_ cancel_after_replacement a_cancelled_save_job --test-threads=1` Linux 9件、`CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 bash tools/windows-tests.sh cancelled_refill short_reads_retry cancel_before_ cancel_after_replacement a_cancelled_save_job` Windows 9件成功。中止後は再読なし、原本不変、一時ファイルなし。中止しない場合の割り込み再試行も確認。進行中の OS 呼び出し自体は中断しない。抑制・スキーマ変更なし。

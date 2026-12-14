@@ -22,6 +22,7 @@ pub(crate) struct FileSink<'source, S> {
     out: BufWriter<File>,
     encoding: TextEncoding,
     source: &'source mut S,
+    cancelled: &'source dyn Fn() -> bool,
     cache: Vec<u8>,
     cache_at: u64,
     failure: Option<SaveFailure>,
@@ -29,11 +30,17 @@ pub(crate) struct FileSink<'source, S> {
 
 impl<'source, S: SourceBytes<Failure = ErrorKind>> FileSink<'source, S> {
     /// 一時ファイル `file` に、文字コード `encoding` で書き、原本は `source` から読む。
-    pub(crate) fn new(file: File, encoding: TextEncoding, source: &'source mut S) -> Self {
+    pub(crate) fn new(
+        file: File,
+        encoding: TextEncoding,
+        source: &'source mut S,
+        cancelled: &'source dyn Fn() -> bool,
+    ) -> Self {
         Self {
             out: BufWriter::with_capacity(CHUNK, file),
             encoding,
             source,
+            cancelled,
             cache: Vec::new(),
             cache_at: 0,
             failure: None,
@@ -91,6 +98,9 @@ impl<'source, S: SourceBytes<Failure = ErrorKind>> FileSink<'source, S> {
         self.cache.resize(CHUNK, 0);
         let mut filled = 0_usize;
         while let Some(rest) = self.cache.get_mut(filled..).filter(|rest| !rest.is_empty()) {
+            if (self.cancelled)() {
+                return Err(SaveFailure::Cancelled);
+            }
             let at = offset.saturating_add(u64::try_from(filled).unwrap_or(u64::MAX));
             match self.source.read_at(at, rest) {
                 Ok(0) => break,

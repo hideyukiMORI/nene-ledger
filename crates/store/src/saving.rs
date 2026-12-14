@@ -113,8 +113,8 @@ where
         source.size().or(Some(metadata.len())),
     )?;
     let (file, temporary) = create_beside(&target).map_err(SaveFailure::Write)?;
-    if let Err(failure) =
-        write_streamed(file, encoding, source, produce).and_then(|()| source_unchanged(source))
+    if let Err(failure) = write_streamed(file, encoding, source, (produce, stopped))
+        .and_then(|()| source_unchanged(source))
     {
         discard(&temporary);
         return Err(failure);
@@ -161,8 +161,8 @@ where
     still_absent(&created)?;
     enough_space(replacing, Some(&folder), source.size())?;
     let (file, temporary) = create_beside(&created).map_err(SaveFailure::Write)?;
-    if let Err(failure) =
-        write_streamed(file, encoding, source, produce).and_then(|()| source_unchanged(source))
+    if let Err(failure) = write_streamed(file, encoding, source, (produce, stopped))
+        .and_then(|()| source_unchanged(source))
     {
         discard(&temporary);
         return Err(failure);
@@ -352,13 +352,13 @@ fn write_streamed<S, P>(
     file: File,
     encoding: TextEncoding,
     source: &mut S,
-    produce: P,
+    (produce, stopped): (P, &dyn Fn() -> bool),
 ) -> Result<(), SaveFailure>
 where
     S: SourceBytes<Failure = ErrorKind>,
     P: FnOnce(&mut dyn PlanSink) -> Result<(), SaveFailure>,
 {
-    let mut sink = FileSink::new(file, encoding, source);
+    let mut sink = FileSink::new(file, encoding, source, stopped);
     let planned = produce(&mut sink);
     sink.finish(planned)
 }
