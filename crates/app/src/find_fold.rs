@@ -37,14 +37,15 @@ pub(crate) struct FindFold {
 impl FindFold {
     /// 問いと列と書き換え `scope` を、読み方 `format` で照らす。見出しのレコードは `header`、行の並びは `rows`。
     pub(crate) fn new(
-        scope: FindScope,
+        scope: impl Into<Arc<FindScope>>,
         (format, header): (TextFormat, Option<HeaderRows>),
         rows: RowOrder,
         bound: FindBound,
     ) -> Self {
+        let scope = scope.into();
         Self {
             display_order: scope.uses_display_order(&rows),
-            scope: Arc::new(scope),
+            scope,
             format,
             header,
             rows,

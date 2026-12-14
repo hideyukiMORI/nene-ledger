@@ -33,7 +33,7 @@ pub struct FindScope {
     /// 照らす行をこの区間（行の並びの区間・行の同一性）に限る（矩形の範囲を選んで検索・置換を開いたとき・GitHub
     /// Issue #513）。`None` なら全部の行。
     rows: Option<Vec<OrderRun>>,
-    positions: Option<alloc::collections::BTreeMap<RowId, u64>>,
+    positions: Option<Vec<(RowId, u64)>>,
 }
 
 impl FindScope {
@@ -65,7 +65,9 @@ impl FindScope {
         Self { rows, ..self }
     }
 
-    pub(crate) fn projected(mut self, positions: alloc::collections::BTreeMap<RowId, u64>) -> Self {
+    pub(crate) fn projected(mut self, mut positions: Vec<(RowId, u64)>) -> Self {
+        // 絞り込みと並べ替えは行を複製しない。表示位置を保持したまま同一性で引ける順にする。
+        positions.sort_by_key(|&(row, _)| row);
         self.positions = Some(positions);
         self
     }
@@ -73,7 +75,9 @@ impl FindScope {
     /// 表示順の検索では表示位置で比較し、範囲外は飛ばす。
     #[must_use]
     pub fn projected_line(&self, row: RowId) -> Option<u64> {
-        self.positions.as_ref()?.get(&row).copied()
+        let positions = self.positions.as_ref()?;
+        let at = positions.binary_search_by_key(&row, |&(id, _)| id).ok()?;
+        positions.get(at).map(|&(_, line)| line)
     }
 
     /// 検索範囲に表示順の指定があるか。
@@ -394,6 +398,32 @@ mod tests {
         ["tokyo", "osaka"]
             .get(index)
             .map(|&value| String::from(value))
+    }
+
+    #[test]
+    fn projected_lookup_keeps_mixed_row_ids_and_excludes_hidden_rows() {
+        let row = |number| {
+            if number % 2 == 0 {
+                RowId::Source(number / 2)
+            } else {
+                RowId::Added(number / 2)
+            }
+        };
+        let positions: Vec<_> = (0_u64..1024_u64)
+            .filter(|number| number % 7 != 0)
+            .zip(1_u64..)
+            .map(|(number, line)| (row((number * 337) % 1024), line))
+            .collect();
+        let projected = scope("x", CellEdits::empty()).projected(positions.clone());
+        for number in 0_u64..1024_u64 {
+            let id = row(number);
+            let expected = positions
+                .iter()
+                .find(|(key, _)| *key == id)
+                .map(|(_, line)| *line);
+            assert_eq!(projected.projected_line(id), expected);
+            assert_eq!(projected.covers_row(id), expected.is_some());
+        }
     }
 
     #[test]
