@@ -3265,3 +3265,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - CARGO_BUILD_JOBS=1 ionice -c3 nice -n 15 make dist msix で構築。作業ブランチと統合後のツリーは git diff --exit-code で同一。2度のリンクで exe の PE 時刻とチェックサムに差（cmp -l の137、138、217バイト目）。ZIP を退避し、同じビルド出力から make dist で再梱包。第320節のロックファイル・掲載文・アーカイブ検査を再適用し成功。15ファイル・136ブロック、exe 全バイト一致。Windows 側で sha256sum -c と両方の --version（1.3.0）を確認。[今回の SHA-256](../store/README.md)。
 - MSIX から展開した exe と専用の CSV で Windows 実行。F1 で式作成、[ から ↓ で商品コード・商品名・単価・数量の2行目を強調し「Tab で挿入 · 2 / 4」。Tab で [商品名] と果物の見本を確認。式を読み込むダイアログの入力欄は保存時の ID では取得できず、検証プロセスの UI Automation で特定。閉じたダイアログの撮影に失敗し、親画面を再取得。循環は2行目の金額を示し列を追加せず。続けて逆順の式を読み、税込金額・消費税・金額の順に 396/36/360、1100/100/1000、330/30/300、単価なしと abc は空。cmp で CSV と式2件の原本不変を確認。
 - 変更は記録のみ。第321〜323節の試験を再利用。スキーマ変更・抑制追加なし。2026-12-14 に施主が更新候補で詳細ペインの日本語 IME と式の補完候補の操作感を再確認し、両方とも良好と報告（#1059）。開発登録、WACK、タグ、公開、提出は未実施。
+
+## 325. GitHub 正式版 v1.3.0（2026-12-15・GitHub Issue #1061）
+
+- ADR 0032・0035 / QLT-013。第324節の実機確認後、cargo pkgid --locked と git diff で版・候補からの製品と配布手順の不変性を確認。main d692b9e にタグを付けて送信。[Release](https://github.com/hideyukiMORI/nene-ledger/actions/runs/49316431945) 成功。checkout の Node.js 20 廃止に伴う 24 での実行の警告あり。gh release view で最新版、下書き・先行版ともに false。公開時刻 00:04:23 JST。
+- gh release download で取得し sha256sum -c、GitHub の digest、unzip -t で照合。ZIP は 2,611,428 バイト、SHA-256 は 566f489ea152b7f9e54c1c5d542065b0f495fabb6f5fe56745ca1a7011342d40。exe は ef5134a510fadde02a6c3d55ecb203eff7e2b21f4af01fd2969fd1d417cbc311。diff -qr で exe 以外が手元の候補と一致。Windows へコピー後もハッシュ一致、公開 exe の --version は NeNe Ledger 1.3.0。
+- Store は別工程。MSIX は第324節と同一。WACK 本体と開発者モードを確認。未昇格で同じ Identity の Store 版 1.2.99.0 が登録済み。仮想環境一覧の取得は権限不足。既存版の扱いを確認するまで登録変更を保留。公開時点で WACK 結果なし。文書のみ更新。スキーマ変更・抑制追加なし。

@@ -2,7 +2,7 @@
 
 A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files, and it never changes your data on its own.
 
-> **Status (2026-12-13):** **1.2.0 is on the Microsoft Store**: **[NeNe Ledger](https://apps.microsoft.com/detail/9NWL80964HVB)** (free; Store ID `9NWL80964HVB`), and as a zip on [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest). The interface comes in six languages. Viewing (M1), most of editing and saving (M2), and sorting and filtering work; column statistics, most transforms and validation (M3–M4) are not done, so 1.2.0 is not feature-complete. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
+> **Status (2026-12-15):** **1.2.0 is on the Microsoft Store**: **[NeNe Ledger](https://apps.microsoft.com/detail/9NWL80964HVB)** (free; Store ID `9NWL80964HVB`). **1.3.0** is available as a ZIP on [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest). The interface comes in six languages. Viewing (M1), most of editing and saving (M2), and sorting and filtering work; column statistics, most transforms and validation (M3–M4) are not done, so 1.3.0 is not feature-complete. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
 
 ## Download (Windows)
 
@@ -10,11 +10,11 @@ A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files,
 2. Start it and choose a file (`Ctrl+O` opens another one), or use **Open with** on a `.csv`, `.tsv` or `.tab` file.
 3. The **≡** button in the title bar (or `Ctrl+Shift+P` / `F1`) opens the command palette, with the key list and **About** (version and license). Commands can be searched by their names in the language shown; type `language` to change the display language.
 
-Without the Store: [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) has a zip of 1.2.0. It needs no installer and is not code-signed (SmartScreen: **More info** → **Run anyway**).
+Without the Store: [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) has a zip of 1.3.0. It needs no installer and is not code-signed (SmartScreen: **More info** → **Run anyway**).
 
-Release notes (Japanese): [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13.
+Release notes (Japanese): [1.3.0](docs/release/1.3.0.md) (calculated columns and reusable formulas), [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13.
 
-## What works in 1.2.0
+## Features shared by 1.2.0 and 1.3.0
 
 - **Huge files, at once.** A 1 GB / 12-million-row CSV shows its first screen immediately; the row index is built in the background. Delimiter, encoding (UTF-8, Shift_JIS, UTF-16, EUC-JP and others) and line endings are detected and can be changed from the palette, with a preview of the first rows. A reading you confirmed is remembered for that file.
 - **Your data stays as it is.** `00123` stays `00123`; dates, long numbers and exponents are never reinterpreted. On a normal save, rows unaffected by edits or row/column changes are written back byte for byte.
@@ -56,7 +56,7 @@ A query stops if estimated result storage exceeds 128 MiB or a record cannot be 
 
 Press **Ctrl+Shift+Space** to switch between standard editing and Vim keys. Try `10j`, `/Tokyo`, `n` and `:s/Tokyo/Edo/`. Press **F1**, type `vim` and press **Enter** for an offline reference. Select the first entry to practise on three sample rows without editing your file. See the [Vim guide (Japanese)](docs/VIM.md).
 
-## In the [1.3.0 release candidate](docs/release/1.3.0.md) — columns from formulas
+## Columns from formulas in [1.3.0](docs/release/1.3.0.md)
 
 Open the palette (**F1**), choose **New column from formula…** and type a formula such as `Total = ROUNDDOWN([Price]*[Qty]*110%, 0)`. The visible rows are previewed as you type, `[` lists the column names (use **↑ ↓** to select and **Tab** to insert), and **Enter** adds a column on the right. The results are written as plain values: the CSV stays a CSV, and the original columns are not touched. An empty cell is not treated as 0 (use `NZ([Col])`), and rows that cannot be calculated stay empty and are counted with the reason.
 

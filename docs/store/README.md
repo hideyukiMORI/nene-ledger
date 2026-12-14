@@ -306,3 +306,7 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 - ビルド・内容の検査・Windows の exe の自動操作は [gate-proofs 第324節](../quality/gate-proofs.md) に記録。Store 版との同一 Identity の開発登録は行っていない。
 - 2026-12-14 に施主が更新候補で詳細ペインの日本語 IME と式の補完候補を再確認し、両方とも良好（#1059）。公開タグは別途判断する（ADR 0032）。
 - Store は別の検証環境で登録下の起動と管理者権限での WACK を確認し、提出の直前に MSIX のハッシュを照合する。再構築時は再測定する。GitHub Release の ZIP はタグから CI が別に作るため、公開後に添付のハッシュで照合する。
+
+## 2026-12-15 の GitHub 正式公開（GitHub Issue #1061）
+
+[1.3.0 の公開 ZIP](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.3.0) の SHA-256 は `566f489ea152b7f9e54c1c5d542065b0f495fabb6f5fe56745ca1a7011342d40`。上表は手元で作った候補。Store 提出用の MSIX は上表のまま。公開時点で Store の 1.3.0 は未提出。詳細は [gate-proofs 第325節](../quality/gate-proofs.md)。
