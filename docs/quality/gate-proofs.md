@@ -3374,3 +3374,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - cargo build --locked -p nene-ledger。Xvfb 1440×900 と一時展開した JWM で通常（28,28 で800×550）・タイトルのダブルクリックによる最大化から F11。両方とも 0,0 で1440×900、xprop で _NET_WM_STATE_FULLSCREEN を確認。F1 で fullscreen を検索し Enter、xdotool getwindowgeometry と xprop の前後の差分なし。EWMH 対応が必要。
 - cargo test --locked の対象。viewer の fullscreen_preserves_pending_edit_and_selection_from_key_and_palette、application の command_id::tests / key_guide::tests / the_key_list_runs / no_key_ever、X11 の fullscreen_from_f11 計10件、同 Windows ターゲットの Win32 の fullscreen_from_f11 / insert_below_requires / control_keys_zoom 3件成功。core の command_word フィルターは該当0件、操作語の対応は command_id で検証。
 - 初回の clippy で CommandId の6関数が61行、Win32 の数値型と前節のキー試験の複雑度も指摘。倍率別の語を集約し、ヘルパー抽出、型明示、試験分割で解消。対象の cargo clippy --locked --all-targets --no-deps（Linux は core / application / ui-x11 / app、Windows は ui-win32 / app）、変更Rustの rustfmt --edition 2024 --check --config skip_children=true と git diff --check 成功。
+
+## 340. 手動非表示だけの検索位置を区間で引く（GitHub #1101・#1070 / FIND-01 / VIEW-03）
+
+- 行が原本順のまま、並べ替え・絞り込みがないときに限って、検索開始時の非表示区間と見出し・対象範囲を保持。画面と同じ QueryResults::visible_line で引く。構造変更や行クエリ時は従来の行IDの位置表。
+- cargo test --locked -p nene-ledger-application -p nene-ledger -- row_visibility hidden_find projected_lookup projected_added_rows_find projected_problem_pass row_query_search row_query_problem で9＋5件成功。前書きと2段見出しを含む小表の全区間を表示列挙と照合。全件非表示と部分復帰、検索開始後の復帰、実ジョブの前後検索・折り返し・再表示、問題箇所への移動も確認。
+- 対象2パッケージの cargo clippy --locked --all-targets --no-deps で照合試験の入れ子が深く、関数分割だけでは足りず範囲の列挙も平坦化。再検査と変更した hidden_find_matches、変更Rustの rustfmt --edition 2024 --check --config skip_children=true、git diff --check 成功。準備時間と最大RSSの比較は benchmarks 第76節。

@@ -1,5 +1,6 @@
 //! 何を探すか（ADR 0030 の決定 2）：見えている値で、行の中の列を左から右へ照らす。
 
+use crate::find_projection::FindProjection;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::{ControlFlow, Range};
@@ -33,7 +34,7 @@ pub struct FindScope {
     /// 照らす行をこの区間（行の並びの区間・行の同一性）に限る（矩形の範囲を選んで検索・置換を開いたとき・GitHub
     /// Issue #513）。`None` なら全部の行。
     rows: Option<Vec<OrderRun>>,
-    positions: Option<Vec<(RowId, u64)>>,
+    positions: Option<FindProjection>,
 }
 
 impl FindScope {
@@ -68,16 +69,28 @@ impl FindScope {
     pub(crate) fn projected(mut self, mut positions: Vec<(RowId, u64)>) -> Self {
         // 絞り込みと並べ替えは行を複製しない。表示位置を保持したまま同一性で引ける順にする。
         positions.sort_by_key(|&(row, _)| row);
-        self.positions = Some(positions);
+        self.positions = Some(FindProjection::Indexed(positions));
         self
     }
 
     /// 表示順の検索では表示位置で比較し、範囲外は飛ばす。
     #[must_use]
     pub fn projected_line(&self, row: RowId) -> Option<u64> {
-        let positions = self.positions.as_ref()?;
-        let at = positions.binary_search_by_key(&row, |&(id, _)| id).ok()?;
-        positions.get(at).map(|&(_, line)| line)
+        self.positions.as_ref()?.line(row)
+    }
+
+    pub(crate) fn natural(
+        mut self,
+        view: &crate::query_results::QueryResults,
+        header: Option<nene_ledger_core::header_rows::HeaderRows>,
+        lines: Range<u64>,
+    ) -> Self {
+        self.positions = Some(FindProjection::Natural {
+            view: alloc::boxed::Box::new(view.clone()),
+            header,
+            lines,
+        });
+        self
     }
 
     /// 検索範囲に表示順の指定があるか。

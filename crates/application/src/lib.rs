@@ -83,6 +83,7 @@ pub mod find_bound;
 pub mod find_completion;
 pub mod find_notice;
 pub mod find_pass;
+mod find_projection;
 mod find_run;
 pub mod find_scope;
 pub mod find_toggle;

@@ -5097,6 +5097,33 @@ mod tests {
     }
 
     #[test]
+    fn hidden_find_skips_the_hidden_match_in_both_directions_and_wraps() {
+        use nene_ledger_core::find_options::FindOptions;
+        let path = fixture("hidden-find", b"id,value\na,1\na,2\na,3\na,4\n");
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":hide 3");
+        for (forward, expected) in [(true, 3), (false, 1), (false, 4), (true, 1)] {
+            viewer
+                .document
+                .find(FindQuery::new("a", FindOptions::standard()), forward);
+            viewer.start_find_pass();
+            finish_search_jobs(&mut viewer);
+            assert_eq!(viewer.document.cursor_target().record(), expected);
+        }
+        palette_command(&mut viewer, ":show all");
+        viewer
+            .document
+            .find(FindQuery::new("a", FindOptions::standard()), true);
+        viewer.start_find_pass();
+        finish_search_jobs(&mut viewer);
+        assert_eq!(viewer.document.cursor_target().record(), 2);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn row_query_search_follows_visible_order() {
         use nene_ledger_core::find_options::FindOptions;
         let path = fixture("query-find", b"id,amount\na,2\na,5\na,3\na,4\n");
