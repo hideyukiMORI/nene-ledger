@@ -293,6 +293,36 @@ mod folding {
     }
 
     #[test]
+    fn skipped_records_check_cancellation_by_bytes_before_chunk_end() {
+        let value = "a".repeat(BlockSize::MEBIBYTE.get() / 2 - 3);
+        let input = format!("0,{value}\n1,{value}\n2,{value}\n");
+        let source = IndexedSource::new(
+            Source::from_bytes(input.as_bytes()),
+            SparseIndex::empty(),
+            utf8(),
+        );
+        let mut fold = Skipping {
+            every: 0,
+            stop: None,
+            seen: Vec::new(),
+        };
+        let mut reports = Vec::new();
+        let flow = fold_range(
+            &source,
+            RecordRange::new(0, 3).chunks(3),
+            &mut fold,
+            |done| {
+                reports.push(done);
+                ControlFlow::Break(())
+            },
+        )
+        .unwrap();
+        assert_eq!(flow, ControlFlow::Break(()));
+        assert_eq!(reports, [2]);
+        assert!(fold.seen.is_empty());
+    }
+
+    #[test]
     fn skipped_records_keep_early_completion_and_cancellation() {
         let source = from("skip-stop", 3000, SparseIndex::empty());
         let mut fold = Skipping {
