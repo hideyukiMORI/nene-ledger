@@ -258,6 +258,9 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
         NoticeColumnsWord::KeepOne => "無法刪除所有的欄",
         NoticeColumnsWord::Moved => "已移動 {0} 欄（按 Ctrl+Z 復原）",
         NoticeColumnsWord::Duplicated => "已複製出 {0} 欄（按 Ctrl+Z 復原）",
+        NoticeColumnsWord::FormulaAwaitIndex => "索引完成後可使用計算欄",
+        NoticeColumnsWord::FormulaView => "請取消排序與篩選並顯示所有列，再使用計算欄",
+        NoticeColumnsWord::FormulaLimit => "計算欄最多支援 {1} 列，含標題與前言共 {0} 列",
         NoticeColumnsWord::AwaitIndex => {
             "欄的複製、分割、合併要在列數確定後才能進行（正在建立索引）"
         }

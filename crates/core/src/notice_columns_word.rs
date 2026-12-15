@@ -21,6 +21,12 @@ pub enum NoticeColumnsWord {
     Duplicated,
     /// 列の複製・分割・結合は、行の数が分かるまでできない。
     AwaitIndex,
+    /// 計算列は索引の完成後に使える。
+    FormulaAwaitIndex,
+    /// 計算列は元の行の表示で使える。
+    FormulaView,
+    /// 式の対象が上限を超えた（{0} は見出し込みの行数、{1} は上限）。
+    FormulaLimit,
     /// 列を分けて右に列を足した（{0} は足した列の数）。
     Split,
     /// 列をつないで右に 1 列を足した（{0} はつないだ列の数）。

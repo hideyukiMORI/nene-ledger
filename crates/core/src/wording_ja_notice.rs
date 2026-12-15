@@ -300,6 +300,13 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
         NoticeColumnsWord::KeepOne => "列を全部は消せません（1 列は残してください）",
         NoticeColumnsWord::Moved => "{0} 列を移しました（Ctrl+Z で戻す）",
         NoticeColumnsWord::Duplicated => "{0} 列を複製しました（Ctrl+Z で戻す）",
+        NoticeColumnsWord::FormulaAwaitIndex => "索引の作成後に計算列を使えます",
+        NoticeColumnsWord::FormulaView => {
+            "計算列を使うには並べ替え・絞り込みを解除し、全行を再表示してください"
+        }
+        NoticeColumnsWord::FormulaLimit => {
+            "計算列は {1} 行まで（見出しと前書きを含めて現在 {0} 行）"
+        }
         NoticeColumnsWord::AwaitIndex => {
             "列の複製・分割・結合は、行の数が分かってからできます（索引を作っています）"
         }

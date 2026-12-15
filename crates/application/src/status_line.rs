@@ -617,6 +617,19 @@ fn columns_status(language: Language, notice: ColumnsNotice) -> String {
         ColumnsNotice::Joined(columns) => (NoticeColumnsWord::Joined, columns),
         ColumnsNotice::Reordered => return plain_columns(language, NoticeColumnsWord::Reordered),
         ColumnsNotice::KeepOne => return plain_columns(language, NoticeColumnsWord::KeepOne),
+        ColumnsNotice::FormulaAwaitIndex => {
+            return plain_columns(language, NoticeColumnsWord::FormulaAwaitIndex);
+        }
+        ColumnsNotice::FormulaView => {
+            return plain_columns(language, NoticeColumnsWord::FormulaView);
+        }
+        ColumnsNotice::FormulaLimit(rows) => {
+            return say(
+                language,
+                NoticeWord::Columns(NoticeColumnsWord::FormulaLimit),
+                &[&group_digits(rows), &group_digits(MAX_COPY_ROWS)],
+            );
+        }
         ColumnsNotice::AwaitIndex => return plain_columns(language, NoticeColumnsWord::AwaitIndex),
         ColumnsNotice::SplitNeedsOne => {
             return plain_columns(language, NoticeColumnsWord::SplitNeedsOne);

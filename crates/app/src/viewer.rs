@@ -2112,6 +2112,9 @@ impl Viewer {
     /// 読めない行は知らせて、何も足さない。
     fn import_formulas(&mut self) {
         self.palette = None;
+        if !self.document.can_import_formulas() {
+            return;
+        }
         let language = self.preferences.language();
         #[cfg(windows)]
         let Some(path) = crate::formula_files::source(language) else {
@@ -4320,6 +4323,26 @@ mod tests {
     }
 
     #[test]
+    fn formula_preflight_refuses_before_input_and_before_reading_the_sheet() {
+        let bytes = format!("id,price\n{}", "2,3\n".repeat(100_000));
+        let path = fixture("formula-limit", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.open_columns(ColumnTask::Formula(FormulaPlace::Right));
+        assert!(viewer.palette.is_none());
+        check_frame_text(&viewer, "計算列は 100,000 行まで");
+        viewer.intent(Intent::Root(RootCommand::ImportFormulas), window());
+        check_frame_text(&viewer, "現在 100,001 行");
+        assert!(viewer.formula_history.is_empty());
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn formula_history_keeps_only_committed_input_in_its_window() {
         let bytes = b"id,name\n1,one\n";
         let path = fixture("formula-history", bytes);
@@ -4791,7 +4814,7 @@ mod tests {
         }
     }
 
-    fn check_column_totals(viewer: &Viewer, expected: &str) {
+    fn check_frame_text(viewer: &Viewer, expected: &str) {
         let frame = viewer
             .document
             .frame(window(), viewer.preferences.theme().palette());
@@ -4923,14 +4946,14 @@ mod tests {
         assert!(viewer.document.projected());
         assert!(!viewer.document.has_unsaved());
         viewer.intent(Intent::SelectColumns, window());
-        check_column_totals(&viewer, "合計 660");
+        check_frame_text(&viewer, "合計 660");
         viewer.intent(Intent::SelectColumns, window());
         finish_column_totals(&mut viewer);
-        check_column_totals(&viewer, "合計 1,660");
+        check_frame_text(&viewer, "合計 1,660");
         palette_command(&mut viewer, ":show all");
         assert!(!viewer.document.projected());
         viewer.intent(Intent::SelectColumns, window());
-        check_column_totals(&viewer, "合計 1,660");
+        check_frame_text(&viewer, "合計 1,660");
         query_table(&mut viewer, ":filter 1 num >= 1000");
         viewer.intent(Intent::Type('9'), window());
         viewer.intent(Intent::Confirm, window());
@@ -4991,7 +5014,7 @@ mod tests {
         assert!(viewer.totals.is_some());
         viewer.intent(Intent::Cancel, window());
         finish_column_totals(&mut viewer);
-        check_column_totals(&viewer, "合計の計算をやめました");
+        check_frame_text(&viewer, "合計の計算をやめました");
         viewer.intent(Intent::SelectColumns, window());
         assert!(
             viewer.totals.is_some(),
@@ -5006,8 +5029,8 @@ mod tests {
         );
         viewer.intent(Intent::SelectColumns, window());
         finish_column_totals(&mut viewer);
-        check_column_totals(&viewer, "price（全行）");
-        check_column_totals(&viewer, "合計 250,002.25");
+        check_frame_text(&viewer, "price（全行）");
+        check_frame_text(&viewer, "合計 250,002.25");
         assert!(!viewer.document.has_unsaved());
         assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
         drop(viewer);
@@ -5029,10 +5052,10 @@ mod tests {
         assert!(viewer.totals.is_some());
         viewer.intent(Intent::SelectColumns, window());
         finish_column_totals(&mut viewer);
-        check_column_totals(&viewer, "合計 101,002");
+        check_frame_text(&viewer, "合計 101,002");
         viewer.intent(Intent::SelectColumns, window());
         finish_column_totals(&mut viewer);
-        check_column_totals(&viewer, "合計 100,002");
+        check_frame_text(&viewer, "合計 100,002");
         assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
         drop(viewer);
         std::fs::remove_file(path).unwrap();
@@ -5047,15 +5070,15 @@ mod tests {
         finish_index(&mut viewer);
         query_table(&mut viewer, ":filter 1 num <= 360");
         viewer.intent(Intent::SelectColumns, window());
-        check_column_totals(&viewer, "合計 660");
+        check_frame_text(&viewer, "合計 660");
         viewer.intent(Intent::SelectColumns, window());
         assert!(viewer.totals.is_some());
         finish_column_totals(&mut viewer);
-        check_column_totals(&viewer, "合計 1,660");
+        check_frame_text(&viewer, "合計 1,660");
         let text = viewer.intent(Intent::Copy, window()).unwrap();
         assert_eq!(text.as_str().lines().collect::<Vec<_>>(), ["360", "300"]);
         viewer.intent(Intent::SelectColumns, window());
-        check_column_totals(&viewer, "合計 660");
+        check_frame_text(&viewer, "合計 660");
         assert!(viewer.document.projected());
         assert!(!viewer.document.has_unsaved());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);

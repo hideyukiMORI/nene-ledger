@@ -320,6 +320,13 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
         NoticeColumnsWord::KeepOne => "At least one column must remain",
         NoticeColumnsWord::Moved => "Columns moved: {0} (Ctrl+Z to undo)",
         NoticeColumnsWord::Duplicated => "Columns duplicated: {0} (Ctrl+Z to undo)",
+        NoticeColumnsWord::FormulaAwaitIndex => "Formula columns are available after indexing",
+        NoticeColumnsWord::FormulaView => {
+            "Clear sorting and filters and unhide rows to use formulas"
+        }
+        NoticeColumnsWord::FormulaLimit => {
+            "Formula limit: {1} rows. Table: {0} including headers and preamble"
+        }
         NoticeColumnsWord::AwaitIndex => {
             "Columns can be duplicated, split, or joined once the row count is known (the index is still being built)"
         }

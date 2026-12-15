@@ -24,6 +24,12 @@ pub enum ColumnsNotice {
     Duplicated(usize),
     /// 列の複製は表の全部の行を読むので、索引を作り終えて行の数が分かってから。
     AwaitIndex,
+    /// 計算列は索引の完成後に使える。
+    FormulaAwaitIndex,
+    /// 計算列は元の行の表示で使える。
+    FormulaView,
+    /// 式の対象が上限を超えた（{0} は見出し込みの行数、{1} は上限）。
+    FormulaLimit(u64),
     /// 列を分けて、すぐ右に列を足した（足した列の数・元の列は残る・ADR 0037）。
     Split(usize),
     /// 列をつないで、すぐ右に 1 列を足した（つないだ列の数・元の列は残る・ADR 0037）。

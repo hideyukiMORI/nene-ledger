@@ -300,6 +300,13 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
         NoticeColumnsWord::KeepOne => "모든 열을 지울 수는 없습니다",
         NoticeColumnsWord::Moved => "열 {0}개를 옮겼습니다(Ctrl+Z로 실행 취소)",
         NoticeColumnsWord::Duplicated => "열 {0}개를 복제했습니다(Ctrl+Z로 실행 취소)",
+        NoticeColumnsWord::FormulaAwaitIndex => "색인 생성 후 수식 열을 사용할 수 있습니다",
+        NoticeColumnsWord::FormulaView => {
+            "수식을 사용하려면 정렬과 필터를 지우고 모든 행을 표시하세요"
+        }
+        NoticeColumnsWord::FormulaLimit => {
+            "수식은 최대 {1}행까지 가능합니다. 머리글과 서문 포함 현재 {0}행"
+        }
         NoticeColumnsWord::AwaitIndex => {
             "열 복제·나누기·합치기는 행 수를 다 센 뒤에 할 수 있습니다(색인을 만드는 중입니다)"
         }
