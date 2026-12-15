@@ -30,13 +30,15 @@ use crate::table_changes::TableChanges;
 /// 終わり方が無ければ `false`）。
 type RowTraits = (bool, bool);
 
-/// 編集を反映した表を行の位置と一緒に順に渡す。false で中止する。
+/// 編集後の表から指定列を元の列位置で渡す。指定外は参照しないこと。false で中止する。
+/// 列位置は [`crate::row_query::RowQuery::required_columns`] の昇順・重複なし。
 ///
 /// # Errors
 /// 読み取り失敗、長すぎる行、中止。
 pub fn visit_rows<L, D, V>(
     changes: TableChanges<'_>,
     (lookup, source, decode): (&mut L, Dialect, D),
+    selected: &[usize],
     mut visit: V,
 ) -> Result<(), SavePlanFailure<L::Failure>>
 where
@@ -45,7 +47,7 @@ where
     D: Fn(&[u8]) -> String,
 {
     each_optional_row(
-        changes,
+        (changes, Some(selected)),
         (lookup, source, decode, CHUNK_RECORDS),
         (&mut (), |()| false),
         |(), line, cells, _traits| {
@@ -244,7 +246,7 @@ where
     T: FnMut(&mut C, u64, &[String], RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
 {
     each_optional_row(
-        changes,
+        (changes, None),
         (lookup, source, decode, chunk_records),
         control,
         |context, position, cells, traits| {
@@ -256,7 +258,7 @@ where
 
 /// 書き出し用に穴を埋める前の、欠損と空欄を区別した行。
 fn each_optional_row<L, D, C: ?Sized, T>(
-    changes: TableChanges<'_>,
+    (changes, selected): (TableChanges<'_>, Option<&[usize]>),
     (lookup, source, decode, chunk_records): (&mut L, Dialect, D, usize),
     (context, stopped): (&mut C, fn(&C) -> bool),
     take: T,
@@ -279,6 +281,7 @@ where
         take,
         context,
         stopped,
+        selected,
         edits: changes.edits(),
         columns: RecordColumns::new(changes.columns(), width),
         position: 0,
@@ -298,6 +301,7 @@ struct Exporter<'export, L, D, C: ?Sized, T> {
     take: T,
     context: &'export mut C,
     stopped: fn(&C) -> bool,
+    selected: Option<&'export [usize]>,
     edits: &'export CellEdits,
     columns: RecordColumns<'export>,
     position: u64,
@@ -406,8 +410,26 @@ where
         let fields = located.record().fields();
         let width = self.edits.edited_width(row).max(fields.len());
         let columns = self.columns.for_source(width);
-        let mut cells: Vec<Option<String>> = Vec::with_capacity(columns.len());
-        for &column in columns {
+        let capacity = self
+            .selected
+            .and_then(|indices| indices.last())
+            .map_or(columns.len(), |last| {
+                columns.len().min(last.saturating_add(1))
+            });
+        let mut cells: Vec<Option<String>> = Vec::with_capacity(capacity);
+        let count = self.selected.map_or(columns.len(), <[usize]>::len);
+        for slot in 0..count {
+            let target = self
+                .selected
+                .and_then(|indices| indices.get(slot))
+                .copied()
+                .unwrap_or(slot);
+            let Some(&column) = columns.get(target) else {
+                break;
+            };
+            if cells.len() < target {
+                cells.resize_with(target, || None);
+            }
             if (self.stopped)(self.context) {
                 return Err(SavePlanFailure::Stopped);
             }
@@ -1303,5 +1325,56 @@ mod tests {
                     })
             );
         }
+    }
+
+    #[test]
+    fn row_query_decodes_only_requested_columns_after_moves_and_edits() {
+        let mut lookup = InMemory {
+            input: b"a,b,c,d\ne,f,g,h\ni,j\n",
+            dialect: Dialect::rfc4180(),
+        };
+        let mut order = RowOrder::whole();
+        let added = order.insert(1, 1)[0];
+        let mut columns = ColumnOrder::whole();
+        let moved = columns.remove(2, 1);
+        columns.restore(0, moved);
+        let inserted = columns.insert(2, 1)[0];
+        let mut edits = CellEdits::empty();
+        edits.set(
+            RowId::Source(1),
+            ColumnId::Source(2),
+            CellValue::Text(String::from("edit")),
+        );
+        edits.set(added, inserted, CellValue::Text(String::from("new")));
+        let changes = TableChanges::new(
+            (&order, &columns),
+            &edits,
+            AddedRowShape::new(5, LineEnding::Lf),
+        );
+        let calls = core::cell::Cell::new(0_usize);
+        let counted = |bytes: &[u8]| {
+            calls.set(calls.get() + 1);
+            decode(bytes)
+        };
+        let mut seen = Vec::new();
+        visit_rows(
+            changes,
+            (&mut lookup, Dialect::rfc4180(), counted),
+            &[0, 2],
+            |_, row| {
+                seen.push((
+                    row.first().cloned().flatten(),
+                    row.get(2).cloned().flatten(),
+                ));
+                true
+            },
+        )
+        .unwrap();
+        assert_eq!(calls.get(), 1);
+        assert_eq!(seen.len(), 4);
+        assert_eq!(seen[0].0.as_deref(), Some("c"));
+        assert_eq!(seen[1].1.as_deref(), Some("new"));
+        assert_eq!(seen[2].0.as_deref(), Some("edit"));
+        assert_eq!(seen[3].0, None);
     }
 }
