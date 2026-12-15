@@ -462,7 +462,7 @@ impl<'view> FramePainter<'view> {
         let direction = self.projection.and_then(|view| view.direction(cell.2));
         let filtered = self
             .projection
-            .is_some_and(|view| view.filter_on(column).is_some());
+            .is_some_and(|view| view.filters_column(column));
         self.column_icon(center, hit, (direction, filtered));
     }
 
