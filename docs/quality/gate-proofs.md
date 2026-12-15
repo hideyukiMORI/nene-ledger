@@ -4105,3 +4105,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 重複の削除・dedup・remove duplicates などは query_prefix で :duplicates と空白を補い、抽出条件の入力で待つ。単数の duplicate や duplicate row / column は従来の複製の候補に残す。印刷の予定は印刷名などとの一致だけに絞り、fingerprint のような語に出さない。文言表に Print を追加。
 - cargo test --locked --lib（application・core、palette_search row_query_alias wording::tests duplicate）29+8件、同2クレートの clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。cargo build --locked -p nene-ledger、Xvfb 英語の F1 で encoding → Enter は読み直し10件（§469）、dedup → Enter は first / last と件数の確認案内で停止、print は英語の予定表示。
+
+## 471. #1354 数値要約の測定（BIG-11・QLT-013・014）
+
+- benchmarks §102 に再現手順、標準エラー読取のやり直し、時間・記憶・正解照合を記録。§86 の入力、§97 の DuckDB と照合。Windows の一時試験を取り外して git status と git diff --check を確認。
+- 初画面・索引の既存の記録とも対応させ、機能表を実装済みに更新。外部比較に残りがあるため確認済みには含めない。
