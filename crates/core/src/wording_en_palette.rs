@@ -307,6 +307,9 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Delimiter => "Delimiter",
         PaletteExportWord::LineBreak => "Line ending",
         PaletteExportWord::Quotes => "Quotes",
+        PaletteExportWord::Rows => "Rows",
+        PaletteExportWord::AllRows => "All · file order",
+        PaletteExportWord::VisibleRows => "Visible · display order",
         PaletteExportWord::Write => "Export in this format…",
     }
 }

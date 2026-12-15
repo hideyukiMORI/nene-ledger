@@ -3397,3 +3397,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - QueryResults の位置配列を Arc で共有し、Document の画面用と ExportView の出力用で同じ original_line を使う。表示順のうち保存順で連続する部分を塊の上限までまとめる。構造変更がある場合も行IDを保つ。出力の区切りは出力位置、問題セルは保存順の位置で知らせる。行が不足したら中断。通常保存には指定しない。
 - cargo test --locked -p nene-ledger-application -- export_planning::tests row_visibility row_query hidden_find が33件成功。初回の試験で no_std の vec! に alloc の指定を補った。projected_export 2件で前書き・固定2段見出し・引用符内改行・非表示と編集済みの文字検査・取消・本文0件・見出しなし0件・追加行・既定出力を確認。application と app の cargo clippy --locked --all-targets --no-deps、変更Rustの rustfmt --edition 2024 --check --config skip_children=true、git diff --check 成功。画面と実ファイルへの接続は後続。
+
+## 344. 表示対象の書き出しと出力先（GitHub #1074）
+
+- `cargo test --locked -p nene-ledger-application -p nene-ledger -- visible_export export_stage export_command export_target exporting::tests encoding_inspection_` と追加の visible_export 2 件、Windows GNU ターゲット実行（projected_export も含む、24+6件）成功。非表示の変換不能文字を除いた Shift_JIS、再検査の元位置、同順位、未保存編集、見出しのみ、同一先拒否、10万行の取消、通常保存を確認。行の境界は §343。
+- X11 仮想画面で `:filter 1 text = 001` → F1 Export → Right → End → Enter → Enter。既定名に見出しと 001,A / 001,B の2件のみ。初回の別名指定は Ctrl+A が効かずパスが連結され失敗。出力先で全選択を扱い、切れていた範囲を説明の先頭に移動。再試行で 2 / 5 と表示順を読み取れ、Ctrl+A → 別名入力で同じ内容を確認。末尾の形式は幅により省略。
+- application の visible_export_target、export_target_stage、previous_query_is_selected 計3件、Windows でも visible_export_target 成功。上書き許可を新しい名前に引き継がない。対象3パッケージの clippy --all-targets --no-deps、rustfmt、git diff --check 成功。抑制追加なし。

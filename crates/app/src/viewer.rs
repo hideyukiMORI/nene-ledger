@@ -475,7 +475,8 @@ impl Viewer {
     /// 書き出しの形式を選ぶ段へ入る（初めは今のファイルの形式・ADR 0036 の決定 1）。
     fn open_export(&mut self) {
         let summary = self.document.format_summary();
-        let format = ExportFormat::starting(summary.format(), summary.line_endings().dominant());
+        let format = ExportFormat::starting(summary.format(), summary.line_endings().dominant())
+            .with_counts(self.document.export_counts());
         if let Some(open) = self.palette.as_mut() {
             open.state_mut().enter_export(format);
         }
@@ -528,9 +529,23 @@ impl Viewer {
         view: WindowView,
     ) {
         self.inspection = None;
-        self.inspection_target = Some(EncodingTarget::new(WriteKind::Export, format.encoding()));
+        let projection = if format.visible_only() {
+            let Some(projection) = self.document.export_view() else {
+                self.export_failed(&SavingFailure::Save(SaveFailure::Cancelled), format, view);
+                return;
+            };
+            Some(projection)
+        } else {
+            None
+        };
+        self.inspection_target = Some(
+            EncodingTarget::new(WriteKind::Export, format.encoding())
+                .for_visible_rows(format.visible_only()),
+        );
         let started = start_exporting(
-            self.document.changes(),
+            self.document
+                .changes()
+                .with_export_view(projection.as_ref()),
             &self.reader,
             &destination,
             (format.encoding(), format.shape()),
@@ -584,10 +599,19 @@ impl Viewer {
         state.set_language(self.preferences.language());
         state.enter_encoding(EncodingListing::new(target, (number, 0)));
         self.palette = Some(self.opened(state, self.preferences.theme().palette()));
+        let projection = target
+            .visible_only()
+            .then(|| self.document.export_view())
+            .flatten();
         let inspection = EncodingInspection::new(
             (number, self.document.content_revision()),
             &self.reader,
-            (self.document.changes(), target),
+            (
+                self.document
+                    .changes()
+                    .with_export_view(projection.as_ref()),
+                target,
+            ),
             self.preferences.language(),
         );
         match inspection {
@@ -5089,6 +5113,142 @@ mod tests {
         assert!(!viewer.document.projected());
         assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
         drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn visible_export_format(viewer: &Viewer) -> ExportFormat {
+        let start = ExportFormat::starting(
+            viewer.reader.format(),
+            Some(nene_ledger_core::line_ending::LineEnding::Lf),
+        )
+        .with_counts(viewer.document.export_counts());
+        let mut menu = CommandPalette::open();
+        menu.enter_export(start);
+        assert!(!start.visible_only());
+        menu.handle(Intent::Confirm, 0);
+        let PaletteOutcome::Export(format) = menu.click(5, 0) else {
+            panic!("export row");
+        };
+        assert!(format.visible_only());
+        format
+    }
+
+    #[test]
+    fn visible_export_inspection_only_reports_selected_rows_at_source_positions() {
+        use nene_ledger_application::encoding_list_state::EncodingListState;
+        use nene_ledger_application::export_aspect::ExportAspect;
+        let bytes = "id,name\n1,😀\n2,東京\n3,😀\n".as_bytes();
+        let path = fixture("export-inspection", bytes);
+        let target = path.with_extension("sjis");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":hide 2");
+        let format = visible_export_format(&viewer)
+            .turned(ExportAspect::Encoding, true)
+            .turned(ExportAspect::Encoding, true);
+        assert_eq!(format.encoding(), TextEncoding::ShiftJis);
+        viewer.start_exporting(&target, format, window());
+        finish_memory_save(&mut viewer);
+        assert!(!target.exists());
+        viewer.inspect_encoding();
+        finish_encoding_inspection(&mut viewer);
+        let listing = viewer.palette.as_ref().unwrap().state().encoding().unwrap();
+        let EncodingListState::Ready(page) = listing.state() else {
+            panic!("inspection failed");
+        };
+        assert_eq!(page.total(), 1);
+        assert_eq!(page.findings().first(), Some((3, 1)));
+        viewer.intent(Intent::Cancel, window());
+        palette_command(&mut viewer, ":hide 4");
+        viewer.start_exporting(
+            &target,
+            visible_export_format(&viewer)
+                .turned(ExportAspect::Encoding, true)
+                .turned(ExportAspect::Encoding, true),
+            window(),
+        );
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"id,name\n2,\x93\x8c\x8b\x9e\n"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn visible_export_cancel_preserves_source_and_does_not_publish_partial_output() {
+        let bytes = format!("id,amount\n{}", "1,2\n".repeat(100_000));
+        let path = fixture("visible-cancel", bytes.as_bytes());
+        let target = path.with_extension("filtered");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":hide 2");
+        let format = visible_export_format(&viewer);
+        viewer.start_exporting(&target, format, window());
+        viewer.intent(Intent::Cancel, window());
+        finish_memory_save(&mut viewer);
+        assert!(!target.exists());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(viewer.document.export_counts(), Some((100_000, 99_999)));
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn visible_export_preserves_ties_and_unsaved_changes_without_affecting_save() {
+        let bytes = b"code,amount\n001,3\n002,5\n003,3\n004,1\n005,7\n";
+        let path = fixture("visible-order", bytes);
+        let target = path.with_extension("filtered");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":sort 2 num desc; filter 2 num >= 3");
+        palette_command(&mut viewer, ":hide 3");
+        assert_eq!(viewer.document.export_counts(), Some((5, 3)));
+        let format = visible_export_format(&viewer);
+        let selection = viewer.document.selection();
+        viewer.start_exporting(&target, format, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"code,amount\n005,7\nx,3\n003,3\n"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(viewer.document.selection(), selection);
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"code,amount\nx,3\n002,5\n003,3\n004,1\n005,7\n"
+        );
+        drop(viewer);
+        std::fs::remove_file(target).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn visible_export_rejects_source_and_writes_only_header_for_no_matches() {
+        let bytes = b"id,amount\n1,2\n2,3\n";
+        let path = fixture("visible-empty", bytes);
+        let target = path.with_extension("filtered");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 2 num >= 10");
+        assert_eq!(viewer.document.export_counts(), Some((2, 0)));
+        let format = visible_export_format(&viewer);
+        viewer.start_exporting(&path, format, window());
+        assert!(viewer.saving.is_none());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        viewer.start_exporting(&target, format, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(std::fs::read(&target).unwrap(), b"id,amount\n");
+        assert!(viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(target).unwrap();
         std::fs::remove_file(path).unwrap();
     }
 

@@ -27,11 +27,17 @@ pub enum PaletteExportWord {
     Quotes,
     /// `この形式で書き出す…`。
     Write,
+    /// 書き出し対象。
+    Rows,
+    /// 全行・保存順。
+    AllRows,
+    /// 表示行・表示順。
+    VisibleRows,
 }
 
 impl PaletteExportWord {
     /// 全部の語。
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 15] = [
         Self::Tab,
         Self::Semicolon,
         Self::Pipe,
@@ -44,5 +50,8 @@ impl PaletteExportWord {
         Self::LineBreak,
         Self::Quotes,
         Self::Write,
+        Self::Rows,
+        Self::AllRows,
+        Self::VisibleRows,
     ];
 }

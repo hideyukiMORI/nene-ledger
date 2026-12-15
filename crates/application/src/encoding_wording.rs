@@ -48,10 +48,15 @@ pub(crate) fn items(listing: &EncodingListing) -> Vec<PaletteItem> {
 pub(crate) fn target_name(language: Language, listing: &EncodingListing) -> String {
     let scope = wording::text(
         language,
-        word(match listing.target().kind() {
-            WriteKind::Save => PaletteEncodingWord::ScopeSave,
-            WriteKind::Export => PaletteEncodingWord::ScopeExport,
-        }),
+        match listing.target().kind() {
+            WriteKind::Save => word(PaletteEncodingWord::ScopeSave),
+            WriteKind::Export if listing.target().visible_only() => {
+                Word::Palette(PaletteWord::Export(
+                    nene_ledger_core::palette_export_word::PaletteExportWord::VisibleRows,
+                ))
+            }
+            WriteKind::Export => word(PaletteEncodingWord::ScopeExport),
+        },
     );
     let encoding = encoding_name(listing.target().encoding());
     format!("{scope} · {encoding}")

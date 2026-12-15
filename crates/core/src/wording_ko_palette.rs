@@ -295,6 +295,9 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Delimiter => "구분 기호",
         PaletteExportWord::LineBreak => "줄 바꿈",
         PaletteExportWord::Quotes => "따옴표",
+        PaletteExportWord::Rows => "행",
+        PaletteExportWord::AllRows => "전체 · 저장 순서",
+        PaletteExportWord::VisibleRows => "표시된 행 · 표시 순서",
         PaletteExportWord::Write => "이 형식으로 내보내기…",
     }
 }

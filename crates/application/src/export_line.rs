@@ -18,7 +18,7 @@ pub enum ExportLine {
 }
 
 impl ExportLine {
-    /// 全部の行（段に並べる順）。
+    /// 通常の行（表示条件があれば対象を先頭に追加する）。
     pub const ALL: [Self; 5] = [
         Self::Aspect(ExportAspect::Encoding),
         Self::Aspect(ExportAspect::Delimiter),
@@ -26,6 +26,15 @@ impl ExportLine {
         Self::Aspect(ExportAspect::Quotes),
         Self::Write,
     ];
+
+    pub(crate) fn items(offer: bool) -> alloc::vec::Vec<crate::palette_item::PaletteItem> {
+        offer
+            .then_some(Self::Aspect(ExportAspect::Rows))
+            .into_iter()
+            .chain(Self::ALL)
+            .map(crate::palette_item::PaletteItem::Export)
+            .collect()
+    }
 
     /// 言語 `language` での行の名前。
     #[must_use]

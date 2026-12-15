@@ -956,10 +956,16 @@ impl<'state> PalettePainter<'state> {
             self.export_value(row, left, aspect);
         }
         let selected = self.layout.item_index(slot) == self.palette.selected();
-        (
-            String::from(line.name(self.palette.language())),
-            Self::export_aside(line, selected),
-        )
+        let language = self.palette.language();
+        let mut title = String::from(line.name(language));
+        if line == ExportLine::Write
+            && let PaletteMode::Export { format } = self.palette.mode()
+            && let Some(rows) = format.rows_label(language)
+        {
+            title.push_str("  ·  ");
+            title.push_str(&rows);
+        }
+        (title, Self::export_aside(line, selected))
     }
 
     /// 書き出しの段の、面 `aspect` の今の値を値の列に書く（名前の左 `left` から決まった幅だけ右）。
@@ -970,7 +976,13 @@ impl<'state> PalettePainter<'state> {
         let at = left.saturating_add(self.px(EXPORT_VALUE));
         self.text_at(
             from_left(row, at),
-            String::from(format.value_name(self.palette.language(), aspect)),
+            if aspect == ExportAspect::Rows {
+                format
+                    .rows_label(self.palette.language())
+                    .unwrap_or_default()
+            } else {
+                String::from(format.value_name(self.palette.language(), aspect))
+            },
             self.colors.cursor(),
         );
     }

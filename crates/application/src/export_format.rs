@@ -47,6 +47,9 @@ pub struct ExportFormat {
     delimiter: u8,
     line_break: LineEnding,
     policy: QuotePolicy,
+    /// 表示条件があるときの全件数と表示件数（見出しを除く）。
+    counts: Option<(u64, u64)>,
+    visible: bool,
 }
 
 impl ExportFormat {
@@ -70,13 +73,47 @@ impl ExportFormat {
                 }
             },
             policy: QuotePolicy::AsNeeded,
+            counts: None,
+            visible: false,
         }
+    }
+
+    /// 表示順を選べるときは保存順・表示順の本文の件数を持つ。初期値は全件。
+    #[must_use]
+    pub fn with_counts(mut self, counts: Option<(u64, u64)>) -> Self {
+        self.counts = counts;
+        self.visible = false;
+        self
+    }
+
+    /// 全件の代わりに表示順だけを書き出すか。
+    #[must_use]
+    pub const fn visible_only(self) -> bool {
+        self.visible
+    }
+
+    pub(crate) fn rows_label(self, language: Language) -> Option<String> {
+        let (all, shown) = self.counts?;
+        let count = crate::status_line::group_digits(if self.visible { shown } else { all });
+        Some(alloc::format!(
+            "{count} / {}  ·  {}",
+            crate::status_line::group_digits(all),
+            self.value_name(language, ExportAspect::Rows)
+        ))
+    }
+
+    pub(crate) const fn offers_rows(self) -> bool {
+        self.counts.is_some()
     }
 
     /// 面 `aspect` の値を、選べる集合の次（`forward` でなければ前）に替えた形式。端からは反対の端へ回る。
     #[must_use]
     pub fn turned(self, aspect: ExportAspect, forward: bool) -> Self {
         match aspect {
+            ExportAspect::Rows => Self {
+                visible: self.offers_rows() && !self.visible,
+                ..self
+            },
             ExportAspect::Encoding => Self {
                 encoding: neighbour(&ENCODINGS, self.encoding, forward),
                 ..self
@@ -138,6 +175,13 @@ impl ExportFormat {
                     LineEnding::CrLf | LineEnding::Cr | LineEnding::EndOfInput => "CRLF",
                 };
             }
+            ExportAspect::Rows => {
+                if self.visible {
+                    PaletteExportWord::VisibleRows
+                } else {
+                    PaletteExportWord::AllRows
+                }
+            }
             ExportAspect::Quotes => match self.policy {
                 QuotePolicy::AsNeeded => PaletteExportWord::AsNeeded,
                 QuotePolicy::All => PaletteExportWord::AllCells,
@@ -149,7 +193,7 @@ impl ExportFormat {
     /// 言語 `language` で、形式の全部の面を並べた文言。
     #[must_use]
     pub fn describe_in(&self, language: Language) -> String {
-        wording::fill(
+        let description = wording::fill(
             language,
             Word::Palette(PaletteWord::Export(PaletteExportWord::Describe)),
             &[
@@ -158,7 +202,11 @@ impl ExportFormat {
                 self.value_name(language, ExportAspect::LineBreak),
                 self.value_name(language, ExportAspect::Quotes),
             ],
-        )
+        );
+        if let Some(rows) = self.rows_label(language) {
+            return alloc::format!("{rows} · {description}");
+        }
+        description
     }
 }
 

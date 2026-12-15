@@ -49,6 +49,7 @@ pub(crate) fn start_exporting(
         (Some(opened), Some(path)) => ScanBytes::guarded(source, path.to_path_buf(), opened),
         (None, _) | (Some(_), None) => ScanBytes::new(source),
     };
+    let view = changes.export_view().cloned();
     let (rows, columns, edits, added) = (
         changes.order().clone(),
         changes.columns().clone(),
@@ -61,7 +62,8 @@ pub(crate) fn start_exporting(
         format: reader.format(),
     };
     let produce = move |sink: &mut dyn PlanSink, stopped: &dyn Fn() -> bool| {
-        let owned = TableChanges::new((&rows, &columns), &edits, added);
+        let owned =
+            TableChanges::new((&rows, &columns), &edits, added).with_export_view(view.as_ref());
         table
             .export(owned, (encoding, shape, confirmed), (sink, stopped))
             .map(|()| nene_ledger_core::cell_edits::CellEdits::empty())
