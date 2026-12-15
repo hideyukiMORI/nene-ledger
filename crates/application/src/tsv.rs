@@ -16,14 +16,15 @@ pub fn tsv(rows: &[&[String]], columns: &[RangeInclusive<usize>], limit: usize) 
 }
 
 /// 選択したセルを必要な時だけ借用し、同じ上限付き生成経路へ渡す。
-pub(crate) fn tsv_cells<'rows, Row, Cell>(
+pub(crate) fn tsv_cells<'rows, Row, Cell, Text>(
     rows: &'rows [Row],
     columns: &[RangeInclusive<usize>],
     limit: usize,
     cell: Cell,
 ) -> Option<String>
 where
-    Cell: Fn(&'rows Row, usize) -> &'rows str,
+    Cell: Fn(&'rows Row, usize) -> Text,
+    Text: AsRef<str>,
 {
     let mut text = String::new();
     for row in rows {
@@ -31,7 +32,7 @@ where
             if index > 0 {
                 append(&mut text, "\t", limit)?;
             }
-            push_field(&mut text, cell(row, column), limit)?;
+            push_field(&mut text, cell(row, column).as_ref(), limit)?;
         }
         append(&mut text, "\r\n", limit)?;
     }

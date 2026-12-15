@@ -6,14 +6,15 @@ use core::ops::RangeInclusive;
 use crate::bounded_text::append;
 
 /// 値を変えずにHTMLへ逃がす。生成中に上限で止め、部分表を返さない。
-pub(crate) fn table_html<'rows, Row, Cell>(
+pub(crate) fn table_html<'rows, Row, Cell, Text>(
     rows: &'rows [Row],
     columns: &[RangeInclusive<usize>],
     limit: usize,
     cell: Cell,
 ) -> Option<String>
 where
-    Cell: Fn(&'rows Row, usize) -> &'rows str,
+    Cell: Fn(&'rows Row, usize) -> Text,
+    Text: AsRef<str>,
 {
     let mut html = String::new();
     append(
@@ -31,9 +32,9 @@ where
             )?;
             let cell = cell(row, column);
             // Excelは表示用HTMLの空白を畳む。値属性にも同じ文字列を置き、タブ・改行・前後空白を保つ。
-            escape(&mut html, cell, limit)?;
+            escape(&mut html, cell.as_ref(), limit)?;
             append(&mut html, "\">", limit)?;
-            escape(&mut html, cell, limit)?;
+            escape(&mut html, cell.as_ref(), limit)?;
             append(&mut html, "</td>", limit)?;
         }
         append(&mut html, "</tr>", limit)?;
