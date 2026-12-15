@@ -525,6 +525,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Emoji => "이모지가 포함되어 있습니다",
         ValidationWord::Unchecked => "미확인",
         ValidationWord::NoCheckRow => "검사 결과에서 행을 선택하세요",
         ValidationWord::Review => "적용 전 · Enter 검사 · Esc 취소",

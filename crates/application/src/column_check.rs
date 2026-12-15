@@ -31,6 +31,7 @@ impl ColumnCheck {
             digits: None,
             no_outer_space: false,
             no_half_kana: false,
+            forbidden_emoji: None,
             characters: CharacterSet::Unrestricted,
             choices,
             reading: Comparison::Text,
@@ -92,6 +93,7 @@ impl ColumnCheck {
             Err(CellFault::UnreadableNumber) => ValidationWord::UnreadableNumber,
             Err(CellFault::UnreadableDate) => ValidationWord::UnreadableDate,
             Err(CellFault::Pattern) => ValidationWord::Pattern,
+            Err(CellFault::Emoji) => ValidationWord::Emoji,
             Err(CellFault::HalfKana) => ValidationWord::HalfKana,
             Err(CellFault::Characters(n)) => return limit(ValidationWord::Characters, n),
             Err(CellFault::Width(n)) => return limit(ValidationWord::Width, n),
@@ -113,12 +115,21 @@ fn set_rules<'a>(rules: &mut CellRules, parts: impl Iterator<Item = &'a str>) ->
             "jis0201" if rules.characters == CharacterSet::Unrestricted => {
                 rules.characters = CharacterSet::Jis0201;
             }
+            "no-emoji" => forbid_emoji(rules)?,
             "no-half-kana" if !rules.no_half_kana => rules.no_half_kana = true,
             value => set_value(rules, value)?,
         }
         specified = true;
     }
     specified.then_some(())
+}
+
+fn forbid_emoji(rules: &mut CellRules) -> Option<()> {
+    rules.forbidden_emoji.is_none().then_some(())?;
+    let query = CellRules::emoji_query();
+    (!query.is_broken()).then_some(())?;
+    rules.forbidden_emoji = Some(alloc::sync::Arc::new(query));
+    Some(())
 }
 
 fn set_value(rules: &mut CellRules, value: &str) -> Option<()> {
