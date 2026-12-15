@@ -1566,10 +1566,8 @@ impl Viewer {
             return;
         };
         let state = open.state_mut();
-        let input = if from_menu || state.query() == ":recheck" {
-            self.document.column_query(state.query())
-        } else {
-            self.document.resolve_row_query(state.query())
+        let Some(input) = state.row_input(&self.document, from_menu) else {
+            return;
         };
         if matches!(
             input.split_whitespace().next(),
@@ -1842,6 +1840,13 @@ impl Viewer {
     fn palette_intent(&mut self, intent: Intent, view: WindowView) -> Option<ClipboardText> {
         if self.query_intent(intent, view) {
             return None;
+        }
+        if intent == Intent::Copy
+            && let Some(state) = self.palette.as_ref().map(OpenPalette::state)
+            && state.querying()
+            && let Some(command) = state.check_command()
+        {
+            return Some(ClipboardText::new(command));
         }
         if intent == Intent::Copy
             && self
@@ -4966,6 +4971,10 @@ mod tests {
         viewer.intent(Intent::OpenPalette, window());
         viewer.commit_text(query, window());
         viewer.intent(Intent::Confirm, window());
+        finish_query_table(viewer);
+    }
+
+    fn finish_query_table(viewer: &mut Viewer) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while viewer.row_job.is_some() {
             viewer.refresh(window());
@@ -5626,6 +5635,67 @@ mod tests {
                 )
             })
             .count()
+    }
+
+    fn recall(viewer: &mut Viewer) {
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":checks", window());
+        viewer.intent(Intent::Confirm, window());
+    }
+    fn empty_check_editor(viewer: &mut Viewer) {
+        recall(viewer);
+        assert!(
+            viewer
+                .palette
+                .as_ref()
+                .unwrap()
+                .state()
+                .preview()
+                .first()
+                .unwrap()
+                .contains("⚠")
+        );
+        viewer.intent(Intent::Cancel, window());
+    }
+
+    #[test]
+    fn column_check_recall_copies_only_rules_and_preserves_scope_on_edit() {
+        let bytes = b"id,n,region\nx,1,A\ny,2,A\nz,3,B\nx,,A\n";
+        let path = fixture("recall-check", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        empty_check_editor(&mut viewer);
+        query_table(
+            &mut viewer,
+            r#":filter 3 = A; check 1 one-of=x,"a,b"; sort 2 num desc; check 2 num"#,
+        );
+        assert_eq!(viewer.document.export_counts(), Some((4, 1)));
+        recall(&mut viewer);
+        let copied = viewer.intent(Intent::Copy, window()).unwrap();
+        assert_eq!(copied.as_str(), r#":check 1 one-of=x,"a,b"; check 2 num"#);
+        viewer.commit_text("; sort 1 text", window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.palette.is_some() && viewer.row_job.is_none());
+        viewer.intent(Intent::Cancel, window());
+        assert_eq!(viewer.document.export_counts(), Some((4, 1)));
+        recall(&mut viewer);
+        viewer.commit_text(" required", window());
+        viewer.intent(Intent::Confirm, window());
+        finish_query_table(&mut viewer);
+        assert_eq!(viewer.document.export_counts(), Some((4, 2)));
+        assert!(
+            viewer
+                .document
+                .column_query(":recheck")
+                .contains("sort 2 num desc")
+        );
+        query_table(&mut viewer, copied.as_str());
+        assert_eq!(viewer.document.export_counts(), Some((4, 2)));
+        assert!(!viewer.document.column_query(":recheck").contains("filter"));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

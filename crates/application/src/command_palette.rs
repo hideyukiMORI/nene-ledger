@@ -467,6 +467,52 @@ impl CommandPalette {
             && self.query.starts_with(':')
     }
 
+    /// 行操作の入力を解決する。検査を呼び戻した段階ではまだ実行しない。
+    pub fn row_input(
+        &mut self,
+        document: &crate::document::Document,
+        from_menu: bool,
+    ) -> Option<String> {
+        if self.recall_checks(document) {
+            return None;
+        }
+        let input = if let Some(command) = self.check_command() {
+            document.column_query(&command)
+        } else if from_menu || self.query() == ":recheck" {
+            document.column_query(self.query())
+        } else {
+            document.resolve_row_query(self.query())
+        };
+        Some(input)
+    }
+
+    /// 検査の編集欄へ移る。規則がない場合は入力例を表示して元の表示を保つ。
+    fn recall_checks(&mut self, document: &crate::document::Document) -> bool {
+        if self.query != ":checks" {
+            return false;
+        }
+        if let Some(input) = document.check_editor() {
+            self.query = input;
+            self.whole_selected = false;
+            self.selected = 0;
+            self.reset_query();
+        } else {
+            self.query_note(String::from("⚠  :check 1 required; check 2 date"));
+        }
+        true
+    }
+
+    /// 検査だけの独立したコマンド。貼り付け先では元の表の絞り込みを再現しない。
+    #[must_use]
+    pub fn check_command(&self) -> Option<String> {
+        let input = self.query.strip_prefix(":checks ")?;
+        let mut parts = input.split(';');
+        parts.next()?;
+        parts
+            .all(|part| part.trim_start().starts_with("check "))
+            .then(|| alloc::format!(":check {input}"))
+    }
+
     /// 一覧の更新時に古い行への移動先も捨てる。
     pub fn query_note(&mut self, note: String) {
         self.preview = alloc::vec![note];
@@ -804,6 +850,9 @@ impl CommandPalette {
         } else if self.query.starts_with(":any") {
             self.preview
                 .push(String::from(crate::row_query::RowQuery::ANY_EXAMPLE));
+        } else if self.query.starts_with(":checks") {
+            self.preview
+                .push(String::from(":checks  ↵   ·   Ctrl+C  →  :check   ·   Esc"));
         } else if self.query.starts_with(":check") || self.query.starts_with(":recheck") {
             self.preview.push(String::from(
                 ":check 2 required digits=3 trim   ·   :recheck  ↵",

@@ -3784,3 +3784,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - `:check 1 num; filter 3 = x; check 2 date`。通常条件に合い、いずれかの指定列に違反する行を1回ずつ表示。カーソル位置の違反か最初の未修正の違反を表示する。未取得セルがあれば行全体を修正済みとは扱わない。
 - Linux と Windows GNU の `cargo test --locked -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition query_results column_menu filter_expression` 各60件。5行中3行・違反4セル、カーソル移動と理由、編集後3セル、Undo・Redo、再検査、並べ替え、原本不変。同一列の二重指定と範囲外を拒否。両パッケージの clippy、rustfmt、cargo build、make conformance（783ファイル）、git diff --check 成功。
+
+## 414. 検査規則を呼び戻す（#1240、VALD-02、FR-027）
+
+- F1 の `:checks` は検査節だけを編集欄に戻す。Enter は現条件を維持して検査を更新。Esc は破棄、Ctrl+C は別表でも使える `:check` を渡す。ファイル・設定の変更なし。
+- 初回の Document 型参照を修正。Clippy の長い関数・テストの複雑さ等を解消し入力解決を CommandPalette に集約。cargo test --locked -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition query_results column_menu filter_expression command_palette は Linux と Windows GNU 実行で各114件成功。検査なし、編集、取消、sort 混入拒否を含む。同2パッケージ cargo clippy --all-targets --no-deps、rustfmt --check、make conformance（783ファイル）成功。
+- X11 仮想画面で `:check 1 num; filter 3 = A; check 2 date` から呼び戻し、Ctrl+C、Esc、F1、Ctrl+V で `:check 1 num; check 2 date` を確認。Enter で A の2行から B も含む3行に。原本 cmp 一致。
