@@ -6,18 +6,7 @@ use core::ops::{ControlFlow, Range};
 
 use crate::find_options::FindOptions;
 
-/// 半角カタカナ（U+FF61〜U+FF9F）に当たる全角の字。並びは符号の順。
-const HALF_WIDTH_KANA: [char; 63] = [
-    '。', '「', '」', '、', '・', 'ヲ', 'ァ', 'ィ', 'ゥ', 'ェ', 'ォ', 'ャ', 'ュ', 'ョ', 'ッ', 'ー',
-    'ア', 'イ', 'ウ', 'エ', 'オ', 'カ', 'キ', 'ク', 'ケ', 'コ', 'サ', 'シ', 'ス', 'セ', 'ソ', 'タ',
-    'チ', 'ツ', 'テ', 'ト', 'ナ', 'ニ', 'ヌ', 'ネ', 'ノ', 'ハ', 'ヒ', 'フ', 'ヘ', 'ホ', 'マ', 'ミ',
-    'ム', 'メ', 'モ', 'ヤ', 'ユ', 'ヨ', 'ラ', 'リ', 'ル', 'レ', 'ロ', 'ワ', 'ン', '゛', '゜',
-];
-
-/// 半角の濁点（ﾞ）。
-const HALF_VOICED: char = '\u{FF9E}';
-/// 半角の半濁点（ﾟ）。
-const HALF_SEMI_VOICED: char = '\u{FF9F}';
+use crate::character_width::{joined_with_mark, narrowed, widened_kana};
 
 /// `text` の、条件 `options` で区別しない違いを畳んだ写し。全角半角を区別しなければ全角の英数字・記号・空白を半角に、
 /// 半角カタカナを全角に（後ろの濁点と半濁点は前の字と合わせる）。大文字小文字を区別しなければ小文字に。ひらがなと
@@ -155,56 +144,6 @@ fn fold_one<I: Iterator<Item = (usize, char)>>(
         character = hiragana(character);
     }
     (character, end)
-}
-
-/// 半角カタカナを全角にした `full`（元の範囲の終わり `end`）に、続く半角の濁点・半濁点 `rest` の頭を合わせた字と、
-/// 合わせた後の終わり（合わせたら印を読み進める）。
-fn joined_with_mark<I: Iterator<Item = (usize, char)>>(
-    full: char,
-    end: usize,
-    rest: &mut core::iter::Peekable<I>,
-) -> (char, usize) {
-    let Some(&(at, mark @ (HALF_VOICED | HALF_SEMI_VOICED))) = rest.peek() else {
-        return (full, end);
-    };
-    let Some(joined) = voiced(full, mark == HALF_SEMI_VOICED) else {
-        return (full, end);
-    };
-    let _mark = rest.next();
-    (joined, at.saturating_add(mark.len_utf8()))
-}
-
-/// 全角の英数字・記号（U+FF01〜U+FF5E）と全角の空白を半角に。ほかはそのまま。
-fn narrowed(character: char) -> char {
-    match character {
-        '\u{3000}' => ' ',
-        '\u{FF01}'..='\u{FF5E}' => {
-            char::from_u32(u32::from(character).saturating_sub(0xFEE0)).unwrap_or(character)
-        }
-        _ => character,
-    }
-}
-
-/// 半角カタカナなら全角の字。
-fn widened_kana(character: char) -> Option<char> {
-    let offset = u32::from(character).checked_sub(0xFF61)?;
-    HALF_WIDTH_KANA.get(usize::try_from(offset).ok()?).copied()
-}
-
-/// 濁点を合わせると次の符号の字になる全角カタカナ。
-const VOICEABLE: &str = "カキクケコサシスセソタチツテトハヒフヘホ";
-/// 半濁点を合わせると 2 つ先の符号の字になる全角カタカナ。
-const SEMI_VOICEABLE: &str = "ハヒフヘホ";
-
-/// 全角カタカナ `base` に濁点（`semi` なら半濁点）を合わせた字。合わせられなければ `None`。
-fn voiced(base: char, semi: bool) -> Option<char> {
-    let step = match (semi, base) {
-        (false, 'ウ') => return Some('ヴ'),
-        (false, _) if VOICEABLE.contains(base) => 1_u32,
-        (true, _) if SEMI_VOICEABLE.contains(base) => 2_u32,
-        (false | true, _) => return None,
-    };
-    char::from_u32(u32::from(base).checked_add(step)?)
 }
 
 /// カタカナ（ァ〜ヶ）ならひらがな。ほかはそのまま。

@@ -6,6 +6,10 @@ use alloc::string::String;
 /// 引用を外した値にだけ適用する。欠けたセルは作らない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Transform {
+    /// 英数記号・空白・カナを全角へ。
+    Wide,
+    /// 英数記号・空白・カナを半角へ。
+    Narrow,
     /// 検索条件と置換式を履歴・保存・表示で共有する。
     Replace(alloc::sync::Arc<(crate::find_query::FindQuery, String)>),
     /// Unicode の大文字。
@@ -49,6 +53,8 @@ impl Transform {
                     ControlFlow::Continue(Some(text)) => text.into(),
                 }
             }
+            Self::Wide => crate::character_width::wide(value).into(),
+            Self::Narrow => crate::character_width::narrow(value).into(),
             Self::Upper => value.to_uppercase().into(),
             Self::Lower => value.to_lowercase().into(),
             Self::UpperFirst => {

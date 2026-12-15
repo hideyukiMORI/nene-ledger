@@ -3952,3 +3952,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - :duplicates first / last で残す側を指定し、候補を確認後 :delete-filtered で件数を再入力。/design は同意管理のみ、通常の助言を基に残す側から書く案内を6言語で追加。抽出時の編集履歴を QueryResults に保持、編集後は再抽出が必要。手動非表示もキーの照合対象、削除は表示分だけ。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- duplicates filtered_deletion delete_filtered wording は Linux / Windows GNU 各22件成功。初回の試験で非公開の件数取得を使いコンパイルできず、表示行数で検証。両モードの複合キー・誤った件数・Undo・Redo・原本維持と保存、編集後の再抽出。Clippy の行数と公開範囲の指摘でスペイン語文言を短縮、抽出時点の判定を結果側へ集約し Linux の関連12件再実行。3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（795ファイル）、git diff --check 成功。
 - cargo build --locked -p nene-ledger、Xvfb 1024×640。Python Random(1298) で10万行、番号・0〜7999・空/0/000/カンマ入り/東京/X/x の3列、UTF-8 BOM と混在改行、最終改行なし。:duplicates last 2 3 で削除確認53408件、再入力して保存。Python の組ごとの最後の行を保存順に残した46592行と cmp 一致、SHA-256 e7cd0877de507cb833cf2a94388230c61077da2406ddde0b06bb22962f4a648f。
+
+## 444. 幅対応を検索と共有（#1300、XFRM-07 の一部）
+
+- character_width に検索の対応表・カナの合成・全角 ASCII と空白の変換を移動。Wide と Narrow で利用。ひらがな・丸数字・㍿・漢字・絵文字は保持。対象は検索で扱ってきた範囲。互換正規化は含まない。
+- cargo test --locked --lib -p nene-ledger-core -- find_query find_folding character_width transform は Linux / Windows GNU 各49件成功。ASCII 印字文字95と半角カナ域63について単独・濁点付き・半濁点付きの474通りで全角化後の再実行と半角への往復を確認。cargo clippy --locked -p nene-ledger-core --all-targets --no-deps、make conformance（796ファイル）、git diff --check 成功。
