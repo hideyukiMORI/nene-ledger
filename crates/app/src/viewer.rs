@@ -7200,6 +7200,54 @@ mod tests {
     }
 
     #[test]
+    fn duplicates_keep_first_or_last_after_count_undo_and_save() {
+        let bytes = b"id,key,part\n1,a,x\n2,b,x\n3,b,x\n4,a,y\n5,a,x\n";
+        for (mode, expected) in [
+            ("first", "id,key,part\n1,a,x\n2,b,x\n4,a,y\n"),
+            ("last", "id,key,part\n3,b,x\n4,a,y\n5,a,x\n"),
+        ] {
+            let path = fixture(mode, bytes);
+            let mut viewer = edited_viewer(&path);
+            viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+            finish_index(&mut viewer);
+            query_table(&mut viewer, &format!(":duplicates {mode} 2 3"));
+            assert_eq!(viewer.document.view().rows().len(), 2);
+            confirm_two_rows(&mut viewer);
+            viewer.intent(Intent::Undo, window());
+            assert!(!viewer.document.has_unsaved());
+            viewer.intent(Intent::Redo, window());
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+            viewer.intent(Intent::Save, window());
+            finish_memory_save(&mut viewer);
+            assert_eq!(std::fs::read(&path).unwrap(), expected.as_bytes());
+            drop(viewer);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn duplicates_edit_before_deletion_requires_rescan() {
+        let path = fixture("duplicates-stale", b"key,id\na,1\na,2\nb,3\nb,4\n");
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":duplicates last 1");
+        viewer.intent(Intent::Type('z'), window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.document.has_unsaved());
+        assert!(viewer.document.filtered_deletion().is_none());
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":delete-filtered", window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.palette.as_ref().unwrap().state().preview()[0].contains(":duplicates"));
+        viewer.intent(Intent::Cancel, window());
+        query_table(&mut viewer, ":duplicates last 1");
+        assert_eq!(viewer.document.view().rows().len(), 1);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn delete_filtered_requires_a_fresh_count_before_save() {
         let bytes = b"id,amount\n001,2\n002,10\n003,2\n004,bad\n";
         let path = fixture("delete-filtered", bytes);

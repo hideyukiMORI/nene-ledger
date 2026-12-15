@@ -777,6 +777,14 @@ impl CommandPalette {
         &mut self,
         document: &mut crate::document::Document,
     ) -> Option<crate::document_effect::DocumentEffect> {
+        if document.stale_duplicates() {
+            self.deletion = None;
+            self.query_note(String::from(crate::column_menu::message(
+                self.language,
+                nene_ledger_core::column_menu_word::ColumnMenuWord::RecheckDuplicates,
+            )));
+            return None;
+        }
         if let Some((revision, view)) = self.deletion.take()
             && self.query == alloc::format!(":delete-filtered {}", view.len())
         {
@@ -927,6 +935,19 @@ impl CommandPalette {
     }
 
     fn preview_row_query(&mut self) {
+        if self.query.starts_with(":duplicates") {
+            use nene_ledger_core::column_menu_word::ColumnMenuWord;
+            for (mode, key) in [
+                ("first", ColumnMenuWord::KeepFirst),
+                ("last", ColumnMenuWord::KeepLast),
+            ] {
+                let tip = crate::column_menu::message(self.language, key);
+                self.preview
+                    .push(alloc::format!(":duplicates {mode} 1 2  ·  {tip}"));
+            }
+            self.preview.push(self.deletion_preview());
+            return;
+        }
         if self.query.starts_with(":transform") {
             self.preview.push(String::from(
                 crate::transform_preview::TransformPreview::HELP,

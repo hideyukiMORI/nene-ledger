@@ -238,7 +238,9 @@ impl RowQuery {
     /// 無効な規則を黙って無視せず入力例を示す。
     #[must_use]
     pub fn syntax_hint(input: &str, width: usize) -> String {
-        let example = if input.starts_with(":transform") {
+        let example = if input.starts_with(":duplicates") {
+            ":duplicates first 1   ·   :duplicates last 1"
+        } else if input.starts_with(":transform") {
             crate::transform_preview::TransformPreview::HELP
         } else if input.starts_with(":where")
             || input

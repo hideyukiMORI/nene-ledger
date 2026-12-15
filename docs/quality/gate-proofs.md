@@ -3946,3 +3946,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - :duplicates first 1 2 / last はキー1〜32列を指定。組ごとに保存位置最小・最大の1件を残し、他の位置を抽出。照合は各列の長さと UTF-8 バイト、欠落は空欄と区別。保持キーを既存の128 MiB 予算から容量+128バイトずつ見積もり、結果位置と合計。last は以前の位置が後から出るため単調増加を前提とする圧縮を避け、既存の位置整列を利用。
 - cargo test --locked --lib -p nene-ledger-application -- row_query は Linux と Windows GNU 各30件成功。列の切れ目、欠落と空、入力列順、同じ組3件、不正指定、予算150バイトの打ち切り。Clippy の認知複雑度と桁区切り指摘を受け通常句の解析を分け Linux の同範囲再実行、cargo clippy --locked -p nene-ledger-application --all-targets --no-deps と make conformance（795ファイル）成功。削除の対象とする接続は次段。
+
+## 443. 重複の確認と削除（#1298、XFRM-09）
+
+- :duplicates first / last で残す側を指定し、候補を確認後 :delete-filtered で件数を再入力。/design は同意管理のみ、通常の助言を基に残す側から書く案内を6言語で追加。抽出時の編集履歴を QueryResults に保持、編集後は再抽出が必要。手動非表示もキーの照合対象、削除は表示分だけ。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- duplicates filtered_deletion delete_filtered wording は Linux / Windows GNU 各22件成功。初回の試験で非公開の件数取得を使いコンパイルできず、表示行数で検証。両モードの複合キー・誤った件数・Undo・Redo・原本維持と保存、編集後の再抽出。Clippy の行数と公開範囲の指摘でスペイン語文言を短縮、抽出時点の判定を結果側へ集約し Linux の関連12件再実行。3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（795ファイル）、git diff --check 成功。
+- cargo build --locked -p nene-ledger、Xvfb 1024×640。Python Random(1298) で10万行、番号・0〜7999・空/0/000/カンマ入り/東京/X/x の3列、UTF-8 BOM と混在改行、最終改行なし。:duplicates last 2 3 で削除確認53408件、再入力して保存。Python の組ごとの最後の行を保存順に残した46592行と cmp 一致、SHA-256 e7cd0877de507cb833cf2a94388230c61077da2406ddde0b06bb22962f4a648f。

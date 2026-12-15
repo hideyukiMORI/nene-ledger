@@ -477,6 +477,9 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::KeepFirst => "첫 행 유지, 이후 중복 행 표시",
+        ColumnMenuWord::KeepLast => "마지막 행 유지, 이전 중복 행 표시",
+        ColumnMenuWord::RecheckDuplicates => "편집 후 :duplicates 를 다시 실행하세요",
         ColumnMenuWord::ReplaceLimit => "1 MiB 초과 · 적용 불가",
         ColumnMenuWord::ReplaceSkipped => "이후 편집 시 결과가 1 MiB를 넘으면 이 규칙을 건너뜁니다",
         ColumnMenuWord::UnreadDates => "읽을 수 없는 날짜 유지",

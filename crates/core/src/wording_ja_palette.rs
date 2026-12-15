@@ -479,6 +479,9 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::KeepFirst => "最初を残し、後の重複行を表示",
+        ColumnMenuWord::KeepLast => "最後を残し、前の重複行を表示",
+        ColumnMenuWord::RecheckDuplicates => "編集後は :duplicates を再実行してください",
         ColumnMenuWord::ReplaceLimit => "1 MiB 超過のため適用不可",
         ColumnMenuWord::ReplaceSkipped => "後の編集で置換結果が1 MiBを超えたセルは置換しません",
         ColumnMenuWord::UnreadDates => "読めない日付（変更なし）",

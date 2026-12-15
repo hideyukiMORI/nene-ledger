@@ -23,6 +23,7 @@ pub struct QueryResults {
     hidden: HiddenRows,
     skipped: HiddenRows,
     unreadable: u64,
+    duplicate_revision: Option<u64>,
 }
 
 impl QueryResults {
@@ -42,6 +43,7 @@ impl QueryResults {
             hidden: HiddenRows::empty(),
             skipped: HiddenRows::empty(),
             unreadable,
+            duplicate_revision: None,
         }
     }
 
@@ -295,6 +297,19 @@ impl QueryResults {
         })
     }
 
+    pub(crate) fn at_revision(mut self, revision: u64) -> Self {
+        self.duplicate_revision = self.duplicates().then_some(revision);
+        self
+    }
+
+    pub(crate) fn stale_duplicates(&self, revision: u64) -> bool {
+        self.duplicates() && self.duplicate_revision != Some(revision)
+    }
+
+    fn duplicates(&self) -> bool {
+        self.input.starts_with(":duplicates ")
+    }
+
     fn clauses(&self) -> impl Iterator<Item = &str> {
         self.input
             .trim_start_matches(':')
@@ -326,11 +341,12 @@ impl QueryResults {
         if self.natural.is_some()
             || self.len() == 0
             || self.len() >= crate::body_mapping::body_count(records, header)
-            || !self.clauses().any(|part| {
-                part.starts_with("filter ")
-                    || part.starts_with("any ")
-                    || part.starts_with("where ")
-            })
+            || !(self.duplicates()
+                || self.clauses().any(|part| {
+                    part.starts_with("filter ")
+                        || part.starts_with("any ")
+                        || part.starts_with("where ")
+                }))
         {
             return None;
         }

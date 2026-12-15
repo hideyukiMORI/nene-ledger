@@ -1307,6 +1307,7 @@ impl Document {
         results: Option<crate::query_results::QueryResults>,
     ) -> DocumentEffect {
         let hidden = self.hidden_rows();
+        let results = results.map(|view| view.at_revision(self.content_revision()));
         self.set_projection(results, hidden)
     }
 
@@ -1389,7 +1390,16 @@ impl Document {
         Some((self.content_revision(), view.clone()))
     }
 
+    pub(crate) fn stale_duplicates(&self) -> bool {
+        self.projection
+            .as_ref()
+            .is_some_and(|view| view.stale_duplicates(self.content_revision()))
+    }
+
     fn deletion_mask(&self, view: &crate::query_results::QueryResults) -> Option<Vec<bool>> {
+        if self.stale_duplicates() {
+            return None;
+        }
         let records = self.rows.len(self.records()?);
         let header = self.file_header();
         if body_count(records, header) > MAX_COPY_ROWS || header.is_some_and(|h| h.end() > records)
