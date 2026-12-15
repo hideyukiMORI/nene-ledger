@@ -445,6 +445,8 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::TransformEffect => "也影響後續輸入 · 儲存時清除復原紀錄",
+        ColumnMenuWord::TransformConfirm => "Enter 套用至整欄 · Esc 取消",
         ColumnMenuWord::TransformPreview => "預計變更 / 全部資料列（含隱藏列）· 未套用",
         ColumnMenuWord::Text => "文字",
         ColumnMenuWord::Number => "數值",

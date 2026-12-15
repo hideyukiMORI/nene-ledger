@@ -479,6 +479,8 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::TransformEffect => "後からの入力にも適用 · 保存すると履歴を消去",
+        ColumnMenuWord::TransformConfirm => "Enter で列に適用 · Esc で中止",
         ColumnMenuWord::TransformPreview => "変換予定 / 全データ行（非表示を含む）· 未適用",
         ColumnMenuWord::Text => "文字順",
         ColumnMenuWord::Number => "数値順",

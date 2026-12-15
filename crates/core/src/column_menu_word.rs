@@ -93,11 +93,15 @@ pub enum ColumnMenuWord {
     Top,
     /// 変換予定 / 全データ行（非表示を含む）· 未適用。
     TransformPreview,
+    /// 後からの入力にも適用 · 保存すると履歴を消去。
+    TransformEffect,
+    /// Enter で列に適用 · Esc で中止。
+    TransformConfirm,
 }
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 47] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -143,5 +147,7 @@ impl ColumnMenuWord {
         Self::Maximum,
         Self::Top,
         Self::TransformPreview,
+        Self::TransformEffect,
+        Self::TransformConfirm,
     ];
 }

@@ -8,6 +8,8 @@ use nene_ledger_core::transform::Transform;
 pub struct TransformPreview {
     /// 確認した変換の規則。
     pub rule: Transform,
+    /// 指定した位置（1 始まり）。
+    pub column: usize,
     /// 欠落セルを含む対象行数。
     pub rows: u64,
     /// 変換で値が変わる行数。
@@ -36,6 +38,7 @@ impl TransformPreview {
             column,
             Self {
                 rule,
+                column,
                 rows: 0,
                 changed: 0,
                 example: None,

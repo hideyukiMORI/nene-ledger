@@ -1679,7 +1679,7 @@ impl Viewer {
         match result {
             Ok(results) if results.transform_preview().is_some() => {
                 if let Some(preview) = results.transform_preview() {
-                    state.show_transform(preview);
+                    state.show_transform(preview, &self.document);
                 }
             }
             Ok(results) if state.loading_column().is_some() => {
@@ -1886,6 +1886,19 @@ impl Viewer {
         true
     }
 
+    fn transform_command(&mut self) -> bool {
+        if self
+            .palette
+            .as_mut()
+            .is_some_and(|open| open.state_mut().confirm_transform(&mut self.document))
+        {
+            self.close_palette();
+            self.effect(DocumentEffect::Stay);
+            return true;
+        }
+        false
+    }
+
     fn query_intent(&mut self, intent: Intent, view: WindowView) -> bool {
         if self
             .palette
@@ -1899,6 +1912,7 @@ impl Viewer {
             && self.palette.as_ref().is_some_and(|o| o.state().querying())
         {
             if self.row_job.is_none()
+                && !self.transform_command()
                 && !self.choose_column_view()
                 && !self.calculation_command()
                 && !self.fault_command(view)
@@ -5497,6 +5511,106 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
+    }
+
+    fn preview_transform(viewer: &mut Viewer, command: &str) {
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(command, window());
+        viewer.intent(Intent::Confirm, window());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while viewer.row_job.is_some() {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn transform_confirmation_drops_stale_read_only_and_zero_change_results() {
+        let path = fixture("transform-confirm", b"id,name\n1,abc\n2,def\n");
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        preview_transform(&mut viewer, ":transform 2 lower");
+        assert!(!viewer.transform_command());
+        viewer.intent(Intent::Cancel, window());
+        preview_transform(&mut viewer, ":transform 2 upper");
+        viewer.document.apply(Intent::ToggleReadOnly, window());
+        assert!(!viewer.transform_command());
+        viewer.document.apply(Intent::ToggleReadOnly, window());
+        viewer.intent(Intent::Cancel, window());
+        preview_transform(&mut viewer, ":transform 2 upper");
+        viewer.document.apply(Intent::Type('z'), window());
+        viewer.document.apply(Intent::Confirm, window());
+        assert!(!viewer.transform_command());
+        viewer.intent(Intent::Cancel, window());
+        viewer.intent(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn transform_apply_needs_confirmation_then_undo_redo_and_save_keep_other_bytes() {
+        let original = b"\xef\xbb\xbfid,name\r\n1,\"abc\"\n2,XYZ\r\n3,def";
+        let path = fixture("transform-apply", original);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        preview_transform(&mut viewer, ":transform 2 upper");
+        let lines = viewer.palette.as_ref().unwrap().state().preview();
+        assert_eq!(lines.len(), 4, "{lines:?}");
+        assert!(lines[0].starts_with("2 / 3 "));
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        viewer.intent(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::Redo, window());
+        assert!(viewer.document.has_unsaved());
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"\xef\xbb\xbfid,name\r\n1,\"ABC\"\n2,XYZ\r\n3,DEF"
+        );
+        assert!(!viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn transform_case_and_spaces_save_only_explicit_changes() {
+        for (rule, expected) in [
+            ("upper", "ABC  D"),
+            ("first", "ABc  d"),
+            ("lower", "abc  d"),
+            ("compact", "aBc d"),
+            ("trim", "aBc  d"),
+        ] {
+            let path = fixture("transform-rules", b"id,name\n1,aBc  d\n2,  \n");
+            let mut viewer = edited_viewer(&path);
+            viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+            finish_index(&mut viewer);
+            preview_transform(&mut viewer, &format!(":transform 2 {rule}"));
+            viewer.intent(Intent::Confirm, window());
+            assert!(viewer.palette.is_none(), "{rule}");
+            viewer.intent(Intent::Save, window());
+            finish_memory_save(&mut viewer);
+            let spaces = match rule {
+                "compact" => " ",
+                "trim" => "",
+                _ => "  ",
+            };
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                format!("id,name\n1,{expected}\n2,{spaces}\n"),
+                "{rule}"
+            );
+            drop(viewer);
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

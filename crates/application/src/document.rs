@@ -1310,6 +1310,41 @@ impl Document {
         self.set_projection(results, hidden)
     }
 
+    /// 確認時の列と見出しを固定する。読み取り専用では確認だけできる。
+    pub(crate) fn transform_target(
+        &self,
+        preview: &crate::transform_preview::TransformPreview,
+    ) -> Option<nene_ledger_core::column_transform::ColumnTransform> {
+        if self.is_read_only()
+            || self.outside().is_some()
+            || self.editor.is_some()
+            || self.writing.is_some()
+        {
+            return None;
+        }
+        let index = preview.column.checked_sub(1)?;
+        self.widths.columns().get(index)?;
+        Some(nene_ledger_core::column_transform::ColumnTransform {
+            column: self.column_id(index),
+            header: self.header_record(),
+            rule: preview.rule,
+        })
+    }
+
+    pub(crate) fn apply_transform(
+        &mut self,
+        rule: nene_ledger_core::column_transform::ColumnTransform,
+    ) -> bool {
+        if !self.can_change_columns_or_rows() {
+            return false;
+        }
+        self.cut = None;
+        self.history.record_transform(rule, &mut self.edits);
+        self.totals_cache.invalidate();
+        self.notice = None;
+        true
+    }
+
     /// 現在の全行の表示順を保存対象にする。原本は保存まで変えず、1回の Undo で元の並びに戻す。
     /// 隠れた行・絞り込み・同じ順・索引の未完成・一括編集の上限超過なら変更しない。
     pub fn apply_sorted_rows(&mut self) -> Option<DocumentEffect> {

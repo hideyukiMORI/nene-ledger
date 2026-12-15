@@ -3907,3 +3907,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 列の複製、分割の見本と実行、結合、行複製、式の見本・書込み・式の一括評価に変換結果を渡す。式は参照した列で変化した文字列だけを行単位で保持。タブを含む単価を trim 後に数量と掛け、見本と実行で 12 × 3 = 36。a b を大文字化して複製 A B、分割の先頭 A、結合 A B-東京。適用操作は後続。
 - cargo test --locked --lib -p nene-ledger-application -- formula_ duplicating_ duplicate_columns splitting_ split_ joining_ join_columns transform_inputs は Linux と Windows（--target x86_64-pc-windows-gnu）各57件成功。既存55件を確認後、評価時の入れ子を整理し2件追加。cargo clippy --locked -p nene-ledger-application --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
+
+## 436. 確認後の列変換を有効化（GitHub #1284）
+
+- F1 :transform 2 upper。非表示行を含み見出しを除く。Enter で影響件数と最初の例、再度 Enter で適用。Esc、0件、読取専用、確認後の編集では適用しない。今後の編集にも作用し、適用したまま保存すると履歴を破棄。6言語で表示。Claude CLI /design はアクセス設定のみのため権限変更なしで通常相談し、警告と操作の行を分離。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform_ wording saved_roundtrip を Linux と Windows（--target x86_64-pc-windows-gnu）で各36件。テスト追加後 -- transform_case_and_spaces で各1件（upper・first・lower・compact・trim の実ファイル確認）。保存前は原本不変、Undo・Redo 後の保存も BOM、混在改行、引用と末尾改行なしを維持。初回の関数長・テスト複雑度と英語文言の置換ミスを修正。同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
+- cargo build --locked -p nene-ledger を両 OS 向けに実行。Xvfb 1024×640 で a〜e の 5 / 5、適用→Ctrl+Z・Ctrl+Y・Ctrl+S 後の CSV が期待値と cmp 一致。Windows の日本語画面（winui.ps1、1100×660）で 3 / 5、straße → STRASSE、後続入力と保存時の案内、適用後に変わった3セルだけが緑の印。未保存で元 CSV は cmp 一致。XFRM-01・02 を確認済み（第1段階85 / 124）。XFRM-03 は見えない文字の除去が残る。
