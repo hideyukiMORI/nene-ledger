@@ -37,11 +37,21 @@ pub enum PaletteExportWord {
     Selection,
     /// 見出しを含めた選択列。
     SelectedColumns,
+    /// 列を左に並べて選択し、書き出し設定へ（表示のみ）。
+    Template,
+    /// 指定 {0} が重複しています。
+    TemplateRepeated,
+    /// 指定 {0} と同名の列が複数あります。
+    TemplateAmbiguous,
+    /// 指定 {0} の列がありません。
+    TemplateMissing,
+    /// 見出し・表示行・索引の完了を確認してください。
+    TemplateWait,
 }
 
 impl PaletteExportWord {
     /// 全部の語。
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 22] = [
         Self::Tab,
         Self::Semicolon,
         Self::Pipe,
@@ -59,5 +69,10 @@ impl PaletteExportWord {
         Self::VisibleRows,
         Self::Selection,
         Self::SelectedColumns,
+        Self::Template,
+        Self::TemplateRepeated,
+        Self::TemplateAmbiguous,
+        Self::TemplateMissing,
+        Self::TemplateWait,
     ];
 }

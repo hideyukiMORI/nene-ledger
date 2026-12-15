@@ -284,6 +284,11 @@ const fn aspect(word: PaletteAspectWord) -> &'static str {
 /// 書き出しの段の文。
 const fn export(word: PaletteExportWord) -> &'static str {
     match word {
+        PaletteExportWord::Template => "列を左に並べて選択し、書き出し設定へ（表示のみ）",
+        PaletteExportWord::TemplateRepeated => "指定 {0} が重複しています",
+        PaletteExportWord::TemplateAmbiguous => "指定 {0} と同名の列が複数あります",
+        PaletteExportWord::TemplateMissing => "指定 {0} の列がありません",
+        PaletteExportWord::TemplateWait => "見出し・表示行・索引の完了を確認してください",
         PaletteExportWord::Tab => "タブ",
         PaletteExportWord::Semicolon => "セミコロン",
         PaletteExportWord::Pipe => "縦棒",

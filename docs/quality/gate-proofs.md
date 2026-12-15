@@ -3989,3 +3989,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 検査の選択肢と CSV 1行の分割処理を共有。1 MiB、1万項目、各4096バイトまで。見出しを文字列として照合し、指定の反復・不足・曖昧・未準備を拒否。列全体選択は表示移動と共有し、他列は既存の表示順。未保存の変更にはしない。
 - cargo test --locked --lib -p nene-ledger-application -- column_template column_values column_check move_columns shift_columns dragging_columns、Linux / Windows GNU 各12件成功。引用されたカンマ、幅違い、複数段、事前の入替、失敗時の選択維持、書き出し列順を確認。同パッケージの cargo clippy --locked --all-targets --no-deps と make conformance（799ファイル）、git diff --check 成功。
+
+## 451. テンプレートから選択範囲の書き出しへ（#1314、XFRM-16）
+
+- F1 :template code,id。該当する列を左に集め、表示中の行を見出し付きで出す設定を開く。通常の書き出しと同じく範囲や形式を確認してから別ファイルへ。初回のデザイン相談は引用符を直して再実行。/design は同意管理のみ。通常の提案を踏まえて列順と書き出しの案内、指定位置付きのエラーを6言語に追加。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_template selected_export export_format wording、Linux と Windows GNU 各18件成功。名前が足りない場合に画面を維持、絞り込み・降順を保ち code,id の順で003,3と002,2を出力、原本不変。Clippy のテスト変数の重なり・類似指摘を直し該当1件再実行。3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（799ファイル）、git diff --check 成功。
+- cargo build --locked -p nene-ledger。Xvfb 1024×640 で id,skip,code の3列に適用、初期範囲4×2・見出し込みと UTF-8、LF を確認。Esc で code,id の選択が残り skip は右端。原本 cmp 一致。

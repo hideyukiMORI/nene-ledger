@@ -1881,6 +1881,20 @@ impl Viewer {
         true
     }
 
+    fn template_command(&mut self, view: WindowView) -> bool {
+        let Some(open) = self.palette.as_mut() else {
+            return false;
+        };
+        if open.state().query().split_ascii_whitespace().next() != Some(":template") {
+            return false;
+        }
+        if open.state_mut().enter_template(&mut self.document, view) {
+            self.read_window(self.document.line_of(0));
+            self.refresh_totals();
+        }
+        true
+    }
+
     fn transform_command(&mut self) -> bool {
         if self
             .palette
@@ -1907,6 +1921,7 @@ impl Viewer {
             && self.palette.as_ref().is_some_and(|o| o.state().querying())
         {
             if self.row_job.is_none()
+                && !self.template_command(view)
                 && !self.transform_command()
                 && !self.choose_column_view()
                 && !self.calculation_command()
@@ -6734,6 +6749,40 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn column_template_export_uses_named_selection_in_filtered_order() {
+        let data = b"id,skip,code\n1,a,001\n2,b,002\n3,c,003\n";
+        let path = fixture("template-export", data);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":sort 1 num desc; filter 1 num >= 2");
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":template id,noSuchHeader", window());
+        viewer.intent(Intent::Confirm, window());
+        let state = viewer.palette.as_ref().unwrap().state();
+        assert!(state.preview()[0].contains('2'));
+        assert!(state.querying());
+        viewer.intent(Intent::Cancel, window());
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":template code,id", window());
+        viewer.intent(Intent::Confirm, window());
+        let export_menu = viewer.palette.as_mut().unwrap().state_mut();
+        let PaletteOutcome::Export(format) = export_menu.click(5, 0) else {
+            panic!("export")
+        };
+        assert_eq!(format.scope(), ExportScope::Selection);
+        let target = path.with_extension("template");
+        viewer.start_exporting(&target, format, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(std::fs::read(&target).unwrap(), b"code,id\n003,3\n002,2\n");
+        assert_eq!(std::fs::read(&path).unwrap(), data);
+        assert!(!viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_file(target).unwrap();
     }
 
     #[test]

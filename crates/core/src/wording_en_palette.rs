@@ -300,6 +300,13 @@ const fn aspect(word: PaletteAspectWord) -> &'static str {
 /// 書き出しの段の文。
 const fn export(word: PaletteExportWord) -> &'static str {
     match word {
+        PaletteExportWord::Template => {
+            "Select columns on the left in this order and open export settings"
+        }
+        PaletteExportWord::TemplateRepeated => "Repeated name at position {0}",
+        PaletteExportWord::TemplateAmbiguous => "Multiple columns match name {0}",
+        PaletteExportWord::TemplateMissing => "No column matches name {0}",
+        PaletteExportWord::TemplateWait => "Check headers, visible rows and indexing",
         PaletteExportWord::Tab => "Tab",
         PaletteExportWord::Semicolon => "Semicolon",
         PaletteExportWord::Pipe => "Pipe",
