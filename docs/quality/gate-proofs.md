@@ -3984,3 +3984,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - :check 1 name=id required unique。空欄と欠落は required だけで検査。指定列を全データ行で先行集計、絞り込み前に出現数2以上の値を特定し初出を含めて抽出。進捗は両走査の合計。編集後は当該規則の判定を保留し、絞り込み併用時も古い結果での削除を拒否。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_check check_file row_query duplicates encoding_snapshot transform_preview は Linux と Windows GNU 各84件成功。古い候補の削除防止を追加後 column_check_unique filtered_deletion duplicates 各12件、同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（798ファイル）、git diff --check 成功。
 - cargo build --locked -p nene-ledger。Xvfb 1024×640、§443 の生成法で乱数種1310、2列目は番号と3列目の文字列をカンマで結び引用。:check 2 name=key unique; filter 1 num >= 23000 による違反印と64253行の確認表示を検査用 CSV で確認。件数再入力後に保存、Python Counter で全体のキーを数えて対象を除いた35747行と cmp 一致（SHA-256 a6b0ab2e7be70d085d905823f841ce1917ac5f14286ebdbc531ea7bb3a40874c）。
+
+## 450. テンプレートによる列選択（#1312、XFRM-16）
+
+- 検査の選択肢と CSV 1行の分割処理を共有。1 MiB、1万項目、各4096バイトまで。見出しを文字列として照合し、指定の反復・不足・曖昧・未準備を拒否。列全体選択は表示移動と共有し、他列は既存の表示順。未保存の変更にはしない。
+- cargo test --locked --lib -p nene-ledger-application -- column_template column_values column_check move_columns shift_columns dragging_columns、Linux / Windows GNU 各12件成功。引用されたカンマ、幅違い、複数段、事前の入替、失敗時の選択維持、書き出し列順を確認。同パッケージの cargo clippy --locked --all-targets --no-deps と make conformance（799ファイル）、git diff --check 成功。

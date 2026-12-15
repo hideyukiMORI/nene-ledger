@@ -37,6 +37,7 @@ pub mod column_place;
 pub mod column_shift;
 pub mod column_summary;
 pub mod column_task;
+pub mod column_template_error;
 mod column_values;
 mod column_views;
 pub mod columns_notice;

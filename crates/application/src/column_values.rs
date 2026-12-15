@@ -163,15 +163,25 @@ impl ColumnValues {
 
 /// one-of= に続く1行を、表本体と同じ CSV 規則で区切る。
 pub(crate) fn choices(input: &str) -> Option<BTreeSet<String>> {
+    let mut set = BTreeSet::new();
+    for item in csv_names(input)? {
+        set.insert(item).then_some(())?;
+    }
+    Some(set)
+}
+
+/// 1行の CSV を、並びと表記を保って読む。空の項目は許さない。
+pub(crate) fn csv_names(input: &str) -> Option<alloc::vec::Vec<String>> {
     use nene_ledger_core::{dialect::Dialect, records::Records, row_shape::RowShape, value::value};
     (input.len() <= MAX_TOTAL_BYTES && !input.contains(['\r', '\n'])).then_some(())?;
     let dialect = Dialect::rfc4180();
     let row = Records::new(input.as_bytes(), dialect).next()?;
     (row.shape() == RowShape::Complete && row.fields().len() <= MAX_VALUES).then_some(())?;
-    let mut result = BTreeSet::new();
+    let mut result = alloc::vec::Vec::with_capacity(row.fields().len());
     for &field in row.fields() {
         let text = String::from_utf8(value(input.as_bytes(), field, &dialect)).ok()?;
-        (!text.is_empty() && text.len() <= MAX_BYTES && result.insert(text)).then_some(())?;
+        (!text.is_empty() && text.len() <= MAX_BYTES).then_some(())?;
+        result.push(text);
     }
     (!result.is_empty()).then_some(result)
 }

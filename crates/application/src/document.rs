@@ -8002,6 +8002,41 @@ impl Document {
         self.widths.columns().len()
     }
 
+    /// 名前を照合し、指定順に左へ集めて列全体を選ぶ。残りは現在の表示順を維持する。
+    ///
+    /// # Errors
+    /// 見出しが確定しない、列を特定できない、編集途中なら表示も選択も変えない。
+    pub fn select_template(
+        &mut self,
+        input: &str,
+        window: WindowView,
+    ) -> Result<(), crate::column_template_error::ColumnTemplateError> {
+        use crate::column_template_error::{ColumnTemplateError, resolve};
+        if self.editor.is_some()
+            || self.writing.is_some()
+            || self.outside().is_some()
+            || self.header.is_empty()
+            || !self.header_cuts.is_empty()
+            || self.records().is_none()
+            || self.row_total() == 0
+        {
+            return Err(ColumnTemplateError::Unavailable);
+        }
+        let count = self.widths.columns().len();
+        let mut order = resolve(input, count, |i| self.checked_column_name(i))?;
+        let length = order.len();
+        let selected: alloc::collections::BTreeSet<_> = order.iter().copied().collect();
+        order.extend(
+            (0..count)
+                .map(|i| self.source_column(i))
+                .filter(|id| !selected.contains(id)),
+        );
+        self.order = order;
+        self.select_column_block(0, length);
+        self.first_column = self.reveal_column(0, window);
+        Ok(())
+    }
+
     /// 表示の列 `block` を、表示の位置 `before` の前へ移す（表示だけ・原本は変えない）。移した列を列全体で選び直す。
     fn move_columns(&mut self, block: RangeInclusive<usize>, before: usize) {
         let count = self.widths.columns().len();
@@ -8023,6 +8058,10 @@ impl Document {
         for (offset, column) in moved.into_iter().enumerate() {
             self.order.insert(at.saturating_add(offset), column);
         }
+        self.select_column_block(at, length);
+    }
+
+    fn select_column_block(&mut self, at: usize, length: usize) {
         self.others.clear();
         let last = at.saturating_add(length).saturating_sub(1);
         self.selection = Selection::at(CellPosition::new(TO_END, last))
@@ -11993,6 +12032,44 @@ mod tests {
         ));
         assert_eq!(raw.checked_column_name(0).as_deref(), Some("A\nB"));
         assert_ne!(raw.column_name(0), raw.checked_column_name(0));
+    }
+
+    #[test]
+    fn column_template_reorders_selection_without_changing_source_or_previous_view_on_error() {
+        use crate::column_template_error::ColumnTemplateError::{
+            Ambiguous, Invalid, Missing, Repeated,
+        };
+        let data = table(&[&["id", "x", "x", "A,B", "ＩＤ"], &["1", "a", "b", "c", "2"]]);
+        let mut doc = closed(Document::open(
+            String::from("t"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            data,
+        ));
+        doc.report(JobReport::Finished(IndexSummary::new(2, None)));
+        doc.move_columns(2..=2, 1);
+        doc.select_template(r#""A,B",ＩＤ,id"#, normal()).unwrap();
+        assert_eq!(doc.order, [3, 4, 0, 2, 1]);
+        assert_eq!(
+            doc.export_selection().unwrap().columns(),
+            Some([3, 4, 0].as_slice())
+        );
+        assert!(!doc.has_unsaved());
+        let before = doc.selection;
+        for (input, error) in [
+            ("id,ID", Missing(2)),
+            ("x", Ambiguous(1)),
+            ("id,id", Repeated(2)),
+            ("id,", Invalid),
+            ("\u{22}id", Invalid),
+        ] {
+            assert_eq!(doc.select_template(input, normal()), Err(error));
+            assert_eq!(doc.order, [3, 4, 0, 2, 1]);
+            assert_eq!(doc.selection, before);
+        }
+        let (mut multi, _) = two_header_rows();
+        multi.select_template("n / 円,id", normal()).unwrap();
+        assert_eq!(multi.order, [1, 0]);
     }
 
     #[test]
