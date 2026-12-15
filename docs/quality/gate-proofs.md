@@ -4066,3 +4066,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - [GTK の X11 実装](https://github.com/GNOME/gtk/blob/gtk-3-24/gdk/x11/gdkwindow-x11.c) と [Mutter](https://github.com/GNOME/mutter/blob/main/src/x11/window-x11.c) を調査。_NET_SUPPORTED に _GTK_SHOW_WINDOW_MENU があるときだけ要求。コアの入力では機器番号は0。右クリックは画面の座標を送り、Alt+Space は WM に届かなかった場合に窓の左上を使う。WSLg は拡張なし。cargo test --lib -p nene-ledger-ui-x11 -- chrome_action key_intent 20件、clippy、make conformance 804件成功。
 - Xvfb 1220×810 で Xlib の検証器が対応の有無を切り替え、非対応0、対応時は窓の右クリック (284,78) と Alt+Space (30,60) の2件だけ、表内は0。Ubuntu 22.04 配布物10点を apt の SHA-256 と照合、一時展開のみで Metacity 3.44 を別の仮想画面・セッションで起動。初回は試験の PID 検索で窓番号が空になり右クリックが外れた。窓位置を確認して (370,75) で再試験、長押しは押下中に表示・解放で終了。通常クリックと Alt+Space はともにメニュー表示。Alt+F10 で縦横最大化→復元、Alt+F9 で Iconic を xprop で確認。
 - Windows 実機でも make build-windows の exe を試験し §461 の右クリック相当の入力で最大化、Alt+Space 相当で最大化・復元・最小化・復帰後の終了を再確認。物理操作や全 WM への対応は未確認。
+
+## 464. #1340 Shift_JIS 対応例の照合（JP-01、FR-002、ADR 0015）
+
+- 参照先と9点の詳細は ADR 0015 末尾。JIS0201 / JIS0208 / SHIFTJIS の SHA-256 順に 3f26a4c8c083cb6303dcdfcac2b73e8119c1cc1a7da1736fc7435f6efbd037de / 1c571870457f19c97720631fa83ee491549a96ba1436da1296786a67d8632e87 / 52d6467329db0753c4a658591a3b2b2efdf9bef39ea11d6d1c0c4187917a2368。
+- 一時 Rust プローブで encoding_rs の SHIFT_JIS に 0〜255 は単バイト、それ以降65535までは上位から2バイトで入力。置換なしで1文字に復号した9796通りを Python で照合。旧表の7037通り全件が有効、現行の文字を符号化して同じバイトに戻る。残り2759通りは拡張2725・80・制御33。旧表と符号位置の差は9点。815C は両方 U+2015。
+- cargo test --locked --lib -p nene-ledger-store -- disputed_positions cp932_extensions Linux・Windows 各2件成功、clippy と make conformance 804件成功。製品の読み書きに変更なし。

@@ -236,18 +236,27 @@ mod tests {
     /// 決定 5 の【要確認】: 表の違いで揉める位置が、`encoding_rs` でどの字になるか。
     #[test]
     fn the_disputed_positions_decode_to_these_characters() {
-        let decoded = |bytes: &[u8]| -> Vec<u32> {
-            let (text, _) = SHIFT_JIS.decode_without_bom_handling(bytes);
-            text.chars().map(u32::from).collect()
-        };
-        // どれも Windows の CP932 の側の字（JIS の表なら U+301C・U+2016・U+2212・U+2014・U+00A5・U+203E）。
-        assert_eq!(decoded(&[0x81, 0x60]), [0xFF5E_u32]);
-        assert_eq!(decoded(&[0x81, 0x61]), [0x2225_u32]);
-        assert_eq!(decoded(&[0x81, 0x7C]), [0xFF0D_u32]);
-        assert_eq!(decoded(&[0x81, 0x5C]), [0x2015_u32]);
-        assert_eq!(decoded(&[0x5C]), [0x5C_u32]);
-        assert_eq!(decoded(&[0x7E]), [0x7E_u32]);
-        // 1 バイトの 0x80 は U+0080 になる（core はこれも拡張として数える）。
-        assert_eq!(decoded(&[0x80]), [0x80_u32]);
+        // Unicode の旧 SHIFTJIS.TXT との差9点と、同じ横線、拡張1点（#1340）。
+        for (bytes, expected) in [
+            (b"\x5c".as_slice(), '\u{005c}'),
+            (b"\x7e", '\u{007e}'),
+            (b"\x81\x5f", '\u{ff3c}'),
+            (b"\x81\x60", '\u{ff5e}'),
+            (b"\x81\x61", '\u{2225}'),
+            (b"\x81\x7c", '\u{ff0d}'),
+            (b"\x81\x91", '\u{ffe0}'),
+            (b"\x81\x92", '\u{ffe1}'),
+            (b"\x81\xca", '\u{ffe2}'),
+            (b"\x81\x5c", '\u{2015}'),
+            (b"\x80", '\u{0080}'),
+        ] {
+            let (text, replaced) = SHIFT_JIS.decode_without_bom_handling(bytes);
+            assert!(!replaced);
+            assert!(text.chars().eq([expected]));
+            assert_eq!(
+                encoded(&text, TextEncoding::ShiftJis).as_deref(),
+                Some(bytes)
+            );
+        }
     }
 }
