@@ -5384,6 +5384,45 @@ mod tests {
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }
+    fn violation_dashes(viewer: &Viewer) -> usize {
+        use nene_ledger_core::draw_command::DrawCommand;
+        let palette = viewer.preferences.theme().palette();
+        let frame = viewer.document.frame(window(), palette);
+        frame
+            .commands()
+            .iter()
+            .filter(|c| {
+                matches!(c,
+                    DrawCommand::Fill { rect, color } if *color == palette.danger()
+                    && rect.size() == PixelSize::new(5, 2)
+                )
+            })
+            .count()
+    }
+
+    #[test]
+    fn column_check_dashes_follow_raw_text_missing_cells_and_undo() {
+        let bytes = b"id,code\na,\tab\nb\nc,ok\nd,\n";
+        let path = fixture("check-dash", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        assert_eq!(violation_dashes(&viewer), 0);
+        query_table(&mut viewer, ":check 2 required trim");
+        check_frame_text(&viewer, "前後に空白");
+        assert_eq!(violation_dashes(&viewer), 9);
+        viewer.intent(Intent::Type('x'), window());
+        viewer.intent(Intent::Confirm, window());
+        assert_eq!(violation_dashes(&viewer), 6);
+        viewer.intent(Intent::Undo, window());
+        assert_eq!(violation_dashes(&viewer), 9);
+        palette_command(&mut viewer, ":clear");
+        assert_eq!(violation_dashes(&viewer), 0);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn column_check_length_and_kana_share_recheck_without_rewriting() {
         let bytes = "name,id\nﾊﾟ,1\n東京A,2\n0001,3\n東01,4\n,5\n";

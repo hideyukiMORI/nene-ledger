@@ -731,6 +731,47 @@ impl<'view> FramePainter<'view> {
                 }
             }
         }
+        if matches!(style, RowStyle::Body(_))
+            && let Some(check) = self
+                .projection
+                .and_then(crate::query_results::QueryResults::check)
+            && source == check.column
+            && matches!(
+                check.current(row, edited, self.row_is_cut(row)),
+                Some(Err(_))
+            )
+        {
+            self.violation_mark(rect);
+        }
+    }
+
+    /// カーソル枠と左の編集印の内側。色だけに頼らず、下辺の短い破線で区別する。
+    fn violation_mark(&mut self, rect: PixelRect) {
+        let height = self.metrics.px(2).max(1);
+        let bottom = self.metrics.px(5);
+        if rect.size().height() <= bottom {
+            return;
+        }
+        let y = rect
+            .origin()
+            .y()
+            .saturating_add(rect.size().height().saturating_sub(bottom));
+        let width = self.metrics.px(5).max(1);
+        for offset in [6, 14, 22] {
+            let start = self.metrics.px(offset);
+            if start
+                .saturating_add(width)
+                .saturating_add(self.metrics.px(2))
+                > rect.size().width()
+            {
+                break;
+            }
+            let origin = PixelPoint::new(rect.origin().x().saturating_add(start), y);
+            self.fill(
+                PixelRect::new(origin, PixelSize::new(width, height)),
+                self.palette.danger(),
+            );
+        }
     }
 
     /// 本体の行のセルの値 `value` の中で、問いに当たった字の範囲（表示の 1 行の中のバイト）。見出しの行は探さないので空。

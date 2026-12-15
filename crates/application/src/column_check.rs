@@ -46,7 +46,24 @@ impl ColumnCheck {
         })
     }
 
-    pub(crate) fn reason(self, language: Language, cell: Option<&str>) -> String {
+    /// 未取得・途中までの行を未判定にし、確定した編集または表示用の記号にする前の値で判定する。
+    pub(crate) fn current(
+        self,
+        row: &crate::view_row::ViewRow,
+        edited: Option<&nene_ledger_core::cell_value::CellValue>,
+        cut: bool,
+    ) -> Option<Result<(), CellFault>> {
+        use nene_ledger_core::cell_value::CellValue;
+        let value = match edited {
+            Some(CellValue::Text(value)) => Some(value.as_str()),
+            Some(CellValue::Absent) => None,
+            None if cut || !row.values().holds(self.column) => return None,
+            None => row.values().get(self.column),
+        };
+        Some(self.rules.fault(value).map_or(Ok(()), Err))
+    }
+
+    pub(crate) fn reason(language: Language, result: Result<(), CellFault>) -> String {
         let limit = |key, n: usize| {
             wording::fill(
                 language,
@@ -54,16 +71,16 @@ impl ColumnCheck {
                 &[&alloc::format!("{n}")],
             )
         };
-        let key = match self.rules.fault(cell) {
-            None => ValidationWord::Corrected,
-            Some(CellFault::Missing) => ValidationWord::Missing,
-            Some(CellFault::Blank) => ValidationWord::Blank,
-            Some(CellFault::OuterSpace) => ValidationWord::Space,
-            Some(CellFault::NotDigits) => ValidationWord::Number,
-            Some(CellFault::HalfKana) => ValidationWord::HalfKana,
-            Some(CellFault::Characters(n)) => return limit(ValidationWord::Characters, n),
-            Some(CellFault::Width(n)) => return limit(ValidationWord::Width, n),
-            Some(CellFault::Digits(n)) => return limit(ValidationWord::Length, n),
+        let key = match result {
+            Ok(()) => ValidationWord::Corrected,
+            Err(CellFault::Missing) => ValidationWord::Missing,
+            Err(CellFault::Blank) => ValidationWord::Blank,
+            Err(CellFault::OuterSpace) => ValidationWord::Space,
+            Err(CellFault::NotDigits) => ValidationWord::Number,
+            Err(CellFault::HalfKana) => ValidationWord::HalfKana,
+            Err(CellFault::Characters(n)) => return limit(ValidationWord::Characters, n),
+            Err(CellFault::Width(n)) => return limit(ValidationWord::Width, n),
+            Err(CellFault::Digits(n)) => return limit(ValidationWord::Length, n),
         };
         String::from(label(language, key))
     }
@@ -89,6 +106,30 @@ pub(crate) fn label(language: Language, key: ValidationWord) -> &'static str {
 #[cfg(test)]
 mod tests {
     use crate::row_query::RowQuery;
+    #[test]
+    fn column_check_only_marks_available_raw_values_and_completed_edits() {
+        use crate::{cell_row::CellRow, view_row::ViewRow};
+        use nene_ledger_core::{cell_fault::CellFault, cell_value::CellValue};
+        let check = super::ColumnCheck::parse("check 2 required trim").unwrap();
+        let row = ViewRow::new(0, &["a", "\tvalue"]);
+        assert_eq!(
+            check.current(&row, None, false),
+            Some(Err(CellFault::OuterSpace))
+        );
+        assert_eq!(check.current(&row, None, true), None);
+        let fixed = CellValue::Text(alloc::string::String::from("value"));
+        assert_eq!(check.current(&row, Some(&fixed), true), Some(Ok(())));
+        let partial = ViewRow::from_values(
+            0,
+            CellRow::new(&["a"]).holding(2, core::slice::from_ref(&(0..1))),
+        );
+        assert_eq!(check.current(&partial, None, false), None);
+        let missing = ViewRow::new(0, &["a"]);
+        assert_eq!(
+            check.current(&missing, None, false),
+            Some(Err(CellFault::Missing))
+        );
+    }
     #[test]
     fn column_check_rejects_incomplete_duplicate_and_unknown_rules() {
         for clause in [

@@ -3578,3 +3578,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 文字数は Unicode スカラー値。全角2は既存の Shift JIS の符号長の数え方を使い、表せるかは別。半角カナは単語の選択と同じ U+FF66〜FF9F。句読点・中点を除く。重複規則・0・符号付き・全角の引数は拒否。6言語で理由を表示。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_rules column_check column_menu wording word_class と --target x86_64-pc-windows-gnu 実行で各29件成功。結合半濁点の試験で非 NFC の指摘を受け、同じ文字をエスケープして再確認。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、make conformance 775ファイル、語と ALL の照合、rustfmt --check、git diff --check 成功。
 - cargo build --locked -p nene-ledger、Xvfb 1024×640。5行に :check 1 max-chars=3 max-width=4 no-half-kana を実行。ﾊﾟ、東京A、0001 の3行と各違反理由を確認。アプリ試験では先頭をパに直し :recheck で2件、元ファイル不変。
+
+## 376. 違反セルの印と理由を同期（#1164、FR-027・VALD-03）
+
+- Claude への表示相談を参考に左の編集印と枠を避けて下辺に破線。幅に収まる本数だけ描く。判定は表示記号に置き換える前の値または確定した編集を使う。途中で切れた行や未取得列は判定を保留。前回の抽出件数は :recheck で更新。
+- cargo test --locked -p nene-ledger-application -p nene-ledger -- column_check frame_painter edited_cells_get_a_small_mark と --target x86_64-pc-windows-gnu で各34件成功。タブ始まり・欠落・空欄の破線9本→編集後6→Undo 9→解除0、原本不変。部分取得の試験で保持範囲の指定漏れ、空配列の型推論エラーを経て1列分の範囲を指定。clippy の冗長なクロージャも修正。
+- cargo build --locked -p nene-ledger、Xvfb 1024×640 で §375 と同じ3違反を確認。ﾊﾟを x に変更すると当該セルだけ破線が消え、Ctrl+Z で復帰。未判定時の状態欄の区切りを整理後も描画は同じ。cargo clippy --locked（core・application・app、--all-targets --no-deps）、make conformance 775ファイル、rustfmt --check、git diff --check 成功。
