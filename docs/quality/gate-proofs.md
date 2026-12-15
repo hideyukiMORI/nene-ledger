@@ -3557,3 +3557,7 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - text regex は標準検索の正規表現。長さ0は当たりに含めない。between は両端を含み、日付だけの上限は午前0時。壊れた式・範囲や逆転した上下限は NOT・any 内でも走査前に拒否。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_query filter_condition find_query::tests::regex と --target x86_64-pc-windows-gnu の Windows 実行で各34件。全角数字、大小文字、区切り記号、長さ・数・日付、前の条件と未保存の編集の維持を確認。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
 - cargo build --locked -p nene-ledger、Xvfb 1024×640。F1 で :filter 1 text regex ^a[0-9]+$; filter 2 num between 1..3; sort 2 num desc と入力。5行中 a2 と Ａ０１ の順。続けて :filter 1 text not regex [ は警告と入力例を表示し2行を維持。
+
+## 372. 抽出と並べ替えの Windows 比較（#1156、BIG-15、QLT-014）
+
+benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回の待機上限と再計測の全区間を記録。16出力一致、入力不変。試験用コードを取り外して git diff --check 成功。

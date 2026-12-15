@@ -1788,3 +1788,45 @@ application の document 試験内に一時的な計測を追加。editable() �
 | プロセス最大 RSS（KiB） | 83792 / 83664 / 83792 | 36976 / 36784 / 36784 |
 
 検索範囲で保存位置2000000が除外、7999998が1999999に対応することを検査。cargo test --release --locked -p nene-ledger-application --no-run の実行ファイルを一時試験1件に限定。計測コードは外した。結果生成に1回の順序検査が増える。順序が崩れていれば逆引きとマスクは従来経路。構造変更時も検索には行の同一性の対応表を作る。
+
+## 86. 同じ CSV を抽出・数値順にして書き出す（#1156、2026-12-15、Windows）
+
+Ledger c30bf22 と qsv 30.0.0-standard Windows GNU（§26 の公開 SHA-256 と実行ファイルの 40294e8c5db74578123062b49ceb79f8a9d96e16bfbbdb01274f095405a290bf が一致）。操作は表示までと、表示結果の CSV 出力完了までを区別。Ledger はアプリの release 試験実行ファイルで実際の Viewer と背景ジョブを使用し、GUI 描画・人の操作時間を含めない。qsv は CLI のみ。両者の同期・書き込み方法やプロセス初期化は異なる。単一の合成データの結果。
+
+入力は UTF-8、LF、最終 LF あり。Python で独立に正解を生成した。
+
+```python
+from pathlib import Path
+
+rows = [(i, 'X' if i % 5 == 2 else 'Y', (i * 7919) % 10007, f'{i:08d}')
+        for i in range(300000)]
+for name, data in [('input', rows), ('filter', [r for r in rows if r[1] == 'X']),
+                   ('sort', sorted(rows, key=lambda r: r[2]))]:
+    text = 'id,group,amount,sku\n' + ''.join(f'{i},{g},{x},{sku}\n' for i,g,x,sku in data)
+    Path(name + '.csv').write_bytes(text.encode('ascii'))
+```
+
+| ファイル | 本文行数 | バイト | SHA-256 |
+| --- | ---: | ---: | --- |
+| 入力 | 300000 | 6755843 | 31dcf21be8377a7326ee9600bd0f5bc84892edcdb501c6d6db1180ea34d11f73 |
+| 抽出 | 60000 | 1351185 | 97b76d4142791adf29c0f88bdba4335823969c0ff3cfee9a8c56cadd9c7163c5 |
+| 安定整列 | 300000 | 6755843 | a9333afa4e17b77fa2f5035ba685a2db2b11050a6fd4ba1490a644f85e131ca7 |
+
+- qsv search -s 2 '^X$' -o OUT input.csv と qsv sort -s 3 --numeric -o OUT input.csv。更新確認を無効にした。
+- Ledger の viewer 試験内で reader_at、reopen_saved、document_from（先頭1行を見出し）、finish_index、query_table に :filter 2 text regex ^X$ または :sort 3 num asc、visible_export_format、start_exporting で毎回新しい OUT を指定し、finish_saving を2 ms の sleep を挟んで終了まで呼んだ。各段階は Instant。cargo test --locked --release --target x86_64-pc-windows-gnu -p nene-ledger --no-run で作成。計測用の試験は取り外した。
+- 各操作ごとに予熱1回と計測3回。順番は qsv → Ledger、Ledger → qsv を交互。Windows の Stopwatch で Process.Start 直前から WaitForExit までを測定。ハッシュ照合は終了後に実施し全16出力が各正解に一致。入力も一致。既定の並列度、OS キャッシュの消去なし。
+
+| ms | 予熱 | 1 | 2 | 3 | 計測3回の中央値 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 抽出 qsv 全体 | 55.09 | 53.76 | 51.21 | 52.47 | 52.47 |
+| 抽出 Ledger 全体 | 1172.98 | 1078.71 | 922.15 | 933.10 | 933.10 |
+| うち開く〜索引 | 23.78 | 38.87 | 23.65 | 24.89 | 24.89 |
+| うち抽出 | 255.58 | 264.54 | 262.40 | 252.10 | 262.40 |
+| うち表示順出力 | 637.17 | 761.17 | 621.76 | 640.68 | 640.68 |
+| 整列 qsv 全体 | 292.20 | 341.41 | 299.06 | 385.42 | 341.41 |
+| 整列 Ledger 全体 | 20274.45 | 20870.19 | 24536.08 | 25051.38 | 24536.08 |
+| うち開く〜索引 | 24.28 | 23.58 | 23.01 | 24.72 | 23.58 |
+| うち整列 | 603.99 | 626.92 | 616.14 | 865.99 | 626.92 |
+| うち表示順出力 | 19630.62 | 20204.35 | 23880.23 | 24140.16 | 23880.23 |
+
+単発の事前照合は qsv の2出力とも一致。最初の比較では抽出を完了後、整列の予熱で試験の1000回の待機上限に達した。終了後の出力は一致。計測用の待機を120秒までに変更し両操作を取り直した。製品の待機条件は変更していない。並べ替えた後の出力が大半を占めるので #1157 で調べる。DuckDB と EmEditor はこの計測環境で発見できず、M3 の比較は一部。
