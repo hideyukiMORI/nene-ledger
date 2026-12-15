@@ -2111,3 +2111,9 @@ FROM (SELECT CAST(amount AS BIGINT) a
 Linux の c2248fc と変更後で同じ row_query_reads_selected_added_columns を実行。計測時は order.insert(0, 10_000) で1万行を追加。表の幅512列、各行の第3列は 0123、第512列は outside。原本は空。visit_rows に &[2] を渡し全行で第3列の値と行数を確認した。リポジトリに残す試験では2行に縮め、行配列の長さ3と前2列の未取得も検査する（変更前は512列を用意していた）。
 
 cargo test --locked --release --lib -p nene-ledger-application --no-run で作った試験実行ファイルを各1回実行後、Python の perf_counter_ns で subprocess.check_output の前後を計測。引数は試験名と --test-threads=1、変更前・後・後・前の順を5回、全20回で1件成功。プロセス起動、表の作成、値の照合、破棄も含む。変更前の中央値148.329 ms（144.442〜166.217）、変更後6.877 ms（6.692〜7.353）。ファイルの読み取りや通常保存の時間は含まない。最初の /usr/bin/time は変更後0.00秒と丸められたため採用しなかった。
+
+## 106. 表示用の追加行の幅を求める（#1364、BIG-04、2026-12-15）
+
+§105 の Linux release の測り方で 7fa1ac1 と変更後を比較。記録用の試験 measure_added_width では RowId::Added(0) の第2列に "straße".repeat(8192) を置き、見出しなしで同列に Transform::Upper。原本の列 ID 512個を用意し、512回 core::hint::black_box 経由の編集表で added_cells(...).len() または added_display_width(...) が512と一致することを検査。各1回試走後、ABBA を5回、全20回成功。
+
+中央値181.542 ms（171.307–198.531）から1.468 ms（1.274–1.961）。変更後は最終列の存在で幅が分かり、第2列の変換は走らない。プロセス起動・準備を含む幅計算だけの試験。描画や表示用の列 ID の準備回数を減らした効果は含まない。試験用の計測部分は取り外した。
