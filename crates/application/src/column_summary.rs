@@ -22,6 +22,8 @@ pub struct ColumnSummary {
     pub missing: u64,
     /// 空でない値の最短・最長（比較方法 Length と同じ Unicode スカラー値の数）。
     pub lengths: Option<(usize, usize)>,
+    /// 正確な頻度が得られない場合だけの非空の種類数の概算。
+    pub estimated_kinds: Option<u64>,
     /// 異なる値の種類数、重複した種類数、それらに属する全行数（最初の出現も含む）。
     pub frequencies: Option<(usize, usize, u64)>,
 }
@@ -39,6 +41,7 @@ impl ColumnSummary {
             blank: 0,
             missing: 0,
             lengths: None,
+            estimated_kinds: None,
             frequencies: None,
         }
     }
@@ -128,6 +131,7 @@ mod tests {
         let stats = result.column_summary().unwrap();
         assert_eq!((stats.rows, stats.blank, stats.missing), (10, 2, 2));
         assert_eq!(stats.lengths, Some((1, 3)));
+        assert_eq!(stats.estimated_kinds, None);
         assert_eq!(stats.frequencies, Some((3, 2, 5)));
     }
 
@@ -153,9 +157,12 @@ mod tests {
         assert!(scan.push(0, &[]));
         let result = scan.finish();
         let stats = result.column_summary().unwrap();
-        assert_eq!((stats.rows, stats.missing), (10_003, 1));
+        assert_eq!(
+            (stats.rows, stats.missing, stats.frequencies),
+            (10_003, 1, None)
+        );
         assert_eq!(stats.lengths, Some((1, 9)));
-        assert_eq!(stats.frequencies, None);
+        assert!((10_001..=10_002).contains(&stats.estimated_kinds.unwrap()));
         assert!(result.into_values().unwrap().ranked.is_empty());
     }
 }

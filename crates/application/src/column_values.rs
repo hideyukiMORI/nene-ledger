@@ -13,6 +13,7 @@ const MAX_TOTAL_BYTES: usize = 1_048_576;
 pub(crate) struct ColumnValues {
     pub transform: Option<alloc::boxed::Box<crate::transform_preview::TransformPreview>>,
     pub ranks: crate::quartile_values::QuartileValues,
+    pub estimate: Option<(crate::cardinality::Cardinality, u64)>,
     pub counts: ValueCounts,
     /// 通常の要約でだけ保持する上位の原文と件数。
     pub ranked: Vec<(String, u64)>,
@@ -27,6 +28,7 @@ impl ColumnValues {
         Self {
             transform: None,
             ranks: crate::quartile_values::QuartileValues::empty(),
+            estimate: None,
             counts: ValueCounts::empty(),
             ranked: Vec::new(),
             summary: None,
@@ -36,6 +38,11 @@ impl ColumnValues {
         }
     }
     pub(crate) fn finish(mut self) -> Self {
+        if let Some((model, minimum)) = self.estimate.take()
+            && let Some(stats) = &mut self.summary
+        {
+            stats.estimated_kinds = Some(model.estimate().max(minimum).min(stats.nonempty()));
+        }
         if !self.overflow
             && let Some(stats) = &mut self.summary
         {
@@ -74,8 +81,30 @@ impl ColumnValues {
         if !self.overflow
             && (value.len() > MAX_BYTES || !self.counts.add(value, MAX_VALUES, MAX_TOTAL_BYTES))
         {
+            self.start_estimate(value);
             self.overflow = true;
             self.counts = ValueCounts::empty();
+        }
+        if let Some((model, _)) = &mut self.estimate {
+            model.add(value);
+        }
+    }
+
+    fn start_estimate(&mut self, value: &str) {
+        if self.summary.is_some() {
+            let mut model = crate::cardinality::Cardinality::new();
+            for prior in self.counts.values().keys() {
+                model.add(prior);
+            }
+            // 上限を超えた値は既存のどのキーとも異なる。
+            let known = self
+                .counts
+                .values()
+                .keys()
+                .filter(|key| !key.is_empty())
+                .count();
+            let minimum = u64::try_from(known).unwrap_or_default() + u64::from(!value.is_empty());
+            self.estimate = Some((model, minimum));
         }
     }
 
