@@ -503,6 +503,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Length => "文字数",
         ColumnMenuWord::AsNumbers => "数として見る",
         ColumnMenuWord::Minimum => "最小",
+        ColumnMenuWord::Top => "上位5件 · 空欄と欠落を除く",
         ColumnMenuWord::Maximum => "最大",
         ColumnMenuWord::SummaryLimit => "種類の集計上限",
     }

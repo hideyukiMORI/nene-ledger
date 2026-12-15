@@ -12,6 +12,8 @@ const MAX_TOTAL_BYTES: usize = 1_048_576;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ColumnValues {
     pub counts: ValueCounts,
+    /// 通常の要約でだけ保持する上位の原文と件数。
+    pub ranked: Vec<(String, u64)>,
     pub summary: Option<alloc::boxed::Box<crate::column_summary::ColumnSummary>>,
     pub checked: BTreeSet<String>,
     pub visible: Vec<String>,
@@ -22,12 +24,25 @@ impl ColumnValues {
     pub(crate) fn new() -> Self {
         Self {
             counts: ValueCounts::default(),
+            ranked: Vec::new(),
             summary: None,
             checked: BTreeSet::new(),
             visible: Vec::new(),
             overflow: false,
         }
     }
+    pub(crate) fn finish(mut self) -> Self {
+        if !self.overflow
+            && let Some(stats) = &mut self.summary
+        {
+            stats.finish(&self.counts);
+            if stats.frequencies.is_some() {
+                self.ranked = self.counts.top(5);
+            }
+        }
+        self
+    }
+
     pub(crate) fn visit_cell(&mut self, cell: Option<&str>) {
         if let Some(stats) = &mut self.summary {
             stats.visit(cell);
@@ -103,6 +118,13 @@ impl ColumnValues {
             .map(|(text, _)| text.clone())
             .collect();
         (!self.checked.is_empty()).then(|| self.exact_command(column))
+    }
+
+    pub(crate) fn ranked_command(&mut self, column: usize, index: usize) -> Option<String> {
+        let (text, _) = self.ranked.get(index)?;
+        self.checked.clear();
+        self.checked.insert(text.clone());
+        Some(self.exact_command(column))
     }
 
     fn exact_command(&self, column: usize) -> String {

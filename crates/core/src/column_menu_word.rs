@@ -61,11 +61,13 @@ pub enum ColumnMenuWord {
     Minimum,
     /// 最大。
     Maximum,
+    /// 上位5件、空欄と欠落を除いた分母。
+    Top,
 }
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -95,5 +97,6 @@ impl ColumnMenuWord {
         Self::AsNumbers,
         Self::Minimum,
         Self::Maximum,
+        Self::Top,
     ];
 }

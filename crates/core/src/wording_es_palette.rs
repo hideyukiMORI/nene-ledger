@@ -564,6 +564,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Length => "Longitud",
         ColumnMenuWord::AsNumbers => "Ver como números",
         ColumnMenuWord::Minimum => "Mínimo",
+        ColumnMenuWord::Top => "Top 5 · Celdas no vacías",
         ColumnMenuWord::Maximum => "Máximo",
         ColumnMenuWord::SummaryLimit => "Límite de valores superado",
     }

@@ -320,14 +320,7 @@ impl RowQuery {
             core::mem::take(&mut self.input),
             self.into_positions(),
             unreadable,
-            distinct.map(|(_, mut values)| {
-                if !values.overflow
-                    && let Some(stats) = &mut values.summary
-                {
-                    stats.finish(&values.counts);
-                }
-                values
-            }),
+            distinct.map(|(_, values)| values.finish()),
         )
     }
 }

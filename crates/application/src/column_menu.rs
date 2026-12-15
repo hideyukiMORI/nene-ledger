@@ -135,9 +135,12 @@ impl ColumnMenu {
             return alloc::vec![String::from("…  Esc")];
         }
         if let Some(visible) = self.summary_visible
-            && let Some(stats) = self.values.as_ref().and_then(|v| v.summary.as_deref())
+            && let Some(values) = self.values.as_ref()
+            && let Some(stats) = values.summary.as_deref()
         {
-            return crate::summary_menu::rows(language, stats, visible);
+            let mut lines = crate::summary_menu::rows(language, stats, visible);
+            crate::summary_menu::append_top(language, stats, &values.ranked, &mut lines);
+            return lines;
         }
         if let Some(condition) = self.condition {
             let label = condition_label(condition, language);
@@ -169,10 +172,7 @@ impl ColumnMenu {
             let label = if value.is_empty() {
                 alloc::format!("({blank})")
             } else {
-                value
-                    .replace('\n', "↵")
-                    .replace('\r', "␍")
-                    .replace('\t', "⇥")
+                crate::summary_menu::visible_text(value)
             };
             rows.push(label);
         }
@@ -188,7 +188,11 @@ impl ColumnMenu {
             (false, 2) if values.summary.as_ref()?.blank > 0 => {
                 return Some(alloc::format!(":filter {} text in +", self.column));
             }
-            _ => return None,
+            (false, i) => {
+                return values
+                    .ranked_command(self.column, i.checked_sub(crate::summary_menu::TOP_START)?);
+            }
+            (true, _) => return None,
         }
         self.loading = true;
         self.values = None;

@@ -5238,10 +5238,32 @@ mod tests {
         finish_value_picker(&mut viewer);
         let overview = viewer.palette.as_ref().unwrap().state();
         assert_eq!(overview.summary_visible(), Some(false));
-        assert!(overview.preview().last().unwrap().contains("1 – 3"));
+        assert!(overview.preview().get(7).unwrap().contains("1 – 3"));
         viewer.intent(Intent::Cancel, window());
         assert_eq!(viewer.document.export_counts(), Some((6, 5)));
         assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn column_summary_ranked_rows_use_the_original_multiline_value() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = "row,code\na,\"x;\ny\"\nb,\"x;\ny\"\nc,x;↵y\nd,\ne\n";
+        let path = fixture("ranked", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        start_summary(&mut viewer, 2);
+        finish_value_picker(&mut viewer);
+        let menu = viewer.palette.as_ref().unwrap().state();
+        assert!(menu.preview().get(9).unwrap().contains("66.7%"));
+        summary_move(&mut viewer, CursorStep::Bottom);
+        summary_move(&mut viewer, CursorStep::Up);
+        viewer.intent(Intent::Confirm, window());
+        finish_value_picker(&mut viewer);
+        assert_eq!(viewer.document.export_counts(), Some((5, 2)));
         assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
         drop(viewer);
         std::fs::remove_file(path).unwrap();
