@@ -4060,3 +4060,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - WSLg の xprop -root _NET_SUPPORTED では最大化等はあるが _GTK_SHOW_WINDOW_MENU なし。WM が受け取らなかった Alt+F9 / F10 / F4 を窓ボタンと同じ経路へ。ロック以外の他の修飾キーでは行わない。KeyButMask の否定を u16 に変更、doc の指摘を修正。
 - cargo test --locked --lib -p nene-ledger-ui-x11 -- chrome_action key_intent 20件、clippy、make conformance 804件成功。Xvfb 1024×640 で xev -root -event substructure が WM_CHANGE_STATE と _NET_WM_STATE を各1回受信、Ctrl+Alt+F4 で閉じず。1→1q に編集して Alt+F4 で未保存の確認、Esc → Ctrl+Z → Alt+F4 で正常終了、原本 cmp 一致。WM のない環境で要求まで。
+
+## 463. #1338 X11 の窓メニュー（WIN-08、FR-025、QLT-013）
+
+- [GTK の X11 実装](https://github.com/GNOME/gtk/blob/gtk-3-24/gdk/x11/gdkwindow-x11.c) と [Mutter](https://github.com/GNOME/mutter/blob/main/src/x11/window-x11.c) を調査。_NET_SUPPORTED に _GTK_SHOW_WINDOW_MENU があるときだけ要求。コアの入力では機器番号は0。右クリックは画面の座標を送り、Alt+Space は WM に届かなかった場合に窓の左上を使う。WSLg は拡張なし。cargo test --lib -p nene-ledger-ui-x11 -- chrome_action key_intent 20件、clippy、make conformance 804件成功。
+- Xvfb 1220×810 で Xlib の検証器が対応の有無を切り替え、非対応0、対応時は窓の右クリック (284,78) と Alt+Space (30,60) の2件だけ、表内は0。Ubuntu 22.04 配布物10点を apt の SHA-256 と照合、一時展開のみで Metacity 3.44 を別の仮想画面・セッションで起動。初回は試験の PID 検索で窓番号が空になり右クリックが外れた。窓位置を確認して (370,75) で再試験、長押しは押下中に表示・解放で終了。通常クリックと Alt+Space はともにメニュー表示。Alt+F10 で縦横最大化→復元、Alt+F9 で Iconic を xprop で確認。
+- Windows 実機でも make build-windows の exe を試験し §461 の右クリック相当の入力で最大化、Alt+Space 相当で最大化・復元・最小化・復帰後の終了を再確認。物理操作や全 WM への対応は未確認。

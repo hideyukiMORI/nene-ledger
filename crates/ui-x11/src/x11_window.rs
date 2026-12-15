@@ -354,6 +354,43 @@ impl X11Window {
         )
     }
 
+    /// 対応を広告する WM のみ。コアのポインタでは拡張入力の機器 ID は未指定。
+    pub(crate) fn window_menu(&self, pointer: Option<PointerAt>) -> Result<(), UiFailure> {
+        let (supported, menu) = self.atoms.menu_atoms();
+        let reply = self
+            .connection
+            .get_property(false, self.root, supported, AtomEnum::ATOM, 0, 4096)?
+            .reply()?;
+        if !reply
+            .value32()
+            .into_iter()
+            .flatten()
+            .any(|atom| atom == menu)
+        {
+            return Ok(());
+        }
+        let (x, y) = if let Some(at) = pointer {
+            self.connection.ungrab_pointer(at.time())?;
+            (at.root_x(), at.root_y())
+        } else {
+            let origin = self
+                .connection
+                .translate_coordinates(self.window, self.root, 0, 0)?
+                .reply()?;
+            (origin.dst_x, origin.dst_y)
+        };
+        self.send_to_window_manager(
+            menu,
+            [
+                0,
+                i32::from(x).cast_unsigned(),
+                i32::from(y).cast_unsigned(),
+                0,
+                0,
+            ],
+        )
+    }
+
     /// ウィンドウマネージャーに、最大化と元に戻すを切り替えるよう頼む（`_NET_WM_STATE`）。
     pub(crate) fn toggle_maximize(&self) -> Result<(), UiFailure> {
         self.send_to_window_manager(

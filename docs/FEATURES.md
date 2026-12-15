@@ -360,7 +360,7 @@
 | WIN-05 | Windows のスナップ（端へのドラッグ・Win+矢印・Windows 11 の Snap Layouts） | 1 | 確認済み | FR-025 | 無 | ADR 0013・Windows は Issue #55 で `HTCAPTION`・縁・`HTMAXBUTTON` を OS に渡す形にした（OS が行う）。施主の実機でスナップを確かめた（gate-proofs 第 42 節。Snap Layouts は最初は出ず、DWM の枠を中身へ広げるのをやめて出た・第 99・100 節・GitHub Issue #282） |
 | WIN-06 | Windows の影と角丸（DWM） | 1 | 確認済み | FR-025 | 無 | ADR 0013・Windows は Issue #55 で DWM に影（`DwmExtendFrameIntoClientArea`）と角丸（`DWMWA_WINDOW_CORNER_PREFERENCE`）を頼む形にした。施主の Windows の実機で影と角丸を確かめた（gate-proofs 第 99 節）。#282 で `DwmExtendFrameIntoClientArea` をやめた後も、影と角丸は施主の実機で残った（第 100 節・影は Windows 11 が角丸の窓に付けるもの。Windows 10 は確かめていない） |
 | WIN-07 | X11 の移動・リサイズ・最大化をウィンドウマネージャーに頼む（`_NET_WM_MOVERESIZE`・`_NET_WM_STATE`・装飾を外す `_MOTIF_WM_HINTS`） | 1 | 確認済み | FR-025 | 無 | ADR 0013・Issue #27・WSLg で施主確認（gate-proofs 第 17 節）。他のウィンドウマネージャーはまだ |
-| WIN-08 | システムメニュー（Alt+Space・タイトルバーの右クリック）とキーボードでの最小化 / 最大化 / 閉じる | 1 | 未着手 | FR-025 | 無 | ADR 0013・X11 でも、システムメニューとキーボードでの最小化 / 最大化 / 閉じるは残る（Issue #27 の残るリスク 4）。Windows のタイトルバー右クリック・Alt+Space 相当のメッセージは #1334（§461） |
+| WIN-08 | システムメニュー（Alt+Space・タイトルバーの右クリック）とキーボードでの最小化 / 最大化 / 閉じる | 1 | 確認済み | FR-025 | 無 | ADR 0013。#1334・1336・1338 Windows 実機の対象窓へのメッセージ、Xvfb と Metacity の窓メニューと操作（§461〜463）。X11 のメニューは対応 WM のみ。WSLg では拡張なし |
 | WIN-09 | 倍率の変更（Per-Monitor v2）でタイトルバー・ボタン・縁の当たり判定が崩れない | 1 | 確認済み | FR-025 | 無 | ADR 0013・固定の画素は倍率の 1 つの経路（`GlyphMetrics::px`）で掛け、`WM_DPICHANGED` で測り直して置き直す（Issue #58）。125% と 150% の画面とその間の移動を施主の実機で確かめた（gate-proofs 第 45 節）。150% の配置はテスト |
 | WIN-10 | 全画面（F11） | 2 | 確認済み | FR-025 | 一部 | ADR 0013・GitHub #1079・gate-proofs 第 339 節（Windows 2画面・X11 の通常と最大化、fullscreen_preserves_pending_edit_and_selection_from_key_and_palette） |
 | WIN-11 | タイトルバーのボタンをスクリーンリーダーが読める（UI Automation） | 2 | 未着手 | FR-025 | 無 | ADR 0013・A11Y-04 |

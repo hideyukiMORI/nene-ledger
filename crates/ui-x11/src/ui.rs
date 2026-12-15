@@ -415,6 +415,15 @@ impl Ui {
     ) -> Result<Option<Step>, UiFailure> {
         let viewport = screen.viewport();
         let (action, at) = if let Event::ButtonPress(press) = event {
+            if press.detail == 3 && viewport.hit(press.event_x, press.event_y) == ChromeHit::Caption
+            {
+                self.window.window_menu(Some(PointerAt::new(
+                    press.root_x,
+                    press.root_y,
+                    press.time,
+                )))?;
+                return Ok(Some(Step::Wait));
+            }
             if press.detail != LEFT_BUTTON {
                 return Ok(None);
             }
@@ -460,6 +469,7 @@ impl Ui {
         match action {
             ChromeAction::Nothing => return Ok(Step::Wait),
             ChromeAction::Redraw => return Ok(Step::Redraw),
+            ChromeAction::Menu => self.window.window_menu(None)?,
             ChromeAction::Close => return Ok(Step::Quit),
             ChromeAction::Move => self.window.begin_move_resize(None, at)?,
             ChromeAction::Resize(edge) => {
