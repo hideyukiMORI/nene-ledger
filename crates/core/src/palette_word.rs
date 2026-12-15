@@ -5,6 +5,7 @@
 
 use alloc::vec::Vec;
 
+use crate::column_menu_word::ColumnMenuWord;
 use crate::formula_blank::FormulaBlank;
 use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
@@ -35,6 +36,8 @@ pub enum PaletteWord {
     Field(PaletteFieldWord),
     /// 列の分割と結合の段の文。
     Columns(PaletteColumnsWord),
+    /// 列の見出しの操作と要約。
+    ColumnMenu(ColumnMenuWord),
     /// 式で列を作る段の文（ADR 0046）。
     Formula(PaletteFormulaWord),
     /// 式が読めなかった理由。
@@ -74,6 +77,7 @@ impl PaletteWord {
         let mut all = Vec::from([Self::Theme]);
         all.extend(PaletteHeadingWord::ALL.map(Self::Heading));
         all.extend(PaletteFieldWord::ALL.map(Self::Field));
+        all.extend(ColumnMenuWord::ALL.map(Self::ColumnMenu));
         all.extend(PaletteColumnsWord::ALL.map(Self::Columns));
         all.extend(PaletteFormulaWord::ALL.map(Self::Formula));
         all.extend(FormulaFault::ALL.map(Self::Fault));

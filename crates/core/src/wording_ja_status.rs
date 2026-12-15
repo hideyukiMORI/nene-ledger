@@ -5,6 +5,8 @@ use crate::status_word::StatusWord;
 /// 状態の行の語 `word` の日本語の型紙。
 pub(crate) const fn text(word: StatusWord) -> &'static str {
     match word {
+        StatusWord::VimNormal => "NORMAL 移動",
+        StatusWord::VimInsert => "INSERT 入力",
         StatusWord::IndexWaiting => "索引を作る準備をしています",
         StatusWord::IndexRunning => "索引を作っています {0}%",
         StatusWord::IndexRunningQuote => {

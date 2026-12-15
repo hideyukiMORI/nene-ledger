@@ -59,7 +59,7 @@ pub enum NoticeColumnsWord {
 
 impl NoticeColumnsWord {
     /// 全部の語。
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 26] = [
         Self::Inserted,
         Self::Removed,
         Self::Undone,
@@ -69,6 +69,9 @@ impl NoticeColumnsWord {
         Self::Moved,
         Self::Duplicated,
         Self::AwaitIndex,
+        Self::FormulaAwaitIndex,
+        Self::FormulaView,
+        Self::FormulaLimit,
         Self::Split,
         Self::Joined,
         Self::SplitNeedsOne,
