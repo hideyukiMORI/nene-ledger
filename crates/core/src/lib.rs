@@ -29,6 +29,7 @@ pub mod column_id;
 pub mod column_menu_word;
 pub mod column_order;
 pub mod column_split;
+pub mod column_transform;
 pub mod column_widths;
 pub mod command_word;
 pub mod comparison;
