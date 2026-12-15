@@ -1,5 +1,6 @@
 //! 文言の表: 繁體中文のパレット（見出し・欄の案内・段の文）（ADR 0011 の決定 2）。
 
+use crate::column_menu_word::ColumnMenuWord;
 use crate::formula_blank::FormulaBlank;
 use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
@@ -23,6 +24,7 @@ use crate::vim_help_word::VimHelpWord;
 /// 語 `word` の繁體中文の型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
     match word {
+        PaletteWord::ColumnMenu(word) => column_menu(word),
         PaletteWord::Theme => "配色",
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
@@ -434,5 +436,35 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
         VimHelpWord::Demo => "點按示範",
         VimHelpWord::AgainLesson => "再練習一次",
         VimHelpWord::Back => "返回指南",
+    }
+}
+
+const fn column_menu(word: ColumnMenuWord) -> &'static str {
+    match word {
+        ColumnMenuWord::Text => "文字",
+        ColumnMenuWord::Number => "數值",
+        ColumnMenuWord::Empty => "空白儲存格",
+        ColumnMenuWord::Clear => "清除排序與篩選",
+        ColumnMenuWord::Prompt => "輸入篩選值",
+        ColumnMenuWord::Select => "選取值",
+        ColumnMenuWord::Search => "搜尋值",
+        ColumnMenuWord::SelectAll => "全選",
+        ColumnMenuWord::Apply => "套用",
+        ColumnMenuWord::Cancel => "取消",
+        ColumnMenuWord::Contains => "包含",
+        ColumnMenuWord::Equal => "完全符合",
+        ColumnMenuWord::ClearColumn => "清除此欄篩選",
+        ColumnMenuWord::Blank | ColumnMenuWord::BlankRows => "空白",
+        ColumnMenuWord::Limit => "值太多或過長。請輸入條件",
+        ColumnMenuWord::Scope => "全部列計數",
+        ColumnMenuWord::Summary => "欄摘要",
+        ColumnMenuWord::Visible => "可見列",
+        ColumnMenuWord::All => "所有列",
+        ColumnMenuWord::DuplicateRows => "重複列",
+        ColumnMenuWord::Missing => "缺少",
+        ColumnMenuWord::Distinct => "不同值",
+        ColumnMenuWord::Repeated => "重複值",
+        ColumnMenuWord::Length => "字元數",
+        ColumnMenuWord::SummaryLimit => "超過統計上限",
     }
 }

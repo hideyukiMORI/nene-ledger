@@ -17,52 +17,20 @@ pub(crate) fn button_left(rect: PixelRect, metrics: GlyphMetrics) -> Option<u32>
     })
 }
 
-fn labels(language: Language) -> [&'static str; 5] {
-    match language {
-        Language::Japanese => [
-            "文字順",
-            "数値順",
-            "空欄のみ",
-            "並べ替え・絞り込みを解除",
-            "絞り込む値を入力",
-        ],
-        Language::English => [
-            "Text",
-            "Number",
-            "Empty cells",
-            "Clear sort and filters",
-            "Type a value to filter",
-        ],
-        Language::SimplifiedChinese => {
-            ["文本", "数值", "空白单元格", "清除排序和筛选", "输入筛选值"]
-        }
-        Language::TraditionalChinese => {
-            ["文字", "數值", "空白儲存格", "清除排序與篩選", "輸入篩選值"]
-        }
-        Language::Korean => [
-            "텍스트",
-            "숫자",
-            "빈 셀",
-            "정렬 및 필터 해제",
-            "필터 값 입력",
-        ],
-        Language::Spanish => [
-            "Texto",
-            "Número",
-            "Celdas vacías",
-            "Quitar orden y filtros",
-            "Escribe un valor para filtrar",
-        ],
-    }
+use nene_ledger_core::column_menu_word::ColumnMenuWord as MenuWord;
+
+pub(crate) fn message(language: Language, key: MenuWord) -> &'static str {
+    use nene_ledger_core::{palette_word::PaletteWord, word::Word, wording};
+    wording::text(language, Word::Palette(PaletteWord::ColumnMenu(key)))
 }
 
 pub(crate) fn prompt(language: Language) -> &'static str {
-    let [_, _, _, _, prompt] = labels(language);
-    prompt
+    message(language, MenuWord::Prompt)
 }
 
 fn condition_label(condition: TextCondition, language: Language) -> String {
-    let [_, _, _, _, _, contains, equal, _, _, _] = words(language);
+    let contains = message(language, MenuWord::Contains);
+    let equal = message(language, MenuWord::Equal);
     match condition {
         TextCondition::Contains => alloc::format!("…   {contains}"),
         TextCondition::Equal => alloc::format!("=   {equal}"),
@@ -70,8 +38,12 @@ fn condition_label(condition: TextCondition, language: Language) -> String {
 }
 
 fn choices(language: Language, value: &str) -> Vec<String> {
-    let [text, number, empty, clear, _] = labels(language);
-    let [select, _, _, _, _, _, _, clear_column, _, _] = words(language);
+    let text = message(language, MenuWord::Text);
+    let number = message(language, MenuWord::Number);
+    let empty = message(language, MenuWord::Empty);
+    let clear = message(language, MenuWord::Clear);
+    let select = message(language, MenuWord::Select);
+    let clear_column = message(language, MenuWord::ClearColumn);
     if value.is_empty() {
         return alloc::vec![
             alloc::format!("{select}   ›"),
@@ -118,103 +90,14 @@ pub(crate) struct ColumnMenu {
     pub values: Option<crate::column_values::ColumnValues>,
 }
 
-const JAPANESE: [&str; 10] = [
-    "値を選択",
-    "値を検索",
-    "すべて選択",
-    "適用",
-    "キャンセル",
-    "含む",
-    "完全一致",
-    "この列の絞り込みを解除",
-    "空欄",
-    "候補が多いか長すぎます。条件を入力",
-];
-const ENGLISH: [&str; 10] = [
-    "Select values",
-    "Search values",
-    "Select all",
-    "Apply",
-    "Cancel",
-    "contains",
-    "equals",
-    "Clear column filter",
-    "Blank",
-    "Too many or long values. Type a condition",
-];
-const SIMPLIFIEDCHINESE: [&str; 10] = [
-    "选择值",
-    "搜索值",
-    "全选",
-    "应用",
-    "取消",
-    "包含",
-    "完全匹配",
-    "清除此列筛选",
-    "空白",
-    "值太多或过长。请输入条件",
-];
-const TRADITIONALCHINESE: [&str; 10] = [
-    "選取值",
-    "搜尋值",
-    "全選",
-    "套用",
-    "取消",
-    "包含",
-    "完全符合",
-    "清除此欄篩選",
-    "空白",
-    "值太多或過長。請輸入條件",
-];
-const KOREAN: [&str; 10] = [
-    "값 선택",
-    "값 검색",
-    "모두 선택",
-    "적용",
-    "취소",
-    "포함",
-    "일치",
-    "이 열 필터 해제",
-    "빈 셀",
-    "값이 많거나 깁니다. 조건 입력",
-];
-const SPANISH: [&str; 10] = [
-    "Seleccionar valores",
-    "Buscar valores",
-    "Seleccionar todo",
-    "Aplicar",
-    "Cancelar",
-    "contiene",
-    "igual a",
-    "Quitar filtro de columna",
-    "Vacío",
-    "Valores largos o numerosos. Escriba condición",
-];
 pub(crate) fn count_scope(language: Language) -> &'static str {
-    match language {
-        Language::Japanese => "全行の件数",
-        Language::English => "Count · all rows",
-        Language::SimplifiedChinese => "全部行计数",
-        Language::TraditionalChinese => "全部列計數",
-        Language::Korean => "전체 행 개수",
-        Language::Spanish => "Total de filas",
-    }
-}
-
-fn words(language: Language) -> [&'static str; 10] {
-    match language {
-        Language::Japanese => JAPANESE,
-        Language::English => ENGLISH,
-        Language::SimplifiedChinese => SIMPLIFIEDCHINESE,
-        Language::TraditionalChinese => TRADITIONALCHINESE,
-        Language::Korean => KOREAN,
-        Language::Spanish => SPANISH,
-    }
+    message(language, MenuWord::Scope)
 }
 
 impl ColumnMenu {
     pub(crate) fn prompt(&self, language: Language) -> &'static str {
-        let [_, search, _, _, _, _, _, _, _, limit] = words(language);
+        let search = message(language, MenuWord::Search);
+        let limit = message(language, MenuWord::Limit);
         if self.summary_visible.is_some() {
             return crate::summary_menu::label(language);
         }
@@ -236,7 +119,7 @@ impl ColumnMenu {
         }
         if let Some(condition) = self.condition {
             let label = condition_label(condition, language);
-            let [_, _, _, apply, _, _, _, _, _, _] = words(language);
+            let apply = message(language, MenuWord::Apply);
             return alloc::vec![if query.is_empty() {
                 label
             } else {
@@ -246,7 +129,10 @@ impl ColumnMenu {
         let Some(values) = self.values.as_mut().filter(|v| !v.overflow) else {
             return choices(language, query);
         };
-        let [_, _, all, apply, cancel, _, _, _, blank, _] = words(language);
+        let all = message(language, MenuWord::SelectAll);
+        let apply = message(language, MenuWord::Apply);
+        let cancel = message(language, MenuWord::Cancel);
+        let blank = message(language, MenuWord::Blank);
         values.search(query);
         let mut rows = alloc::vec![
             alloc::format!(

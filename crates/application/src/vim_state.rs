@@ -48,15 +48,13 @@ impl VimState {
     }
 
     pub(crate) fn label(&self, editing: bool, language: Language) -> String {
-        let (normal, insert) = match language {
-            Language::Japanese => ("NORMAL 移動", "INSERT 入力"),
-            Language::English => ("NORMAL", "INSERT"),
-            Language::SimplifiedChinese => ("NORMAL 普通", "INSERT 插入"),
-            Language::TraditionalChinese => ("NORMAL 一般", "INSERT 插入"),
-            Language::Korean => ("NORMAL 일반", "INSERT 입력"),
-            Language::Spanish => ("NORMAL", "INSERT Insertar"),
+        use nene_ledger_core::{status_word::StatusWord, word::Word, wording};
+        let mode_word = if editing {
+            StatusWord::VimInsert
+        } else {
+            StatusWord::VimNormal
         };
-        let mode = if editing { insert } else { normal };
+        let mode = wording::text(language, Word::Status(mode_word));
         let count = if self.count == 0 {
             String::new()
         } else {

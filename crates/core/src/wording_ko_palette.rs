@@ -1,5 +1,6 @@
 //! 文言の表: 한국어のパレット（見出し・欄の案内・段の文）（ADR 0011 の決定 2）。
 
+use crate::column_menu_word::ColumnMenuWord;
 use crate::formula_blank::FormulaBlank;
 use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
@@ -23,6 +24,7 @@ use crate::vim_help_word::VimHelpWord;
 /// 語 `word` の한국어の型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
     match word {
+        PaletteWord::ColumnMenu(word) => column_menu(word),
         PaletteWord::Theme => "색 테마",
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
@@ -466,5 +468,35 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
         VimHelpWord::Demo => "클릭해서 시연",
         VimHelpWord::AgainLesson => "다시 연습",
         VimHelpWord::Back => "안내로 돌아가기",
+    }
+}
+
+const fn column_menu(word: ColumnMenuWord) -> &'static str {
+    match word {
+        ColumnMenuWord::Text => "텍스트",
+        ColumnMenuWord::Number => "숫자",
+        ColumnMenuWord::Empty | ColumnMenuWord::Blank => "빈 셀",
+        ColumnMenuWord::Clear => "정렬 및 필터 해제",
+        ColumnMenuWord::Prompt => "필터 값 입력",
+        ColumnMenuWord::Select => "값 선택",
+        ColumnMenuWord::Search => "값 검색",
+        ColumnMenuWord::SelectAll => "모두 선택",
+        ColumnMenuWord::Apply => "적용",
+        ColumnMenuWord::Cancel => "취소",
+        ColumnMenuWord::Contains => "포함",
+        ColumnMenuWord::Equal => "일치",
+        ColumnMenuWord::ClearColumn => "이 열 필터 해제",
+        ColumnMenuWord::Limit => "값이 많거나 깁니다. 조건 입력",
+        ColumnMenuWord::Scope => "전체 행 개수",
+        ColumnMenuWord::Summary => "열 요약",
+        ColumnMenuWord::Visible => "표시된 행",
+        ColumnMenuWord::All => "모든 행",
+        ColumnMenuWord::DuplicateRows => "중복 행",
+        ColumnMenuWord::BlankRows => "빈 값",
+        ColumnMenuWord::Missing => "누락",
+        ColumnMenuWord::Distinct => "고유 값",
+        ColumnMenuWord::Repeated => "중복 값",
+        ColumnMenuWord::Length => "글자 수",
+        ColumnMenuWord::SummaryLimit => "값 개수 제한 초과",
     }
 }

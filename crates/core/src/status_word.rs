@@ -3,6 +3,10 @@
 /// 状態の行の文。閉じた集合。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StatusWord {
+    /// Vim の通常モード。
+    VimNormal,
+    /// Vim の挿入モード。
+    VimInsert,
     /// 索引を作る前。
     IndexWaiting,
     /// 索引を作っている（{0} は百分率）。
@@ -67,7 +71,9 @@ pub enum StatusWord {
 
 impl StatusWord {
     /// 全部の語。
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 32] = [
+        Self::VimNormal,
+        Self::VimInsert,
         Self::IndexWaiting,
         Self::IndexRunning,
         Self::IndexRunningQuote,

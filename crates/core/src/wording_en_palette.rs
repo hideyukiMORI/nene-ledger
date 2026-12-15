@@ -1,5 +1,6 @@
 //! 文言の表: Englishのパレット（見出し・欄の案内・段の文）（ADR 0011 の決定 2）。
 
+use crate::column_menu_word::ColumnMenuWord;
 use crate::formula_blank::FormulaBlank;
 use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
@@ -23,6 +24,7 @@ use crate::vim_help_word::VimHelpWord;
 /// 語 `word` のEnglishの型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
     match word {
+        PaletteWord::ColumnMenu(word) => column_menu(word),
         PaletteWord::Theme => "theme",
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
@@ -496,5 +498,35 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
         VimHelpWord::Demo => "Click for demo",
         VimHelpWord::AgainLesson => "Practise again",
         VimHelpWord::Back => "Back to guide",
+    }
+}
+
+const fn column_menu(word: ColumnMenuWord) -> &'static str {
+    match word {
+        ColumnMenuWord::Text => "Text",
+        ColumnMenuWord::Number => "Number",
+        ColumnMenuWord::Empty => "Empty cells",
+        ColumnMenuWord::Clear => "Clear sort and filters",
+        ColumnMenuWord::Prompt => "Type a value to filter",
+        ColumnMenuWord::Select => "Select values",
+        ColumnMenuWord::Search => "Search values",
+        ColumnMenuWord::SelectAll => "Select all",
+        ColumnMenuWord::Apply => "Apply",
+        ColumnMenuWord::Cancel => "Cancel",
+        ColumnMenuWord::Contains => "contains",
+        ColumnMenuWord::Equal => "equals",
+        ColumnMenuWord::ClearColumn => "Clear column filter",
+        ColumnMenuWord::Blank | ColumnMenuWord::BlankRows => "Blank",
+        ColumnMenuWord::Limit => "Too many or long values. Type a condition",
+        ColumnMenuWord::Scope => "Count · all rows",
+        ColumnMenuWord::Summary => "Column summary",
+        ColumnMenuWord::Visible => "Visible rows",
+        ColumnMenuWord::All => "All rows",
+        ColumnMenuWord::DuplicateRows => "Duplicate rows",
+        ColumnMenuWord::Missing => "Missing",
+        ColumnMenuWord::Distinct => "Distinct",
+        ColumnMenuWord::Repeated => "Repeated values",
+        ColumnMenuWord::Length => "Length",
+        ColumnMenuWord::SummaryLimit => "Value limit exceeded",
     }
 }

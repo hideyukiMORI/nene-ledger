@@ -3441,3 +3441,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `git diff --exit-code v1.3.0 -- crates/app/src/preferences.rs crates/core/src/language{,_choice}.rs crates/adapters-{windows,x11}/src/display_language.rs` 差分なし。§197・199 の観測と起動時の画面への接続、§200 の設定保存を照合。開発版を Xvfb 1024×640、空の XDG_CONFIG_HOME、LC_ALL を ja_JP / en_US / zh_CN / zh_TW / ko_KR / es_ES / xxx（各 .UTF-8）で起動。同じ5行の表の状態欄を撮影し順に日本語・英語・簡体字・繁体字・韓国語・スペイン語・英語を確認。Windows は §197 の地域名実測。今回 Windows の画面切替は未実施。
 - LANG-01・03・04 は全体未確認。列メニューなどに core の表以外の文言が残り、ADR 0011 の既に計算した内訳の言語も要確認。X11 frame_surface の FONT_FAMILY は Noto Sans CJK JP、Win32 pen の LOCALE は ja-jp 固定。
 - Python で番号・フェーズ・状態・FR の並びから225行と一意な225番号を抽出。セル内の縦棒を列と誤認しない。取り下げ2件を除くと124・72・26・やらない1。初回はロードマップの区切りの空白の有無で一部を数え漏らしたため、斜線の前後の空白を許して M5a〜e 全番号とフェーズ2の全番号の整列結果が一致することを確認。git diff --check 成功。xtask・tools・.github の状態語依存を git grep で調べ、集計処理は見つからなかった。既存5区分と根拠欄で実装の範囲を記す。段階を追加すると規範と既存行の再分類が必要になり、確認済みだけを完了とする条件は変わらない。
+
+## 352. 列メニュー・要約と Vim モードの語を集約（GitHub #1118）
+
+- 列見出し・要約26語と Vim モード2語を core の文言表に移し、Python で移行前の 182a2ae の application と照合。計168文字列が同一。日本語・英語で同じ空欄の語も、スペイン語や韓国語では文脈によって異なるため、語を分け同じ訳だけ match の枝を共有した。
+- core の *word.rs で ALL のある列挙型の引数なしの語と Self の一覧を比較し、§349 で足した FormulaAwaitIndex、FormulaView、FormulaLimit が一覧から漏れていたため追加。再照合で差なし。
+- `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- wording::tests column_menu column_summary formula_preflight vim_mode` 計22件と app の vim_insert_and_toggle 1件成功。対象 clippy、rustfmt、git diff --check 成功。抑制追加なし。

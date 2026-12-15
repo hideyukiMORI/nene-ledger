@@ -1,0 +1,90 @@
+//! 列見出しの操作と要約に使う語（ADR 0011）。
+
+/// 列メニューの語。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ColumnMenuWord {
+    /// 文字順。
+    Text,
+    /// 数値順。
+    Number,
+    /// 空欄のみ。
+    Empty,
+    /// 並べ替え・絞り込みを解除。
+    Clear,
+    /// 絞り込む値を入力。
+    Prompt,
+    /// 値を選択。
+    Select,
+    /// 値を検索。
+    Search,
+    /// すべて選択。
+    SelectAll,
+    /// 適用。
+    Apply,
+    /// キャンセル。
+    Cancel,
+    /// 含む。
+    Contains,
+    /// 完全一致。
+    Equal,
+    /// この列の絞り込みを解除。
+    ClearColumn,
+    /// 空欄。
+    Blank,
+    /// 候補が多いか長すぎます。条件を入力。
+    Limit,
+    /// 全行の件数。
+    Scope,
+    /// 列の要約。
+    Summary,
+    /// 表示行。
+    Visible,
+    /// 全行。
+    All,
+    /// 重複行。
+    DuplicateRows,
+    /// 空欄。
+    BlankRows,
+    /// 欠落。
+    Missing,
+    /// 種類。
+    Distinct,
+    /// 重複の種類。
+    Repeated,
+    /// 文字数。
+    Length,
+    /// 種類の集計上限。
+    SummaryLimit,
+}
+
+impl ColumnMenuWord {
+    /// 全部の語。
+    pub const ALL: [Self; 26] = [
+        Self::Text,
+        Self::Number,
+        Self::Empty,
+        Self::Clear,
+        Self::Prompt,
+        Self::Select,
+        Self::Search,
+        Self::SelectAll,
+        Self::Apply,
+        Self::Cancel,
+        Self::Contains,
+        Self::Equal,
+        Self::ClearColumn,
+        Self::Blank,
+        Self::Limit,
+        Self::Scope,
+        Self::Summary,
+        Self::Visible,
+        Self::All,
+        Self::DuplicateRows,
+        Self::BlankRows,
+        Self::Missing,
+        Self::Distinct,
+        Self::Repeated,
+        Self::Length,
+        Self::SummaryLimit,
+    ];
+}

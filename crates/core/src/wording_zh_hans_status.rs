@@ -5,6 +5,8 @@ use crate::status_word::StatusWord;
 /// 状態の行の語 `word` の简体中文の型紙。
 pub(crate) const fn text(word: StatusWord) -> &'static str {
     match word {
+        StatusWord::VimNormal => "NORMAL 普通",
+        StatusWord::VimInsert => "INSERT 插入",
         StatusWord::IndexWaiting => "正在准备建立索引",
         StatusWord::IndexRunning => "正在建立索引 {0}%",
         StatusWord::IndexRunningQuote => "正在建立索引 {0}% · 第 {1} 字节处的引号可能未闭合",

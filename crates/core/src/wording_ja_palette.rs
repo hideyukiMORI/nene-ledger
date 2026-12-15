@@ -1,5 +1,6 @@
 //! 文言の表: 日本語のパレット（見出し・欄の案内・段の文）（ADR 0011 の決定 2）。
 
+use crate::column_menu_word::ColumnMenuWord;
 use crate::formula_blank::FormulaBlank;
 use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
@@ -23,6 +24,7 @@ use crate::vim_help_word::VimHelpWord;
 /// 語 `word` の日本語の型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
     match word {
+        PaletteWord::ColumnMenu(word) => column_menu(word),
         PaletteWord::Theme => "配色",
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
@@ -468,5 +470,35 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
         VimHelpWord::Demo => "クリックで実演",
         VimHelpWord::AgainLesson => "もう一度練習する",
         VimHelpWord::Back => "ガイドに戻る",
+    }
+}
+
+const fn column_menu(word: ColumnMenuWord) -> &'static str {
+    match word {
+        ColumnMenuWord::Text => "文字順",
+        ColumnMenuWord::Number => "数値順",
+        ColumnMenuWord::Empty => "空欄のみ",
+        ColumnMenuWord::Clear => "並べ替え・絞り込みを解除",
+        ColumnMenuWord::Prompt => "絞り込む値を入力",
+        ColumnMenuWord::Select => "値を選択",
+        ColumnMenuWord::Search => "値を検索",
+        ColumnMenuWord::SelectAll => "すべて選択",
+        ColumnMenuWord::Apply => "適用",
+        ColumnMenuWord::Cancel => "キャンセル",
+        ColumnMenuWord::Contains => "含む",
+        ColumnMenuWord::Equal => "完全一致",
+        ColumnMenuWord::ClearColumn => "この列の絞り込みを解除",
+        ColumnMenuWord::Blank | ColumnMenuWord::BlankRows => "空欄",
+        ColumnMenuWord::Limit => "候補が多いか長すぎます。条件を入力",
+        ColumnMenuWord::Scope => "全行の件数",
+        ColumnMenuWord::Summary => "列の要約",
+        ColumnMenuWord::Visible => "表示行",
+        ColumnMenuWord::All => "全行",
+        ColumnMenuWord::DuplicateRows => "重複行",
+        ColumnMenuWord::Missing => "欠落",
+        ColumnMenuWord::Distinct => "種類",
+        ColumnMenuWord::Repeated => "重複の種類",
+        ColumnMenuWord::Length => "文字数",
+        ColumnMenuWord::SummaryLimit => "種類の集計上限",
     }
 }

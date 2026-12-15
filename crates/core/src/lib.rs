@@ -23,6 +23,7 @@ pub mod chrome_hit;
 pub mod close_word;
 pub mod color;
 pub mod column_id;
+pub mod column_menu_word;
 pub mod column_order;
 pub mod column_split;
 pub mod column_widths;
