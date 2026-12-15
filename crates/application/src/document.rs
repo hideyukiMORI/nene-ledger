@@ -12514,7 +12514,7 @@ mod tests {
         let rows = table(&[&["id", "note"], &["1", "東京都千代田区\n丸の内"]]);
         let mut document = opened_with(&rows);
         assert_eq!(document.detail(), DetailPane::Open);
-        let window = view(400, 400, WindowPlacement::Normal);
+        let window = view(1250, 400, WindowPlacement::Normal);
         document.apply(moving(CursorStep::Right), window);
         let frame = document.frame(window, palette());
         let texts = all_texts(&frame);
@@ -12623,7 +12623,7 @@ mod tests {
             Some(HeaderRows::single(0)),
             table(rows),
         )
-        .frame(view(400, 400, WindowPlacement::Normal), palette())
+        .frame(view(1250, 400, WindowPlacement::Normal), palette())
     }
 
     #[test]
@@ -12668,10 +12668,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(name.size().width(), 199);
-        let (aux, _) = text_at(
-            &frame,
-            "2 行目　1 列目　7 文字　UTF-8 で 7 バイト　全角2換算 7 桁",
-        );
+        let (aux, _) = text_at(&frame, "7字 7B 7桁");
         assert_eq!(aux.x(), 1 + 12 + 9 * 8 * 3 / 2 + 8 * 4);
     }
 
@@ -13387,7 +13384,7 @@ mod tests {
     /// （GitHub Issue #458）。
     #[test]
     fn the_pane_accepts_editing_like_a_formula_bar() {
-        let window = view(400, 600, WindowPlacement::Normal);
+        let window = view(1250, 600, WindowPlacement::Normal);
         let mut document = editable();
         document.set_detail(DetailPane::Open);
         let pane = document.pane_rect(window).unwrap();
@@ -21201,7 +21198,7 @@ mod tests {
             &["2", "{a:1}"],
         ]);
         let mut document = opened_with(&rows);
-        let window = view(400, 400, WindowPlacement::Normal);
+        let window = view(1250, 400, WindowPlacement::Normal);
         document.apply(moving(CursorStep::Right), window);
         let frame = document.frame(window, palette());
         let texts = all_texts(&frame);

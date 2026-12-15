@@ -126,6 +126,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::BytesIn => "{0} 기준 {1}바이트",
         TableDetailWord::Unrepresentable => "{0} 인코딩으로 나타낼 수 없는 문자 ‘{1}’ U+{2} 있음",
         TableDetailWord::CheckWidth => "전각 2칸 기준 {0}칸",
+        TableDetailWord::CompactCounts => "{0}자 {1}B {2}칸",
         TableDetailWord::JsonPretty => "JSON(보기 좋게 정리)",
     }
 }

@@ -3754,3 +3754,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - max-width と同じ数え方。6言語で文字数・保存時のバイト数や表せない字の警告に続ける。切り詰めた行の部分値は数えない。README、FEATURES 更新。第1段階124件中80件確認済み。
 - Linux と Windows GNU の `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- pane detail_painter wording cell_rules encoded_lengths` 各58件。初回は韓国語の警告の期待値も更新。英語等を短縮し操作案内との間を空けた後も各58件。3パッケージの clippy、rustfmt、cargo build --locked -p nene-ledger、make conformance（782ファイル）、git diff --check 成功。
 - Xvfb で Ctrl+Shift+U では開かず F6 で確認。1024×640 の英語で Aｱ山 は3文字・UTF-8で7バイト・4桁、末尾 b 入力で4・8・5。初回は幅の説明が切れたため短縮後に再確認。470×530 では操作案内を優先し文字数の途中で切れる。取消後の原本を cmp で照合。
+
+## 408. 詳細の幅に応じた短い表示（#1228、JP-04）
+
+- 補助欄の幅に収まらなければ6言語の短い単位を使い、さらに狭ければ行列の位置を省略。異常行と表せない字の警告を優先。編集中に操作案内がペインの半分を超えると Enter と Esc に短縮。
+- §407 と同じ cargo test --locked で初回 Linux 58件。関数の長さと型の複雑度を直し、通常表示を十分な幅で確認する試験と狭い表示の試験を分け、Linux と Windows GNU 各60件。3パッケージの clippy、rustfmt、cargo build --locked -p nene-ledger、make conformance（782ファイル）、git diff --check 成功。Xvfb で1024×640は従来の案内、470×530は編集中 4 ch · 8 B · W 5、取消後 3 ch · 7 B · W 4。入力を cmp で照合。
