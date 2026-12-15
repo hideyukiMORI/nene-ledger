@@ -371,6 +371,19 @@ unsafe extern "system" fn procedure(
         )
         .as_ref()
     };
+    if matches!(
+        message,
+        windows::Win32::UI::WindowsAndMessaging::WM_CONTEXTMENU
+            | windows::Win32::UI::WindowsAndMessaging::WM_NCRBUTTONUP
+    ) && lparam.0 != -1
+        && let Some((x, y)) = client_point(window, lparam)
+        && cell.is_some_and(|c| {
+            c.try_borrow()
+                .is_ok_and(|s| hit_code(s.hit(x, y)) == crate::hit_code::HTCAPTION)
+        })
+    {
+        return system_menu(window, lparam);
+    }
     let handled = cell.and_then(|cell| {
         let mut state = cell.try_borrow_mut().ok()?;
         dispatch(&mut state, window, (message, wparam, lparam))
@@ -390,6 +403,40 @@ unsafe extern "system" fn procedure(
         // SAFETY: 既定の手続きにそのまま渡す。借用は上で手放してある。
         None => unsafe { DefWindowProcW(window, message, wparam, lparam) },
     }
+}
+
+/// 自前のタイトルバーでだけ OS のメニューを出す。メニューの処理中は状態を借りない。
+#[expect(
+    unsafe_code,
+    reason = "RS-010: Win32 の窓に結び付いたシステムメニューを開く（ADR 0002 の 4）"
+)]
+fn system_menu(window: HWND, position: LPARAM) -> LRESULT {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetSystemMenu, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
+    };
+    let (x, y) = signed_words(position);
+    // SAFETY: 処理中の自分の窓のメニューを同期的に表示し、選んだ命令だけを同じ窓へ積む。
+    unsafe {
+        let menu = GetSystemMenu(window, false);
+        if !menu.0.is_null() {
+            let selected = TrackPopupMenu(
+                menu,
+                TPM_RIGHTBUTTON | TPM_RETURNCMD,
+                x,
+                y,
+                None,
+                window,
+                None,
+            );
+            if selected.0 > 0_i32
+                && let Ok(command) = usize::try_from(selected.0)
+            {
+                let _posted: Result<(), _> =
+                    PostMessageW(Some(window), WM_SYSCOMMAND, WPARAM(command), position);
+            }
+        }
+    }
+    LRESULT(0)
 }
 
 /// `WM_DPICHANGED`: OS の勧める矩形（新しい倍率で同じ見かけの大きさ・lparam）に窓を置き直す（WIN-09）。

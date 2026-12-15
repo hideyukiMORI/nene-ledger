@@ -4049,3 +4049,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 選択範囲と列変換を調査。a→aa の列で a1 が aa1 と見えるとき 1→1 の置換が変更扱いになり、再変換で a が増える。transformed_find_same_replacement_keeps_shown_and_raw_text は修正前に失敗。置換直後に表示文字列との一致を判定し、同じなら再変換せず除外。
 - cargo test --locked --lib -p nene-ledger-application -- find_scope replacing_all find_and_replace replace_count、Linux と Windows 各22件成功。範囲外を除外し、全置換の明細なし・Undo 1回で列変換を戻せる。clippy、make conformance 804件成功。異なる文字に置き換えた場合の再変換仕様は維持。手動確認の状態は変えない。
+
+## 461. #1334 Windows のシステムメニュー（WIN-08、FR-025、RS-010、ADR 0013）
+
+- Windows 実機の試験窓のみ、PostMessageW と [GetGUIThreadInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-guithreadinfo)、IsZoomed / IsIconic で確認。WM_NCHITTEST は2。WM_SYSCHAR と WM_SYSKEYDOWN（VK_SPACE、0x20390001）は flags 12。単発の Esc 送信では閉じず、試験では WM_CANCELMODE を使用。X 最大化、R 復元、N 最小化。最小化からは SC_RESTORE で戻して C で終了。閉じるの待ち330msは不安定、530msで確認。
+- WM_NCRBUTTONDOWN / UP、UP 単発、WM_CONTEXTMENU、WM_SYSCOMMAND の 0xf090/92/93 と 0xf100（座標指定）は開かず。[既定の処理](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-contextmenu) に任せた場合と WM_CONTEXTMENU だけの対処では右ボタン経路を再現できず。WM_NCRBUTTONUP でも再度タイトルバー内と判定して状態の借用を外し OS メニューを表示。system_menu の Win32 呼び出しに #[expect(unsafe_code)] 1件、SAFETY 併記。
+- 右押下・解放、解放だけの両方で flags 20 と所有 HWND 一致。表内の WM_CONTEXTMENU は0。右クリックから X/R/N の順に最大化・復元・最小化を確認。F2 で 1→1Q、右クリック C で未保存確認、Esc で編集保持、元 CSV は cmp 一致。実際の指の操作は未確認。Windows cargo test --lib -p nene-ledger-ui-win32 -- hit_code every_alt_key chrome 2件、clippy（型明記後）、make conformance 804件成功。
