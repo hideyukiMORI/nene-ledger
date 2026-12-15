@@ -4055,3 +4055,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - Windows 実機の試験窓のみ、PostMessageW と [GetGUIThreadInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-guithreadinfo)、IsZoomed / IsIconic で確認。WM_NCHITTEST は2。WM_SYSCHAR と WM_SYSKEYDOWN（VK_SPACE、0x20390001）は flags 12。単発の Esc 送信では閉じず、試験では WM_CANCELMODE を使用。X 最大化、R 復元、N 最小化。最小化からは SC_RESTORE で戻して C で終了。閉じるの待ち330msは不安定、530msで確認。
 - WM_NCRBUTTONDOWN / UP、UP 単発、WM_CONTEXTMENU、WM_SYSCOMMAND の 0xf090/92/93 と 0xf100（座標指定）は開かず。[既定の処理](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-contextmenu) に任せた場合と WM_CONTEXTMENU だけの対処では右ボタン経路を再現できず。WM_NCRBUTTONUP でも再度タイトルバー内と判定して状態の借用を外し OS メニューを表示。system_menu の Win32 呼び出しに #[expect(unsafe_code)] 1件、SAFETY 併記。
 - 右押下・解放、解放だけの両方で flags 20 と所有 HWND 一致。表内の WM_CONTEXTMENU は0。右クリックから X/R/N の順に最大化・復元・最小化を確認。F2 で 1→1Q、右クリック C で未保存確認、Esc で編集保持、元 CSV は cmp 一致。実際の指の操作は未確認。Windows cargo test --lib -p nene-ledger-ui-win32 -- hit_code every_alt_key chrome 2件、clippy（型明記後）、make conformance 804件成功。
+
+## 462. #1336 X11 窓のキー（WIN-08、FR-025、ADR 0013）
+
+- WSLg の xprop -root _NET_SUPPORTED では最大化等はあるが _GTK_SHOW_WINDOW_MENU なし。WM が受け取らなかった Alt+F9 / F10 / F4 を窓ボタンと同じ経路へ。ロック以外の他の修飾キーでは行わない。KeyButMask の否定を u16 に変更、doc の指摘を修正。
+- cargo test --locked --lib -p nene-ledger-ui-x11 -- chrome_action key_intent 20件、clippy、make conformance 804件成功。Xvfb 1024×640 で xev -root -event substructure が WM_CHANGE_STATE と _NET_WM_STATE を各1回受信、Ctrl+Alt+F4 で閉じず。1→1q に編集して Alt+F4 で未保存の確認、Esc → Ctrl+Z → Alt+F4 で正常終了、原本 cmp 一致。WM のない環境で要求まで。
