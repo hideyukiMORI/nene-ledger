@@ -412,9 +412,7 @@ const fn repair(word: PaletteRepairWord) -> &'static str {
         PaletteRepairWord::ReceiverDiffers => {
             "The recipient's software may show a different character"
         }
-        PaletteRepairWord::FirstOnly => {
-            "Only the first problem character is shown. After fixing it, check again before saving"
-        }
+        PaletteRepairWord::FirstOnly => "Only the first issue per cell. Recheck before saving.",
         PaletteRepairWord::CopyCandidate => {
             "Ctrl+C copies the suggestion · Press Esc to edit or find and replace"
         }

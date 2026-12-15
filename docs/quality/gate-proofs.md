@@ -4155,3 +4155,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - cargo test --locked --bin nene-ledger -p nene-ledger -- encoding_snapshot encoding_candidates。6対の候補を通常保存と形式変更の両方で確認、問題位置・相方のバイト・再読込・再検査、髙①😀とチルダ・全角逆斜線には提案なし、円・逆斜線・上線は問題なし。Linux 10件、試験の複雑度11を指摘され符号化と検査の照合を分けた後 Linux と Windows 各10件成功、app clippy --all-targets --no-deps と git diff --check 成功。
 - 両OSの debug 版で charset → jis0208、2・3行目の第2列を全角チルダと丸1へ変更、unrepresentable を実行。Xvfb 英語は貼り付け、Windows 日本語は文字入力。書けない2件・往復0件、U+FF5E に U+301C、U+2460 は候補なし。両方で原本 cmp 一致。Xvfb 内の Ctrl+C は E3 80 9C、次の問題へ Enter で3行目第2列へ移動。英語は案内行の末尾が切れたので #1373。§151 の CP932 と合わせて JP-03 を確認済みとした。
+
+## 481. #1373 問題の説明の長さ（LANG-01・SAVE-04）
+
+- §480 の再現。外部のデザイン相談用コマンドは権限管理専用で、権限変更なし。通常相談の短い2文の案から、セルごとの説明と保存前の再検査を残した。英語とスペイン語を短縮後、Xvfb 1024×640 の6言語で日本語にも切れを発見。日本語を短縮し640×480の日英西で再確認。スペイン語の問題行で U+FF5E の末尾も切れたので列名と状態を短縮し同じ画面で2件とも全文を確認。各回 cmp 一致。
+- cargo test --locked --lib（application・core、encoding_candidate_hint encoding_wording wording::tests）1+8件、両クレート clippy --all-targets --no-deps、make conformance 806ファイル成功。最後のスペイン語変更後は core wording::tests 8件、git diff --check 成功。
