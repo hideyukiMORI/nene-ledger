@@ -3572,3 +3572,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - §373 で判明した CNF-001 の2件と CNF-003 の1件。Default を明示的な empty に変更、ProjectedMembers を分離。規約と検査は変更せず make conformance で775ファイル違反なし。
 - cargo test --locked -p nene-ledger-application -p nene-ledger -- column_summary column_menu column_values projected_totals hidden_totals row_query は57件成功。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check と git diff --check 成功。
+
+## 375. 文字数・字幅・半角カナの検査（#1161、VALD-02・03・07）
+
+- 文字数は Unicode スカラー値。全角2は既存の Shift JIS の符号長の数え方を使い、表せるかは別。半角カナは単語の選択と同じ U+FF66〜FF9F。句読点・中点を除く。重複規則・0・符号付き・全角の引数は拒否。6言語で理由を表示。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_rules column_check column_menu wording word_class と --target x86_64-pc-windows-gnu 実行で各29件成功。結合半濁点の試験で非 NFC の指摘を受け、同じ文字をエスケープして再確認。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、make conformance 775ファイル、語と ALL の照合、rustfmt --check、git diff --check 成功。
+- cargo build --locked -p nene-ledger、Xvfb 1024×640。5行に :check 1 max-chars=3 max-width=4 no-half-kana を実行。ﾊﾟ、東京A、0001 の3行と各違反理由を確認。アプリ試験では先頭をパに直し :recheck で2件、元ファイル不変。

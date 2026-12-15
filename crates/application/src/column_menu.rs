@@ -142,6 +142,7 @@ impl ColumnMenu {
                 ValidationWord::Required,
                 ValidationWord::Digits,
                 ValidationWord::Trim,
+                ValidationWord::CheckKana,
                 ValidationWord::Combined,
             ]
             .into_iter()
@@ -237,7 +238,13 @@ impl ColumnMenu {
             return None;
         }
         if self.checking {
-            let rules = ["required", "digits=3", "trim", "required digits=3 trim"];
+            let rules = [
+                "required",
+                "digits=3",
+                "trim",
+                "no-half-kana",
+                "required digits=3 trim",
+            ];
             return Some(alloc::format!(
                 ":check {} {}",
                 self.column,

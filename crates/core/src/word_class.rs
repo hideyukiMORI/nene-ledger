@@ -22,6 +22,11 @@ pub enum WordClass {
     Symbol,
 }
 
+/// 半角カタカナ本体と濁点・半濁点。句読点と中点は含めない。
+pub(crate) fn half_kana(ch: char) -> bool {
+    matches!(ch, '\u{FF66}'..='\u{FF9F}')
+}
+
 impl WordClass {
     /// `character` の種類。
     #[must_use]
@@ -35,10 +40,10 @@ impl WordClass {
             | '\u{F900}'..='\u{FAFF}'
             | '\u{20000}'..='\u{3FFFF}' => Self::Kanji,
             '\u{3041}'..='\u{309F}' => Self::Hiragana,
-            '\u{30A0}'..='\u{30FA}'
-            | '\u{30FC}'..='\u{30FF}'
-            | '\u{31F0}'..='\u{31FF}'
-            | '\u{FF66}'..='\u{FF9F}' => Self::Katakana,
+            '\u{30A0}'..='\u{30FA}' | '\u{30FC}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}' => {
+                Self::Katakana
+            }
+            other if half_kana(other) => Self::Katakana,
             '_' => Self::Alphanumeric,
             other if other.is_whitespace() => Self::Space,
             other if other.is_alphanumeric() => Self::Alphanumeric,

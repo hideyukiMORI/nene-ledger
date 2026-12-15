@@ -5385,6 +5385,31 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
     #[test]
+    fn column_check_length_and_kana_share_recheck_without_rewriting() {
+        let bytes = "name,id\nﾊﾟ,1\n東京A,2\n0001,3\n東01,4\n,5\n";
+        let path = fixture("check-width", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":check 1 max-width=4 max-chars=3 no-half-kana");
+        assert_eq!(viewer.document.export_counts(), Some((5, 3)));
+        check_frame_text(&viewer, "半角カナを含む");
+        viewer.intent(Intent::Type('パ'), window());
+        viewer.intent(Intent::Confirm, window());
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((5, 2)));
+        check_frame_text(&viewer, "全角2で4を超過");
+        summary_move(
+            &mut viewer,
+            nene_ledger_application::cursor_step::CursorStep::Down,
+        );
+        check_frame_text(&viewer, "3文字を超過");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_check_explains_rows_rechecks_edits_and_keeps_hidden_values() {
         use nene_ledger_application::cursor_step::CursorStep;
         let bytes = "Name,Code\na,001\nb,1\nc,\nd,１２３\ne, 012\nf\n";
