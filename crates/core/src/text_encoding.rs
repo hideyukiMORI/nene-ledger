@@ -19,6 +19,8 @@ pub enum TextEncoding {
     Utf16Be,
     /// Windows の CP932（WHATWG の `Shift_JIS`）。JIS の `Shift_JIS` との区別は JP-01 で別に持つ。
     ShiftJis,
+    /// 旧対応表に従う明示指定専用の JIS X 0201・0208。
+    JisShift,
     /// EUC-JP。
     EucJp,
     /// Windows-1252（Latin-1 を含む）。
@@ -34,6 +36,7 @@ impl TextEncoding {
     pub fn units(self) -> TextUnits {
         match self {
             Self::ShiftJis => TextUnits::ShiftJis,
+            Self::JisShift => TextUnits::JisShift,
             Self::Utf16LeWithBom | Self::Utf16Le => TextUnits::Utf16Le,
             Self::Utf16BeWithBom | Self::Utf16Be => TextUnits::Utf16Be,
             Self::Utf8 | Self::Utf8WithBom | Self::EucJp | Self::Windows1252 => {
@@ -48,9 +51,12 @@ impl TextEncoding {
     pub const fn keeps_ascii(self) -> bool {
         match self {
             Self::Utf16LeWithBom | Self::Utf16BeWithBom | Self::Utf16Le | Self::Utf16Be => false,
-            Self::Utf8 | Self::Utf8WithBom | Self::ShiftJis | Self::EucJp | Self::Windows1252 => {
-                true
-            }
+            Self::Utf8
+            | Self::Utf8WithBom
+            | Self::JisShift
+            | Self::ShiftJis
+            | Self::EucJp
+            | Self::Windows1252 => true,
         }
     }
 
@@ -66,6 +72,9 @@ impl TextEncoding {
                 length(text.encode_utf16().count()).saturating_mul(2)
             }
             Self::Windows1252 => length(text.chars().count()),
+            Self::JisShift => text
+                .chars()
+                .fold(0_u64, |n, c| n.saturating_add(crate::jis_shift::width(c))),
             Self::ShiftJis | Self::EucJp => text.chars().fold(0_u64, |total, character| {
                 total.saturating_add(self.japanese_width(character))
             }),
@@ -78,7 +87,9 @@ impl TextEncoding {
     #[must_use]
     pub fn surely_unrepresentable(self, text: &str) -> Option<char> {
         match self {
-            Self::ShiftJis | Self::EucJp => text.chars().find(|&character| character > '\u{FFFF}'),
+            Self::JisShift | Self::ShiftJis | Self::EucJp => {
+                text.chars().find(|&character| character > '\u{FFFF}')
+            }
             Self::Utf8
             | Self::Utf8WithBom
             | Self::Utf16LeWithBom
@@ -109,6 +120,7 @@ impl TextEncoding {
             | Self::Utf16Le
             | Self::Utf16Be
             | Self::ShiftJis
+            | Self::JisShift
             | Self::EucJp
             | Self::Windows1252 => b"",
         }

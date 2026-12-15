@@ -134,6 +134,7 @@ impl ReadingChoice {
                 | TextEncoding::Utf16LeWithBom
                 | TextEncoding::Utf16BeWithBom,
             ) => "utf16 utf-16 unicode",
+            Self::Encoding(TextEncoding::JisShift) => "sjis shift_jis jis0201 jis0208",
             Self::Encoding(TextEncoding::ShiftJis) => "sjis shift_jis cp932",
             Self::Encoding(TextEncoding::EucJp) => "euc-jp eucjp",
             Self::Encoding(TextEncoding::Windows1252) => "windows-1252 latin",

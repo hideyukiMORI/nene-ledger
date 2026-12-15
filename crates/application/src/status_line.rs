@@ -1007,6 +1007,7 @@ pub(crate) fn encoding_name(encoding: TextEncoding) -> &'static str {
         TextEncoding::Utf16Le => "UTF-16LE",
         TextEncoding::Utf16Be => "UTF-16BE",
         TextEncoding::ShiftJis => "Shift_JIS（CP932）",
+        TextEncoding::JisShift => "Shift_JIS（JIS X 0201/0208）",
         TextEncoding::EucJp => "EUC-JP",
         TextEncoding::Windows1252 => "Windows-1252",
     }
@@ -1019,6 +1020,7 @@ pub(crate) fn byte_encoding_name(encoding: TextEncoding) -> &'static str {
         TextEncoding::Utf16LeWithBom | TextEncoding::Utf16Le => "UTF-16LE",
         TextEncoding::Utf16BeWithBom | TextEncoding::Utf16Be => "UTF-16BE",
         TextEncoding::ShiftJis => "Shift_JIS",
+        TextEncoding::JisShift => "Shift_JIS (JIS X 0201/0208)",
         TextEncoding::EucJp => "EUC-JP",
         TextEncoding::Windows1252 => "Windows-1252",
     }

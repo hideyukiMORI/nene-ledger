@@ -158,7 +158,10 @@ fn normalize_encoding(
         | TextEncoding::Utf16LeWithBom
         | TextEncoding::Utf16Be
         | TextEncoding::Utf16BeWithBom => return Ok(()),
-        TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252 => {}
+        TextEncoding::JisShift
+        | TextEncoding::ShiftJis
+        | TextEncoding::EucJp
+        | TextEncoding::Windows1252 => {}
     }
     let mut normalized: Option<String> = None;
     let mut copied = 0;

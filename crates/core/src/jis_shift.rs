@@ -2,10 +2,10 @@
 //! 拡張の除外はバイトで行う。ここでは対応が入れ替わる9点を双方向で共有する。
 
 /// (CP932 で復号した字, 旧対応表での字)。逆引きも必ず同じ表から行う。
-const DIFFERENCES: [(char, char); 9] = [
-    ('\\', '\u{00a5}'),
-    ('~', '\u{203e}'),
-    ('\u{ff3c}', '\\'),
+const SYMBOLS: [(char, char); 3] = [('\\', '\u{00a5}'), ('~', '\u{203e}'), ('\u{ff3c}', '\\')];
+
+/// CP932 の保存前にも知らせる6組。
+pub(crate) const MAPPING_PAIRS: [(char, char); 6] = [
     ('\u{ff5e}', '\u{301c}'),
     ('\u{2225}', '\u{2016}'),
     ('\u{ff0d}', '\u{2212}'),
@@ -14,12 +14,15 @@ const DIFFERENCES: [(char, char); 9] = [
     ('\u{ffe2}', '\u{00ac}'),
 ];
 
+fn differences() -> impl Iterator<Item = (char, char)> {
+    SYMBOLS.into_iter().chain(MAPPING_PAIRS)
+}
+
 /// 拡張を除いた後、CP932 で復号した1字を旧対応表の文字に直す。
 #[must_use]
 pub fn from_cp932(decoded: char) -> char {
-    DIFFERENCES
-        .iter()
-        .find_map(|&(cp, jis)| (cp == decoded).then_some(jis))
+    differences()
+        .find_map(|(cp, jis)| (cp == decoded).then_some(jis))
         .unwrap_or(decoded)
 }
 
@@ -27,8 +30,8 @@ pub fn from_cp932(decoded: char) -> char {
 /// 表の対象外の入力、CP932 の拡張・別名は呼び出し側で符号化時に検査する。
 #[must_use]
 pub fn to_cp932(text: char) -> Option<char> {
-    if let Some((cp, _)) = DIFFERENCES.iter().find(|(_, jis)| *jis == text) {
-        return Some(*cp);
+    if let Some((cp, _)) = differences().find(|(_, jis)| *jis == text) {
+        return Some(cp);
     }
     (from_cp932(text) == text).then_some(text)
 }
@@ -50,7 +53,7 @@ mod tests {
 
     #[test]
     fn jis_shift_maps_both_directions() {
-        for (cp, jis) in DIFFERENCES {
+        for (cp, jis) in differences() {
             assert_eq!(from_cp932(cp), jis);
             assert_eq!(to_cp932(jis), Some(cp));
             if cp != '\\' {

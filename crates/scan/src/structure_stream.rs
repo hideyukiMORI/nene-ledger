@@ -12,6 +12,8 @@ use crate::scan_state::ScanState;
 pub(crate) struct StructureStream<'index> {
     starts: RecordStarts,
     decoder: Decoder,
+    encoding: nene_ledger_core::text_encoding::TextEncoding,
+    lead: Option<u8>,
     known_unclosed: &'index [u64],
     columns: usize,
     literal: bool,
@@ -23,6 +25,8 @@ impl<'index> StructureStream<'index> {
     pub(crate) fn new(format: TextFormat, offset: u64, known_unclosed: &'index [u64]) -> Self {
         Self {
             starts: RecordStarts::new(format.dialect(), offset),
+            encoding: format.encoding(),
+            lead: None,
             decoder: table(format.encoding()).new_decoder_without_bom_handling(),
             known_unclosed,
             columns: 1,
@@ -35,6 +39,9 @@ impl<'index> StructureStream<'index> {
     /// 続く塊。索引が閉じないと確定した引用符だけを、その場で文字として読む。
     pub(crate) fn feed(&mut self, bytes: &[u8]) {
         for &byte in bytes {
+            if self.encoding == nene_ledger_core::text_encoding::TextEncoding::JisShift {
+                self.check_extension(byte);
+            }
             let columns = &mut self.columns;
             let trailing = &mut self.trailing;
             self.starts.step_observed(byte, |before, after| {
@@ -52,6 +59,19 @@ impl<'index> StructureStream<'index> {
             }
         }
         self.decode(bytes, false);
+    }
+
+    fn check_extension(&mut self, byte: u8) {
+        use nene_ledger_core::{shift_jis_extension::ShiftJisExtension, text_units::TextUnits};
+        if let Some(first) = self.lead.take()
+            && TextUnits::ShiftJis.is_trail(byte)
+        {
+            self.malformed |= ShiftJisExtension::of_pair(first, byte).is_some();
+        } else if TextUnits::ShiftJis.is_lead(byte) {
+            self.lead = Some(byte);
+        } else {
+            self.malformed |= byte == 0x80;
+        }
     }
 
     /// 最後の半端な文字も復号し、要約を返す。

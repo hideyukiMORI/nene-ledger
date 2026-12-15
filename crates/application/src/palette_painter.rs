@@ -1419,6 +1419,7 @@ const fn encoding_note(language: Language, encoding: TextEncoding) -> &'static s
         TextEncoding::Utf8 => PaletteAspectWord::NoteUtf8,
         TextEncoding::Utf8WithBom => PaletteAspectWord::NoteUtf8Bom,
         TextEncoding::ShiftJis => PaletteAspectWord::NoteShiftJis,
+        TextEncoding::JisShift => PaletteAspectWord::NoteJis,
         TextEncoding::EucJp => PaletteAspectWord::NoteEucJp,
         TextEncoding::Windows1252 => PaletteAspectWord::NoteWindows1252,
         TextEncoding::Utf16LeWithBom

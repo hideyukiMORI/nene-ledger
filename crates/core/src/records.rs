@@ -536,9 +536,10 @@ mod tests {
         text.encode_utf16()
             .flat_map(|unit| match units {
                 TextUnits::Utf16Be => unit.to_be_bytes(),
-                TextUnits::Utf16Le | TextUnits::SingleByte | TextUnits::ShiftJis => {
-                    unit.to_le_bytes()
-                }
+                TextUnits::Utf16Le
+                | TextUnits::SingleByte
+                | TextUnits::ShiftJis
+                | TextUnits::JisShift => unit.to_le_bytes(),
             })
             .collect()
     }
@@ -550,9 +551,10 @@ mod tests {
             .iter()
             .map(|&pair| match units {
                 TextUnits::Utf16Be => u16::from_be_bytes(pair),
-                TextUnits::Utf16Le | TextUnits::SingleByte | TextUnits::ShiftJis => {
-                    u16::from_le_bytes(pair)
-                }
+                TextUnits::Utf16Le
+                | TextUnits::SingleByte
+                | TextUnits::ShiftJis
+                | TextUnits::JisShift => u16::from_le_bytes(pair),
             })
             .collect();
         alloc::string::String::from_utf16(&words).unwrap()
@@ -562,7 +564,7 @@ mod tests {
     fn text_of(bytes: Vec<u8>, units: TextUnits) -> alloc::string::String {
         match units {
             TextUnits::Utf16Le | TextUnits::Utf16Be => from_utf16(&bytes, units),
-            TextUnits::SingleByte | TextUnits::ShiftJis => {
+            TextUnits::SingleByte | TextUnits::ShiftJis | TextUnits::JisShift => {
                 alloc::string::String::from_utf8(bytes).unwrap()
             }
         }

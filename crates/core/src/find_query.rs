@@ -498,7 +498,7 @@ fn prefilter(text: &str, options: FindOptions) -> Option<Vec<Vec<u8>>> {
 fn record_lacks(raw: &[u8], dialect: Dialect, wanted: &[Vec<u8>], match_case: bool) -> bool {
     match dialect.units() {
         TextUnits::SingleByte | TextUnits::ShiftJis => {}
-        TextUnits::Utf16Le | TextUnits::Utf16Be => return false,
+        TextUnits::Utf16Le | TextUnits::Utf16Be | TextUnits::JisShift => return false,
     }
     let (escapes, quotes) = match dialect.quoting() {
         Quoting::Doubled => (false, true),

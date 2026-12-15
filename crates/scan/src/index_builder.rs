@@ -408,9 +408,10 @@ mod tests {
             .encode_utf16()
             .flat_map(|unit| match units {
                 TextUnits::Utf16Be => unit.to_be_bytes(),
-                TextUnits::Utf16Le | TextUnits::SingleByte | TextUnits::ShiftJis => {
-                    unit.to_le_bytes()
-                }
+                TextUnits::Utf16Le
+                | TextUnits::SingleByte
+                | TextUnits::ShiftJis
+                | TextUnits::JisShift => unit.to_le_bytes(),
             })
             .collect();
         if odd {

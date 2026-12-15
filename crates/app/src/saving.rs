@@ -267,7 +267,10 @@ fn inspect_saving(
     }
     if !matches!(
         encoding,
-        TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252
+        TextEncoding::JisShift
+            | TextEncoding::ShiftJis
+            | TextEncoding::EucJp
+            | TextEncoding::Windows1252
     ) {
         return Ok(());
     }
@@ -619,7 +622,10 @@ pub(crate) fn normalize_saved_value(value: &mut String, encoding: TextEncoding) 
         | TextEncoding::Utf16LeWithBom
         | TextEncoding::Utf16Be
         | TextEncoding::Utf16BeWithBom => return false,
-        TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252 => {}
+        TextEncoding::JisShift
+        | TextEncoding::ShiftJis
+        | TextEncoding::EucJp
+        | TextEncoding::Windows1252 => {}
     }
     let Some(bytes) = encoded(value, encoding) else {
         return false;

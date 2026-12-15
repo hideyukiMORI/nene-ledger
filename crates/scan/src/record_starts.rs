@@ -124,13 +124,14 @@ impl RecordStarts {
                 self.phase = CharPhase::Head;
                 let pair = match units {
                     TextUnits::Utf16Be => u16::from_be_bytes([first, byte]),
-                    TextUnits::Utf16Le | TextUnits::SingleByte | TextUnits::ShiftJis => {
-                        u16::from_le_bytes([first, byte])
-                    }
+                    TextUnits::Utf16Le
+                    | TextUnits::SingleByte
+                    | TextUnits::ShiftJis
+                    | TextUnits::JisShift => u16::from_le_bytes([first, byte]),
                 };
                 (here.saturating_sub(1), pair)
             }
-            TextUnits::SingleByte | TextUnits::ShiftJis => {
+            TextUnits::SingleByte | TextUnits::ShiftJis | TextUnits::JisShift => {
                 let trailing = self.phase == CharPhase::Trail && units.is_trail(byte);
                 self.phase = CharPhase::Head;
                 if trailing {
@@ -530,9 +531,10 @@ mod tests {
             .encode_utf16()
             .flat_map(|unit| match units {
                 TextUnits::Utf16Be => unit.to_be_bytes(),
-                TextUnits::Utf16Le | TextUnits::SingleByte | TextUnits::ShiftJis => {
-                    unit.to_le_bytes()
-                }
+                TextUnits::Utf16Le
+                | TextUnits::SingleByte
+                | TextUnits::ShiftJis
+                | TextUnits::JisShift => unit.to_le_bytes(),
             })
             .collect();
         if odd {

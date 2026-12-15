@@ -9,6 +9,8 @@ pub enum TextUnits {
     SingleByte,
     /// `Shift_JIS`（CP932）。1 バイト目（0x81〜0x9F・0xE0〜0xFC）の次が 2 バイト目として正しければ 2 バイトで 1 文字。
     ShiftJis,
+    /// 文字境界は CP932 と同じ。構文の 5C と 7E は円と上線として符号化する。
+    JisShift,
     /// UTF-16 のリトルエンディアン。2 バイトの単位で進み、単位の値を ASCII と比べる（サロゲートの半分は ASCII と重ならない）。
     Utf16Le,
     /// UTF-16 のビッグエンディアン。
@@ -16,6 +18,16 @@ pub enum TextUnits {
 }
 
 impl TextUnits {
+    /// 構文バイトに対応する符号化前の文字。
+    #[must_use]
+    pub fn syntax(self, byte: u8) -> char {
+        if self == Self::JisShift {
+            crate::jis_shift::from_cp932(char::from(byte))
+        } else {
+            char::from(byte)
+        }
+    }
+
     /// `position` から始まる文字のバイト数（入力の終わりなら 1）。`Shift_JIS` で 1 バイト目の次が 2 バイト目として
     /// 正しくなければ 1（壊れたファイルで改行や区切りを飲み込まない）。
     #[must_use]
@@ -23,7 +35,7 @@ impl TextUnits {
         match self {
             Self::SingleByte => 1,
             Self::Utf16Le | Self::Utf16Be => self.unit_len(),
-            Self::ShiftJis => {
+            Self::ShiftJis | Self::JisShift => {
                 let lead = input.get(position).copied().is_some_and(is_shift_jis_lead);
                 let trail = input
                     .get(position.saturating_add(1))
@@ -39,7 +51,7 @@ impl TextUnits {
     pub fn is_lead(self, byte: u8) -> bool {
         match self {
             Self::SingleByte | Self::Utf16Le | Self::Utf16Be => false,
-            Self::ShiftJis => is_shift_jis_lead(byte),
+            Self::ShiftJis | Self::JisShift => is_shift_jis_lead(byte),
         }
     }
 
@@ -48,7 +60,7 @@ impl TextUnits {
     pub fn is_trail(self, byte: u8) -> bool {
         match self {
             Self::SingleByte | Self::Utf16Le | Self::Utf16Be => false,
-            Self::ShiftJis => is_shift_jis_trail(byte),
+            Self::ShiftJis | Self::JisShift => is_shift_jis_trail(byte),
         }
     }
 
@@ -56,7 +68,7 @@ impl TextUnits {
     #[must_use]
     pub fn unit_len(self) -> usize {
         match self {
-            Self::SingleByte | Self::ShiftJis => 1,
+            Self::SingleByte | Self::ShiftJis | Self::JisShift => 1,
             Self::Utf16Le | Self::Utf16Be => 2,
         }
     }
@@ -67,7 +79,7 @@ impl TextUnits {
     pub fn unit_at(self, input: &[u8], position: usize) -> Option<u16> {
         let first = *input.get(position)?;
         match self {
-            Self::SingleByte | Self::ShiftJis => Some(u16::from(first)),
+            Self::SingleByte | Self::ShiftJis | Self::JisShift => Some(u16::from(first)),
             Self::Utf16Le => {
                 let second = *input.get(position.checked_add(1)?)?;
                 Some(u16::from_le_bytes([first, second]))
@@ -106,7 +118,7 @@ impl TextUnits {
     #[must_use]
     pub fn narrow(self, value: &[u8]) -> alloc::vec::Vec<u8> {
         match self {
-            Self::SingleByte | Self::ShiftJis => value.to_vec(),
+            Self::SingleByte | Self::ShiftJis | Self::JisShift => value.to_vec(),
             Self::Utf16Le | Self::Utf16Be => characters(value, self)
                 .map(|character| self.ascii_of(character).unwrap_or(NOT_ASCII))
                 .collect(),
@@ -122,7 +134,7 @@ impl TextUnits {
     pub fn is_blank(self, value: &[u8]) -> bool {
         match self {
             Self::SingleByte => blank_by(value, &[b"\xE3\x80\x80", b"\xA1\xA1"]),
-            Self::ShiftJis => blank_by(value, &[b"\x81\x40"]),
+            Self::ShiftJis | Self::JisShift => blank_by(value, &[b"\x81\x40"]),
             Self::Utf16Le | Self::Utf16Be => characters(value, self).all(|character| {
                 self.unit_at(character, 0).is_some_and(|unit| {
                     unit == IDEOGRAPHIC_SPACE
@@ -135,7 +147,7 @@ impl TextUnits {
     /// ASCII の `byte` を、この単位で `out` に書く（エスケープを外した `\t` などを値に足すとき）。
     pub fn push_ascii(self, out: &mut alloc::vec::Vec<u8>, byte: u8) {
         match self {
-            Self::SingleByte | Self::ShiftJis => out.push(byte),
+            Self::SingleByte | Self::ShiftJis | Self::JisShift => out.push(byte),
             Self::Utf16Le => out.extend_from_slice(&[byte, 0]),
             Self::Utf16Be => out.extend_from_slice(&[0, byte]),
         }

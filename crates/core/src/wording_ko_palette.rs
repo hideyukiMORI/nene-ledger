@@ -264,6 +264,7 @@ const fn reading(word: PaletteReadingWord) -> &'static str {
 /// 読み方の面ごとの欄の案内・呼び名と、文字コードの注。
 const fn aspect(word: PaletteAspectWord) -> &'static str {
     match word {
+        PaletteAspectWord::NoteJis => "JIS X 0201/0208 확장 없음",
         PaletteAspectWord::FilterDelimiter => {
             "영문자로 좁히거나 구분 기호 한 글자 입력(예: tab, #)"
         }
