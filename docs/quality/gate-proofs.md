@@ -3618,3 +3618,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 区間の正規化後に64区間ごとの開始位置を持つ。未確定の区間、累積長が収まらない場合はそれ以降の目印を作らない。split は区間を変更中のため従来どおり先頭から。row_order_sparse_boundaries_survive_split_restore_and_undo で長さ1〜3の205区間と原本の末尾、挿入・削除・復元・取消の各段階で全位置からの1行と最大9行を配列と照合。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_order row_change moving_rows deleting_across save_planning projected_export selected_export visible_export と --target x86_64-pc-windows-gnu で各73件成功。試験データの行番号重複を修正、入れ子・引数名の重なり・固定長区間の指摘を解消。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。計測は benchmarks §90。
+
+## 383. 全行の並べ替えを1手の編集にする（#1178、SORT-04、ADR 0040 決定2）
+
+- 手動非表示なし・並べ替えだけ・本文の全位置が1回ずつ・見出しを除外・索引完了・本文10万行以内を確認してから変更。本文を見出しの前後に分けて戻す。通常保存・操作の入口は変更しない。
+- apply_sorted_rows_checks_all_permutations_and_header_locations は本文5行の120通り×見出しなしと1〜3行の各6位置で2280例。位置と見出しを照合、元と同じなら無変更、他は1回で取消。追加行・編集・Undo/Redo、重複、欠落、見出し混入、範囲外、絞り込み・手動非表示を別途検査。
+- cargo test --locked -p nene-ledger-application -- apply_sorted_rows moving_rows undo_row deleting_across row_change row_order query_results と --target x86_64-pc-windows-gnu は各15件成功。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。

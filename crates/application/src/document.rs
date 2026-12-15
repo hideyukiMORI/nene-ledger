@@ -1238,6 +1238,56 @@ impl Document {
         self.set_projection(results, hidden)
     }
 
+    /// 現在の全行の表示順を保存対象にする。原本は保存まで変えず、1回の Undo で元の並びに戻す。
+    /// 隠れた行・絞り込み・同じ順・索引の未完成・一括編集の上限超過なら変更しない。
+    pub fn apply_sorted_rows(&mut self) -> Option<DocumentEffect> {
+        if self.editor.is_some() || self.outside().is_some() || !self.can_change_columns_or_rows() {
+            return None;
+        }
+        let records = self.rows.len(self.records()?);
+        let header = self.file_header();
+        let count = body_count(records, header);
+        if count == 0 || count > MAX_COPY_ROWS || header.is_some_and(|h| h.end() > records) {
+            return None;
+        }
+        let positions = self.projection.as_ref()?.full_sort(records, header)?;
+        let split = usize::try_from(header.map_or(0, HeaderRows::first)).ok()?;
+        let (before, after) = positions.split_at_checked(split)?;
+        let first = self.sorted_runs(before)?;
+        let last = self.sorted_runs(after)?;
+        // 行の同一性と全位置の検証を終えてから、本文だけを抜き、見出しの両側に戻す。
+        let effect = self.project(None);
+        let mut steps: Vec<_> = self
+            .remove_body_rows(0, count.saturating_sub(1))
+            .into_iter()
+            .map(EditStep::Rows)
+            .collect();
+        for (at, runs) in [(0, first), (header.map_or(0, HeaderRows::end), last)] {
+            if !runs.is_empty() {
+                self.rows.restore(at, runs.clone());
+                steps.push(EditStep::Rows(RowChange::Inserted { at, runs }));
+            }
+        }
+        self.history
+            .record_batch(steps, Vec::new(), &mut self.edits);
+        self.notice = Some(Notice::Rows(RowsNotice::Moved(count)));
+        Some(effect)
+    }
+
+    fn sorted_runs(&self, positions: &[u64]) -> Option<Vec<OrderRun>> {
+        let mut runs = Vec::with_capacity(positions.len());
+        for &position in positions {
+            runs.push(match self.rows.row_at(position)? {
+                RowId::Source(first) => OrderRun::Source {
+                    first,
+                    count: Some(1),
+                },
+                RowId::Added(row) => OrderRun::Added(vec![row]),
+            });
+        }
+        Some(runs)
+    }
+
     fn hidden_rows(&self) -> crate::hidden_rows::HiddenRows {
         self.projection
             .as_ref()
@@ -10842,6 +10892,135 @@ mod tests {
         ));
         document.report(JobReport::Finished(IndexSummary::new(5, None)));
         (document, rows)
+    }
+
+    fn project_for_sort(doc: &mut Document, command: &str, positions: Vec<u64>) {
+        doc.project(Some(crate::query_results::QueryResults::new(
+            String::from(command),
+            positions,
+            0,
+            None,
+        )));
+    }
+
+    #[test]
+    fn apply_sorted_rows_checks_all_permutations_and_header_locations() {
+        let mut headers = vec![None];
+        for count in 1..=3_u64 {
+            headers.extend((0..=5).map(|first| HeaderRows::new(first, count)));
+        }
+        for header in headers {
+            let count = 5 + header.map_or(0, HeaderRows::count);
+            let cells = vec![CellRow::new(&["a"]); usize::try_from(count).unwrap()];
+            let mut doc = closed(Document::open(
+                String::from("sorted"),
+                summary(),
+                header,
+                cells,
+            ));
+            doc.report(JobReport::Finished(IndexSummary::new(count, None)));
+            let body: Vec<_> = (0..5).map(|n| record_of(n, header)).collect();
+            for code in 0..120_usize {
+                check_permutation(&mut doc, header, &body, code);
+            }
+        }
+    }
+
+    fn check_permutation(
+        doc: &mut Document,
+        header: Option<HeaderRows>,
+        body: &[u64],
+        code: usize,
+    ) {
+        let mut remaining = body.to_vec();
+        let mut state = code;
+        let mut sorted = Vec::new();
+        while !remaining.is_empty() {
+            let radix = remaining.len();
+            sorted.push(remaining.remove(state % radix));
+            state /= radix;
+        }
+        let mut expected = sorted.clone();
+        if let Some(fixed) = header {
+            let at = usize::try_from(fixed.first()).unwrap();
+            expected.splice(at..at, fixed.lines());
+        }
+        project_for_sort(doc, ":sort 1 text", sorted);
+        assert_eq!(doc.apply_sorted_rows().is_some(), code != 0);
+        if code != 0 {
+            assert_eq!(doc.file_header(), header);
+            for (i, line) in (0..).zip(expected) {
+                assert_eq!(doc.rows.row_at(i), Some(RowId::Source(line)));
+            }
+            doc.apply(Intent::Undo, normal());
+        }
+        assert!(doc.rows.is_whole() && !doc.has_unsaved());
+    }
+
+    #[test]
+    fn apply_sorted_rows_preserves_fixed_headers_and_changed_cells_in_one_step() {
+        let (mut doc, _) = two_header_rows();
+        let extra = doc.rows.insert(4, 1)[0];
+        doc.edits.set(
+            extra,
+            ColumnId::Source(0),
+            CellValue::Text(String::from("inserted")),
+        );
+        let before = doc.rows.clone();
+        let revision = doc.content_revision();
+        project_for_sort(&mut doc, ":sort 1 text", vec![5, 4, 0, 3]);
+        assert_eq!(
+            doc.apply_sorted_rows(),
+            Some(DocumentEffect::Read { first_body: 0 })
+        );
+        assert!(!doc.projected());
+        assert_ne!(doc.content_revision(), revision);
+        assert_eq!(doc.file_header(), HeaderRows::new(1, 2));
+        let applied = doc.rows.clone();
+        assert_eq!(
+            (0..6)
+                .map(|i| doc.rows.row_at(i).unwrap())
+                .collect::<Vec<_>>(),
+            vec![
+                RowId::Source(4),
+                RowId::Source(1),
+                RowId::Source(2),
+                extra,
+                RowId::Source(0),
+                RowId::Source(3)
+            ]
+        );
+        doc.apply(Intent::Undo, normal());
+        assert_eq!(doc.rows, before);
+        assert_eq!(doc.notice, Some(Notice::Rows(RowsNotice::Undone(4))));
+        doc.apply(Intent::Redo, normal());
+        assert_eq!(doc.rows, applied);
+        assert_eq!(
+            doc.edits.get(extra, ColumnId::Source(0)),
+            Some(&CellValue::Text(String::from("inserted")))
+        );
+    }
+
+    #[test]
+    fn apply_sorted_rows_rejects_incomplete_hidden_repeated_or_invalid_positions() {
+        let (mut doc, _) = two_header_rows();
+        for (cmd, positions) in [
+            (":sort 1 text", vec![3, 0]),
+            (":sort 1 text", vec![3, 0, 3]),
+            (":sort 1 text", vec![3, 0, 2]),
+            (":sort 1 text", vec![3, 0, 5]),
+            (":sort 1 text", vec![0, 3, 4]),
+            (":sort 1 text; filter 1 text filled", vec![4, 3, 0]),
+        ] {
+            project_for_sort(&mut doc, cmd, positions);
+            assert_eq!(doc.apply_sorted_rows(), None);
+            assert!(doc.projected() && !doc.has_unsaved());
+        }
+        project_for_sort(&mut doc, ":sort 1 text", vec![4, 3, 0]);
+        assert!(doc.change_row_visibility(":hide 5").is_some());
+        assert_eq!(doc.apply_sorted_rows(), None);
+        assert_eq!(doc.export_counts(), Some((3, 2)));
+        assert!(!doc.has_unsaved());
     }
 
     /// 見出しをまたぐ一回の行削除は、見出しを残し一回のUndoで全行を戻す。
