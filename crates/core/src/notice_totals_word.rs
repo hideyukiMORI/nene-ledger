@@ -47,11 +47,15 @@ pub enum NoticeTotalsWord {
     NotNumbers,
     /// 空のセルの数（{0}）。
     Empties,
+    /// 選択範囲。
+    Selection,
+    /// 範囲または列を選んでください。
+    ChooseCells,
 }
 
 impl NoticeTotalsWord {
     /// 全部の語。
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 24] = [
         Self::Counting,
         Self::Stopped,
         Self::Failed,
@@ -74,5 +78,7 @@ impl NoticeTotalsWord {
         Self::Rewritten,
         Self::NotNumbers,
         Self::Empties,
+        Self::Selection,
+        Self::ChooseCells,
     ];
 }

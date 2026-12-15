@@ -3826,3 +3826,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - Linux release の core / application / store の rlib を rustc -O の一時比較器で使用。全1,112,064スカラーを1字ずつ first_outside と encoded(ShiftJis) で検査し、可7,521、不可1,104,543、不一致0。初案は毎回表を作り、並行ビルド時21回の中央値20.2 ms。再利用導入後にも全数一致。再計測で表のみ21回の中央値9.361 ms。同じ窓の2列（cp932、required cp932）の解析初回9.182 ms、再利用1万回平均325 ns。行の走査を含まず、異なるビルド負荷の中央値同士では比較しない。
 - Clippy の直接添字・型引数と Debug を修正。cargo test --locked（core、application、store の lib と nene-ledger の bin、column_check wording cell_rules check_file cp932）は Linux・Windows GNU 各41件成功。cp932_is_lazy_and_shared_only_by_the_supplied_instance、check_files_cp932_survives_sharing、column_check_cp932_uses_the_saving_encoder_and_jumps_to_bad_text。4パッケージ clippy、make conformance（788ファイル）、git diff --check 成功。
 - Windows 実画面で5行中「東京😀」「𠮷」「é」を抽出し「髙﨑¥ﾊﾟ」と空欄は通過。1列目へ戻し :faults で元3行目・2列目・U+1F600、Enter で2列目に移動。CSV は cmp 一致。
+
+## 421. 選択範囲と列の集計パレット（#1254、STAT-09、ADR 0022）
+
+- :calc は既存の集計の SUM、AVERAGE（小数6桁）、COUNT、COUNTA、COUNTBLANK、MIN、MAX を表示し、Ctrl+C で値だけを渡す。集計中・未確定・あふれの値を渡さない。範囲・列の対象と数でない件数を表示。/design は権限設定のみ。通常相談の対象と件数の案を採用。
+- 初回にコピー処理の長さ・複雑さ、可変参照と試験の範囲指定を修正。cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- calculation encoding_candidate column_check_recall totals selection_stats wording は Linux と Windows GNU 各51件成功。calculation_palette_follows_the_column_scope_and_copies_only_the_value で表示行660、平均330、全行1660、非数値1。空欄・欠落・桁あふれと別のコピー操作も検証。3パッケージ clippy と make conformance（789ファイル）成功。
+- X11 仮想画面で360、1000、300、text、空文字の範囲は合計1660、平均553.333333、数3・非空4・空1・非数1、最小300・最大1000。下キーと Ctrl+C で平均を選び、貼り戻した文字列が数値だけであることを確認。別セルに貼り付けて Ctrl+Z で e に復元。原本 cmp 一致。

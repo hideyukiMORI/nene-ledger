@@ -1790,6 +1790,19 @@ impl Viewer {
         true
     }
 
+    fn calculating(&self) -> bool {
+        self.palette
+            .as_ref()
+            .is_some_and(|open| open.state().querying() && open.state().query() == ":calc")
+    }
+
+    fn calculation_copy(&self) -> Option<ClipboardText> {
+        let state = self.palette.as_ref()?.state();
+        self.document
+            .calculation_value(state.selected(), state.preview())
+            .map(ClipboardText::new)
+    }
+
     fn fault_command(&mut self, view: WindowView) -> bool {
         let Some(state) = self.palette.as_ref().map(OpenPalette::state) else {
             return false;
@@ -1858,6 +1871,7 @@ impl Viewer {
         {
             if self.row_job.is_none()
                 && !self.choose_column_view()
+                && !self.calculating()
                 && !self.fault_command(view)
                 && !self.check_file_command()
                 && !self.save_visible(view)
@@ -1874,28 +1888,46 @@ impl Viewer {
         false
     }
 
+    fn copy_checks(&self) -> Option<ClipboardText> {
+        let state = self.palette.as_ref()?.state();
+        state.querying().then_some(())?;
+        Some(ClipboardText::new(state.check_command()?))
+    }
+
+    fn palette_copy(&mut self) -> core::ops::ControlFlow<Option<ClipboardText>> {
+        use core::ops::ControlFlow;
+        if self.calculating() {
+            return ControlFlow::Break(self.calculation_copy());
+        }
+        if let Some(text) = self.copy_checks() {
+            return ControlFlow::Break(Some(text));
+        }
+        if self
+            .palette
+            .as_ref()
+            .is_some_and(|open| open.state().mode() == PaletteMode::EncodingIssues)
+        {
+            let text = if self.encoding_current() {
+                self.palette
+                    .as_ref()
+                    .and_then(|open| open.state().copy_encoding_candidate())
+            } else {
+                None
+            };
+            return ControlFlow::Break(text);
+        }
+        ControlFlow::Continue(())
+    }
+
     /// パレットが開いている間の意図。どのキーもパレットへ渡し、表には届けない（Issue #41）。
     fn palette_intent(&mut self, intent: Intent, view: WindowView) -> Option<ClipboardText> {
         if self.query_intent(intent, view) {
             return None;
         }
         if intent == Intent::Copy
-            && let Some(state) = self.palette.as_ref().map(OpenPalette::state)
-            && state.querying()
-            && let Some(command) = state.check_command()
+            && let core::ops::ControlFlow::Break(text) = self.palette_copy()
         {
-            return Some(ClipboardText::new(command));
-        }
-        if intent == Intent::Copy
-            && self
-                .palette
-                .as_ref()
-                .is_some_and(|open| open.state().mode() == PaletteMode::EncodingIssues)
-        {
-            if !self.encoding_current() {
-                return None;
-            }
-            return self.palette.as_ref()?.state().copy_encoding_candidate();
+            return text;
         }
         // 確かめの間に条件を替えたら、確かめをやめるだけでなく、その場で数え直す（GitHub Issue #299）。
         let recount =
@@ -2147,6 +2179,11 @@ impl Viewer {
         let Some(open) = self.palette.as_mut() else {
             return;
         };
+        if open.state().querying() && open.state().query() == ":calc" {
+            open.state_mut()
+                .set_preview(self.document.calculation_lines());
+            return;
+        }
         if open.state().querying() && open.state().query() == ":faults" {
             open.state_mut().set_preview(self.document.fault_lines());
             return;
@@ -2860,6 +2897,9 @@ impl Session for Viewer {
         }
         if let Some(totals) = self.totals_report() {
             self.document.totals_report(totals);
+            if self.calculating() {
+                self.sync_preview();
+            }
         }
         self.finding_report(view);
         self.replacing_report();
@@ -5286,6 +5326,51 @@ mod tests {
         finish_column_totals(&mut viewer);
         check_frame_text(&viewer, "合計 100,002");
         assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn open_calculation(viewer: &mut Viewer) {
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":calc", window());
+    }
+
+    #[test]
+    fn calculation_palette_follows_the_column_scope_and_copies_only_the_value() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = b"amount,id\n360,a\n1000,b\n300,c\ntext,d\n";
+        let path = fixture("calc-scope", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        open_calculation(&mut viewer);
+        assert!(viewer.intent(Intent::Copy, window()).is_none());
+        viewer.intent(Intent::Cancel, window());
+        query_table(&mut viewer, ":filter 1 num <= 360");
+        viewer.intent(Intent::SelectColumns, window());
+        open_calculation(&mut viewer);
+        assert_eq!(
+            viewer.intent(Intent::Copy, window()).unwrap().as_str(),
+            "660"
+        );
+        summary_move(&mut viewer, CursorStep::Down);
+        assert_eq!(
+            viewer.intent(Intent::Copy, window()).unwrap().as_str(),
+            "330"
+        );
+        viewer.intent(Intent::Cancel, window());
+        viewer.intent(Intent::SelectColumns, window());
+        open_calculation(&mut viewer);
+        finish_column_totals(&mut viewer);
+        let lines = viewer.palette.as_ref().unwrap().state().preview().join(" ");
+        assert!(lines.contains("数でない 1"), "{lines}");
+        assert_eq!(
+            viewer.intent(Intent::Copy, window()).unwrap().as_str(),
+            "1660"
+        );
+        viewer.intent(Intent::Cancel, window());
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }

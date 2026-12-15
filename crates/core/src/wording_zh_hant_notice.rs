@@ -320,6 +320,8 @@ const fn export(word: NoticeExportWord) -> &'static str {
 /// 選んだ範囲の集計の文。
 const fn totals(word: NoticeTotalsWord) -> &'static str {
     match word {
+        NoticeTotalsWord::Selection => "選取範圍",
+        NoticeTotalsWord::ChooseCells => "請選取範圍或欄",
         NoticeTotalsWord::Counting => "正在計算加總 {0}%（按 Esc 停止）",
         NoticeTotalsWord::Stopped => "已停止計算加總",
         NoticeTotalsWord::Failed => "無法計算加總",

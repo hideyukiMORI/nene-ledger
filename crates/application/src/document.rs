@@ -9922,6 +9922,64 @@ impl Document {
         self.selection_status()
     }
 
+    fn calculation_stats(&self) -> Option<SelectionStats> {
+        if self.single_selected_column().is_some() && !self.projected() && self.records().is_none()
+        {
+            return None;
+        }
+        if let SelectionTotals::Counted(stats) = self.totals {
+            Some(stats)
+        } else {
+            None
+        }
+    }
+
+    /// 選んだ範囲の計算欄。状態欄が集めた値だけを使い、未完の値は出さない。
+    #[must_use]
+    pub fn calculation_lines(&self) -> Vec<String> {
+        use crate::calculation::{Calculation, label};
+        use nene_ledger_core::notice_totals_word::NoticeTotalsWord;
+        let Some(stats) = self.calculation_stats() else {
+            let message = if self.totals == SelectionTotals::Hidden {
+                label(self.language, NoticeTotalsWord::ChooseCells, &[])
+            } else {
+                self.selection_status()
+            };
+            return alloc::vec![message];
+        };
+        let scope = if let Some(column) = self.single_selected_column() {
+            let (name, visible) = self.totals_column(column);
+            let key = if visible {
+                NoticeTotalsWord::VisibleRows
+            } else {
+                NoticeTotalsWord::AllRows
+            };
+            label(self.language, key, &[&name])
+        } else {
+            label(self.language, NoticeTotalsWord::Selection, &[])
+        };
+        Calculation::lines(self.language, stats, &scope)
+    }
+
+    /// 見せた結果が現在も有効な場合だけ、区切りや式のない値を渡す。
+    #[must_use]
+    pub fn calculation_value(&self, index: usize, shown: &[String]) -> Option<String> {
+        let stats = self.calculation_stats()?;
+        if shown != self.calculation_lines() {
+            return None;
+        }
+        crate::calculation::Calculation::copy(stats, index)
+    }
+
+    fn totals_column(&self, column: usize) -> (String, bool) {
+        let name = self.find_columns_label(&(column..column.saturating_add(1)));
+        let label = crate::cell_display::fitted(&crate::cell_display::single_line(&name), 20);
+        (
+            label,
+            self.projected() && self.totals_cache.all_rows_column().is_none(),
+        )
+    }
+
     fn selection_status(&self) -> String {
         if let SelectionTotals::Counted(stats) = self.totals
             && let Some(column) = self.single_selected_column()
@@ -9934,16 +9992,8 @@ impl Document {
                     self.header_line(),
                 );
             }
-            let name = self.find_columns_label(&(column..column.saturating_add(1)));
-            let label = crate::cell_display::fitted(&crate::cell_display::single_line(&name), 20);
-            return crate::status_line::stats_status(
-                self.language,
-                stats,
-                Some((
-                    &label,
-                    self.projected() && self.totals_cache.all_rows_column().is_none(),
-                )),
-            );
+            let (label, visible) = self.totals_column(column);
+            return crate::status_line::stats_status(self.language, stats, Some((&label, visible)));
         }
         totals_status(self.language, self.totals).unwrap_or_else(|| self.palette_hint())
     }

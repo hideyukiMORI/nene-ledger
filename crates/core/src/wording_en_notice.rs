@@ -406,6 +406,8 @@ const fn export(word: NoticeExportWord) -> &'static str {
 /// 選んだ範囲の集計の文。
 const fn totals(word: NoticeTotalsWord) -> &'static str {
     match word {
+        NoticeTotalsWord::Selection => "Selection",
+        NoticeTotalsWord::ChooseCells => "Select a range or column",
         NoticeTotalsWord::Counting => "Calculating the totals {0}% (Esc to stop)",
         NoticeTotalsWord::Stopped => "Totals stopped",
         NoticeTotalsWord::Failed => "Couldn't calculate the totals",
