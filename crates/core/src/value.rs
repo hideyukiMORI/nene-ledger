@@ -1,5 +1,6 @@
 //! セルの値（引用符とエスケープを外したバイト列）。
 
+use alloc::borrow::Cow;
 use alloc::vec::Vec;
 
 use crate::dialect::Dialect;
@@ -90,12 +91,49 @@ fn unquote_backslash(raw: &[u8], quote: u8, units: TextUnits) -> Vec<u8> {
 /// セルの値を返す。セルは文字列のまま扱い、型は推し量らない（KEEP-01）。
 #[must_use]
 pub fn value(input: &[u8], field: Field, dialect: &Dialect) -> Vec<u8> {
+    value_bytes(input, field, dialect).into_owned()
+}
+
+/// 引用やエスケープを外す必要がないときは、復号まで原本の区間を借りる。
+#[must_use]
+pub fn value_bytes<'a>(input: &'a [u8], field: Field, dialect: &Dialect) -> Cow<'a, [u8]> {
     let raw = field.raw().slice(input).unwrap_or_default();
     let units = dialect.units();
-    match (dialect.quoting(), field.quoted()) {
+    Cow::Owned(match (dialect.quoting(), field.quoted()) {
         (Quoting::Doubled, true) => unquote_doubled(raw, dialect.quote(), units),
         (Quoting::QuotedBackslash, true) => unquote_backslash(raw, dialect.quote(), units),
         (Quoting::Backslash, _) => unescape_backslash(raw, units),
-        (Quoting::Plain | Quoting::Doubled | Quoting::QuotedBackslash, _) => raw.to_vec(),
+        (Quoting::Plain | Quoting::Doubled | Quoting::QuotedBackslash, _) => {
+            return Cow::Borrowed(raw);
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::byte_range::ByteRange;
+    use crate::delimiter::Delimiter;
+
+    #[test]
+    fn value_bytes_borrows_only_raw_fields() {
+        let input = br#"x"a\tb"y"#;
+        let range = ByteRange::new(1, 7).unwrap();
+        for mode in [Quoting::Plain, Quoting::Doubled, Quoting::QuotedBackslash] {
+            let dialect = Dialect::new(Delimiter::COMMA, mode, b'"').unwrap();
+            let raw = value_bytes(input, Field::new(range, false), &dialect);
+            assert!(matches!(raw, Cow::Borrowed(_)));
+            assert_eq!(&*raw, br#""a\tb""#);
+        }
+        for (mode, quoted, expected) in [
+            (Quoting::Doubled, true, &br"a\tb"[..]),
+            (Quoting::QuotedBackslash, true, b"a\tb"),
+            (Quoting::Backslash, false, b"\"a\tb\""),
+        ] {
+            let dialect = Dialect::new(Delimiter::COMMA, mode, b'"').unwrap();
+            let field = Field::new(range, quoted);
+            assert_eq!(&*value_bytes(input, field, &dialect), expected);
+            assert_eq!(value(input, field, &dialect), expected);
+        }
     }
 }

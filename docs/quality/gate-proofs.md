@@ -3728,3 +3728,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 ## 402. Windows での抽出と数値順の比較（#1216、BIG-15）
 
 - Linux に DuckDB CLI と Python モジュールはなく、Windows 用 CLI を一時取得し公開ハッシュ照合。計測スクリプト生成時の引用符エラーを修正。`cargo test --release --locked --target x86_64-pc-windows-gnu -p nene-ledger --no-run` で §86 の一時試験を作成後、ソースを元に戻した。Windows の同一ディレクトリで予熱と5回を実施。PowerShell の Get-FileHash、Python の read_bytes で正解と照合。benchmarks §97、git diff --check 成功。
+
+## 403. 変換の要らないセルを借りる（#1218、BIG-15・SAVE-06）
+
+- core の value_bytes が借用か変換かを決める。所有が必要な value はその結果を所有化し、一覧と出力は直接復号する。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- value:: records:: export_planning row_query visible_export column_summary save_visible` 各105件。Windows は起動用の変数未設定を直して実行。3パッケージの clippy、rustfmt、cargo build --locked -p nene-ledger、make conformance（780ファイル）、git diff --check 成功。Windows の入出力照合と実測は benchmarks §98。
