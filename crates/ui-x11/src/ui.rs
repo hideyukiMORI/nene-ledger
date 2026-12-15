@@ -185,6 +185,11 @@ impl Ui {
             screen.set_viewport(screen.viewport().placed(self.window.placement()?));
             return Ok(Step::Redraw);
         }
+        if let Event::KeyPress(key) = event
+            && let Some(action) = self.window.window_key(key.detail, key.state)
+        {
+            return self.perform(action, PointerAt::new(key.root_x, key.root_y, key.time));
+        }
         if let Some(step) = input_event(session, event, screen)? {
             return Ok(step);
         }

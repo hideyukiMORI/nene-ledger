@@ -23,6 +23,23 @@ pub(crate) enum ChromeAction {
     Close,
 }
 
+/// WM が先に処理しなかった窓のキー。`CapsLock` と `NumLock` は無視する。
+pub(crate) fn window_key(
+    keysym: u32,
+    state: x11rb::protocol::xproto::KeyButMask,
+) -> Option<ChromeAction> {
+    use x11rb::protocol::xproto::KeyButMask as Mask;
+    if u16::from(state) & !u16::from(Mask::LOCK | Mask::MOD2) != u16::from(Mask::MOD1) {
+        return None;
+    }
+    match keysym {
+        0xffc1 => Some(ChromeAction::Close),          // F4
+        0xffc6 => Some(ChromeAction::Minimize),       // F9
+        0xffc7 => Some(ChromeAction::ToggleMaximize), // F10
+        _ => None,
+    }
+}
+
 /// `_NET_WM_MOVERESIZE` の向きの番号（EWMH）。
 pub(crate) fn moveresize_direction(edge: ResizeEdge) -> u32 {
     match edge {
@@ -77,6 +94,25 @@ mod tests {
         assert_eq!(cursor_glyph(CursorShape::ColumnResize), 108);
         assert_eq!(cursor_glyph(CursorShape::RowResize), 116);
         assert_eq!(cursor_glyph(CursorShape::Text), 152);
+    }
+
+    #[test]
+    fn window_keys_require_only_alt() {
+        use x11rb::protocol::xproto::KeyButMask as Mask;
+        let alt = Mask::MOD1;
+        assert_eq!(window_key(0xffc1, alt), Some(ChromeAction::Close));
+        assert_eq!(
+            window_key(0xffc6, alt | Mask::LOCK),
+            Some(ChromeAction::Minimize)
+        );
+        assert_eq!(
+            window_key(0xffc7, alt | Mask::MOD2),
+            Some(ChromeAction::ToggleMaximize)
+        );
+        for other in [Mask::SHIFT, Mask::CONTROL, Mask::MOD4, Mask::BUTTON1] {
+            assert_eq!(window_key(0xffc1, alt | other), None);
+        }
+        assert_eq!(window_key(0xffc1, Mask::default()), None);
     }
 
     #[test]

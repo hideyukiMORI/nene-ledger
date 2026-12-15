@@ -178,6 +178,14 @@ impl X11Window {
         Ok(KeyMap::new(first, reply.keysyms_per_keycode, reply.keysyms))
     }
 
+    pub(crate) fn window_key(
+        &self,
+        keycode: u8,
+        state: KeyButMask,
+    ) -> Option<crate::chrome_action::ChromeAction> {
+        crate::chrome_action::window_key(self.keys.keysym(keycode)?, state)
+    }
+
     /// キーの意図。`state` は修飾キー。打たれる字は Shift の欄も引く。
     pub(crate) fn key_intent(
         &self,
