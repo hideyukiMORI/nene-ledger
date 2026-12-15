@@ -5,7 +5,7 @@ use crate::character_set::CharacterSet;
 use core::num::NonZeroUsize;
 
 /// 原文を変えず、指定した列の書式を検査する。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellRules {
     /// 欠落と空文字を許さない。
     pub required: bool,
@@ -21,12 +21,14 @@ pub struct CellRules {
     pub no_half_kana: bool,
     /// 許可する文字の集合。
     pub characters: CharacterSet,
+    /// 空でないセルが満たす検索式。抽出と画面で同じ式を使う。
+    pub pattern: Option<alloc::sync::Arc<crate::find_query::FindQuery>>,
 }
 
 impl CellRules {
-    /// 欠落・空文字、前後空白、半角カナ、文字集合、文字数、字幅、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
+    /// 欠落・空文字、前後空白、半角カナ、文字集合、文字数、字幅、式、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
     #[must_use]
-    pub fn fault(self, cell: Option<&str>) -> Option<CellFault> {
+    pub fn fault(&self, cell: Option<&str>) -> Option<CellFault> {
         let Some(text) = cell else {
             return self.required.then_some(CellFault::Missing);
         };
@@ -54,6 +56,13 @@ impl CellRules {
                 > u64::try_from(limit.get()).unwrap_or(u64::MAX)
         {
             return Some(CellFault::Width(limit.get()));
+        }
+        if self
+            .pattern
+            .as_ref()
+            .is_some_and(|pattern| !pattern.matches(text))
+        {
+            return Some(CellFault::Pattern);
         }
         let digits = self.digits?;
         if !text.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -86,6 +95,7 @@ mod tests {
             max_width: None,
             no_half_kana: false,
             characters: CharacterSet::Unrestricted,
+            pattern: None,
         }
     }
 
@@ -121,6 +131,7 @@ mod tests {
             max_width: NonZeroUsize::new(4),
             no_half_kana: false,
             characters: CharacterSet::Unrestricted,
+            pattern: None,
         };
         for text in ["東01", "東京", "ﾊﾟ1", "𠮷a", "e\u{301}", ""] {
             assert_eq!(check.fault(Some(text)), None, "{text}");
@@ -157,7 +168,7 @@ mod tests {
         let condition = FilterCondition {
             column: ColumnId::Source(0),
             comparison: Comparison::Text,
-            test: FilterTest::Invalid(check),
+            test: FilterTest::Invalid(check.clone()),
         };
         assert!(!condition.is_broken());
         for (text, reason) in [
@@ -189,7 +200,7 @@ mod tests {
         assert_eq!(optional.fault(Some("")), None);
         let space = CellRules {
             digits: None,
-            ..optional
+            ..optional.clone()
         };
         assert_eq!(space.fault(Some("名 前")), None);
         assert_eq!(space.fault(Some("\t")), Some(CellFault::OuterSpace));

@@ -537,6 +537,7 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::Characters => "{0}자 초과",
         ValidationWord::Width => "너비 {0} 초과(전각은 2)",
         ValidationWord::OutsideJis0201 => "JIS X 0201 범위 밖 U+{0}",
+        ValidationWord::Pattern => "정규식과 일치하지 않음",
         ValidationWord::HalfKana => "반각 가타카나 포함",
         ValidationWord::CheckKana => "반각 가타카나 검사",
         ValidationWord::Length => "반각 숫자 {0}자리 필요",

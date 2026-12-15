@@ -61,8 +61,8 @@ impl FilterCondition {
             FilterTest::Between(low, high) => {
                 operand(self.comparison, low).is_none() || operand(self.comparison, high).is_none()
             }
-            FilterTest::Invalid(_)
-            | FilterTest::TextIn(_)
+            FilterTest::Invalid(rules) => rules.pattern.as_ref().is_some_and(|q| q.is_broken()),
+            FilterTest::TextIn(_)
             | FilterTest::Empty
             | FilterTest::NotEmpty
             | FilterTest::Readable

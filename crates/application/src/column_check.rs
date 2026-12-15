@@ -8,7 +8,7 @@ use nene_ledger_core::{
     validation_word::ValidationWord, word::Word, wording,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ColumnCheck {
     pub column: usize,
     pub rules: CellRules,
@@ -24,6 +24,7 @@ impl ColumnCheck {
             no_outer_space: false,
             no_half_kana: false,
             characters: CharacterSet::Unrestricted,
+            pattern: None,
             max_chars: None,
             max_width: None,
         };
@@ -36,7 +37,7 @@ impl ColumnCheck {
                     rules.characters = CharacterSet::Jis0201;
                 }
                 "no-half-kana" if !rules.no_half_kana => rules.no_half_kana = true,
-                value => set_limit(&mut rules, value)?,
+                value => set_value(&mut rules, value)?,
             }
             specified = true;
         }
@@ -53,7 +54,7 @@ impl ColumnCheck {
 
     /// 未取得・途中までの行を未判定にし、確定した編集または表示用の記号にする前の値で判定する。
     pub(crate) fn current(
-        self,
+        &self,
         row: &crate::view_row::ViewRow,
         edited: Option<&nene_ledger_core::cell_value::CellValue>,
         cut: bool,
@@ -89,6 +90,7 @@ impl ColumnCheck {
                     &[&alloc::format!("{:04X}", u32::from(ch))],
                 );
             }
+            Err(CellFault::Pattern) => ValidationWord::Pattern,
             Err(CellFault::HalfKana) => ValidationWord::HalfKana,
             Err(CellFault::Characters(n)) => return limit(ValidationWord::Characters, n),
             Err(CellFault::Width(n)) => return limit(ValidationWord::Width, n),
@@ -98,8 +100,16 @@ impl ColumnCheck {
     }
 }
 
-fn set_limit(rules: &mut CellRules, value: &str) -> Option<()> {
+fn set_value(rules: &mut CellRules, value: &str) -> Option<()> {
     let (name, digits) = value.split_once('=')?;
+    if name == "regex" {
+        use nene_ledger_core::{find_options::FindOptions, find_query::FindQuery};
+        (rules.pattern.is_none() && !digits.is_empty()).then_some(())?;
+        let query = FindQuery::new(digits, FindOptions::standard().toggled_regex());
+        (!query.is_broken()).then_some(())?;
+        rules.pattern = Some(alloc::sync::Arc::new(query));
+        return Some(());
+    }
     let limit = match name {
         "digits" => &mut rules.digits,
         "max-chars" => &mut rules.max_chars,
@@ -159,6 +169,9 @@ mod tests {
             "1 max-width=1 max-width=2",
             "1 no-half-kana no-half-kana",
             "1 jis0201 jis0201",
+            "1 regex=",
+            "1 regex=(",
+            "1 regex=x regex=y",
             "1 max-chars=+1",
             "1 max-width=９",
             "1 trim; check 2 required",

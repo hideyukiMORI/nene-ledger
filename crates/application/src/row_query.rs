@@ -27,6 +27,7 @@ pub struct RowQuery {
     rows: BTreeSet<RunEntry>,
     /// 並べ替えがなければ空の鍵を持たず、保存順のまま結果に渡す。
     positions: Vec<u64>,
+    check: Option<crate::column_check::ColumnCheck>,
     ordered_limit: Option<u64>,
     matches: Option<MatchingRows>,
     out_of_order: bool,
@@ -281,9 +282,11 @@ impl RowQuery {
                 name => expression.define(name, condition)?,
             }
         }
+        let check = expression.take_check();
         let filter = assemble(conditions, alternatives, expression)?;
         Some(Self {
             distinct: None,
+            check,
             input: String::from(input),
             filter,
             sort: SortSpec::new(columns),
@@ -317,6 +320,7 @@ impl RowQuery {
             ordered_limit: None,
             matches: None,
             out_of_order: false,
+            check: None,
             remaining: 0,
             unreadable: 0,
         }
@@ -503,8 +507,9 @@ impl RowQuery {
     /// 一覧の行と、並べ替えの鍵を読めなかった行数。
     #[must_use]
     pub fn finish(mut self) -> QueryResults {
+        let check = self.check.take();
         if let Some(rows) = self.matches.take() {
-            return QueryResults::matches(self.input, rows);
+            return QueryResults::matches(self.input, rows).with_check(check);
         }
         let distinct = self.distinct.take();
         let unreadable = self.unreadable;
@@ -514,6 +519,7 @@ impl RowQuery {
             unreadable,
             distinct.map(|(_, values)| values.finish()),
         )
+        .with_check(check)
     }
 }
 

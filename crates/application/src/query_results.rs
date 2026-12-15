@@ -34,10 +34,7 @@ impl QueryResults {
     ) -> Self {
         Self {
             distinct,
-            check: input.strip_prefix(':').and_then(|text| {
-                text.split(';')
-                    .find_map(|part| crate::column_check::ColumnCheck::parse(part.trim_start()))
-            }),
+            check: None,
             input,
             ordered: positions.is_sorted(),
             positions: QueryPositions::List(alloc::sync::Arc::new(positions)),
@@ -54,12 +51,17 @@ impl QueryResults {
         view
     }
 
-    pub(crate) fn check(&self) -> Option<crate::column_check::ColumnCheck> {
-        self.check
+    pub(crate) fn with_check(mut self, check: Option<crate::column_check::ColumnCheck>) -> Self {
+        self.check = check;
+        self
+    }
+
+    pub(crate) fn check(&self) -> Option<&crate::column_check::ColumnCheck> {
+        self.check.as_ref()
     }
 
     pub(crate) fn recheck(&self) -> Option<&str> {
-        self.check.map(|_| self.input.as_str())
+        self.check.as_ref().map(|_| self.input.as_str())
     }
 
     pub(crate) fn hidden_matches(&self) -> u64 {

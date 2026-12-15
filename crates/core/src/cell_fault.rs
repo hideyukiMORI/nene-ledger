@@ -21,4 +21,6 @@ pub enum CellFault {
     HalfKana,
     /// JIS X 0201 の図形文字と空白に含まれない先頭の字。
     OutsideJis0201(char),
+    /// 正規表現に一致しない。
+    Pattern,
 }

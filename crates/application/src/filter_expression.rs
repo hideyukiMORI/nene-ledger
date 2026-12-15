@@ -5,7 +5,7 @@ use nene_ledger_core::filter::Filter;
 
 /// 式1個と、名前ごとに1回定義し1回参照する条件。大きな集合や正規表現を複製しない。
 pub(crate) struct FilterExpression<'a> {
-    checked: bool,
+    check: Option<crate::column_check::ColumnCheck>,
     input: Option<&'a str>,
     terms: BTreeMap<u8, Filter>,
 }
@@ -13,7 +13,7 @@ pub(crate) struct FilterExpression<'a> {
 impl<'a> FilterExpression<'a> {
     pub(crate) const fn empty() -> Self {
         Self {
-            checked: false,
+            check: None,
             input: None,
             terms: BTreeMap::new(),
         }
@@ -32,10 +32,14 @@ impl<'a> FilterExpression<'a> {
         let Some(rule) = crate::column_check::ColumnCheck::parse(clause) else {
             return Some(false);
         };
-        (!self.checked && rule.column < width).then_some(())?;
-        self.checked = true;
+        (self.check.is_none() && rule.column < width).then_some(())?;
+        self.check = Some(rule.clone());
         conditions.push(rule.filter());
         Some(true)
+    }
+
+    pub(crate) fn take_check(&mut self) -> Option<crate::column_check::ColumnCheck> {
+        self.check.take()
     }
 
     pub(crate) fn define(&mut self, name: &str, condition: Filter) -> Option<()> {
