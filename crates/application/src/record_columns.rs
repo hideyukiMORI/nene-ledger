@@ -77,16 +77,31 @@ pub(crate) fn projected_columns<'a>(
     })
 }
 
-/// 追加行の値。末尾欠落だけ除き、中間欠落は位置を保つ空セルにする。
-pub(crate) fn added_cells<'edits>(
-    edits: &'edits CellEdits,
+/// 通常の挿入と元の行の分割で共通の、列変換を適用する前の値。
+fn added_value<'a>(
+    edits: &'a CellEdits,
     row: RowId,
-    columns: &[ColumnId],
-) -> Vec<Cow<'edits, str>> {
-    let Ok(cells) = try_added_cells(edits, row, (columns, None), |value| {
-        Ok::<_, core::convert::Infallible>(value.unwrap_or_default())
-    });
-    cells
+    column: ColumnId,
+    source_end: &mut Option<usize>,
+) -> Option<&'a str> {
+    match (edits.get(row, column), column) {
+        (Some(CellValue::Text(text)), _) => Some(text.as_str()),
+        (Some(CellValue::Absent), _) => None,
+        (None, ColumnId::Source(index)) => {
+            let end = source_end.get_or_insert_with(|| edits.added_width(row, usize::MAX));
+            (index < *end).then_some("")
+        }
+        (None, ColumnId::Added(_)) => Some(""),
+    }
+}
+
+/// 表示する追加行の幅。値の変換をせず、右端に続く欠落だけを除く。
+pub(crate) fn added_display_width(edits: &CellEdits, row: RowId, columns: &[ColumnId]) -> usize {
+    let mut source_end = None;
+    columns
+        .iter()
+        .rposition(|&column| added_value(edits, row, column, &mut source_end).is_some())
+        .map_or(0, |last| last.saturating_add(1))
 }
 
 /// 保存と書き出しで共通の列順で値を集める。途中の欠落は変換せず None で渡す。中止したら途中の行を返さない。
@@ -101,15 +116,7 @@ pub(crate) fn try_added_cells<'edits, T: Default, E>(
     let mut cells = Vec::with_capacity(projected_width(columns.len(), selected));
     for (target, column) in projected_columns(columns, selected) {
         cells.resize_with(target, T::default);
-        let value = match (edits.get(row, column), column) {
-            (Some(CellValue::Text(text)), _) => Some(text.as_str()),
-            (Some(CellValue::Absent), _) => None,
-            (None, ColumnId::Source(index)) => {
-                let end = source_end.get_or_insert_with(|| edits.added_width(row, usize::MAX));
-                (index < *end).then_some("")
-            }
-            (None, ColumnId::Added(_)) => Some(""),
-        };
+        let value = added_value(edits, row, column, &mut source_end);
         let transformed = value.map(|text| {
             edits
                 .transformed(row, column, text)
@@ -154,31 +161,32 @@ mod tests {
         let mut edits = CellEdits::empty();
         edits.set(row, ColumnId::Source(1), CellValue::Text(String::from("x")));
         edits.set(row, ColumnId::Source(2), CellValue::Absent);
-        assert_eq!(
-            added_cells(
-                &edits,
-                row,
-                &[
-                    ColumnId::Source(0),
-                    ColumnId::Source(1),
-                    ColumnId::Source(2)
-                ]
-            ),
-            ["", "x"]
+        let check = |columns: &[ColumnId], expected: &[&str]| {
+            let Ok(cells) = try_added_cells(&edits, row, (columns, None), |value| {
+                Ok::<_, core::convert::Infallible>(value.unwrap_or_default())
+            });
+            assert_eq!(cells, expected);
+            assert_eq!(added_display_width(&edits, row, columns), cells.len());
+        };
+        check(&[], &[]);
+        check(&[ColumnId::Source(2), ColumnId::Source(3)], &[]);
+        check(
+            &[
+                ColumnId::Source(0),
+                ColumnId::Source(1),
+                ColumnId::Source(2),
+            ],
+            &["", "x"],
         );
-        assert_eq!(
-            added_cells(
-                &edits,
-                row,
-                &[
-                    ColumnId::Source(2),
-                    ColumnId::Source(0),
-                    ColumnId::Added(0),
-                    ColumnId::Source(1),
-                    ColumnId::Source(3),
-                ],
-            ),
-            ["", "", "", "x"]
+        check(
+            &[
+                ColumnId::Source(2),
+                ColumnId::Source(0),
+                ColumnId::Added(0),
+                ColumnId::Source(1),
+                ColumnId::Source(3),
+            ],
+            &["", "", "", "x"],
         );
     }
 }

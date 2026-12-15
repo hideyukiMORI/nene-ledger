@@ -94,7 +94,7 @@ use crate::pointer_shape::PointerShape;
 use crate::press_kind::PressKind;
 use crate::ranges::Ranges;
 use crate::read_only_notice::ReadOnlyNotice;
-use crate::record_columns::added_cells;
+use crate::record_columns::added_display_width;
 use crate::record_notice::RecordNotice;
 use crate::record_text::record_cells;
 use crate::replace_completion::ReplaceCompletion;
@@ -1650,6 +1650,7 @@ impl Document {
     pub fn show(&mut self, first_line: u64, rows: Vec<CellRow>) {
         self.record_reread = false;
         self.see_source(&rows);
+        let mut ids = None;
         let shown: Vec<ViewRow> = rows
             .into_iter()
             .zip(first_line..)
@@ -1658,7 +1659,8 @@ impl Document {
                 match row {
                     RowId::Source(_) => ViewRow::from_values(line, self.arranged_owned(cells)),
                     RowId::Added(_) => {
-                        let width = added_cells(&self.edits, row, &self.table_ids()).len();
+                        let columns = ids.get_or_insert_with(|| self.table_ids());
+                        let width = added_display_width(&self.edits, row, columns);
                         ViewRow::from_values(
                             line,
                             CellRow::collect(core::iter::repeat_n("", width)),
