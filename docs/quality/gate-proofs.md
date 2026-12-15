@@ -3802,3 +3802,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - store 試作の3件は通ったが CNF-015 が書き込みを拒否。試作を撤去し ADR 0046 の式ファイルと同様、OS アダプターが小さなテキストだけを扱い、意味は共通の check_file が担当。規約・依存・抑制追加なし。Clippy の文書・エラー処理・長さ・OS 分岐とテストの PathBuf 参照を修正。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- check_file column_check wording command_palette で Linux・Windows GNU 各83件成功。check_files の3件で同時作成の一方だけ成功、ハードリンク先保護、上限・不正 UTF-8・版違い・規則違反を確認。両対象の変更パッケージで cargo clippy --all-targets --no-deps、make conformance（787ファイル）成功。
 - X11 仮想画面で保存、同名拒否、:clear、再読込、Enter を確認。同名の案内を移動・改名に直して再確認。Windows 実機の試験では既存ツールのコンボ欄指定と UI Automation の Edit・ComboBox 検索は保存画面に合わず、一時スクリプトで対象 PID 配下の Pane（Edit 1001）に WM_SETTEXT。開く画面は既存コンボ指定が成功。両 OS で A の2行から num・date だけを保存、解除後に4行のまま読込み、確定で B を含む違反3行。規則ファイルは両 OS 同一、CSV は元のまま（cmp）。
+
+## 417. Windows の保存ダイアログ操作（#1246、QLT-013）
+
+- §416 で判明した dialog:name の失敗に対応。従来のコンボ欄がない場合に対象ダイアログ内の FileNameControlHost → Edit 1001 を確認し、指定 PID に限って WM_SETTEXT。PowerShell 5.1 用 UTF-8 BOM 維持。
+- 4089715 の Windows 実行ファイルと変更後の tools/winui.ps1 をテスト専用の場所に置き、powershell.exe -NoProfile -File 経由で §416 と同じ5行 CSV の保存・読込を実施。「規則を新しいファイルに保存」「検査規則を読み込む」を確認。規則・原本とも cmp 一致、保存・未適用・適用の3画面の比較用切り出しは §416 と compare -metric AE で差0。git diff --check 成功。
