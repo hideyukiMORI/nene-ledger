@@ -447,6 +447,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::UnreadDates => "未识别的日期保持原样",
         ColumnMenuWord::TransformEffect => "也影响后续输入 · 保存时清除撤销历史",
         ColumnMenuWord::TransformConfirm => "Enter 应用于整列 · Esc 取消",
         ColumnMenuWord::TransformPreview => "预计更改 / 全部数据行（含隐藏行）· 未应用",

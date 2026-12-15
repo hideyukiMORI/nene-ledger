@@ -12,6 +12,8 @@ pub struct TransformPreview {
     pub column: usize,
     /// 欠落セルを含む対象行数。
     pub rows: u64,
+    /// 読めない値（空のセル・欠落を除く）。
+    pub unreadable: u64,
     /// 変換で値が変わる行数。
     pub changed: u64,
     /// 保存順で最初の差の前後を切り出した表示用の例。
@@ -32,6 +34,7 @@ impl TransformPreview {
             "lower" => Transform::Lower,
             "first" => Transform::UpperFirst,
             "trim" => Transform::Trim,
+            "date" => date_rule(parts.next()?, parts.next()?)?,
             "remove" => Transform::Remove(invisible(parts.next()?)?),
             "compact" => Transform::CompactSpaces,
             _ => return None,
@@ -42,6 +45,7 @@ impl TransformPreview {
                 rule,
                 column,
                 rows: 0,
+                unreadable: 0,
                 changed: 0,
                 example: None,
             },
@@ -51,12 +55,32 @@ impl TransformPreview {
     pub(crate) fn visit(&mut self, cell: Option<&str>) {
         self.rows = self.rows.saturating_add(1);
         let Some(value) = cell else { return };
-        let Some(after) = self.rule.change(value) else {
+        let (changed, unreadable) = self.rule.evaluate(value);
+        self.unreadable = self.unreadable.saturating_add(u64::from(unreadable));
+        let Some(after) = changed else {
             return;
         };
         self.changed = self.changed.saturating_add(1);
         self.example.get_or_insert_with(|| example(value, &after));
     }
+}
+
+fn date_rule(order: &str, style: &str) -> Option<Transform> {
+    use nene_ledger_core::{date_order::DateOrder, date_style::DateStyle};
+    let read = match order {
+        "ymd" => DateOrder::YearFirst,
+        "mdy" => DateOrder::MonthDayYear,
+        "dmy" => DateOrder::DayMonthYear,
+        _ => return None,
+    };
+    let write = match style {
+        "iso" => DateStyle::Iso,
+        "slash" => DateStyle::Slash,
+        "compact" => DateStyle::Compact,
+        "jp" => DateStyle::Japanese,
+        _ => return None,
+    };
+    Some(Transform::Date(read, write))
 }
 
 fn invisible(input: &str) -> Option<char> {

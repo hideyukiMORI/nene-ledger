@@ -193,7 +193,7 @@
 | XFRM-02 | 大文字 / 小文字 / 先頭だけ大文字 | 1 | 確認済み | FR-011 | 多 | 競合。#1262〜#1284 で :transform の件数・変換例、確認後に適用・取り消し・保存。transform_apply_needs_confirmation_then_undo_redo_and_save_keep_other_bytes・transform_case_and_spaces_save_only_explicit_changes、両OS実行（gate-proofs §425–436） |
 | XFRM-03 | 前後の空白・連続する空白・見えない文字の除去 | 1 | 確認済み | FR-011 | 一部 | 要望・CRM / 翻訳。#1284 で trim・compact を確認。#1286 で表の印に対応する文字を個別指定し除去。transform_remove_one_invisible_keeps_bom_header_joiner_and_other_spaces（gate-proofs §436–437） |
 | XFRM-04 | 置換（文字列・正規表現）を列に | 1 | 未着手 | FR-011 | 多 | 競合 |
-| XFRM-05 | 日付の形式の変換（曖昧さの解釈を選ぶ・読めない件数を先に） | 1 | 未着手 | FR-011 | 一部 | 文献・落とし穴 21 |
+| XFRM-05 | 日付の形式の変換（曖昧さの解釈を選ぶ・読めない件数を先に） | 1 | 確認済み | FR-011 | 一部 | 文献・落とし穴 21。#1287 :transform 2 date dmy iso、transform_date_counts_unreadable_before_saving_and_preserves_clock と X11 の5万行照合（gate-proofs §438） |
 | XFRM-06 | 数の形式（小数点・桁区切り・負の数 `(30.00)`・0 埋め・先頭の 0 の除去） | 2 | 未着手 | FR-011 | 一部 | 要望・経理 |
 | XFRM-07 | 全角 ⇔ 半角・NFKC の正規化（明示の変換） | 1 | 未着手 | FR-011 | 無 | 文献・落とし穴 16・要望・日本 |
 | XFRM-08 | 和暦 ⇔ 西暦（明示の変換。元号の表はデータファイル・ADR 0008） | 2 | 未着手 | FR-011 | 無 | 要望・日本 |

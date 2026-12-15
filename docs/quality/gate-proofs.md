@@ -3918,3 +3918,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - F1 :transform 2 remove U+200B。表で印に置き換える文字（cell_display::mark_of）のみ、16進4桁で1種類ずつ指定。無効・可視・複数指定は拒否。実ファイルで2か所のゼロ幅空白を除き、ファイルの BOM、見出しにある同じ字、絵文字の結合子・NBSP・セル内の U+FEFF・タブを維持。XFRM-03 を確認済みに更新（86 / 124）。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform_ cell_display が Linux・Windows（--target x86_64-pc-windows-gnu）各33件成功。同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
+
+## 438. 明示した読み順で日付を書き直す（GitHub #1287）
+
+- F1 :transform 2 date dmy iso。ymd / dmy / mdy を明示し既存の日付解析で受理する。出力は iso / slash / compact / jp。時刻・前後空白は保持。Claude CLI /design は権限設定のみのため権限は変えず通常相談し、解釈できない件数と変更しない旨を6言語で表示。空文字・欠落は未解釈の件数から除く。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform_ date_reading date_style date_summary wording を Linux と Windows（--target x86_64-pc-windows-gnu）各42件成功。同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（794ファイル）、git diff --check 成功。
+- Xvfb で6行中変更2件・読めない1件、2025-02-29 は保持、2024.2.29T0:05 の時刻は不変。続いて Python random.Random(1287) で年1800〜2400・月1〜13・日1〜32、区切り3種・時刻有無・前後空白・BOM・引用・混在改行の5万行を生成。datetime.date の期待値は変換43812件・未解釈6188件、実画面と一致。適用→Undo→Redo→保存の結果を cmp で照合し SHA-256 は双方 9dab4e60c7d9bdee37d01a2d45310c11e146beca73a2f9f4de627886157adc52。XFRM-05 を確認済みに更新。

@@ -860,6 +860,17 @@ impl CommandPalette {
             preview.changed,
             preview.rows
         ));
+        if let nene_ledger_core::transform::Transform::Date(order, _) = preview.rule {
+            use nene_ledger_core::date_order::DateOrder;
+            let read = match order {
+                DateOrder::YearFirst => "Y/M/D",
+                DateOrder::MonthDayYear => "M/D/Y",
+                DateOrder::DayMonthYear => "D/M/Y",
+            };
+            let kept = crate::column_menu::message(self.language, ColumnMenuWord::UnreadDates);
+            self.preview
+                .push(alloc::format!("{read}  ·  {}  {kept}", preview.unreadable));
+        }
         if let Some(example) = &preview.example {
             self.preview.push(example.clone());
         }
@@ -904,6 +915,10 @@ impl CommandPalette {
             self.preview.push(String::from(
                 crate::transform_preview::TransformPreview::HELP,
             ));
+            self.preview.push(String::from(
+                ":transform 2 date dmy iso   ·   ymd  mdy  dmy",
+            ));
+            self.preview.push(String::from("iso  slash  compact  jp"));
             return;
         }
         self.preview_table_command();
