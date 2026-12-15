@@ -632,6 +632,15 @@ impl CommandPalette {
         } else if crate::insert_count::parse(&self.query).is_some() {
             self.preview
                 .push(String::from(crate::insert_count::EXAMPLES));
+        } else if self.querying() {
+            self.preview_row_query();
+        }
+    }
+
+    fn preview_row_query(&mut self) {
+        if self.query.starts_with(":any") {
+            self.preview
+                .push(String::from(crate::row_query::RowQuery::ANY_EXAMPLE));
         } else if self.query.starts_with(":check") || self.query.starts_with(":recheck") {
             self.preview.push(String::from(
                 ":check 2 required digits=3 trim   ·   :recheck  ↵",
@@ -639,7 +648,7 @@ impl CommandPalette {
         } else if self.query.starts_with(":hide") || self.query.starts_with(":show") {
             self.preview
                 .push(String::from(":hide   :hide 2-4   :show 8   :show all  ↵"));
-        } else if self.querying() {
+        } else {
             self.preview
                 .push(String::from(":sort 2 num desc; filter 1 text = Tokyo  ↵"));
         }
@@ -1987,6 +1996,16 @@ mod tests {
         assert!(palette.find_options().match_case());
         assert!(palette.items().is_empty());
         assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
+    }
+
+    #[test]
+    fn row_query_any_preview_only_for_queries() {
+        let mut palette = CommandPalette::open();
+        palette.insert_text(":any");
+        assert_eq!(palette.preview(), [crate::row_query::RowQuery::ANY_EXAMPLE]);
+        let mut ordinary = CommandPalette::open();
+        ordinary.insert_text("any");
+        assert!(ordinary.preview().is_empty());
     }
 
     #[test]

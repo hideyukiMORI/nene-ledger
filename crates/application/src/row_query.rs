@@ -63,6 +63,14 @@ fn cell(row: &[Option<String>], column: ColumnId) -> Option<&str> {
 }
 
 fn column_filter(column: ColumnId, comparison: Comparison, arg: &str) -> Option<Filter> {
+    if let Some(test) = arg.strip_prefix("not ") {
+        let inner = positive_filter(column, comparison, test)?;
+        return Some(Filter::Not(alloc::boxed::Box::new(inner)));
+    }
+    positive_filter(column, comparison, arg)
+}
+
+fn positive_filter(column: ColumnId, comparison: Comparison, arg: &str) -> Option<Filter> {
     let wrap = |test| {
         Filter::Condition(FilterCondition {
             column,
@@ -77,11 +85,38 @@ fn column_filter(column: ColumnId, comparison: Comparison, arg: &str) -> Option<
     Some(wrap(condition(arg)?))
 }
 
+fn query_column(number: &str, style: Option<&str>, width: usize) -> Option<(ColumnId, Comparison)> {
+    let index = number.parse::<usize>().ok()?.checked_sub(1)?;
+    let column = (index < width).then_some(ColumnId::Source(index))?;
+    Some((column, method(style.unwrap_or("text"))?))
+}
+
+fn sort_column(
+    column: ColumnId,
+    comparison: Comparison,
+    order: Option<&str>,
+) -> Option<SortColumn> {
+    let direction = match order.unwrap_or("asc") {
+        "asc" => SortDirection::Ascending,
+        "desc" => SortDirection::Descending,
+        _ => return None,
+    };
+    Some(SortColumn {
+        column,
+        comparison,
+        direction,
+    })
+}
+
 impl RowQuery {
+    pub(crate) const ANY_EXAMPLE: &'static str = ":any 1 text = Tokyo; any 2 num not >= 100";
+
     /// 無効な規則を黙って無視せず入力例を示す。
     #[must_use]
     pub fn syntax_hint(input: &str, width: usize) -> String {
-        let example = if input.starts_with(":check") || input == ":recheck" {
+        let example = if input.starts_with(":any") || input.contains(" not ") {
+            Self::ANY_EXAMPLE
+        } else if input.starts_with(":check") || input == ":recheck" {
             ":check 1 required digits=3 trim"
         } else {
             ":sort 2 num desc; filter 1 text = Tokyo"
@@ -89,17 +124,16 @@ impl RowQuery {
         alloc::format!("⚠  1…{width}   {example}")
     }
 
-    /// 例: `:sort 2 num desc; filter 1 text = Tokyo`。条件はすべて満たすものを取る。
+    /// 例: `:sort 2 num desc; filter 1 text = Tokyo`。filter と check は全て、any は一つ以上を満たす。
     #[must_use]
     pub fn parse(input: &str, width: usize) -> Option<Self> {
         let mut columns = Vec::new();
         let mut conditions = Vec::new();
+        let mut alternatives = Vec::new();
         let mut checked = false;
-        for clause in input.strip_prefix(':')?.split(';') {
+        for (index_in_query, clause) in input.strip_prefix(':')?.split(';').enumerate() {
             let clause = clause.trim_start();
-            if columns.len() + conditions.len() >= 32 {
-                return None;
-            }
+            (index_in_query < 32).then_some(())?;
             if let Some(check) = crate::column_check::ColumnCheck::parse(clause) {
                 (!checked && check.column < width).then_some(())?;
                 conditions.push(check.filter());
@@ -108,28 +142,16 @@ impl RowQuery {
             }
             let mut parts = clause.splitn(4, ' ');
             let operation = parts.next()?;
-            let index = parts.next()?.parse::<usize>().ok()?.checked_sub(1)?;
-            if index >= width {
-                return None;
-            }
-            let column = ColumnId::Source(index);
-            let comparison = method(parts.next().unwrap_or("text"))?;
+            let (column, comparison) = query_column(parts.next()?, parts.next(), width)?;
             match operation {
-                "sort" => {
-                    let direction = match parts.next().unwrap_or("asc") {
-                        "asc" => SortDirection::Ascending,
-                        "desc" => SortDirection::Descending,
-                        _ => return None,
-                    };
-                    columns.push(SortColumn {
-                        column,
-                        comparison,
-                        direction,
-                    });
-                }
+                "sort" => columns.push(sort_column(column, comparison, parts.next())?),
+                "any" => alternatives.push(column_filter(column, comparison, parts.next()?)?),
                 "filter" => conditions.push(column_filter(column, comparison, parts.next()?)?),
                 _ => return None,
             }
+        }
+        if !alternatives.is_empty() {
+            conditions.push(Filter::Any(alternatives));
         }
         let filter = Filter::All(conditions);
         (!filter.is_broken()).then(|| Self {
@@ -404,5 +426,57 @@ mod tests {
         assert_eq!(records(":sort 1 num", rows), vec![3, 1, 2, 0]);
         assert_eq!(records(":filter 1 num = 1e-38", rows), vec![1, 2]);
         assert_eq!(records(":filter 1 text = 1e-38", rows), vec![2]);
+    }
+
+    #[test]
+    fn row_query_any_group_keeps_required_clauses_and_inverts_whole_tests() {
+        let rows: &[&[Option<&str>]] = &[
+            &[Some("Tokyo"), Some("100")],
+            &[Some("Tokyo"), Some("99")],
+            &[Some("Kyoto"), Some("100")],
+            &[Some("Osaka"), Some("bad")],
+            &[Some(""), Some("10")],
+            &[Some("Kobe")],
+        ];
+        assert_eq!(records(RowQuery::ANY_EXAMPLE, rows), vec![0, 1, 3, 4, 5]);
+        let query = ":any 1 text = Tokyo; filter 1 text filled; any 2 num not >= 100; sort 2 num";
+        assert_eq!(records(query, rows), vec![1, 0, 3, 5]);
+        assert_eq!(
+            records(
+                ":filter 1 text not contains Tokyo; filter 2 num >= 10",
+                rows
+            ),
+            vec![2, 4]
+        );
+        assert_eq!(records(":filter 2 num not >= 100", rows), vec![1, 3, 4, 5]);
+        assert_eq!(
+            records(":any 1 text = Tokyo; any 1 text = Tokyo", rows),
+            vec![0, 1]
+        );
+        assert_eq!(
+            records(
+                ":any 1 text = Tokyo; any 2 text empty; check 2 digits=3",
+                rows
+            ),
+            vec![1]
+        );
+    }
+
+    #[test]
+    fn row_query_any_group_rejects_invalid_alternatives_and_excess_clauses() {
+        for input in [
+            ":filter 2 num not >= abc",
+            ":any 1 text empty; any 2 date = nonsense",
+            ":any 1 text not not empty",
+            ":any 2 num not",
+            ":any 3 text filled",
+        ] {
+            assert!(RowQuery::parse(input, 2).is_none(), "{input}");
+        }
+        let clauses = "any 2 num >= 1;".repeat(31);
+        assert!(RowQuery::parse(&alloc::format!(":{clauses}sort 1"), 2).is_some());
+        assert!(
+            RowQuery::parse(&alloc::format!(":{clauses}sort 1;filter 2 text filled"), 2).is_none()
+        );
     }
 }
