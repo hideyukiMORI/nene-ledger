@@ -3447,3 +3447,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 列見出し・要約26語と Vim モード2語を core の文言表に移し、Python で移行前の 182a2ae の application と照合。計168文字列が同一。日本語・英語で同じ空欄の語も、スペイン語や韓国語では文脈によって異なるため、語を分け同じ訳だけ match の枝を共有した。
 - core の *word.rs で ALL のある列挙型の引数なしの語と Self の一覧を比較し、§349 で足した FormulaAwaitIndex、FormulaView、FormulaLimit が一覧から漏れていたため追加。再照合で差なし。
 - `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- wording::tests column_menu column_summary formula_preflight vim_mode` 計22件と app の vim_insert_and_toggle 1件成功。対象 clippy、rustfmt、git diff --check 成功。抑制追加なし。
+
+## 353. 列の検査の規則（GitHub #1120）
+
+- `cargo test --locked -p nene-ledger-core -- cell_rules filter_condition::tests` 8件成功。欠落、空欄、001、桁不足・超過、全角数字、符号、途中と前後の空白、改行などで最初の違反理由と絞り込みの一致を確認。任意指定で空文字と欠落を許し、数値への変換は行わない。先に各文字が半角数字か調べるので UTF-8 で3バイトの全角1文字は通らない。
+- 初回のテストで判定メソッド名を holds に修正。対象 clippy、rustfmt、git diff --check 成功。抑制追加なし。

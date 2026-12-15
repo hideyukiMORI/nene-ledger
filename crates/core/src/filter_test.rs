@@ -10,6 +10,8 @@ use crate::find_query::FindQuery;
 /// 式の読み方を 1 か所にする）。ほかの演算は、条件の比較の方法で読んだ値どうしを比べる。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FilterTest {
+    /// 指定した列の規則に違反する値（比較方法による読み替えはしない）。
+    Invalid(crate::cell_rules::CellRules),
     /// 比較の方法で読んだ値が、相手の値と等しい（数なら `1.10` と `1.1` は等しい）。
     Equal(String),
     /// 値の一覧で選んだ文字列のどれかに完全一致する。比較の方法は見ず、セルの欠落は除く。
