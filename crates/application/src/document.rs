@@ -21204,6 +21204,23 @@ mod tests {
     }
 
     #[test]
+    fn replacing_all_with_identical_text_does_not_multiply_column_transform() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut doc = indexed_editable();
+        let pattern = FindQuery::new("b", FindOptions::standard());
+        let rule = ColumnTransform {
+            column: ColumnId::Source(0),
+            header: None,
+            rule: Transform::Replace((pattern, String::from("bb")).into()),
+        };
+        doc.history.record_transform(rule, &mut doc.edits);
+        replacing_all(&mut doc, "1", "1");
+        assert!(doc.replace_detail().is_empty());
+        doc.apply(Intent::Undo, normal());
+        assert!(!doc.has_unsaved());
+    }
+
+    #[test]
     fn replacing_all_shows_what_changes_into_what() {
         let mut document = indexed_editable();
         assert!(document.replace_detail().is_empty());

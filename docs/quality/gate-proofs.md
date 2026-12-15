@@ -4044,3 +4044,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 1048577件目の数値で保持値とその数値から概算を開始。正確な値と別欄に保ち、分布は出さない。桁あふれ・範囲外なら概算は出さない。選択範囲の計算と貼り付けは従来通り。Claude /design は同意管理のみ、直接相談を基に各行に「概算」を付けて下段で正確な値と分布の上限を案内。6言語。
 - cargo test --locked --lib --bin nene-ledger（app/application/core、column_summary summary_menu quartiles selection_accumulator wording）Linux・Windows 各33件、clippy と make conformance 804件成功。正確な値を使う選択範囲側の上限も維持。
 - Xvfb 1024×640、release で seq 1 1100000。種類概算1095938、合計605000550000、平均550000.5、概算の中央値549740.5 / Q1 274906.5 / Q3 824843.5（正解との差 −260 / −94 / −157）。末尾に1048576件の上限、分布なし。
+
+## 460. #1332 表示と同値の置換（FIND-01・02、FR-008、ADR 0030）
+
+- 選択範囲と列変換を調査。a→aa の列で a1 が aa1 と見えるとき 1→1 の置換が変更扱いになり、再変換で a が増える。transformed_find_same_replacement_keeps_shown_and_raw_text は修正前に失敗。置換直後に表示文字列との一致を判定し、同じなら再変換せず除外。
+- cargo test --locked --lib -p nene-ledger-application -- find_scope replacing_all find_and_replace replace_count、Linux と Windows 各22件成功。範囲外を除外し、全置換の明細なし・Undo 1回で列変換を戻せる。clippy、make conformance 804件成功。異なる文字に置き換えた場合の再変換仕様は維持。手動確認の状態は変えない。
