@@ -6,6 +6,14 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// 実行ファイルと同じ場所にある検査規則の一覧。
+///
+/// # Errors
+/// 実行ファイルの位置が不明か規則のディレクトリを開けない。
+pub fn presets() -> io::Result<fs::ReadDir> {
+    fs::read_dir(std::env::current_exe()?.with_file_name("checks"))
+}
+
 /// 通常ファイルだけを上限付きで読む。
 ///
 /// # Errors

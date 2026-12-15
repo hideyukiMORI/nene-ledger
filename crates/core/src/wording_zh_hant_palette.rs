@@ -507,6 +507,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Preset => "內建規則",
         ValidationWord::Verified => "檔案標示的核對日期",
         ValidationWord::Duplicate => "值重複",
         ValidationWord::HeaderExpected => "第 {0} 欄預期的標題",

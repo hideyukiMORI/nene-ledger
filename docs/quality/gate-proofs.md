@@ -4006,3 +4006,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - [確認日と対象範囲](../../packaging/checks/README.md)。弥生会計の通常仕訳の項目仕様、Shopify の説明と公式 CSV を参照。後者はサンプルの列順で検査。楽天市場は検索で公開の一次仕様を確定できず規則を作成していない。
 - cargo test --locked --bin nene-ledger -p nene-ledger -- preset_、Linux と Windows GNU 各3件成功。Windows 専用試験の作業場所に依存しないよう、テスト専用に同じファイルを一時配置して再読。修正後 Linux 同3件と bash tools/windows-tests.sh preset_（app 3件・application 1件）成功。製品実行ファイルへ規則を埋め込まない。
 - 合成4行ずつ。通常仕訳は伝票・小数・摘要幅超過の3行、顧客は配信同意の on だけ1行を検出し原本不変。cargo clippy --locked -p nene-ledger --all-targets --no-deps と make conformance（801ファイル）成功。実サービスへの送信なし。
+
+## 454. #1320 同梱規則を選ぶ（VALD-05、ARC-007、QLT-013、ADR 0048）
+
+- Claude の /design は同意管理のみ。直接相談の頭文字案は2件のため保留し、既存の上下選択を使用。:preset + Enter で実行ファイル隣の checks を列挙。全128項目まで、英小文字・数字・ハイフン1〜64文字 + .checks.txt の通常ファイルを名前順に表示。選択時も再列挙して名前で照合。欠落時は失敗。同名ファイルの内容変更は検出しない。読み込み以降は :open-checks と同じ。6言語。
+- cargo test --locked --lib --bin nene-ledger（core/application/app、preset_ check_file wording）Linux と Windows GNU 各24件成功。clippy は未使用引数の型と借用を修正、Linux 成功。make conformance 802件成功。
+- Xvfb 1024×640 で2行目の弥生を選択。出典末尾が 1854 までしか見えず、38文字ごとに折り返して 18545 まで再確認。Windows 実機 winui.ps1 1100×660 は Shopify の確認日と URL 全体、未適用から Esc、元 CSV の cmp 一致。狭い画面では見切れる可能性あり。パッケージへの組込みは別途。
