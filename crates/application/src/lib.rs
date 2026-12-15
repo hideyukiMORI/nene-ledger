@@ -19,6 +19,7 @@ pub mod cell_patch;
 pub mod cell_position;
 pub mod cell_restore;
 pub mod cell_row;
+pub mod check_file;
 mod chrome_icon;
 mod chrome_painter;
 pub mod click_count;
