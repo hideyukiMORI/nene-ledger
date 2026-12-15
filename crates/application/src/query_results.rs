@@ -254,6 +254,28 @@ impl QueryResults {
             .map(str::trim_start)
     }
 
+    /// 指定された本文の全件が各1回だけ現れる並べ替えに限る（ADR 0040、SORT-04）。
+    pub(crate) fn full_sort(&self, records: u64, header: Option<HeaderRows>) -> Option<&[u64]> {
+        if self.ordered
+            || self.hidden.count() != 0
+            || self.skipped.count() != 0
+            || self.natural.is_some()
+            || !self.clauses().all(|part| part.starts_with("sort "))
+            || self.len() != crate::body_mapping::body_count(records, header)
+        {
+            return None;
+        }
+        let mut seen = alloc::vec![false;usize::try_from(records).ok()?];
+        for &position in self.positions.iter() {
+            let already = seen.get_mut(usize::try_from(position).ok()?)?;
+            if *already || header.is_some_and(|fixed| fixed.contains(position)) {
+                return None;
+            }
+            *already = true;
+        }
+        Some(&self.positions)
+    }
+
     pub(crate) fn direction(&self, column: usize) -> Option<bool> {
         self.clauses().find_map(|clause| {
             let mut parts = clause.strip_prefix("sort ")?.split(' ');
