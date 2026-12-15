@@ -150,7 +150,7 @@ impl Ui {
     )]
     pub fn run<S: Session>(self, session: &mut S) -> Result<(), Win32Failure> {
         let size = client_size(self.window);
-        let pen = Pen::new(self.window, size)?;
+        let pen = Pen::new(self.window, size, session.display_language())?;
         let scale = scale_of(self.window);
         let state = WindowState::new(
             session,

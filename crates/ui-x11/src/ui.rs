@@ -86,15 +86,18 @@ impl Ui {
     ///
     /// 接続が切れた・描けないとき。
     pub fn run<S: Session>(self, session: &mut S) -> Result<(), UiFailure> {
+        let language = session.display_language();
+        let family = crate::frame_surface::select_family(language)?;
         let mut screen = Screen::new(
             Viewport::new(
                 INITIAL_SIZE,
-                measure(ZoomLevel::hundred())?,
+                measure(ZoomLevel::hundred(), family)?,
                 self.window.placement()?,
             ),
             self.window.input_method(&self.locale)?,
+            (language, family),
         );
-        session.measured(&measure_advances(ZoomLevel::hundred())?);
+        session.measured(&measure_advances(ZoomLevel::hundred(), family)?);
         loop {
             let event = self.window.next_event()?;
             match self.respond(session, &event, &mut screen)? {
@@ -116,20 +119,34 @@ impl Ui {
     /// 描き直す。拡大が変わっていたら中身の字を測り直す（段階は application が決める・ADR 0020）。
     fn redraw<S: Session>(&self, session: &mut S, screen: &mut Screen) -> Result<(), UiFailure> {
         let zoom = session.zoom();
-        if zoom != screen.zoom() {
-            screen.set_zoom(zoom, measure(zoom)?);
+        let language = session.display_language();
+        let switched = language != screen.font().0;
+        if switched {
+            let font = crate::frame_surface::select_family(language)?;
+            let viewport = screen.viewport();
+            screen.set_viewport(Viewport::new(
+                viewport.size(),
+                measure(ZoomLevel::hundred(), font)?,
+                viewport.placement(),
+            ));
+            screen.set_font(language, font);
+        }
+        let family = screen.font().1;
+        if switched || zoom != screen.zoom() {
+            screen.set_zoom(zoom, measure(zoom, family)?);
             // 送り幅も測り直して渡す（GitHub Issue #464）。
-            session.measured(&measure_advances(zoom)?);
+            session.measured(&measure_advances(zoom, family)?);
         }
         let name = session.window_name();
         if screen.rename(&name) {
             self.window.rename(&name)?;
         }
-        let frame = session.frame_measured(screen.view(), &crate::frame_surface::chrome_width);
-        self.window.present(&paint(&frame, zoom)?)?;
+        let width = |text: &str| crate::frame_surface::chrome_width(text, family);
+        let frame = session.frame_measured(screen.view(), &width);
+        self.window.present(&paint(&frame, zoom, family)?)?;
         // 入力メソッドの窓（候補・サーバが描く確定前の文字列）を、入力位置の下に出させる。
         if let Some(spot) = session
-            .typing_area(screen.view(), &crate::frame_surface::chrome_width)
+            .typing_area(screen.view(), &width)
             .and_then(spot_below)
         {
             screen.input().place(spot)?;

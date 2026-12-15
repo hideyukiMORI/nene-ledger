@@ -19,6 +19,7 @@ pub(crate) struct Screen {
     cursor: CursorShape,
     clipboard: Option<ClipboardText>,
     zoom: ZoomLevel,
+    font: (nene_ledger_core::language::Language, &'static str),
     content: GlyphMetrics,
     holding: bool,
     /// 分けて受け取っている途中の貼り付け（`INCR`）。
@@ -35,13 +36,18 @@ pub(crate) struct Screen {
 
 impl Screen {
     /// 窓を開いたときの状態。マウスは何も押しておらず、カーソルは矢印。`input` は入力メソッドとのやり取り。
-    pub(crate) fn new(viewport: Viewport, input: InputMethod) -> Self {
+    pub(crate) fn new(
+        viewport: Viewport,
+        input: InputMethod,
+        font: (nene_ledger_core::language::Language, &'static str),
+    ) -> Self {
         Self {
             viewport,
             pointer: Pointer::new(),
             cursor: CursorShape::Arrow,
             clipboard: None,
             zoom: ZoomLevel::hundred(),
+            font,
             content: viewport.metrics(),
             holding: false,
             incoming: None,
@@ -61,6 +67,16 @@ impl Screen {
         true
     }
 
+    pub(crate) fn font(&self) -> (nene_ledger_core::language::Language, &'static str) {
+        self.font
+    }
+    pub(crate) fn set_font(
+        &mut self,
+        language: nene_ledger_core::language::Language,
+        family: &'static str,
+    ) {
+        self.font = (language, family);
+    }
     /// 中身の字を測った拡大。
     pub(crate) fn zoom(&self) -> ZoomLevel {
         self.zoom

@@ -2630,6 +2630,10 @@ impl Session for Viewer {
         self.document.set_advances(advances);
     }
 
+    fn display_language(&self) -> nene_ledger_core::language::Language {
+        self.preferences.language()
+    }
+
     fn zoom(&self) -> ZoomLevel {
         // 利用者の段に OS の文字の倍率を掛けた段で描く（A11Y-03）。
         self.preferences.settings().zoom().scaled(self.text_scale)

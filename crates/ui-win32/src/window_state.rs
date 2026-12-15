@@ -44,6 +44,7 @@ pub(crate) struct WindowState<'session> {
     /// 中身の 2 度目の押し（`WM_LBUTTONDBLCLK`）の時刻と位置。続く押しが 3 度目かを見る（GitHub Issue #468）。
     double: Option<(i32, i32, i32)>,
     zoom: ZoomLevel,
+    language: nene_ledger_core::language::Language,
     scale: DisplayScale,
     metrics: (GlyphMetrics, GlyphMetrics),
     ticks: Arc<AtomicU64>,
@@ -88,6 +89,7 @@ impl<'session> WindowState<'session> {
         Self {
             session,
             window,
+            language: pen.language(),
             pen: Some(pen),
             saved_ime: None,
             size,
@@ -155,20 +157,25 @@ impl<'session> WindowState<'session> {
     /// 拡大か画面の倍率が、測った字の寸法と違えば測り直す。道具が無いか測れなければ前の寸法のまま（次に描くときに測る）。
     fn remeasure(&mut self) {
         let (zoom, scale) = (self.session.zoom(), self.scale);
-        if zoom == self.zoom && scale == self.metrics.0.scale() {
+        let language = self.session.display_language();
+        if zoom == self.zoom && scale == self.metrics.0.scale() && language == self.language {
             return;
         }
-        let Some(pen) = &self.pen else {
+        let Some(pen) = &mut self.pen else {
             return;
         };
+        pen.set_language(language);
         if let (Ok(chrome), Ok(content), Ok(advances)) = (
             pen.measure(ZoomLevel::hundred(), scale),
             pen.measure(zoom, scale),
             pen.measure_advances(zoom, scale),
         ) {
             self.zoom = zoom;
+            self.language = language;
             self.metrics = (chrome, content);
             self.session.measured(&advances);
+        } else {
+            pen.set_language(self.language);
         }
     }
 
@@ -342,7 +349,7 @@ impl<'session> WindowState<'session> {
             return;
         }
         if self.pen.is_none() {
-            self.pen = Pen::new(self.window, self.size).ok();
+            self.pen = Pen::new(self.window, self.size, self.language).ok();
         }
         self.remeasure();
         self.rename();

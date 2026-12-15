@@ -47,6 +47,9 @@ pub trait Session {
     /// 押した所・カーソルの棒・選択を実際の字に合わせる（GitHub Issue #462・#464）。
     fn measured(&mut self, advances: &CharAdvances);
 
+    /// 描画と字の計測に使う表示言語（入力メソッドのロケールとは独立）。
+    fn display_language(&self) -> nene_ledger_core::language::Language;
+
     /// 今の表と詳細ペインの文字の大きさ。UI はこれが変わったら中身の字を測り直す（ADR 0020）。
     fn zoom(&self) -> ZoomLevel;
 
