@@ -436,7 +436,7 @@ fn added_line<F>(
         if column > 0 {
             line.push(delimiter);
         }
-        let value = values.get(column).copied().unwrap_or("");
+        let value = values.get(column).map_or("", AsRef::as_ref);
         let lone_empty = value.is_empty() && width == 1;
         let protect = needs_bom_quote(first_row && column == 0, value);
         let cell = written_cell_checked(
@@ -1240,6 +1240,25 @@ mod tests {
         let mut added = CellEdits::empty();
         added.set(RowId::Added(0), ColumnId::Source(0), text("x"));
         assert_eq!(saved(input, &added), input);
+    }
+
+    #[test]
+    fn transform_added_row_keeps_quotes_and_empty_terminator() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut order = RowOrder::whole();
+        let rows = order.insert(1, 1);
+        let mut edits = CellEdits::empty();
+        let column = ColumnId::Source(0);
+        edits.set(rows[0], column, text("ß,a"));
+        edits.push_transform(ColumnTransform {
+            column,
+            header: None,
+            rule: Transform::Upper,
+        });
+        assert_eq!(
+            saved_with(b"1,2\r\n3,4", (&order, &edits, shape())),
+            b"1,2\r\n\"SS,A\",\r\n3,4"
+        );
     }
 
     #[test]

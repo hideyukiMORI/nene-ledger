@@ -3866,3 +3866,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - ADR 0005・0024。CellEdits に列の同一性ごとの規則だけを持ち、原本と編集を解決してから順に作用させる。見出しは規則ごとに原本の範囲を保持し、追加行は原本と区別する。最終結果が一致すれば変更なし。適用操作と保存は後続。
 - cargo test --locked --lib -p nene-ledger-core -- transform cell_edits を Linux と Windows（--target x86_64-pc-windows-gnu）で各7件成功。追加列・追加行・欠落・未保存の編集・2行の見出し・相殺・逆順の取り消し・異なる規則の取り消し拒否を検証。行番号1億は疎な参照1件で、全行の走査計測ではない。cargo clippy --locked -p nene-ledger-core --all-targets --no-deps、make conformance（793ファイル）成功。
+
+## 428. 列変換を照合・書き出しと追加行の通常保存で共有（GitHub #1268）
+
+- 列順変更・原本・未保存編集・追加行・欠落・見出しを組み合わせて出力、変換後の値に対する文字コード検査、指定列のみの visit_rows を照合。最初の検査位置は初回に1始まりを期待し失敗、ExportFindings::first の契約どおり0始まりにテストを修正。追加行の ß,a は引用付き SS,A、最終改行なしを維持。原本行の通常保存と適用 UI は後続。
+- cargo test --locked --lib -p nene-ledger-core -p nene-ledger-application -- transform cell_edits record_columns export_planning save_planning が Linux・Windows（--target x86_64-pc-windows-gnu）で各78件成功。続いてテストのみを追加・拡張し -- transform_added_row column_transform_reaches で両 OS 各2件成功。同じ2パッケージで cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
