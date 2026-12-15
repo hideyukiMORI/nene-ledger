@@ -51,6 +51,7 @@ Open the command palette with **F1**, type a command and press Enter.
 
 | Command | Result |
 | --- | --- |
+| `:as 2 num` | Set the comparison for column 2 while the table stays open. Choose `text` (default), `num` or `date` (year first). Enter `:as 2` to check it. Short forms such as `:sort 2 desc`, `:filter 2 >= 10` and `:any 2 = 2` use that choice. An explicit method overrides it for that query. The current results and cell text stay unchanged. |
 | `:save-visible` | Save a separate copy with fixed headers and all visible rows in display order, including unsaved edits. Uses the original format and the usual save rules for untouched bytes. Requires a completed index and 1–100,000 visible data rows after filtering, sorting or hiding rows. The source stays open with its edits and history. To change the format, use Export instead. |
 | `:delete-filtered` | Press Enter to see how many visible rows would be deleted. Type that number and press Enter again, or press Esc to cancel. Uses the last filter result, even after cell edits. Requires a nonempty subset and up to 100,000 data rows. Fixed headers and manually hidden rows survive. Clears the view and keeps the remaining rows in file order. Ctrl+Z undoes the deletion. Ctrl+S saves. |
 | `:apply-sort` | Make the displayed sort order an unsaved edit. Requires a completed index, a changed order, no filters or hidden rows, and at most 100,000 data rows. Fixed headers keep their file positions. Press Ctrl+Z to undo before saving or Ctrl+S to write the change. |

@@ -533,6 +533,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::SaveVisibleLimit => {
             "Filter, sort or hide rows first · 1–{0} visible data rows"
         }
+        ColumnMenuWord::ColumnView => "Set how to compare this column · Values stay unchanged",
         ColumnMenuWord::ApplySort => "Use display order · Ctrl+Z undo · Ctrl+S save",
         ColumnMenuWord::ApplySortLimit => "Sort all rows first (up to {0} data rows)",
         ColumnMenuWord::CompareSort => "Compare sort options",

@@ -500,6 +500,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::DeleteLimit => "일부 행만 필터링하세요 (데이터 {0}행까지)",
         ColumnMenuWord::SaveVisible => "헤더와 표시된 행을 원래 형식으로 별도 저장",
         ColumnMenuWord::SaveVisibleLimit => "필터, 정렬 또는 숨기기 후 표시된 데이터 1~{0}행 필요",
+        ColumnMenuWord::ColumnView => "열의 기본 비교 방법 설정 · 셀 내용은 유지됩니다",
         ColumnMenuWord::ApplySort => "표시 순서 적용 · Ctrl+Z 실행 취소 · Ctrl+S 저장",
         ColumnMenuWord::ApplySortLimit => "전체 행을 정렬하세요 (데이터 {0}행까지)",
         ColumnMenuWord::CompareSort => "정렬 방식 비교",

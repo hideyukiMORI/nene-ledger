@@ -70,16 +70,23 @@ pub(crate) fn resolve_methods(input: &str, view: impl Fn(usize) -> Comparison) -
         };
         result.push_str(part.strip_suffix(clause).unwrap_or(""));
         result.push_str(prefix);
-        result.push_str(match view(index) {
-            Comparison::Text => " text",
-            Comparison::Number => " num",
-            Comparison::Date(_) => " date",
-            Comparison::Length => " len",
-            Comparison::Natural => " natural",
-        });
+        result.push(' ');
+        result.push_str(method_name(view(index)));
         result.push_str(tail);
     }
     result
+}
+
+/// 比較方法の入力名。省略時の展開と設定の確認で共用。
+#[must_use]
+pub const fn method_name(method: Comparison) -> &'static str {
+    match method {
+        Comparison::Text => "text",
+        Comparison::Number => "num",
+        Comparison::Date(_) => "date",
+        Comparison::Length => "len",
+        Comparison::Natural => "natural",
+    }
 }
 
 fn omitted_method(clause: &str) -> Option<(&str, &str, usize)> {
