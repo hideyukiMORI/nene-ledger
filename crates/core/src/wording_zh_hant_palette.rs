@@ -482,6 +482,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Distinct => "不同值",
         ColumnMenuWord::Repeated => "重複值",
         ColumnMenuWord::Length => "字元數",
+        ColumnMenuWord::InvalidDates => "無效日期",
         ColumnMenuWord::AsNumbers => "以數字檢視",
         ColumnMenuWord::Minimum => "最小值",
         ColumnMenuWord::Top => "前5項 · 非空儲存格",

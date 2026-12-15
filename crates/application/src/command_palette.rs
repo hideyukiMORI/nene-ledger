@@ -486,10 +486,31 @@ impl CommandPalette {
             values: None,
             summary_visible: None,
             mode: crate::summary_menu::Mode::Text,
+            preferred: crate::summary_menu::Mode::Text,
             checking: false,
         }));
         menu.reset_query();
         menu
+    }
+
+    /// 列の見方は要約を開くときだけ初期選択に使い、個別の操作は上書きしない。
+    #[must_use]
+    pub fn column_menu_for(
+        column: usize,
+        language: Language,
+        document: &crate::document::Document,
+    ) -> Self {
+        use crate::summary_menu::Mode;
+        use nene_ledger_core::comparison::Comparison;
+        let mut state = Self::column_menu(column, language);
+        if let Some(menu) = state.menu_column.as_mut() {
+            menu.preferred = match document.column_view(column.saturating_sub(1)) {
+                Comparison::Number => Mode::Numbers,
+                Comparison::Date(_) => Mode::Dates,
+                Comparison::Text | Comparison::Length | Comparison::Natural => Mode::Text,
+            };
+        }
+        state
     }
 
     /// 列のメニューが開いている。
@@ -592,6 +613,7 @@ impl CommandPalette {
         Some(match self.menu_column.as_ref()?.mode {
             Mode::Sort => RowQuery::readings(column),
             Mode::Numbers => RowQuery::numbers(column),
+            Mode::Dates => RowQuery::dates(column),
             Mode::Text if self.summary_visible().is_some() => RowQuery::summary(column),
             Mode::Text => RowQuery::distinct(column),
         })

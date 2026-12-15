@@ -2564,7 +2564,11 @@ impl Viewer {
         if let Intent::Point { at, .. } = intent
             && let Some(column) = self.document.query_column_at(at, view)
         {
-            let mut state = CommandPalette::column_menu(column, self.preferences.language());
+            let mut state = CommandPalette::column_menu_for(
+                column,
+                self.preferences.language(),
+                &self.document,
+            );
             if let Some(anchor) = self.document.column_anchor(at, view) {
                 state.anchor_column(anchor);
             }
@@ -5304,7 +5308,11 @@ mod tests {
     }
 
     fn start_summary(viewer: &mut Viewer, column: usize) {
-        let menu = CommandPalette::column_menu(column, viewer.preferences.language());
+        let menu = CommandPalette::column_menu_for(
+            column,
+            viewer.preferences.language(),
+            &viewer.document,
+        );
         viewer.palette = Some(viewer.opened(menu, viewer.preferences.theme().palette()));
         summary_move(
             viewer,
@@ -5353,6 +5361,67 @@ mod tests {
                 state.preview()
             );
         }
+    }
+
+    #[test]
+    fn column_summary_uses_explicit_date_view_for_scope_and_filter() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = b"id,day\n1,2024/2/29\n2,2025-02-29\n3,2024-03-01T07:00\n4,\n5\n";
+        let path = fixture("as-date", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":as 2 date");
+        palette_command(&mut viewer, ":hide 4");
+        start_summary(&mut viewer, 2);
+        finish_value_picker(&mut viewer);
+        numeric_scope(
+            &viewer,
+            true,
+            &[
+                (4, "50.0%   ›"),
+                (5, "2024-02-29 00:00:00"),
+                (6, "2024-02-29 00:00:00"),
+            ],
+        );
+        viewer.intent(Intent::Confirm, window());
+        finish_value_picker(&mut viewer);
+        numeric_scope(
+            &viewer,
+            false,
+            &[(2, "1   ›"), (4, "66.7%   ›"), (6, "2024-03-01 07:00:00")],
+        );
+        for _ in 0_u8..2_u8 {
+            summary_move(&mut viewer, CursorStep::Down);
+        }
+        viewer.intent(Intent::Confirm, window());
+        finish_value_picker(&mut viewer);
+        assert_eq!(viewer.document.export_counts(), Some((5, 1)));
+        assert_eq!(viewer.document.cursor_target().record(), 2);
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn column_summary_preferred_number_can_return_to_text_without_reset() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let path = fixture("as-number", b"id,amount\n1,002\n2,10\n");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":as 2 num");
+        start_summary(&mut viewer, 2);
+        finish_value_picker(&mut viewer);
+        numeric_scope(&viewer, true, &[(5, " 2"), (6, " 10"), (7, " 12")]);
+        summary_move(&mut viewer, CursorStep::Down);
+        viewer.intent(Intent::Confirm, window());
+        finish_value_picker(&mut viewer);
+        numeric_scope(&viewer, true, &[(8, "2 – 3")]);
+        viewer.intent(Intent::Cancel, window());
+        assert_eq!(viewer.document.resolve_row_query(":sort 2"), ":sort 2 num");
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

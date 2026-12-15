@@ -11,6 +11,7 @@ use nene_ledger_core::column_menu_word::ColumnMenuWord as MenuWord;
 pub(crate) enum Mode {
     Text,
     Numbers,
+    Dates,
     Sort,
 }
 
@@ -33,6 +34,9 @@ pub(crate) fn rows(language: Language, stats: &ColumnSummary, visible: bool) -> 
     let limit = message(language, MenuWord::SummaryLimit);
     let scope = if visible { shown } else { all };
     let heading = format!("↔  {scope}    {}", group_digits(stats.rows));
+    if let Some(dates) = stats.dates {
+        return date_rows(language, stats, dates, heading);
+    }
     if let Some(numbers) = stats.numeric {
         return numeric_rows(language, stats, numbers, heading);
     }
@@ -71,10 +75,7 @@ pub(crate) fn append_top(
     ranked: &[(String, u64)],
     items: &mut Vec<String>,
 ) {
-    let nonempty = stats
-        .rows
-        .saturating_sub(stats.blank)
-        .saturating_sub(stats.missing);
+    let nonempty = stats.nonempty();
     if ranked.is_empty() || nonempty == 0 {
         return;
     }
@@ -91,10 +92,7 @@ pub(crate) fn append_top(
 }
 
 fn sort_rows(language: Language, stats: &ColumnSummary, numbers: u64, dates: u64) -> Vec<String> {
-    let total = stats
-        .rows
-        .saturating_sub(stats.blank)
-        .saturating_sub(stats.missing);
+    let total = stats.nonempty();
     let word = |key| message(language, key);
     let mut items = Vec::new();
     for (key, count) in [
@@ -153,6 +151,54 @@ fn totals_label(
 ) -> String {
     use nene_ledger_core::{notice_word::NoticeWord, word::Word, wording};
     wording::fill(language, Word::Notice(NoticeWord::Totals(key)), args)
+}
+
+fn date_rows(
+    language: Language,
+    stats: &ColumnSummary,
+    dates: crate::date_summary::DateSummary,
+    heading: String,
+) -> Vec<String> {
+    let word = |key| message(language, key);
+    let total = stats.nonempty();
+    let failed = total.saturating_sub(dates.count);
+    let marker = |count| if count > 0 { "   ›" } else { "" };
+    let mut items = alloc::vec![
+        heading,
+        format!("‹   {}", label(language)),
+        format!(
+            "{}  {}{}",
+            word(MenuWord::InvalidDates),
+            group_digits(failed),
+            marker(failed)
+        ),
+        format!(
+            "{} {} · {} {}",
+            word(MenuWord::BlankRows),
+            group_digits(stats.blank),
+            word(MenuWord::Missing),
+            group_digits(stats.missing)
+        ),
+        format!(
+            "{}  {} / {}  {}{}",
+            word(MenuWord::Date),
+            group_digits(dates.count),
+            group_digits(total),
+            percentage(dates.count, total),
+            marker(dates.count)
+        ),
+    ];
+    if let Some((first, last)) = dates.range {
+        for (key, instant) in [(MenuWord::Minimum, first), (MenuWord::Maximum, last)] {
+            let (y, m, d) = instant.date();
+            let (hour, min, sec) = instant.time();
+            items.push(format!(
+                "{}  {y:04}-{m:02}-{d:02} {hour:02}:{min:02}:{sec:02}",
+                word(key)
+            ));
+        }
+    }
+    items
 }
 
 fn numeric_rows(

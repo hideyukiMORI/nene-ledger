@@ -94,6 +94,7 @@ pub(crate) struct ColumnMenu {
     pub checking: bool,
     pub summary_visible: Option<bool>,
     pub mode: Mode,
+    pub preferred: Mode,
     pub values: Option<crate::column_values::ColumnValues>,
 }
 
@@ -122,6 +123,9 @@ impl ColumnMenu {
         let limit = message(language, MenuWord::Limit);
         if self.mode == Mode::Sort {
             return message(language, MenuWord::CompareSort);
+        }
+        if self.mode == Mode::Dates {
+            return message(language, MenuWord::Date);
         }
         if self.mode == Mode::Numbers {
             return message(language, MenuWord::AsNumbers);
@@ -202,7 +206,7 @@ impl ColumnMenu {
         if self.mode == Mode::Sort {
             return sort_command(self.column, index);
         }
-        match (self.mode == Mode::Numbers, index) {
+        match (matches!(self.mode, Mode::Numbers | Mode::Dates), index) {
             (_, 0) => self.summary_visible = Some(!visible),
             (true, 1) => self.mode = Mode::Text,
             (false, 4) => self.mode = Mode::Numbers,
@@ -216,15 +220,25 @@ impl ColumnMenu {
                     .ranked_command(self.column, i.checked_sub(crate::summary_menu::TOP_START)?);
             }
             (true, 2 | 4) => {
-                let stats = values.summary.as_ref()?.numeric?;
-                let test = if index == 2 && stats.not_numbers() > 0 {
+                let stats = values.summary.as_ref()?;
+                let (method, read, failed) = if let Some(dates) = stats.dates {
+                    (
+                        "date",
+                        dates.count,
+                        stats.nonempty().saturating_sub(dates.count),
+                    )
+                } else {
+                    let numbers = stats.numeric?;
+                    ("num", numbers.numbers(), numbers.not_numbers())
+                };
+                let test = if index == 2 && failed > 0 {
                     "unreadable"
-                } else if index == 4 && stats.numbers() > 0 {
+                } else if index == 4 && read > 0 {
                     "readable"
                 } else {
                     return None;
                 };
-                return Some(alloc::format!(":filter {} num {test}", self.column));
+                return Some(alloc::format!(":filter {} {method} {test}", self.column));
             }
             (true, _) => return None,
         }
@@ -273,6 +287,10 @@ impl ColumnMenu {
             ];
             return filter_command(self.column, ops.get(index)?, query);
         }
+        self.choose_action(index)
+    }
+
+    fn choose_action(&mut self, index: usize) -> Option<String> {
         let column = self.column;
         match index {
             0 => self.loading = true,
@@ -284,9 +302,11 @@ impl ColumnMenu {
             9 => return Some(String::from(":clear")),
             11 => self.checking = true,
             10 | 12 => {
-                if index == 10 {
-                    self.mode = Mode::Sort;
-                }
+                self.mode = if index == 10 {
+                    Mode::Sort
+                } else {
+                    self.preferred
+                };
                 self.summary_visible = Some(true);
                 self.loading = true;
             }

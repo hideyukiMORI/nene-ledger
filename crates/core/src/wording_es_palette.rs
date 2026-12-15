@@ -579,6 +579,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Distinct => "Valores distintos",
         ColumnMenuWord::Repeated => "Valores repetidos",
         ColumnMenuWord::Length => "Longitud",
+        ColumnMenuWord::InvalidDates => "Fechas no válidas",
         ColumnMenuWord::AsNumbers => "Ver como números",
         ColumnMenuWord::Minimum => "Mínimo",
         ColumnMenuWord::Top => "Top 5 · Celdas no vacías",

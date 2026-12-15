@@ -80,6 +80,12 @@ impl ColumnSummary {
         }
     }
 
+    pub(crate) fn nonempty(&self) -> u64 {
+        self.rows
+            .saturating_sub(self.blank)
+            .saturating_sub(self.missing)
+    }
+
     pub(crate) fn needs_frequencies(&self) -> bool {
         self.numeric.is_none() && self.readable.is_none() && self.dates.is_none()
     }
