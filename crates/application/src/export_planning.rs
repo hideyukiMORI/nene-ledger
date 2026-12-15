@@ -51,7 +51,7 @@ where
         (lookup, source, decode, CHUNK_RECORDS),
         (&mut (), |()| false),
         |(), line, cells, _traits| {
-            if visit(line, &cells) {
+            if visit(line, cells) {
                 Ok(())
             } else {
                 Err(SavePlanFailure::Stopped)
@@ -264,9 +264,12 @@ where
         (changes, selected.as_deref()),
         (lookup, source, decode, chunk_records),
         control,
-        |context, position, mut cells, traits| {
+        |context, position, cells, traits| {
             let filled: Vec<String> = match columns {
-                None => cells.into_iter().map(Option::unwrap_or_default).collect(),
+                None => core::mem::take(cells)
+                    .into_iter()
+                    .map(Option::unwrap_or_default)
+                    .collect(),
                 Some(order) => order
                     .iter()
                     .map(|&index| {
@@ -295,7 +298,7 @@ where
     T: FnMut(
         &mut C,
         u64,
-        Vec<Option<String>>,
+        &mut Vec<Option<String>>,
         RowTraits,
     ) -> Result<(), SavePlanFailure<L::Failure>>,
 {
@@ -311,6 +314,7 @@ where
         edits: changes.edits(),
         columns: RecordColumns::new(changes.columns(), width),
         position: 0,
+        cells: Vec::new(),
         chunk_records,
     };
     if let Some(view) = changes.export_view() {
@@ -331,6 +335,7 @@ struct Exporter<'export, L, D, C: ?Sized, T> {
     edits: &'export CellEdits,
     columns: RecordColumns<'export>,
     position: u64,
+    cells: Vec<Option<String>>,
     chunk_records: usize,
 }
 
@@ -341,7 +346,7 @@ where
     T: FnMut(
         &mut C,
         u64,
-        Vec<Option<String>>,
+        &mut Vec<Option<String>>,
         RowTraits,
     ) -> Result<(), SavePlanFailure<L::Failure>>,
 {
@@ -442,7 +447,8 @@ where
             .map_or(columns.len(), |last| {
                 columns.len().min(last.saturating_add(1))
             });
-        let mut cells: Vec<Option<String>> = Vec::with_capacity(capacity);
+        let cells = &mut self.cells;
+        cells.reserve(capacity);
         let count = self.selected.map_or(columns.len(), <[usize]>::len);
         for slot in 0..count {
             let target = self
@@ -480,7 +486,7 @@ where
         // 原本の空の行（触っていない）は、空の行のまま書く。
         let blank = !touched && located.record().raw().is_empty();
         let ended = located.record().terminator() != LineEnding::EndOfInput;
-        self.row(cells, (blank, ended))
+        self.row((blank, ended))
     }
 
     /// 足した行 `rows` を行ごとの幅で渡す。
@@ -488,28 +494,32 @@ where
         for &added in rows {
             let row = RowId::Added(added);
             let columns = self.columns.for_added(self.edits, row);
-            let cells = try_added_cells(self.edits, row, columns, |value| {
+            self.cells = try_added_cells(self.edits, row, columns, |value| {
                 (!(self.stopped)(self.context))
                     .then(|| value.map(alloc::borrow::Cow::into_owned))
                     .ok_or(SavePlanFailure::Stopped)
             })?;
-            self.row(cells, (false, true))?;
+            self.row((false, true))?;
         }
         Ok(())
     }
 
     /// 1 行を渡す。後ろに続く「セルが無い」所は除き、途中の欠損は残す。
-    fn row(
-        &mut self,
-        mut cells: Vec<Option<String>>,
-        traits: RowTraits,
-    ) -> Result<(), SavePlanFailure<L::Failure>> {
+    fn row(&mut self, traits: RowTraits) -> Result<(), SavePlanFailure<L::Failure>> {
+        let cells = &mut self.cells;
         while cells.last().is_some_and(Option::is_none) {
             cells.pop();
         }
         let position = self.position;
         self.position = position.saturating_add(1);
-        (self.take)(self.context, position, cells, traits)
+        (self.take)(self.context, position, cells, traits)?;
+        // 次の行へ値を持ち越さない。広い行の後は配列も手放す（64ビットで96 KiBまで）。
+        if cells.capacity() > 4096 {
+            *cells = Vec::new();
+        } else {
+            cells.clear();
+        }
+        Ok(())
     }
 }
 
