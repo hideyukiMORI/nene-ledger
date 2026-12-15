@@ -99,11 +99,15 @@ pub enum ColumnMenuWord {
     TransformConfirm,
     /// 読めない日付（変更なし）。
     UnreadDates,
+    /// 1 `MiB` 超過のため適用不可。
+    ReplaceLimit,
+    /// 後の編集で置換結果が1 `MiB`を超えたセルは置換しません。
+    ReplaceSkipped,
 }
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 50] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -152,5 +156,7 @@ impl ColumnMenuWord {
         Self::TransformEffect,
         Self::TransformConfirm,
         Self::UnreadDates,
+        Self::ReplaceLimit,
+        Self::ReplaceSkipped,
     ];
 }

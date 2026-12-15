@@ -5604,6 +5604,34 @@ mod tests {
     }
 
     #[test]
+    fn transform_replace_blocks_overflow_and_saves_captures_once() {
+        let data = format!("id,x1\n1,x12\n2,X24\n3,{}\n4\n", "a".repeat(2048));
+        let path = fixture("transform-replace", data.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        let command = format!(":transform 2 regex [ax],{}", "b".repeat(513));
+        preview_transform(&mut viewer, &command);
+        let lines = viewer.palette.as_ref().unwrap().state().preview();
+        assert!(lines[1].contains("1 MiB"), "{lines:?}");
+        assert!(!viewer.transform_command());
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::Cancel, window());
+        preview_transform(&mut viewer, ":transform 2 regex x([0-9]+),ID-$1");
+        viewer.intent(Intent::Confirm, window());
+        preview_transform(&mut viewer, ":transform 2 replace ID,IID");
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            data.replace("1,x12", "1,IID-12").as_bytes()
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn transform_date_counts_unreadable_before_saving_and_preserves_clock() {
         let data = b"id,day\n1,01/02/2026\n2,2025-02-29\n3,2024.2.29T0:05\n4,\n5\n6,2026-02-01\n";
         let path = fixture("transform-date", data);

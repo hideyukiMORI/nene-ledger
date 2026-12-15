@@ -12,7 +12,7 @@ pub struct TransformPreview {
     pub column: usize,
     /// 欠落セルを含む対象行数。
     pub rows: u64,
-    /// 読めない値（空のセル・欠落を除く）。
+    /// 読めない日付または置換上限を超えた値（空のセル・欠落を除く）。
     pub unreadable: u64,
     /// 変換で値が変わる行数。
     pub changed: u64,
@@ -25,21 +25,25 @@ impl TransformPreview {
         ":transform 2 upper  lower  first  trim  compact  remove U+200B";
 
     pub(crate) fn parse(input: &str, width: usize) -> Option<(usize, Self)> {
-        let mut parts = input.split_ascii_whitespace();
-        (parts.next()? == ":transform").then_some(())?;
-        let column = parts.next()?.parse::<usize>().ok()?;
+        let mut parts = input;
+        (token(&mut parts)? == ":transform").then_some(())?;
+        let column = token(&mut parts)?.parse::<usize>().ok()?;
         (1..=width).contains(&column).then_some(())?;
-        let rule = match parts.next()? {
+        let rule = match token(&mut parts)? {
+            action @ ("replace" | "regex") => replacement(
+                core::mem::take(&mut parts).trim_ascii_start(),
+                action == "regex",
+            )?,
             "upper" => Transform::Upper,
             "lower" => Transform::Lower,
             "first" => Transform::UpperFirst,
             "trim" => Transform::Trim,
-            "date" => date_rule(parts.next()?, parts.next()?)?,
-            "remove" => Transform::Remove(invisible(parts.next()?)?),
+            "date" => date_rule(token(&mut parts)?, token(&mut parts)?)?,
+            "remove" => Transform::Remove(invisible(token(&mut parts)?)?),
             "compact" => Transform::CompactSpaces,
             _ => return None,
         };
-        parts.next().is_none().then_some((
+        token(&mut parts).is_none().then_some((
             column,
             Self {
                 rule,
@@ -63,6 +67,33 @@ impl TransformPreview {
         self.changed = self.changed.saturating_add(1);
         self.example.get_or_insert_with(|| example(value, &after));
     }
+}
+
+fn token<'a>(rest: &mut &'a str) -> Option<&'a str> {
+    let text = rest.trim_ascii_start();
+    let word = text.split_ascii_whitespace().next()?;
+    *rest = text.get(word.len()..)?;
+    Some(word)
+}
+
+fn replacement(input: &str, regex: bool) -> Option<Transform> {
+    use nene_ledger_core::{
+        dialect::Dialect, find_options::FindOptions, find_query::FindQuery, records::Records,
+        row_shape::RowShape, value::value,
+    };
+    (input.len() <= 4096 && !input.contains(['\r', '\n'])).then_some(())?;
+    let dialect = Dialect::rfc4180();
+    let row = Records::new(input.as_bytes(), dialect).next()?;
+    (row.shape() == RowShape::Complete).then_some(())?;
+    let &[from, to] = row.fields() else {
+        return None;
+    };
+    let read = |field| String::from_utf8(value(input.as_bytes(), field, &dialect)).ok();
+    let exact = FindOptions::standard().matching_case().toggled_width();
+    let options = if regex { exact.toggled_regex() } else { exact };
+    let query = FindQuery::new(&read(from)?, options);
+    (!query.is_empty() && !query.is_broken()).then_some(())?;
+    Some(Transform::Replace((query, read(to)?).into()))
 }
 
 fn date_rule(order: &str, style: &str) -> Option<Transform> {
@@ -119,6 +150,24 @@ fn example(before: &str, after: &str) -> String {
 #[cfg(test)]
 mod tests {
     use crate::row_query::RowQuery;
+
+    #[test]
+    fn transform_replace_uses_exact_csv_pair() {
+        let rule = |text| super::TransformPreview::parse(text, 1).map(|(_, p)| p.rule);
+        for text in [
+            ":transform 1 replace a",
+            ":transform 1 replace ,b",
+            ":transform 1 replace a,b,c",
+            ":transform 1 regex (,x",
+            ":transform 1 replace a,\"b",
+        ] {
+            assert!(rule(text).is_none(), "{text}");
+        }
+        let remove = rule(":transform 1 replace x,").unwrap();
+        assert_eq!(remove.change("xXｘx").as_deref(), Some("Xｘ"));
+        let comma = rule(r#":transform 1 replace "a,b","c d ""e"" ""#).unwrap();
+        assert_eq!(comma.change("a,b").as_deref(), Some("c d \"e\" "));
+    }
 
     #[test]
     fn transform_preview_rejects_unknown_and_combined_commands() {

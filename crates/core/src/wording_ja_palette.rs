@@ -479,6 +479,8 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::ReplaceLimit => "1 MiB 超過のため適用不可",
+        ColumnMenuWord::ReplaceSkipped => "後の編集で置換結果が1 MiBを超えたセルは置換しません",
         ColumnMenuWord::UnreadDates => "読めない日付（変更なし）",
         ColumnMenuWord::TransformEffect => "後からの入力にも適用 · 保存すると履歴を消去",
         ColumnMenuWord::TransformConfirm => "Enter で列に適用 · Esc で中止",

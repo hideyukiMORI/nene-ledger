@@ -3935,3 +3935,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - FindQuery と置換式を Arc で共有。置換結果は 1 MiB まで、超過時に元値を維持しプレビュー用のフラグを返す。行複製では同じ列規則を二度適用しないよう差分までをコピー。Undo 時は参照で照合。
 - cargo check --tests で所有権移動を検出し確認を参照比較へ。初回の複製試験は画面未初期化で Stay。追加行の ID を追跡し、カーソル操作で画面を初期化してから 0012 → 000012、Undo 2回で未保存なし、Redo 2回後の値を検証。捕捉512 KiBの2回展開と末尾1バイト超過も確認。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform duplicating_rows は Linux / Windows GNU 各37件成功。Clippy の値渡しと冗長なクロージャを修正し、後者は該当試験のみ Linux 再実行。3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（794ファイル）成功。
+
+## 441. 文字列・正規表現の列置換（#1294、XFRM-04）
+
+- :transform 2 replace old,new と regex x([0-9]+),ID-$1。入力は CSV 1行2項目で4096バイト以内。大小・幅を区別、空検索は拒否、空一致は対象外。/design は同意管理の案内のみ。通常の助言から超過件数を表示して列全体の確定を拒否する案を採用し、後から変更して超過した場合の当該規則のスキップを6言語で明示。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform wording は Linux と Windows GNU 各44件成功。引用符・カンマ・空への置換、混在時の全件拒否、後方参照と文字列置換を重ねて保存し見出し・欠落・大文字が不変。Clippy の文書と数値型指摘で MiB の表記を直し先頭3項目の二重解析を解消後、Linux の transform_preview transform_replace 6件を再実行、同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（794ファイル）、git diff --check 成功。
+- cargo build --locked -p nene-ledger、Xvfb 1024×640 で F1 → regex 入力 → Enter、2/5 と最初の差・上限案内を確認。確定、Undo、Redo、保存後 x12 → ID-12、x0007 → ID-0007、X24 と x と欠落は不変。cmp 一致。
