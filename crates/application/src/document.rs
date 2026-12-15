@@ -3079,7 +3079,7 @@ impl Document {
 
     fn project_scope(&self, scope: FindScope, lines: Range<u64>) -> FindScope {
         if self.rows.is_whole()
-            && let Some(view) = self.projection.as_ref().filter(|view| !view.filtered())
+            && let Some(view) = self.projection.as_ref().filter(|view| view.in_save_order())
         {
             return scope.natural(view, self.file_header(), lines);
         }
@@ -14997,6 +14997,30 @@ mod tests {
             }
             assert!(!scope.covers_row(RowId::Added(0)));
         }
+    }
+
+    #[test]
+    fn filtered_find_snapshot_shares_save_order_and_keeps_hidden_lines() {
+        let mut doc = editable();
+        doc.report(JobReport::Finished(IndexSummary::new(12, None)));
+        doc.project(Some(crate::query_results::QueryResults::new(
+            String::new(),
+            vec![0, 2, 5, 7, 11],
+            0,
+            None,
+        )));
+        doc.change_row_visibility(":hide 3-6").unwrap();
+        let scope = doc.find_scope(FindQuery::new("z", FindOptions::standard()));
+        doc.change_row_visibility(":show all").unwrap();
+        doc.project(None);
+        for row in 0..13 {
+            let expected = [0, 7, 11].iter().position(|&n| n == row);
+            assert_eq!(
+                scope.projected_line(RowId::Source(row)),
+                expected.map(|i| u64::try_from(i).unwrap())
+            );
+        }
+        assert_eq!(scope.projected_line(RowId::Added(0)), None);
     }
 
     #[test]
