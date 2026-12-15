@@ -4095,3 +4095,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - reader は復号済みの行を渡す。修正前の raw_record_parser_distinguishes_jis_syntax_from_literal_text で、円+n がそのまま残り、逆斜線+n が改行になった。プレビューと確定の共通の record_cells で JIS の場合だけ 5C・7E の字を ASCII と交換し、既存の Records と value を通した後で同じ交換を行う。入力中の ASCII や符号化できない編集中の字も予約文字に使わない。
 - 円で改行を逃がす、円を重ねる、円を引用符・上線を区切りにする、比較用 CP932 を検証。cargo test --locked --lib -p nene-ledger-application -- raw_record record_preview record_edit は Linux と Windows 各16件成功。application clippy --all-targets --no-deps、make conformance（806ファイル）、git diff --check 成功。
+
+## 469. #1350 文字コードの案内（FR-034・LANG-01・JP-01）
+
+- §467 から追跡。reading_hints_lead_to_reopening_before_inspection で英語・簡体字・繁体字の3言語は EncodingIssues が先頭と再現。通知の語に相当する ReadingAspect::Encoding.noun と一致する時にだけ ChooseEncoding も名前の頭と同順位とした。日本語と空欄時の最近使った操作は従来通り。
+- 検査を履歴に入れた状態で6言語の文字コード・判別・検査名の先頭候補を確認。cargo test --locked --lib -p nene-ledger-application -- palette_search status_line::tests::encoding は18件成功。試験の失敗一覧を直接比較に直し入れ子の制限に適合、同じ18件、application clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
