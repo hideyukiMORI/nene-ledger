@@ -274,6 +274,19 @@ fn numeric_details(
         items.push(total(Totals::Quartile, &["1", &value(lower)]));
         items.push(total(Totals::Quartile, &["3", &value(upper)]));
     } else {
+        if let Some([lower, middle, upper]) = stats.estimated_quartiles {
+            let label = total(Totals::Estimate, &[]);
+            let approx = |line: String| format!("{label} · {line}");
+            items.push(approx(total(Totals::Median, &[&decimal_status(middle)])));
+            items.push(approx(total(
+                Totals::Quartile,
+                &["1", &decimal_status(lower)],
+            )));
+            items.push(approx(total(
+                Totals::Quartile,
+                &["3", &decimal_status(upper)],
+            )));
+        }
         let limit = u64::try_from(crate::quartile_values::LIMIT).unwrap_or(u64::MAX);
         items.push(total(Totals::QuartileLimit, &[&group_digits(limit)]));
     }
@@ -388,6 +401,28 @@ mod tests {
         assert!(items[2].contains("<0.1%"));
     }
     use crate::row_query::RowQuery;
+    #[test]
+    fn column_summary_quartiles_over_limit_mark_every_estimate() {
+        let mut query = RowQuery::numbers(1);
+        let cell = [Some(String::from("3"))];
+        for _ in 0..=crate::quartile_values::LIMIT {
+            assert!(query.push(0, &cell));
+        }
+        let result = query.finish();
+        let stats = result.column_summary().unwrap();
+        assert_eq!(stats.quartiles, None);
+        assert_eq!(stats.histogram, None);
+        let items = rows(Language::English, stats, true);
+        assert_eq!(
+            items
+                .iter()
+                .filter(|line| line.starts_with("Estimate · ") && line.ends_with('3'))
+                .count(),
+            3
+        );
+        assert!(items.last().unwrap().contains("1,048,576"));
+    }
+
     fn numeric(values: &[Option<&str>]) -> Vec<String> {
         let mut query = RowQuery::numbers(1);
         for value in values {

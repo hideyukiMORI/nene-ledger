@@ -53,11 +53,13 @@ pub enum NoticeTotalsWord {
     ChooseCells,
     /// 集計上限を超えました。
     DetailLimit,
+    /// 概算。
+    Estimate,
 }
 
 impl NoticeTotalsWord {
     /// 全部の語。
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Counting,
         Self::Stopped,
         Self::Failed,
@@ -83,5 +85,6 @@ impl NoticeTotalsWord {
         Self::Selection,
         Self::ChooseCells,
         Self::DetailLimit,
+        Self::Estimate,
     ];
 }

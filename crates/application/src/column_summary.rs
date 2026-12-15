@@ -12,6 +12,8 @@ pub struct ColumnSummary {
     pub histogram: Option<[u64; 4]>,
     /// 下位・中央・上位の四分位点。外側の None は未計算または保持上限、各要素の None は桁あふれ。
     pub quartiles: Option<[Option<nene_ledger_core::decimal::Decimal>; 3]>,
+    /// 数値の保持上限を超えたときの列の四分位点の概算。
+    pub estimated_quartiles: Option<[nene_ledger_core::decimal::Decimal; 3]>,
     /// 並べ替えの比較だけで数える、空欄・欠落を除いて数・日付として読めた件数。
     pub readable: Option<(u64, u64)>,
     /// 見出しを除く対象行数。
@@ -35,6 +37,7 @@ impl ColumnSummary {
             numeric: None,
             dates: None,
             quartiles: None,
+            estimated_quartiles: None,
             histogram: None,
             readable: None,
             rows: 0,
@@ -72,7 +75,7 @@ impl ColumnSummary {
             (Some(""), _) => self.blank = self.blank.saturating_add(1),
             (Some(text), Some(stats)) => {
                 if let Some(number) = stats.add_number(text) {
-                    ranks.push(number);
+                    ranks.push_summary(number);
                 }
             }
             (Some(text), None) => {
