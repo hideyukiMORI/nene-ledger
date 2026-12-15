@@ -1,10 +1,12 @@
 //! 列見出しからの問い合わせ。描画と当たり判定は同じ幅を使う。
+use crate::column_check::label;
 use crate::text_condition::TextCondition;
 use alloc::string::String;
 use alloc::vec::Vec;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
 use nene_ledger_core::language::Language;
 use nene_ledger_core::pixel_rect::PixelRect;
+use nene_ledger_core::validation_word::ValidationWord;
 
 pub(crate) fn button_left(rect: PixelRect, metrics: GlyphMetrics) -> Option<u32> {
     let width = rect.size().width();
@@ -56,6 +58,7 @@ fn choices(language: Language, value: &str) -> Vec<String> {
             String::from(empty),
             String::from(clear_column),
             String::from(clear),
+            alloc::format!("{}   ›", label(language, ValidationWord::Check)),
             alloc::format!("{}   ›", crate::summary_menu::label(language)),
         ];
     }
@@ -86,6 +89,7 @@ pub(crate) struct ColumnMenu {
     pub condition: Option<TextCondition>,
     pub anchor: Option<nene_ledger_core::pixel_point::PixelPoint>,
     pub loading: bool,
+    pub checking: bool,
     pub summary_visible: Option<bool>,
     pub values: Option<crate::column_values::ColumnValues>,
 }
@@ -96,6 +100,9 @@ pub(crate) fn count_scope(language: Language) -> &'static str {
 
 impl ColumnMenu {
     pub(crate) fn prompt(&self, language: Language) -> &'static str {
+        if self.checking {
+            return label(language, ValidationWord::Check);
+        }
         let search = message(language, MenuWord::Search);
         let limit = message(language, MenuWord::Limit);
         if self.summary_visible.is_some() {
@@ -109,6 +116,17 @@ impl ColumnMenu {
     }
 
     pub(crate) fn rows(&mut self, language: Language, query: &str) -> Vec<String> {
+        if self.checking {
+            return [
+                ValidationWord::Required,
+                ValidationWord::Digits,
+                ValidationWord::Trim,
+                ValidationWord::Combined,
+            ]
+            .into_iter()
+            .map(|word| String::from(label(language, word)))
+            .collect();
+        }
         if self.loading {
             return alloc::vec![String::from("…  Esc")];
         }
@@ -157,25 +175,37 @@ impl ColumnMenu {
         rows
     }
 
+    fn choose_summary(&mut self, index: usize, visible: bool) -> Option<String> {
+        let values = self.values.as_mut()?;
+        match index {
+            0 => {
+                self.summary_visible = Some(!visible);
+                self.loading = true;
+                self.values = None;
+            }
+            1 => return values.repeated_command(self.column),
+            2 if values.summary.as_ref()?.blank > 0 => {
+                return Some(alloc::format!(":filter {} text in +", self.column));
+            }
+            _ => {}
+        }
+        None
+    }
+
     pub(crate) fn choose(&mut self, index: usize, query: &str) -> Option<String> {
         if self.loading {
             return None;
         }
+        if self.checking {
+            let rules = ["required", "digits=3", "trim", "required digits=3 trim"];
+            return Some(alloc::format!(
+                ":check {} {}",
+                self.column,
+                rules.get(index)?
+            ));
+        }
         if let Some(visible) = self.summary_visible {
-            let values = self.values.as_mut()?;
-            match index {
-                0 => {
-                    self.summary_visible = Some(!visible);
-                    self.loading = true;
-                    self.values = None;
-                }
-                1 => return values.repeated_command(self.column),
-                2 if values.summary.as_ref()?.blank > 0 => {
-                    return Some(alloc::format!(":filter {} text in +", self.column));
-                }
-                _ => {}
-            }
-            return None;
+            return self.choose_summary(index, visible);
         }
         if let Some(values) = self.values.as_mut().filter(|v| !v.overflow) {
             if index == 0 {
@@ -211,7 +241,8 @@ impl ColumnMenu {
             7 => return Some(alloc::format!(":filter {column} text empty")),
             8 => return Some(alloc::format!(":filter {column} clear")),
             9 => return Some(String::from(":clear")),
-            10 => {
+            10 => self.checking = true,
+            11 => {
                 self.summary_visible = Some(true);
                 self.loading = true;
             }

@@ -1173,6 +1173,14 @@ impl Document {
     /// 見出しから選んだ条件を、適用中のほかの条件と合わせる。
     #[must_use]
     pub fn column_query(&self, input: &str) -> String {
+        if input == ":recheck" {
+            return String::from(
+                self.projection
+                    .as_ref()
+                    .and_then(crate::query_results::QueryResults::recheck)
+                    .unwrap_or(input),
+            );
+        }
         self.projection
             .as_ref()
             .filter(|view| view.filtered())
@@ -1276,7 +1284,18 @@ impl Document {
         self.totals_cache.select_visible();
         self.others.clear();
         self.view = TableView::from_rows(0, Vec::new(), None);
-        self.selection = Selection::at(CellPosition::new(0, self.selection.cursor().column()));
+        let mut column = self.selection.cursor().column();
+        if let Some(check) = self
+            .projection
+            .as_ref()
+            .and_then(crate::query_results::QueryResults::check)
+        {
+            column = self.display_column(check.column);
+            if let Some(window) = self.window {
+                self.first_column = self.reveal_column(column, window);
+            }
+        }
+        self.selection = Selection::at(CellPosition::new(0, column));
         self.hold = None;
         self.totals_cache.invalidate();
         self.cut = None;
@@ -9276,9 +9295,52 @@ impl Document {
         }
     }
 
+    fn check_status(
+        &self,
+        view: &crate::query_results::QueryResults,
+        check: crate::column_check::ColumnCheck,
+    ) -> String {
+        use core::fmt::Write;
+        use nene_ledger_core::validation_word::ValidationWord;
+        let word = |key| crate::column_check::label(self.language, key);
+        let cursor = self.selection.cursor();
+        let mut result = String::new();
+        if let Some(line) = view.original(cursor.body()) {
+            let position = cursor_status(self.language, line, check.column);
+            let reason = self
+                .view_row(cursor.body())
+                .filter(|row| row.values().holds(check.column))
+                .map_or_else(String::new, |row| {
+                    check.reason(self.language, self.seen_cell(row, check.column))
+                });
+            result = format!("{position} · {reason} · ");
+        }
+        let hidden = view.hidden_matches();
+        let total = view.len().saturating_add(hidden);
+        let _ = write!(
+            result,
+            "{} {}",
+            word(ValidationWord::Previous),
+            group_digits(total)
+        );
+        if hidden > 0 {
+            let _ = write!(
+                result,
+                " · {} {}",
+                word(ValidationWord::Hidden),
+                group_digits(hidden)
+            );
+        }
+        let _ = write!(result, " · F1 :recheck · Esc");
+        result
+    }
+
     /// 状態の行の左の文言。索引の状態 · 読み方 · 列の数 · カーソルの位置（VIEW-13）。
     fn status(&self) -> String {
         if let Some(view) = &self.projection {
+            if let Some(check) = view.check() {
+                return self.check_status(view, check);
+            }
             let count = self.records().map_or_else(
                 || format!("{}", view.len()),
                 |records| {
@@ -9429,7 +9491,14 @@ impl Document {
         {
             return String::new();
         }
-        if right == self.palette_hint() && width < metrics.half_width().saturating_mul(76) {
+        if right == self.palette_hint()
+            && (width < metrics.half_width().saturating_mul(76)
+                || self
+                    .projection
+                    .as_ref()
+                    .and_then(crate::query_results::QueryResults::check)
+                    .is_some())
+        {
             return String::from("F1");
         }
         right

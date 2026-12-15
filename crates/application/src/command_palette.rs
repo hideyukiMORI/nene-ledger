@@ -479,6 +479,7 @@ impl CommandPalette {
             loading: false,
             values: None,
             summary_visible: None,
+            checking: false,
         }));
         menu.reset_query();
         menu
@@ -631,6 +632,10 @@ impl CommandPalette {
         } else if crate::insert_count::parse(&self.query).is_some() {
             self.preview
                 .push(String::from(crate::insert_count::EXAMPLES));
+        } else if self.query.starts_with(":check") || self.query.starts_with(":recheck") {
+            self.preview.push(String::from(
+                ":check 2 required digits=3 trim   ·   :recheck  ↵",
+            ));
         } else if self.query.starts_with(":hide") || self.query.starts_with(":show") {
             self.preview
                 .push(String::from(":hide   :hide 2-4   :show 8   :show all  ↵"));
@@ -1500,7 +1505,9 @@ impl CommandPalette {
     /// 尋ねていればやめ、候補を頭から選び直す。長い文字列でも候補を探し直すのは 1 回だけ（1 字ごとに探し直すと、字の数の
     /// 2 乗の手間になり窓が止まった・GitHub Issue #207）。
     pub fn insert_text(&mut self, text: &str) -> PaletteOutcome {
-        if self.summary_visible().is_some() {
+        if self.summary_visible().is_some()
+            || self.menu_column.as_ref().is_some_and(|menu| menu.checking)
+        {
             return PaletteOutcome::Stay;
         }
         self.preedit = None;
@@ -1710,6 +1717,8 @@ impl CommandPalette {
             if let Some(input) = menu.choose(index, &self.query) {
                 self.menu_column = None;
                 self.query = input;
+            } else if menu.checking {
+                self.selected = 0;
             }
             self.reset_query();
             return PaletteOutcome::Stay;

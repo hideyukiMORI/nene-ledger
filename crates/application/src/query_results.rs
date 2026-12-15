@@ -11,6 +11,7 @@ type Gap = Option<core::ops::Range<u64>>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryResults {
     distinct: Option<crate::column_values::ColumnValues>,
+    check: Option<crate::column_check::ColumnCheck>,
     input: String,
     positions: alloc::sync::Arc<Vec<u64>>,
     /// 並べ替えも絞り込みも無いときは位置の配列を作らず表の長さだけを持つ。
@@ -30,6 +31,10 @@ impl QueryResults {
     ) -> Self {
         Self {
             distinct,
+            check: input.strip_prefix(':').and_then(|text| {
+                text.split(';')
+                    .find_map(|part| crate::column_check::ColumnCheck::parse(part.trim_start()))
+            }),
             input,
             positions: alloc::sync::Arc::new(positions),
             natural: None,
@@ -37,6 +42,18 @@ impl QueryResults {
             skipped: HiddenRows::empty(),
             unreadable,
         }
+    }
+
+    pub(crate) fn check(&self) -> Option<crate::column_check::ColumnCheck> {
+        self.check
+    }
+
+    pub(crate) fn recheck(&self) -> Option<&str> {
+        self.check.map(|_| self.input.as_str())
+    }
+
+    pub(crate) fn hidden_matches(&self) -> u64 {
+        self.skipped.count()
     }
 
     pub(crate) fn filtered(&self) -> bool {
@@ -184,6 +201,7 @@ impl QueryResults {
                 Some((column, _)) => clause
                     .strip_prefix("filter ")
                     .is_none_or(|part| part.split(' ').next() != Some(column)),
+                None if command.starts_with(":check ") => !clause.starts_with("check "),
                 None => !clause.starts_with("sort "),
             };
             if keep {

@@ -78,16 +78,38 @@ fn column_filter(column: ColumnId, comparison: Comparison, arg: &str) -> Option<
 }
 
 impl RowQuery {
+    /// 無効な規則を黙って無視せず入力例を示す。
+    #[must_use]
+    pub fn syntax_hint(input: &str, width: usize) -> String {
+        let example = if input.starts_with(":check") || input == ":recheck" {
+            ":check 1 required digits=3 trim"
+        } else {
+            ":sort 2 num desc; filter 1 text = Tokyo"
+        };
+        alloc::format!("⚠  1…{width}   {example}")
+    }
+
     /// 例: `:sort 2 num desc; filter 1 text = Tokyo`。条件はすべて満たすものを取る。
     #[must_use]
     pub fn parse(input: &str, width: usize) -> Option<Self> {
         let mut columns = Vec::new();
         let mut conditions = Vec::new();
+        let mut checked = false;
         for clause in input.strip_prefix(':')?.split(';') {
-            let mut parts = clause.trim_start().splitn(4, ' ');
+            let clause = clause.trim_start();
+            if columns.len() + conditions.len() >= 32 {
+                return None;
+            }
+            if let Some(check) = crate::column_check::ColumnCheck::parse(clause) {
+                (!checked && check.column < width).then_some(())?;
+                conditions.push(check.filter());
+                checked = true;
+                continue;
+            }
+            let mut parts = clause.splitn(4, ' ');
             let operation = parts.next()?;
             let index = parts.next()?.parse::<usize>().ok()?.checked_sub(1)?;
-            if index >= width || columns.len() + conditions.len() >= 32 {
+            if index >= width {
                 return None;
             }
             let column = ColumnId::Source(index);

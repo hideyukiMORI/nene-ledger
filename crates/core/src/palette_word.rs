@@ -23,6 +23,7 @@ use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
+use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
 
 /// パレット（見出し・欄の案内・段の文）の語。閉じた集合。
@@ -38,6 +39,8 @@ pub enum PaletteWord {
     Columns(PaletteColumnsWord),
     /// 列の見出しの操作と要約。
     ColumnMenu(ColumnMenuWord),
+    /// 列検査の語。
+    Validation(ValidationWord),
     /// 式で列を作る段の文（ADR 0046）。
     Formula(PaletteFormulaWord),
     /// 式が読めなかった理由。
@@ -77,6 +80,7 @@ impl PaletteWord {
         let mut all = Vec::from([Self::Theme]);
         all.extend(PaletteHeadingWord::ALL.map(Self::Heading));
         all.extend(PaletteFieldWord::ALL.map(Self::Field));
+        all.extend(ValidationWord::ALL.map(Self::Validation));
         all.extend(ColumnMenuWord::ALL.map(Self::ColumnMenu));
         all.extend(PaletteColumnsWord::ALL.map(Self::Columns));
         all.extend(PaletteFormulaWord::ALL.map(Self::Formula));
