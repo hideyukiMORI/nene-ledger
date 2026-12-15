@@ -54,7 +54,7 @@ impl<'a> ScanLookup<'a> {
         }
     }
 
-    /// 表示順の書き出しで離れた行を引くときだけ、原文と境界を最大16 MiB、512区間まで保持。
+    /// 表示順の書き出し・検査・集計で離れた行を引くときだけ、原文と境界を最大16 MiB、512区間まで保持。
     pub(crate) fn with_pages(mut self, projected: bool) -> Self {
         if projected {
             self.budget = 16 * 1024 * 1024;

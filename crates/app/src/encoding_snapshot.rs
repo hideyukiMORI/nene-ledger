@@ -98,7 +98,7 @@ impl EncodingSnapshot {
         use nene_ledger_application::export_planning::visit_rows;
         self.check_source()?;
         let stopped = || control.stopped();
-        let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), &stopped);
+        let mut lookup = self.lookup(&stopped);
         let decode = |bytes: &[u8]| {
             let mut text = String::new();
             decode_into(self.format.encoding(), bytes, &mut text);
@@ -178,6 +178,11 @@ impl EncodingSnapshot {
         }
     }
 
+    fn lookup<'a>(&'a self, stopped: &'a dyn Fn() -> bool) -> ScanLookup<'a> {
+        ScanLookup::stoppable(&self.source, (&self.index, self.format), stopped)
+            .with_pages(self.export_view.is_some())
+    }
+
     fn changes(&self) -> TableChanges<'_> {
         TableChanges::new((&self.rows, &self.columns), &self.edits, self.shape)
             .with_export_view(self.export_view.as_ref())
@@ -217,7 +222,7 @@ impl EncodingSnapshot {
         control: &EncodingCheckControl,
     ) -> Result<(), EncodingCheckFailure> {
         let stopped = || control.stopped();
-        let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), &stopped);
+        let mut lookup = self.lookup(&stopped);
         let decode = |bytes: &[u8]| {
             let mut text = String::new();
             decode_into(self.format.encoding(), bytes, &mut text);

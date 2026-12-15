@@ -3584,3 +3584,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - Claude への表示相談を参考に左の編集印と枠を避けて下辺に破線。幅に収まる本数だけ描く。判定は表示記号に置き換える前の値または確定した編集を使う。途中で切れた行や未取得列は判定を保留。前回の抽出件数は :recheck で更新。
 - cargo test --locked -p nene-ledger-application -p nene-ledger -- column_check frame_painter edited_cells_get_a_small_mark と --target x86_64-pc-windows-gnu で各34件成功。タブ始まり・欠落・空欄の破線9本→編集後6→Undo 9→解除0、原本不変。部分取得の試験で保持範囲の指定漏れ、空配列の型推論エラーを経て1列分の範囲を指定。clippy の冗長なクロージャも修正。
 - cargo build --locked -p nene-ledger、Xvfb 1024×640 で §375 と同じ3違反を確認。ﾊﾟを x に変更すると当該セルだけ破線が消え、Ctrl+Z で復帰。未判定時の状態欄の区切りを整理後も描画は同じ。cargo clippy --locked（core・application・app、--all-targets --no-deps）、make conformance 775ファイル、rustfmt --check、git diff --check 成功。
+
+## 377. 表示行の要約と書き出し前の符号検査（#1166）
+
+- cargo test --locked -p nene-ledger -- column_summary encoding_inspection visible_export scan_lookup row_query と --target x86_64-pc-windows-gnu 実行は各32件成功。中止、表示位置と元の行、未保存の変更、原本変更、長い区間と上限を確認。全行の読み込みには保持を足さない。
+- benchmarks §88 の計測用の入口を戻してから上記を実行。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
