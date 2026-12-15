@@ -353,11 +353,13 @@ impl FindScope {
         let Some(after) = query.replaced_checked(shown, replacement, stopped)? else {
             return ControlFlow::Continue(None);
         };
-        if edits
-            .transformed(row, column, &after)
-            .as_deref()
-            .unwrap_or(&after)
-            == shown
+        // 表示値をそのまま書き戻すと、a → aa のような規則を二重に掛けてしまう。
+        if after == shown
+            || edits
+                .transformed(row, column, &after)
+                .as_deref()
+                .unwrap_or(&after)
+                == shown
         {
             return ControlFlow::Continue(None);
         }
@@ -535,6 +537,24 @@ mod tests {
         assert_eq!(from, "A B!");
         assert_eq!(to, "Z!");
         assert!(query.replaced_cell((row, 0), &source, "a b").is_none());
+    }
+
+    #[test]
+    fn transformed_find_same_replacement_keeps_shown_and_raw_text() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut edits = CellEdits::empty();
+        let pattern = FindQuery::new("a", FindOptions::standard());
+        edits.push_transform(ColumnTransform {
+            column: ColumnId::Source(1),
+            rule: Transform::Replace((pattern, String::from("aa")).into()),
+            header: None,
+        });
+        let row = RowId::Source(2);
+        let query = scope("1", edits).within(Some(0..1));
+        let source = |_| Some(String::from("a1"));
+        assert_eq!(query.first_in_row(row, 0..3, source), Some(0));
+        assert!(query.replaced_cell((row, 0), &source, "1").is_none());
+        assert!(query.replaced_cell((row, 1), &source, "2").is_none());
     }
 
     #[test]
