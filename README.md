@@ -44,13 +44,13 @@ Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issu
 - **Full screen.** Press F11 or choose **Toggle full screen** in the command palette. Repeat to restore the previous window, including its maximized state. On X11 this requires a window manager that supports EWMH full screen.
 - **Insert blank rows below.** Press `Ctrl+Shift+Insert` to add one row under the current cell or as many rows as you selected. To set a count, use the F1 commands below. Undo reverses each insertion in one step. Clear sorting, filters and hidden rows before inserting.
 - **Enter records across rows.** In Basic mode, use Tab to move from B2 through C2 to D2. Press Enter to commit D2 and move to B3. Shift+Tab can retrace the row. Arrow keys, a click or Esc end the sequence. On the last row, Enter commits without adding a row.
-- **Compare sort options.** Choose this item in a column heading’s menu to check how many visible, non-empty values can be read as text, numbers or year-first dates. Each method is tested separately, so a value like `20230101` can count as both a number and a date. Choose ↑ or ↓ to sort. Unreadable values go last in either direction. Esc cancels the comparison. The original text and save order stay unchanged.
 - **Check a column total.** Click a column heading or press `Ctrl+Space` in a cell. The status bar names the column and shows the row scope, numeric count and sum. After filtering or sorting, press `Ctrl+Space` again with one whole column selected to switch between visible rows and all rows. This changes only the total. If you stop the calculation with Esc, press Ctrl+Space to retry the same scope. Copy still uses the visible rows. The all-rows switch requires a finished index and unchanged row and column structure. Unsaved edits count and header rows do not. A column without numbers is marked separately from a sum of zero.
 
 Open the command palette with **F1**, type a command and press Enter.
 
 | Command | Result |
 | --- | --- |
+| `:apply-sort` | Make the displayed sort order an unsaved edit. Requires a completed index, a changed order, no filters or hidden rows, and at most 100,000 data rows. Fixed headers keep their file positions. Press Ctrl+Z to undo before saving or Ctrl+S to write the change. |
 | `:check 2 required digits=3 trim` | List failures in column 2. A dashed underline marks each failing cell and updates on edit or undo. Keep any combination of rules. `001` passes, `1` and `１２３` fail. `trim` flags surrounding whitespace without changing it. Empty and missing fields pass unless required. |
 | `:check 1 max-chars=3 max-width=4 no-half-kana` | Check Unicode scalar count, Japanese width and half-width katakana. Each rule is optional. Width counts ASCII, U+0080 and U+FF61–FF9F as 1 and other characters as 2. This does not check encodability. The kana rule covers U+FF66–FF9F, including voicing marks. |
 | `:recheck` | Run the active check again, including unsaved changes |

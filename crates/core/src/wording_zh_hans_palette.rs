@@ -466,6 +466,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Summary => "列摘要",
         ColumnMenuWord::Visible => "可见行",
         ColumnMenuWord::All => "所有行",
+        ColumnMenuWord::ApplySort => "应用显示顺序 · Ctrl+Z 撤销 · Ctrl+S 保存",
+        ColumnMenuWord::ApplySortLimit => "请先对所有行排序（最多 {0} 行数据）",
         ColumnMenuWord::CompareSort => "比较排序方式",
         ColumnMenuWord::Date => "日期",
         ColumnMenuWord::UnreadableLast => "无法读取的值排在最后",

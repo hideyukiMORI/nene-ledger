@@ -47,6 +47,10 @@ pub enum ColumnMenuWord {
     Singletons,
     /// 表示行で読み取れる割合を比べて並べ替える。
     CompareSort,
+    /// 表示順を未保存の変更にする。
+    ApplySort,
+    /// 保存順に適用できる条件。{0} は本文行数の上限。
+    ApplySortLimit,
     /// 日付順。
     Date,
     /// 並べ替え時の読めない行の位置。
@@ -77,7 +81,7 @@ pub enum ColumnMenuWord {
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 37] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -100,6 +104,8 @@ impl ColumnMenuWord {
         Self::DuplicateRows,
         Self::Singletons,
         Self::CompareSort,
+        Self::ApplySort,
+        Self::ApplySortLimit,
         Self::Date,
         Self::UnreadableLast,
         Self::Nonempty,

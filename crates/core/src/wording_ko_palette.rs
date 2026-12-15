@@ -495,6 +495,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Summary => "열 요약",
         ColumnMenuWord::Visible => "표시된 행",
         ColumnMenuWord::All => "모든 행",
+        ColumnMenuWord::ApplySort => "표시 순서 적용 · Ctrl+Z 실행 취소 · Ctrl+S 저장",
+        ColumnMenuWord::ApplySortLimit => "전체 행을 정렬하세요 (데이터 {0}행까지)",
         ColumnMenuWord::CompareSort => "정렬 방식 비교",
         ColumnMenuWord::Date => "날짜",
         ColumnMenuWord::UnreadableLast => "읽을 수 없는 값은 마지막에 표시",
