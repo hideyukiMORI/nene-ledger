@@ -76,10 +76,25 @@ impl ColumnValues {
     }
 
     pub(crate) fn command(&self, column: usize) -> String {
-        use core::fmt::Write;
         if self.checked.iter().eq(self.counts.values().keys()) {
             return alloc::format!(":filter {column} clear");
         }
+        self.exact_command(column)
+    }
+
+    pub(crate) fn repeated_command(&mut self, column: usize) -> Option<String> {
+        self.checked = self
+            .counts
+            .values()
+            .iter()
+            .filter(|(text, count)| !text.is_empty() && **count > 1)
+            .map(|(text, _)| text.clone())
+            .collect();
+        (!self.checked.is_empty()).then(|| self.exact_command(column))
+    }
+
+    fn exact_command(&self, column: usize) -> String {
+        use core::fmt::Write;
         // 区切り文字・空文字・改行を含む値も 1 つの条件として往復する。
         let mut command = alloc::format!(":filter {column} text in");
         for value in &self.checked {

@@ -160,6 +160,9 @@ impl PaletteLayout {
     fn rows_that_fit(palette: &CommandPalette, room: u32, row_height: u32) -> usize {
         let most = if palette.mode().tries_the_selection() {
             TRIAL_ROWS
+        } else if palette.choosing_column_query() && !palette.choosing_values() {
+            // 見出しの操作は窓に収まるだけ並べ、最後の列要約まで最初から見せる。
+            u32::MAX
         } else {
             MAX_ROWS
         };
@@ -523,6 +526,14 @@ mod tests {
         assert_eq!(layout.hint(), None);
         assert_eq!(layout.visible(), 10);
         assert_eq!(layout.row(0), rect(268, 97, 488, 28));
+    }
+
+    #[test]
+    fn column_summary_fits_in_the_menu_and_scrolls_in_a_short_window() {
+        let menu = CommandPalette::column_menu(1, nene_ledger_core::language::Language::English);
+        let count = menu.items().len();
+        assert_eq!(PaletteLayout::new(view(1024, 640), &menu).visible(), count);
+        assert!(PaletteLayout::new(view(1024, 260), &menu).visible() < count);
     }
 
     #[test]

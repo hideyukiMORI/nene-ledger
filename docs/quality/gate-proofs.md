@@ -3408,3 +3408,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - `cargo test --locked -p nene-ledger-application -- column_summary column_values` 8件成功。001 と 1、空文字と欠落、2種類5行の重複、Unicode スカラー数、種類上限超過後の長さと件数を検証。種類・重複は空欄と欠落を除外し、頻度が確定できないときは None。従来の一覧は上限で中断。
 - core / application / app の clippy --all-targets --no-deps、rustfmt と git diff --check 成功。抑制追加なし。合成400万行の時刻と最大常駐量、状態破棄は benchmarks §78。
+
+## 346. 列要約から重複行・空欄へ（GitHub #1075）
+
+- `cargo test --locked -p nene-ledger -p nene-ledger-application -- column_summary value_picker column_menu row_query_header column_values` Linux と Windows GNU 実行で各18件。拡張した表示行数の調整後は Linux で column_summary、column_menu、the_panel_sits、row_query_header、column_values 計18件。通常パレット、低い窓、非表示・編集・取消、重複2行・空欄1行・欠落1行、解除と原本不変。対象 clippy、rustfmt、git diff --check 成功、抑制追加なし。
+- X11 で 001,001,1,空欄,2 の列を見出し → End → Enter。5件、3種類、重複1種類2行、空欄1、欠落0、長さ1〜3。Down → Enter で 001 の2行のみ。初回はメニュー上限10件で列要約がスクロール先に隠れた。高さに収まる操作はまとめて見せ、1024×640で最初から読めてクリックで開けることを再確認。100万行の上限・中止は benchmarks §79。
