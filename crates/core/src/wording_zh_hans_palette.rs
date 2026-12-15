@@ -268,6 +268,11 @@ const fn aspect(word: PaletteAspectWord) -> &'static str {
 /// 書き出しの段の文。
 const fn export(word: PaletteExportWord) -> &'static str {
     match word {
+        PaletteExportWord::Template => "按此顺序在左侧选中列并打开导出设置",
+        PaletteExportWord::TemplateRepeated => "第 {0} 项名称重复",
+        PaletteExportWord::TemplateAmbiguous => "第 {0} 项匹配多列",
+        PaletteExportWord::TemplateMissing => "找不到第 {0} 项对应的列",
+        PaletteExportWord::TemplateWait => "请检查表头、可见行及索引进度",
         PaletteExportWord::Tab => "制表符",
         PaletteExportWord::Semicolon => "分号",
         PaletteExportWord::Pipe => "竖线",

@@ -288,6 +288,11 @@ const fn aspect(word: PaletteAspectWord) -> &'static str {
 /// 書き出しの段の文。
 const fn export(word: PaletteExportWord) -> &'static str {
     match word {
+        PaletteExportWord::Template => "지정 순서로 왼쪽 열을 선택하고 내보내기 설정 열기",
+        PaletteExportWord::TemplateRepeated => "{0}번째 이름 중복",
+        PaletteExportWord::TemplateAmbiguous => "{0}번째 이름과 일치하는 열이 여러 개입니다",
+        PaletteExportWord::TemplateMissing => "{0}번째 이름과 일치하는 열이 없습니다",
+        PaletteExportWord::TemplateWait => "머리글과 표시 행, 색인 완료를 확인하세요",
         PaletteExportWord::Tab => "탭",
         PaletteExportWord::Semicolon => "세미콜론",
         PaletteExportWord::Pipe => "세로 막대",

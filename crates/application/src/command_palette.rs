@@ -982,7 +982,72 @@ impl CommandPalette {
             && doc.apply_transform(rule)
     }
 
+    /// テンプレートの表示順を選択して書き出し設定を開く。範囲が得られないときは全件への切替をしない。
+    pub fn enter_template(
+        &mut self,
+        doc: &mut crate::document::Document,
+        window: crate::window_view::WindowView,
+    ) -> bool {
+        use crate::column_template_error::ColumnTemplateError;
+        let input = self.query.strip_prefix(":template ").unwrap_or_default();
+        if let Err(reason) = doc.select_template(input, window) {
+            self.template_error(reason);
+            return false;
+        }
+        let Some(range) = doc.export_selection() else {
+            self.template_error(ColumnTemplateError::Unavailable);
+            return false;
+        };
+        let summary = doc.format_summary();
+        let format = ExportFormat::starting(summary.format(), summary.line_endings().dominant())
+            .with_counts(doc.export_counts())
+            .with_selection(Some(&range))
+            .turned(crate::export_aspect::ExportAspect::Rows, false);
+        if format.scope() != crate::export_scope::ExportScope::Selection {
+            self.template_error(ColumnTemplateError::Unavailable);
+            return false;
+        }
+        self.enter_export(format);
+        true
+    }
+
+    fn template_error(&mut self, reason: crate::column_template_error::ColumnTemplateError) {
+        use crate::column_template_error::ColumnTemplateError;
+        use nene_ledger_core::{
+            palette_export_word::PaletteExportWord as Key, palette_word::PaletteWord, word::Word,
+            wording,
+        };
+        let (key, number) = match reason {
+            ColumnTemplateError::Missing(n) => (Key::TemplateMissing, n),
+            ColumnTemplateError::Ambiguous(n) => (Key::TemplateAmbiguous, n),
+            ColumnTemplateError::Repeated(n) => (Key::TemplateRepeated, n),
+            ColumnTemplateError::Unavailable => (Key::TemplateWait, 0),
+            ColumnTemplateError::Invalid => {
+                self.query_note(String::from("⚠  :template id,name"));
+                return;
+            }
+        };
+        self.query_note(wording::fill(
+            self.language,
+            Word::Palette(PaletteWord::Export(key)),
+            &[&alloc::format!("{number}")],
+        ));
+    }
+
     fn preview_row_query(&mut self) {
+        if self.query.starts_with(":template") {
+            use nene_ledger_core::{
+                palette_export_word::PaletteExportWord, palette_word::PaletteWord, word::Word,
+                wording,
+            };
+            let tip = wording::text(
+                self.language,
+                Word::Palette(PaletteWord::Export(PaletteExportWord::Template)),
+            );
+            self.preview.push(String::from(":template id,name"));
+            self.preview.push(String::from(tip));
+            return;
+        }
         if self.query.starts_with(":duplicates") {
             use nene_ledger_core::column_menu_word::ColumnMenuWord;
             for (mode, key) in [

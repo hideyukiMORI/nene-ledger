@@ -324,6 +324,13 @@ const fn aspect(word: PaletteAspectWord) -> &'static str {
 /// 書き出しの段の文。
 const fn export(word: PaletteExportWord) -> &'static str {
     match word {
+        PaletteExportWord::Template => {
+            "Seleccionar a la izquierda en este orden y abrir la exportación"
+        }
+        PaletteExportWord::TemplateRepeated => "Nombre repetido en la posición {0}",
+        PaletteExportWord::TemplateAmbiguous => "Varias columnas coinciden con el nombre {0}",
+        PaletteExportWord::TemplateMissing => "Falta la columna del nombre {0}",
+        PaletteExportWord::TemplateWait => "Comprueba encabezados, filas visibles e índice",
         PaletteExportWord::Tab => "Tabulación",
         PaletteExportWord::Semicolon => "Punto y coma",
         PaletteExportWord::Pipe => "Barra vertical",
