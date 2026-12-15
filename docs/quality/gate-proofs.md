@@ -3838,3 +3838,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - #1256 の調査で発見。−i128::MAX / 3 を −38 桁で四捨五入する試験で期待 −10^38 に対し 0 を再現。分母 × 10^38 が収まらず、値より十分遠い桁と同じ扱いになっていた。負の桁は整数部を先に求め、半分（10 の正の冪の半分は必ず整数）との比較と剰余で判定する。
 - cargo test --locked -p nene-ledger-core --lib -- ratio:: formula_eval round は Linux・Windows GNU 各20件成功（広い名前一致で roundtrip 等を含み、ratio 自体は各8件）。rounding_integer_places_keeps_the_half_when_denominator_would_overflow が正負・分母3と7の回帰試験。core clippy、git diff --check 成功。
 - core の rlib にリンクした比較器に Python 多倍長整数の divmod(|n|, d × 10^k) を使った正答を渡す。seed 1257、k は1〜40、各500組の分子と正分母、正負双方、3方式の計120,000件すべて一致。表現範囲外の期待値は None。
+
+## 423. パレットで合計と平均を丸める（#1256、STAT-09）
+
+- F1 :calc sum 2 / :calc average -1。指定は−38〜10。SelectionStats の合計と数の個数から Ratio を作り、ROUND・ROUNDDOWN・ROUNDUP は既存の丸め（負の桁は §422）を使う。平均の6桁表示を入力に使わず、途中の指定・範囲外・あふれはコピー不可。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-application -p nene-ledger -- calculation totals selection_stats command_palette は Linux・Windows GNU 各92件成功。calculation_rounds_before_display_precision_and_preserves_sign で −1.2349999 の6桁表示 −1.235 に対し2桁の四捨五入は −1.23。2パッケージ clippy、make conformance、git diff --check 成功。
+- X11 仮想画面で −125、−165、空欄2、非数1を選択。平均 −145 を十の位まで丸め、順に −150、−140、−150 を表示。2件目を Ctrl+C でコピーし貼り戻した文字列は −140。CSV は cmp 一致。

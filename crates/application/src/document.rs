@@ -9936,7 +9936,7 @@ impl Document {
 
     /// 選んだ範囲の計算欄。状態欄が集めた値だけを使い、未完の値は出さない。
     #[must_use]
-    pub fn calculation_lines(&self) -> Vec<String> {
+    pub fn calculation_lines(&self, input: &str) -> Vec<String> {
         use crate::calculation::{Calculation, label};
         use nene_ledger_core::notice_totals_word::NoticeTotalsWord;
         let Some(stats) = self.calculation_stats() else {
@@ -9958,17 +9958,17 @@ impl Document {
         } else {
             label(self.language, NoticeTotalsWord::Selection, &[])
         };
-        Calculation::lines(self.language, stats, &scope)
+        Calculation::lines(input, self.language, stats, &scope)
     }
 
     /// 見せた結果が現在も有効な場合だけ、区切りや式のない値を渡す。
     #[must_use]
-    pub fn calculation_value(&self, index: usize, shown: &[String]) -> Option<String> {
+    pub fn calculation_value(&self, input: &str, index: usize, shown: &[String]) -> Option<String> {
         let stats = self.calculation_stats()?;
-        if shown != self.calculation_lines() {
+        if shown != self.calculation_lines(input) {
             return None;
         }
-        crate::calculation::Calculation::copy(stats, index)
+        crate::calculation::Calculation::copy(input, stats, index)
     }
 
     fn totals_column(&self, column: usize) -> (String, bool) {

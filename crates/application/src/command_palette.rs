@@ -467,6 +467,12 @@ impl CommandPalette {
             && self.query.starts_with(':')
     }
 
+    /// 範囲の計算は入力中から表示し、未完成の指定ではコピーを受け付けない。
+    #[must_use]
+    pub fn calculating(&self) -> bool {
+        self.querying() && self.query.split_ascii_whitespace().next() == Some(":calc")
+    }
+
     /// 行操作の入力を解決する。検査を呼び戻した段階ではまだ実行しない。
     pub fn row_input(
         &mut self,

@@ -1793,13 +1793,13 @@ impl Viewer {
     fn calculating(&self) -> bool {
         self.palette
             .as_ref()
-            .is_some_and(|open| open.state().querying() && open.state().query() == ":calc")
+            .is_some_and(|open| open.state().calculating())
     }
 
     fn calculation_copy(&self) -> Option<ClipboardText> {
         let state = self.palette.as_ref()?.state();
         self.document
-            .calculation_value(state.selected(), state.preview())
+            .calculation_value(state.query(), state.selected(), state.preview())
             .map(ClipboardText::new)
     }
 
@@ -2179,9 +2179,9 @@ impl Viewer {
         let Some(open) = self.palette.as_mut() else {
             return;
         };
-        if open.state().querying() && open.state().query() == ":calc" {
-            open.state_mut()
-                .set_preview(self.document.calculation_lines());
+        if open.state().calculating() {
+            let lines = self.document.calculation_lines(open.state().query());
+            open.state_mut().set_preview(lines);
             return;
         }
         if open.state().querying() && open.state().query() == ":faults" {
@@ -5333,6 +5333,39 @@ mod tests {
     fn open_calculation(viewer: &mut Viewer) {
         viewer.intent(Intent::OpenPalette, window());
         viewer.commit_text(":calc", window());
+    }
+
+    #[test]
+    fn calculation_rounding_uses_the_active_range_and_copies_only_valid_choices() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = b"x,id\n-125,a\n-165,b\n?,c\n";
+        let path = fixture("calc-rounded", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        viewer.intent(Intent::SelectColumns, window());
+        open_calculation(&mut viewer);
+        viewer.commit_text(" average ", window());
+        assert!(viewer.intent(Intent::Copy, window()).is_none());
+        viewer.commit_text("-1", window());
+        assert_eq!(
+            viewer.intent(Intent::Copy, window()).unwrap().as_str(),
+            "-150"
+        );
+        summary_move(&mut viewer, CursorStep::Down);
+        assert_eq!(
+            viewer.intent(Intent::Copy, window()).unwrap().as_str(),
+            "-140"
+        );
+        summary_move(&mut viewer, CursorStep::Down);
+        assert_eq!(
+            viewer.intent(Intent::Copy, window()).unwrap().as_str(),
+            "-150"
+        );
+        viewer.intent(Intent::Cancel, window());
+        assert!(!viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
