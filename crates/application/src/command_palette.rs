@@ -50,6 +50,7 @@ const PAGE: usize = 10;
 pub struct CommandPalette {
     mode: PaletteMode,
     query: String,
+    transform: Option<(u64, nene_ledger_core::column_transform::ColumnTransform)>,
     deletion: Option<(u64, crate::query_results::QueryResults)>,
     lesson: Option<crate::vim_help::Lesson>,
     selected: usize,
@@ -107,6 +108,7 @@ impl CommandPalette {
         Self {
             mode: PaletteMode::GoTo,
             query: String::new(),
+            transform: None,
             deletion: None,
             selected: 0,
             lesson: None,
@@ -137,6 +139,7 @@ impl CommandPalette {
         Self {
             mode: PaletteMode::Find,
             query: String::from(text),
+            transform: None,
             deletion: None,
             selected: 0,
             lesson: None,
@@ -168,6 +171,7 @@ impl CommandPalette {
         Self {
             mode: PaletteMode::Replace { with: false },
             query: String::from(text),
+            transform: None,
             deletion: None,
             selected: 0,
             lesson: None,
@@ -361,6 +365,7 @@ impl CommandPalette {
                 export,
             },
             query: initial,
+            transform: None,
             deletion: None,
             selected: 0,
             lesson: None,
@@ -401,6 +406,7 @@ impl CommandPalette {
         Self {
             mode: PaletteMode::Commands,
             query: String::new(),
+            transform: None,
             deletion: None,
             selected: 0,
             lesson: None,
@@ -526,6 +532,7 @@ impl CommandPalette {
 
     /// 一覧の更新時に古い行への移動先も捨てる。
     pub fn query_note(&mut self, note: String) {
+        self.transform = None;
         self.preview = alloc::vec![note];
         self.selected = 0;
     }
@@ -717,6 +724,7 @@ impl CommandPalette {
     }
 
     fn reset_command_preview(&mut self) {
+        self.transform = None;
         if !self.query.starts_with(":delete-filtered ") {
             self.deletion = None;
         }
@@ -834,7 +842,15 @@ impl CommandPalette {
     }
 
     /// 影響件数は表に反映せずパレット内に表示する。
-    pub fn show_transform(&mut self, preview: &crate::transform_preview::TransformPreview) {
+    pub fn show_transform(
+        &mut self,
+        preview: &crate::transform_preview::TransformPreview,
+        doc: &crate::document::Document,
+    ) {
+        use nene_ledger_core::column_menu_word::ColumnMenuWord;
+        if !self.query_matches(preview) {
+            return;
+        }
         let label = crate::column_menu::message(
             self.language,
             nene_ledger_core::column_menu_word::ColumnMenuWord::TransformPreview,
@@ -847,6 +863,40 @@ impl CommandPalette {
         if let Some(example) = &preview.example {
             self.preview.push(example.clone());
         }
+        if preview.changed > 0
+            && let Some(rule) = doc.transform_target(preview)
+        {
+            self.transform = Some((doc.content_revision(), rule));
+            for key in [
+                ColumnMenuWord::TransformEffect,
+                ColumnMenuWord::TransformConfirm,
+            ] {
+                self.preview.push(String::from(crate::column_menu::message(
+                    self.language,
+                    key,
+                )));
+            }
+        }
+    }
+
+    fn query_matches(&self, preview: &crate::transform_preview::TransformPreview) -> bool {
+        crate::transform_preview::TransformPreview::parse(&self.query, usize::MAX)
+            .is_some_and(|(column, parsed)| column == preview.column && parsed.rule == preview.rule)
+    }
+
+    /// 前回確認した規則だけを適用する。入力の変更や別の編集後は再走査が必要。
+    pub fn confirm_transform(&mut self, doc: &mut crate::document::Document) -> bool {
+        let Some((revision, rule)) = self.transform.take() else {
+            return false;
+        };
+        let Some((_, parsed)) =
+            crate::transform_preview::TransformPreview::parse(&self.query, usize::MAX)
+        else {
+            return false;
+        };
+        revision == doc.content_revision()
+            && doc.transform_target(&parsed) == Some(rule)
+            && doc.apply_transform(rule)
     }
 
     fn preview_row_query(&mut self) {

@@ -60,7 +60,7 @@
 | KEEP-04 | BOM の有無・最終行の改行の有無・末尾の区切りを保つ | 1 | 確認済み | FR-003 | 少 | 文献・落とし穴 7 / 11・BOM・最後の行の改行の無さ・末尾の区切りは、書き換えた行でも列を足して組み立て直しても保つ（application の `untouched_cells_keep_bom_quotes_blanks_spaces_and_the_missing_end`・最初の行を消しても BOM は残るテスト・`rows_added_after_an_unterminated_last_row_start_on_a_new_line`・GitHub Issue #138）。BOM・末尾の区切り・最後の行の改行の無さを持つファイルの 1 つのセルを直した保存は、Linux と Windows の上でほかのバイトを変えない（app の `an_edited_cell_keeps_every_other_byte_of_a_tricky_file`・GitHub Issue #500・benchmarks 第 20 節） |
 | KEEP-05 | 「空のセル」と「セルが無い」、引用符つきの空と無しの空を区別して保つ | 1 | 確認済み | FR-003 | 無 | 文献・落とし穴 6 / 26。例外：列の数が足りない行のセルの無い所に書くと、間の列は空のセルで埋める（ADR 0024 の施主の判断 4・5・GitHub Issue #83）・保存では引用符つきの空（`""`）と無しの空・短い行のセルの無い所を保つ（application の `untouched_cells_keep_bom_quotes_blanks_spaces_and_the_missing_end`・GitHub Issue #138）。表の中で「空のセル」と「セルが無い」を区別するのは core の `CellValue`（RS-004）。引用符つきの空と無しの空・列の足りない行は、1 つのセルを直した保存でもそのまま（app の `an_edited_cell_keeps_every_other_byte_of_a_tricky_file`・Linux と Windows の上・GitHub Issue #500）  GitHub Issue #719：行分割で追加した短行の末尾欠落を、後続の列操作後も保存/Exportで保持する。両OS各56固有対象とDocumentのUndo/Redoで確認（gate174）。  GitHub Issue #721：追加短行を列操作後に読み直す表示幅も保存と同じ投影を使い、追加空列と欠落の詳細を区別。両OS各42対象で確認（gate175）。  GitHub Issue #723：編集した空行をCR終端行の直後へ移動する通常CSVの6条件で、保存byteと3行保持を両OSで照合（gate176）。。GitHub Issue #725で追加行投影の意味を保ったまま幅探索/割当てを削減（gate177/bench49） |
 | KEEP-06 | 見出しの重複・空を許し、勝手に改名しない（列は番号で指す） | 1 | 確認済み | FR-003 | 無 | 文献・落とし穴 8・見出しは原本のレコードのまま出し、列は位置で扱う（Issue #26・#48）。重複・空の見出しは Issue #61 のテスト（app の `duplicate_and_empty_headers_are_kept_as_they_are`・application の `duplicate_and_empty_headers_are_drawn_as_they_are_and_pointed_by_position`。2 つめの同じ名前の見出しを押すとその位置の列が選ばれ、コピーもその列） |
-| KEEP-07 | 前後の空白を保つ（削るのは明示の操作） | 1 | 確認済み | FR-003 | 一部 | 文献・落とし穴 25・前後の空白は見せるときも保存でも削らない（app の `values_that_look_like_dates_numbers_or_genes_are_kept_as_text` の ` 7 `・application の `untouched_cells_keep_bom_quotes_blanks_spaces_and_the_missing_end` の ` a `・`" q "`・GitHub Issue #138）。空白を削る操作はまだ無い（明示の操作は XFRM の側）。1 つのセルを直した保存でも、ほかのセルの前後の空白はそのまま（app の `an_edited_cell_keeps_every_other_byte_of_a_tricky_file`・Linux と Windows の上・GitHub Issue #500） |
+| KEEP-07 | 前後の空白を保つ（削るのは明示の操作） | 1 | 確認済み | FR-003 | 一部 | 文献・落とし穴 25・前後の空白は見せるときも保存でも削らない（app の `values_that_look_like_dates_numbers_or_genes_are_kept_as_text` の ` 7 `・application の `untouched_cells_keep_bom_quotes_blanks_spaces_and_the_missing_end` の ` a `・`" q "`・GitHub Issue #138）。明示の操作は XFRM-03（#1284）。1 つのセルを直した保存でも、ほかのセルの前後の空白はそのまま（app の `an_edited_cell_keeps_every_other_byte_of_a_tricky_file`・Linux と Windows の上・GitHub Issue #500） |
 | KEEP-08 | 列ごとの「見方」（文字列 / 数 / 日付）は比較・統計・表示だけに効き、保存に効かない。読める率を示して提案するが自動で適用しない | 1 | 確認済み | FR-009 | 無 | 討議 A・文献・CSVW。数値の読み取り率、数と日付の読み取り可否の抽出は #1150（gate-proofs §369）。開発版は #1152 で並べ替え前に表示行の数・日付の割合を比較（§370）。開いている表で `:as 2 num` などにより列ごとの既定を保持し、比較方法を省いた並べ替え・絞り込みに適用（§395–396）。列要約の見方と日時の上下端・抽出は §397–398 |
 
 ## 3. 巨大なファイルと速さ（BIG）
@@ -189,9 +189,9 @@
 
 | 番号 | 機能 | フェーズ | 状態 | FR | 競合 | 根拠 |
 | --- | --- | --- | --- | --- | --- | --- |
-| XFRM-01 | 変換は列にかける規則として持ち、適用の前にプレビューと影響の件数 | 1 | 未着手 | FR-011 | 少 | ADR 0005・文献・Wrangler。#1262・#1264 で大小文字・前後空白・連続半角スペースの影響件数と変換例まで（gate-proofs §425–426）。適用は未対応 |
-| XFRM-02 | 大文字 / 小文字 / 先頭だけ大文字 | 1 | 未着手 | FR-011 | 多 | 競合。#1262・#1264 で大小文字・前後空白・連続半角スペースの影響件数と変換例まで（gate-proofs §425–426）。適用は未対応 |
-| XFRM-03 | 前後の空白・連続する空白・見えない文字の除去 | 1 | 未着手 | FR-011 | 一部 | 要望・CRM / 翻訳。#1262・#1264 で大小文字・前後空白・連続半角スペースの影響件数と変換例まで（gate-proofs §425–426）。適用は未対応 |
+| XFRM-01 | 変換は列にかける規則として持ち、適用の前にプレビューと影響の件数 | 1 | 確認済み | FR-011 | 少 | ADR 0005・文献・Wrangler。#1262〜#1284 で :transform の件数・変換例、確認後に適用・取り消し・保存。transform_apply_needs_confirmation_then_undo_redo_and_save_keep_other_bytes・transform_case_and_spaces_save_only_explicit_changes、両OS実行（gate-proofs §425–436） |
+| XFRM-02 | 大文字 / 小文字 / 先頭だけ大文字 | 1 | 確認済み | FR-011 | 多 | 競合。#1262〜#1284 で :transform の件数・変換例、確認後に適用・取り消し・保存。transform_apply_needs_confirmation_then_undo_redo_and_save_keep_other_bytes・transform_case_and_spaces_save_only_explicit_changes、両OS実行（gate-proofs §425–436） |
+| XFRM-03 | 前後の空白・連続する空白・見えない文字の除去 | 1 | 未着手 | FR-011 | 一部 | 要望・CRM / 翻訳。#1284 で trim・compact を確認。見えない文字の除去は未対応（gate-proofs §436） |
 | XFRM-04 | 置換（文字列・正規表現）を列に | 1 | 未着手 | FR-011 | 多 | 競合 |
 | XFRM-05 | 日付の形式の変換（曖昧さの解釈を選ぶ・読めない件数を先に） | 1 | 未着手 | FR-011 | 一部 | 文献・落とし穴 21 |
 | XFRM-06 | 数の形式（小数点・桁区切り・負の数 `(30.00)`・0 埋め・先頭の 0 の除去） | 2 | 未着手 | FR-011 | 一部 | 要望・経理 |

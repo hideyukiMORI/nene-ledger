@@ -539,6 +539,10 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::TransformEffect => {
+            "Afecta a ediciones futuras · Guardar borra el historial"
+        }
+        ColumnMenuWord::TransformConfirm => "Enter para aplicar a la columna · Esc para cancelar",
         ColumnMenuWord::TransformPreview => {
             "Cambios / filas de datos incluidas las ocultas · Vista previa"
         }
