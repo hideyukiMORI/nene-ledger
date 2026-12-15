@@ -21,10 +21,8 @@ pub struct SelectionStats {
     ragged_rows: u64,
     /// 空のセル（セルはあるが値が空）の数。欠損に気づけるように（GitHub Issue #389）。セルが無いは数えない（RS-004）。
     empties: u64,
-    /// 数の最小と最大（GitHub Issue #389）。比べて桁あふれしたら `None` のまま（見せない）。
+    /// 数の最小と最大（GitHub Issue #389）。数が無ければ `None`。
     extremes: Option<(Decimal, Decimal)>,
-    /// 最小と最大を比べられなかった（桁あふれ）。
-    extremes_lost: bool,
 }
 
 impl SelectionStats {
@@ -52,7 +50,6 @@ impl SelectionStats {
             ragged_rows: 0,
             empties: 0,
             extremes: None,
-            extremes_lost: false,
         }
     }
 
@@ -93,27 +90,20 @@ impl SelectionStats {
         }
     }
 
-    /// 最小と最大に数 `number` を入れる。比べて桁あふれしたら、以後は最小と最大を見せない。
+    /// 合計の桁あふれとは独立に、並べ替えと同じ数の順序で両端を求める。
     fn widen(&mut self, number: Decimal) {
-        if self.extremes_lost {
-            return;
-        }
         let Some((low, high)) = self.extremes else {
             self.extremes = Some((number, number));
             return;
         };
-        if let (Some(below), Some(above)) = (number.checked_cmp(low), number.checked_cmp(high)) {
-            self.extremes = Some((
-                if below.is_lt() { number } else { low },
-                if above.is_gt() { number } else { high },
-            ));
-        } else {
-            self.extremes = None;
-            self.extremes_lost = true;
+        if number.total_cmp(low).is_lt() {
+            self.extremes = Some((number, high));
+        } else if number.total_cmp(high).is_gt() {
+            self.extremes = Some((low, number));
         }
     }
 
-    /// 数の最小と最大。数が無いか、比べて桁あふれしたら `None`。
+    /// 数の最小と最大。数が無ければ `None`。
     #[must_use]
     pub fn extremes(self) -> Option<(Decimal, Decimal)> {
         self.extremes

@@ -966,7 +966,7 @@ fn number_parts(language: Language, stats: SelectionStats) -> alloc::vec::Vec<St
     // 数が 2 つ以上で、すべて同じでなければ最小〜最大（外れ値や桁の違いに気づく・GitHub Issue #389）。
     let spread = stats
         .extremes()
-        .filter(|&(low, high)| low.checked_cmp(high) != Some(core::cmp::Ordering::Equal));
+        .filter(|&(low, high)| low.total_cmp(high).is_ne());
     parts.extend(spread.map(|(low, high)| {
         total(
             NoticeTotalsWord::Range,
@@ -1155,6 +1155,27 @@ mod tests {
             .as_deref(),
             Some("件数 2 · 合計 8.5 · 平均 4.25 · 範囲 -3.5〜12 · 数でない 0")
         );
+    }
+
+    #[test]
+    fn totals_keep_extremes_when_the_sum_overflows() {
+        let tiny = alloc::format!("0.{}1", "0".repeat(37));
+        for row in [
+            ["2", "1e-38"],
+            ["1e-38", "2"],
+            ["-2", "-1e-38"],
+            ["-1e-38", "-2"],
+        ] {
+            let text = totals_status(Language::Japanese, SelectionTotals::Counted(stats_of(&row)))
+                .unwrap();
+            let expected = if row.first().is_some_and(|x| x.starts_with('-')) {
+                alloc::format!("範囲 -2〜-{tiny}")
+            } else {
+                alloc::format!("範囲 {tiny}〜2")
+            };
+            assert!(text.contains("合計 桁あふれ"), "{text}");
+            assert!(text.contains(&expected), "{text}");
+        }
     }
 
     /// 範囲の空のセルを数え、数の最小〜最大を添える。すべて同じ数なら範囲は言わない（GitHub Issue #389）。
