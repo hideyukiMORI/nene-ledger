@@ -5,6 +5,7 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod check_files;
 mod dialect_doubt;
 mod dumping;
 mod encoding_candidates;

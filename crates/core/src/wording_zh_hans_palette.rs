@@ -495,6 +495,15 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Review => "尚未应用 · Enter 检查 · Esc 取消",
+        ValidationWord::Saved => "检查规则已保存",
+        ValidationWord::Exists => "请先移动现有文件或将其重命名",
+        ValidationWord::NoRules => "请先运行 :check",
+        ValidationWord::BadFile => "规则或列号无效",
+        ValidationWord::BadVersion => "不支持此规则文件",
+        ValidationWord::FileLimit => "规则文件上限为 1 MiB",
+        ValidationWord::ReadFailed => "无法读取规则",
+        ValidationWord::WriteFailed => "无法保存规则",
         ValidationWord::Check => "检查列",
         ValidationWord::Required => "必填",
         ValidationWord::Digits => "3位半角数字",

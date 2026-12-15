@@ -140,6 +140,9 @@ const fn check(word: FailureCheckWord) -> &'static str {
 /// OS の画面（ファイルを選ぶ画面）に渡す語と、まだファイルの無い表の名前。
 pub(crate) const fn desktop(word: DesktopWord) -> &'static str {
     match word {
+        DesktopWord::ChecksSaveTitle => "Guardar reglas en un archivo nuevo",
+        DesktopWord::ChecksOpenTitle => "Abrir reglas",
+        DesktopWord::FilterChecks => "Archivos de reglas",
         DesktopWord::OpenTitle => "Abrir — NeNe Ledger",
         DesktopWord::SaveAsTitle => "Guardar como — NeNe Ledger",
         DesktopWord::ExportTitle => "Exportar a — NeNe Ledger",

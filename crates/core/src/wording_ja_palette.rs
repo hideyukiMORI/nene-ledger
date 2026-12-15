@@ -529,6 +529,15 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Review => "未適用 · Enter で検査 · Esc で取消",
+        ValidationWord::Saved => "検査規則を保存しました",
+        ValidationWord::Exists => "同名あり。既存ファイルを移すか改名してください",
+        ValidationWord::NoRules => "先に :check で検査してください",
+        ValidationWord::BadFile => "規則または列番号が不正です",
+        ValidationWord::BadVersion => "未対応の規則ファイルです",
+        ValidationWord::FileLimit => "規則ファイルの上限は 1 MiB です",
+        ValidationWord::ReadFailed => "規則を読み込めません",
+        ValidationWord::WriteFailed => "規則を保存できません",
         ValidationWord::Check => "列を検査",
         ValidationWord::Required => "必須",
         ValidationWord::Digits => "半角数字3桁",

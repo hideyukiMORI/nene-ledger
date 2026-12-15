@@ -557,6 +557,15 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Review => "Review first · Enter to check · Esc to cancel",
+        ValidationWord::Saved => "Checks saved",
+        ValidationWord::Exists => "File exists. Move or rename it first",
+        ValidationWord::NoRules => "Run :check first",
+        ValidationWord::BadFile => "Invalid rule or column number",
+        ValidationWord::BadVersion => "Unsupported check file",
+        ValidationWord::FileLimit => "Check files must be at most 1 MiB",
+        ValidationWord::ReadFailed => "Cannot read checks",
+        ValidationWord::WriteFailed => "Cannot save checks",
         ValidationWord::Check => "Check column",
         ValidationWord::Required => "Required",
         ValidationWord::Digits => "3 ASCII digits",

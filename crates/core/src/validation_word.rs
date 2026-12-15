@@ -47,10 +47,28 @@ pub enum ValidationWord {
     Previous,
     /// 非表示。
     Hidden,
+    /// 未適用 · Enter で検査 · Esc で取消。
+    Review,
+    /// 検査規則を保存しました。
+    Saved,
+    /// 同名のファイルがあります。別の名前で保存してください。
+    Exists,
+    /// 先に :check で検査してください。
+    NoRules,
+    /// 規則または列番号が不正です。
+    BadFile,
+    /// 未対応の規則ファイルです。
+    BadVersion,
+    /// 規則ファイルの上限は 1 MiB です。
+    FileLimit,
+    /// 規則を読み込めません。
+    ReadFailed,
+    /// 規則を保存できません。
+    WriteFailed,
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 31] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -73,5 +91,14 @@ impl ValidationWord {
         Self::Corrected,
         Self::Previous,
         Self::Hidden,
+        Self::Review,
+        Self::Saved,
+        Self::Exists,
+        Self::NoRules,
+        Self::BadFile,
+        Self::BadVersion,
+        Self::FileLimit,
+        Self::ReadFailed,
+        Self::WriteFailed,
     ];
 }

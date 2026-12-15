@@ -493,6 +493,15 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Review => "尚未套用 · Enter 檢查 · Esc 取消",
+        ValidationWord::Saved => "檢查規則已儲存",
+        ValidationWord::Exists => "請先移動現有檔案或重新命名",
+        ValidationWord::NoRules => "請先執行 :check",
+        ValidationWord::BadFile => "規則或欄號無效",
+        ValidationWord::BadVersion => "不支援此規則檔案",
+        ValidationWord::FileLimit => "規則檔案上限為 1 MiB",
+        ValidationWord::ReadFailed => "無法讀取規則",
+        ValidationWord::WriteFailed => "無法儲存規則",
         ValidationWord::Check => "檢查欄",
         ValidationWord::Required => "必填",
         ValidationWord::Digits => "3位半形數字",

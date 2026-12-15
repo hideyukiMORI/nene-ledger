@@ -492,14 +492,19 @@ impl CommandPalette {
             return false;
         }
         if let Some(input) = document.check_editor() {
-            self.query = input;
-            self.whole_selected = false;
-            self.selected = 0;
-            self.reset_query();
+            self.edit_checks(input);
         } else {
             self.query_note(String::from("⚠  :check 1 required; check 2 date"));
         }
         true
+    }
+
+    /// 検証済みの検査欄を開き、適用は次の確定まで待つ。
+    pub fn edit_checks(&mut self, input: String) {
+        self.query = input;
+        self.whole_selected = false;
+        self.selected = 0;
+        self.reset_query();
     }
 
     /// 検査だけの独立したコマンド。貼り付け先では元の表の絞り込みを再現しない。

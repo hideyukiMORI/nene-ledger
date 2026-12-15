@@ -1786,6 +1786,18 @@ impl Viewer {
         true
     }
 
+    fn check_file_command(&mut self) -> bool {
+        let Some(open) = self.palette.as_mut() else {
+            return false;
+        };
+        crate::check_files::handle(
+            open.state_mut(),
+            &self.document,
+            self.reader.path(),
+            self.preferences.language(),
+        )
+    }
+
     fn save_visible(&mut self, view: WindowView) -> bool {
         let Some(open) = self.palette.as_mut() else {
             return false;
@@ -1822,6 +1834,7 @@ impl Viewer {
         {
             if self.row_job.is_none()
                 && !self.choose_column_view()
+                && !self.check_file_command()
                 && !self.save_visible(view)
                 && !self.counted_insert(view)
                 && !self.vim_command(view)
