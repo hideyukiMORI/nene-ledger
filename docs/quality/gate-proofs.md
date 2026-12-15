@@ -4018,3 +4018,10 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 7215852 の git archive を独立展開し変更を適用。bash tools/dist.sh と bash tools/msix.sh（notices-check、build-windows、Windows SDK）成功。ZIP SHA-256 6b78c7159f8fdcf37860d7e93e5ad251bc3b0796f0552aa289a6a9c328ea6cdd、未署名 MSIX d43a4655c6210d95e13c00f54a58a54565d7fb9f5af6d4de01014efddb284ace。試作後に dist.sh 冒頭のコメントのみ補足。
 - Python zipfile.testzip と namelist / read で実行ファイルが1件、同じ階層の checks/README.md と両 *.checks.txt が各1件、実行ファイル・規則・説明書が原本と全バイト一致。ZIP を別に展開し Windows 実機で :preset → 2候補 → Shopify 確認日と出典 → Esc、元表 cmp 一致。MSIX は内容まで。署名・設置・公開なし。
 - 例示のうち弥生通常仕訳と Shopify 顧客の一部を収録。対象範囲は同梱説明を参照。楽天は未収録。機能台帳225 ID 一意、フェーズ1有効124件のうち確認済み92件。
+
+## 456. #1324 種類数の概算（STAT-08、FR-012、ADR 0007、QLT-014）
+
+- 要約のみ。保持上限の瞬間に頻度表の全キーと上限を超えた値から開始。空欄・欠落は除外し、既知の非空種類数以上、非空行数以下。件数・重複の確定値とは別。選択用の一覧に概算を使わない。表示は次。
+- [Flajolet ほか](https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf) の HyperLogLog を参考に64ビット、2^14 個の 1 B レジスタ、FNV-1a 後に混合。小数域は空きの減少ごとの期待試行回数を固定小数点で加算。最初の clippy 指摘は入れ子の切り出し・可視性・型・テスト整理で解消。cargo test --locked --lib -p nene-ledger-application -- column_summary cardinality は Linux・Windows 各11件、clippy と make conformance 803件成功。
+- Linux rustc -O で集計器単体（上下限制約前）。1からの十進、台帳-8桁、9849575243234327431倍の下位64ビット16進16桁、十進/A、東京都9桁番地。各 10001・40000・41000・50000・100000・1000000件、絶対相対誤差最大 3.26% → 2.01%。最終100万件の推定は 994579 / 995189 / 998466 / 990678 / 1020142。
+- 前4系列と東京都{4〜49}-9桁番地の計50系列×25000〜100000の1000刻み、各3800点。切替をレジスタ数の2.5 / 3 / 3.5 / 4倍で比較し平均絶対誤差率 0.890 / 0.750 / 0.733 / 0.746%、95百分位 2.307 / 1.842 / 1.810 / 1.835%。3.5倍採用。最大3.232%は当該試験内、一般の上限保証なし。

@@ -13,6 +13,7 @@ pub mod bar_marks;
 pub mod body_mapping;
 mod bounded_text;
 mod calculation;
+mod cardinality;
 pub mod cell_display;
 pub mod cell_editor;
 mod cell_mark;
