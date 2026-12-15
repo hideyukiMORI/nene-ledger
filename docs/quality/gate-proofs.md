@@ -3658,3 +3658,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - RowOrder が64区間超または64件超の追加行区間を持つときだけ番号からの逆引きを用意。連続番号の先頭を二分探索し、途中なら行の同一性を順引きで確認。正規化のたびに再構築。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_order apply_sorted_rows filtered_deletion delete_filtered row_change moving_rows deleting_across save_planning projected_export selected_export visible_export` 各82件成功。境界試験で逆引きも照合し、追加1000行から4行ごとに1行を除いた逆順と原本の開区間を確認。3パッケージの clippy、rustfmt、git diff --check 成功。
 - benchmarks §93 に32行・10万行の構築、検索、欠番の比較と記憶量。置換の最初の計測は位置が先頭に偏ったため分散させた条件を追加。
+
+## 390. 元の形式で保存する表示行の並び（#1192、FILT-03）
+
+- 既存の表示行書き出しと同じ座標から、見出しを含む別ファイル用の RowOrder を取得。保存順や表示条件は変更しない。完了索引と表示条件が必要。表示本文0行、10万行超、重複、範囲外を拒否。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- visible_copy_order row_order apply_sorted_rows save_planning projected_export selected_export visible_export` 各72件成功。見出し2行・手動非表示・編集した追加行・表示順と版を検査。引用符・カンマ・先頭ゼロ・混在改行を含む2行の逆順、手動非表示後1行、通常保存2行をバイト照合。100001件の試験に範囲外の位置が含まれていたため全件有効に直し両OS各1件再確認。3パッケージの clippy、rustfmt、git diff --check 成功。
