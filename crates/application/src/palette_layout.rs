@@ -137,7 +137,17 @@ impl PaletteLayout {
         let size = view.size();
         let metrics = view.metrics();
         let width = if palette.choosing_column_query() {
-            metrics.px(310)
+            let summary_width = palette.summary_visible().map_or(0, |_| {
+                palette
+                    .preview()
+                    .iter()
+                    .map(|text| display_columns(text))
+                    .max()
+                    .unwrap_or(0)
+                    .saturating_mul(metrics.half_width())
+                    .saturating_add(metrics.px(36))
+            });
+            metrics.px(310).max(summary_width)
         } else {
             (size.width() / 2).clamp(metrics.px(MIN_WIDTH), metrics.px(MAX_WIDTH))
         }

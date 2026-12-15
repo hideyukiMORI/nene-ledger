@@ -203,6 +203,16 @@ impl RowQuery {
         query
     }
 
+    pub(crate) fn numbers(column: usize) -> Self {
+        let mut query = Self::summary(column);
+        if let Some((_, values)) = &mut query.distinct
+            && let Some(stats) = &mut values.summary
+        {
+            stats.numeric = Some(crate::selection_stats::SelectionStats::empty());
+        }
+        query
+    }
+
     /// 値の一覧が上限を超え、候補を破棄した。残りの行を読まず条件入力へ戻せる。
     #[must_use]
     pub fn values_limited(&self) -> bool {
@@ -238,12 +248,7 @@ impl RowQuery {
     pub fn push(&mut self, position: u64, row: &[Option<String>]) -> bool {
         if let Some((column, values)) = &mut self.distinct {
             let cell = row.get(*column).and_then(Option::as_deref);
-            if let Some(stats) = &mut values.summary {
-                stats.visit(cell);
-            }
-            if let Some(value) = cell {
-                values.add(value);
-            }
+            values.visit_cell(cell);
             return true;
         }
         if !self.filter.matches(&|id| cell(row, id)) {

@@ -91,6 +91,7 @@ pub(crate) struct ColumnMenu {
     pub loading: bool,
     pub checking: bool,
     pub summary_visible: Option<bool>,
+    pub numbers: bool,
     pub values: Option<crate::column_values::ColumnValues>,
 }
 
@@ -105,6 +106,9 @@ impl ColumnMenu {
         }
         let search = message(language, MenuWord::Search);
         let limit = message(language, MenuWord::Limit);
+        if self.numbers {
+            return message(language, MenuWord::AsNumbers);
+        }
         if self.summary_visible.is_some() {
             return crate::summary_menu::label(language);
         }
@@ -133,7 +137,7 @@ impl ColumnMenu {
         if let Some(visible) = self.summary_visible
             && let Some(stats) = self.values.as_ref().and_then(|v| v.summary.as_deref())
         {
-            return crate::summary_menu::rows(language, *stats, visible);
+            return crate::summary_menu::rows(language, stats, visible);
         }
         if let Some(condition) = self.condition {
             let label = condition_label(condition, language);
@@ -177,18 +181,17 @@ impl ColumnMenu {
 
     fn choose_summary(&mut self, index: usize, visible: bool) -> Option<String> {
         let values = self.values.as_mut()?;
-        match index {
-            0 => {
-                self.summary_visible = Some(!visible);
-                self.loading = true;
-                self.values = None;
-            }
-            1 => return values.repeated_command(self.column),
-            2 if values.summary.as_ref()?.blank > 0 => {
+        match (self.numbers, index) {
+            (_, 0) => self.summary_visible = Some(!visible),
+            (true, 1) | (false, 4) => self.numbers = !self.numbers,
+            (false, 1) => return values.repeated_command(self.column),
+            (false, 2) if values.summary.as_ref()?.blank > 0 => {
                 return Some(alloc::format!(":filter {} text in +", self.column));
             }
-            _ => {}
+            _ => return None,
         }
+        self.loading = true;
+        self.values = None;
         None
     }
 

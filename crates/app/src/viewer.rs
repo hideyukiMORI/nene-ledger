@@ -5201,6 +5201,52 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    fn numeric_scope(viewer: &Viewer, visible: bool, expected: &[(usize, &str)]) {
+        let state = viewer.palette.as_ref().unwrap().state();
+        assert_eq!(state.summary_visible(), Some(visible));
+        for &(index, suffix) in expected {
+            assert!(
+                state.preview().get(index).unwrap().ends_with(suffix),
+                "{:?}",
+                state.preview()
+            );
+        }
+    }
+
+    #[test]
+    fn column_summary_numbers_switch_scopes_without_changing_cells() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = "Name,Value\na,001\nb,３\nc,-4\nd,bad\ne,\nf\n";
+        let path = fixture("numeric-summary", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":hide 4");
+        start_summary(&mut viewer, 2);
+        finish_value_picker(&mut viewer);
+        for _ in 0..4_u8 {
+            summary_move(&mut viewer, CursorStep::Down);
+        }
+        viewer.intent(Intent::Confirm, window());
+        finish_value_picker(&mut viewer);
+        numeric_scope(&viewer, true, &[(7, " 4"), (8, " 2")]);
+        viewer.intent(Intent::Confirm, window());
+        finish_value_picker(&mut viewer);
+        numeric_scope(&viewer, false, &[(5, " -4"), (7, " 0"), (8, " 0")]);
+        summary_move(&mut viewer, CursorStep::Down);
+        viewer.intent(Intent::Confirm, window());
+        finish_value_picker(&mut viewer);
+        let overview = viewer.palette.as_ref().unwrap().state();
+        assert_eq!(overview.summary_visible(), Some(false));
+        assert!(overview.preview().last().unwrap().contains("1 – 3"));
+        viewer.intent(Intent::Cancel, window());
+        assert_eq!(viewer.document.export_counts(), Some((6, 5)));
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn column_summary_filters_repeats_or_blanks_and_restores_all() {
         use nene_ledger_application::cursor_step::CursorStep;

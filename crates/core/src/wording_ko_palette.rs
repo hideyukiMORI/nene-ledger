@@ -499,6 +499,9 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Distinct => "고유 값",
         ColumnMenuWord::Repeated => "중복 값",
         ColumnMenuWord::Length => "글자 수",
+        ColumnMenuWord::AsNumbers => "숫자로 보기",
+        ColumnMenuWord::Minimum => "최솟값",
+        ColumnMenuWord::Maximum => "최댓값",
         ColumnMenuWord::SummaryLimit => "값 개수 제한 초과",
     }
 }

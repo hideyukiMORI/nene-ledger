@@ -33,7 +33,7 @@ pub enum NoticeTotalsWord {
     Average,
     /// 最小（{0}）から最大（{1}）。
     Range,
-    /// 記号や指数を読み替えて数にしたセルの数（{0}）。
+    /// 表記を読み替えて数にしたセルの数（{0}）。
     Rewritten,
     /// 数でないセルの数（{0}）。
     NotNumbers,

@@ -335,7 +335,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Overflow => "溢位",
         NoticeTotalsWord::Average => "平均 {0}",
         NoticeTotalsWord::Range => "範圍 {0}～{1}",
-        NoticeTotalsWord::Rewritten => "依符號或指數讀取 {0}",
+        NoticeTotalsWord::Rewritten => "以其他格式讀取 {0}",
         NoticeTotalsWord::NotNumbers => "非數字 {0}",
         NoticeTotalsWord::Empties => "空白 {0}",
     }

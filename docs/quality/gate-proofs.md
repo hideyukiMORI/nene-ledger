@@ -3498,3 +3498,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - `cargo test --locked -p nene-ledger-core -p nene-ledger-application -- row_query sort_spec sort_key comparison::` で29件成功。7行中5行が読めない鍵を含む例で両方のキーが欠落しても1回だけ数え、後続のキーと元の順を保つことを確認。両パッケージの cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。
 - [計測 §84](benchmarks.md) で30万行の数・日付・複合キーを同じ入力で比較。3条件の結果ハッシュが各回一致。
+
+## 362. 数値の要約と平均の中間計算（#1136・#1137、2026-12-15）
+
+- 列の要約から明示的に数として見る。範囲切替と戻る操作を上に置き、既存の SelectionStats で数値とそれ以外を分けた。種類数を集計せず、先頭ゼロを変更しない。X11 の仮想画面で最初は列名を押したので矢印に座標を合わせた。001・３・-4・空欄・bad で最小−4、最大3、合計と平均0。全角数字を記号や指数と説明する文を6言語で修正。長い数は窓内で要約を広げる。
+- X11 で 001 を 1e-38 に替えると合計は出ても平均が桁あふれ。`cargo test --locked -p nene-ledger-core -- averages_keep` でも None を再現。小数第7位以降がある場合は個数で割って丸め判定の1桁を残す。仮数を2倍せず、同じデータで再撮影し平均 −0.333333 を確認。
+- 製品の decimal.rs を一時の照合器から呼び、Python Random(1137) の i128 範囲の仮数、小数7〜46桁、件数1・2・3・10・千万・u64最大・1〜百万の乱数で計5万組。Python 任意精度整数で b=件数×10^(桁−6)、(2×仮数絶対値+b) を 2b で整数除算して符号を戻す計算と全件一致。
+- `cargo test --locked -p nene-ledger-application -p nene-ledger-core -p nene-ledger -- decimal::tests::averages selection_stats status_line::tests::totals column_menu column_summary value_picker wording::tests palette_layout` と Windows GNU で各47件成功。非表示時は合計4・平均2、全行ではともに0、戻る操作、ファイル不変、桁あふれ、正負の丸め境界。入れ子と試験の複雑度・変数名を直し、3パッケージの cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。
