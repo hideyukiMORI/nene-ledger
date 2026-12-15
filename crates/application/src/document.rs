@@ -1274,6 +1274,63 @@ impl Document {
         Some(effect)
     }
 
+    /// 確認時の内容と表示を保持。位置の列は共有する。
+    #[must_use]
+    pub fn filtered_deletion(&self) -> Option<(u64, crate::query_results::QueryResults)> {
+        let view = self.projection.as_ref()?;
+        self.deletion_mask(view)?;
+        Some((self.content_revision(), view.clone()))
+    }
+
+    fn deletion_mask(&self, view: &crate::query_results::QueryResults) -> Option<Vec<bool>> {
+        let records = self.rows.len(self.records()?);
+        let header = self.file_header();
+        if body_count(records, header) > MAX_COPY_ROWS || header.is_some_and(|h| h.end() > records)
+        {
+            return None;
+        }
+        view.filtered_rows(records, header)
+    }
+
+    /// 確認した表示行だけを取り除く。非表示を解除し、残りは保存順のままにする。
+    pub fn delete_filtered_rows(
+        &mut self,
+        revision: u64,
+        view: &crate::query_results::QueryResults,
+    ) -> Option<DocumentEffect> {
+        if self.editor.is_some()
+            || self.outside().is_some()
+            || !self.can_change_columns_or_rows()
+            || revision != self.content_revision()
+            || self.projection.as_ref() != Some(view)
+        {
+            return None;
+        }
+        let deleted = self.deletion_mask(view)?;
+        let records = u64::try_from(deleted.len()).ok()?;
+        let kept: Vec<_> = (0_u64..)
+            .zip(deleted)
+            .filter_map(|(i, remove)| (!remove).then_some(i))
+            .collect();
+        if records.checked_sub(u64::try_from(kept.len()).ok()?)? != view.len() {
+            return None;
+        }
+        let runs = self.sorted_runs(&kept)?;
+        let effect = self.set_projection(None, crate::hidden_rows::HiddenRows::empty());
+        let old = self.rows.remove(0, records);
+        self.rows.restore(0, runs.clone());
+        self.history.record_batch(
+            vec![
+                EditStep::Rows(RowChange::Removed { at: 0, runs: old }),
+                EditStep::Rows(RowChange::Inserted { at: 0, runs }),
+            ],
+            Vec::new(),
+            &mut self.edits,
+        );
+        self.notice = Some(Notice::Rows(RowsNotice::Removed(view.len())));
+        Some(effect)
+    }
+
     fn sorted_runs(&self, positions: &[u64]) -> Option<Vec<OrderRun>> {
         let mut runs = Vec::with_capacity(positions.len());
         for &position in positions {
@@ -10311,7 +10368,7 @@ const fn keeps_cut(intent: Intent) -> bool {
 
 /// 行/列だけの移動は、セル数0ではなく移した軸の数で知らせる。
 fn batch_history_notice(steps: &[&EditStep], cells: usize, redo: bool) -> Notice {
-    if let Some(count) = moved_row_count(steps) {
+    if let Some(count) = replaced_row_count(steps) {
         return Notice::Rows(if redo {
             RowsNotice::Redone(count)
         } else {
@@ -10332,8 +10389,8 @@ fn batch_history_notice(steps: &[&EditStep], cells: usize, redo: bool) -> Notice
     }
 }
 
-/// 移動を表す行だけの束なら、削除と挿入が同じ正の行数になる。
-fn moved_row_count(steps: &[&EditStep]) -> Option<u64> {
+/// 行の入れ替えは移動数、残す行だけを戻した場合は削除数。
+fn replaced_row_count(steps: &[&EditStep]) -> Option<u64> {
     let (added, removed) = steps
         .iter()
         .try_fold((0_u64, 0_u64), |(added, removed), step| {
@@ -10343,6 +10400,9 @@ fn moved_row_count(steps: &[&EditStep]) -> Option<u64> {
                 RowChange::Removed { .. } => (added, removed.saturating_add(change.count())),
             })
         })?;
+    if added > 0 && added < removed {
+        return removed.checked_sub(added);
+    }
     (added > 0 && added == removed).then_some(added)
 }
 
@@ -10877,6 +10937,10 @@ mod tests {
 
     /// 前書き 1 行（レコード 0）と 2 行の見出し（レコード 1・2）の表（ADR 0034）。
     fn two_header_rows() -> (Document, Vec<CellRow>) {
+        with_two_headers(5)
+    }
+
+    fn with_two_headers(count: u64) -> (Document, Vec<CellRow>) {
         let rows = table(&[
             &["note"],
             &["id", "n"],
@@ -10890,7 +10954,7 @@ mod tests {
             HeaderRows::new(1, 2),
             rows.clone(),
         ));
-        document.report(JobReport::Finished(IndexSummary::new(5, None)));
+        document.report(JobReport::Finished(IndexSummary::new(count, None)));
         (document, rows)
     }
 
@@ -10901,6 +10965,90 @@ mod tests {
             0,
             None,
         )));
+    }
+
+    #[test]
+    fn filtered_deletion_preserves_hidden_added_rows_and_headers_in_file_order() {
+        let (mut doc, _) = two_header_rows();
+        let extra = doc.rows.insert(4, 1)[0];
+        doc.edits.set(
+            extra,
+            ColumnId::Source(0),
+            CellValue::Text(String::from("kept")),
+        );
+        let before = doc.rows.clone();
+        project_for_sort(
+            &mut doc,
+            ":filter 1 text filled; sort 1 text desc",
+            vec![5, 4, 0],
+        );
+        assert!(doc.change_row_visibility(":hide 5").is_some());
+        let (now, view) = doc.filtered_deletion().unwrap();
+        assert!(doc.delete_filtered_rows(now, &view).is_some());
+        assert_eq!(
+            (doc.file_header(), doc.projected()),
+            (HeaderRows::new(0, 2), false)
+        );
+        let after = doc.rows.clone();
+        assert_eq!(
+            (0..4)
+                .filter_map(|i| doc.rows.row_at(i))
+                .collect::<Vec<_>>(),
+            vec![RowId::Source(1), RowId::Source(2), RowId::Source(3), extra]
+        );
+        doc.apply(Intent::Undo, normal());
+        assert_eq!(doc.rows, before);
+        assert_eq!(doc.notice, Some(Notice::Rows(RowsNotice::Undone(2))));
+        doc.apply(Intent::Redo, normal());
+        assert_eq!(doc.rows, after);
+        assert_eq!(doc.notice, Some(Notice::Rows(RowsNotice::Redone(2))));
+        assert_eq!(
+            doc.edits.get(extra, ColumnId::Source(0)),
+            Some(&CellValue::Text(String::from("kept")))
+        );
+    }
+
+    #[test]
+    fn filtered_deletion_requires_same_view_and_revision() {
+        let (mut doc, _) = two_header_rows();
+        project_for_sort(&mut doc, ":filter 1 text filled", vec![3, 4]);
+        let (now, view) = doc.filtered_deletion().unwrap();
+        assert_eq!(doc.delete_filtered_rows(now.wrapping_add(1), &view), None);
+        project_for_sort(&mut doc, ":filter 1 text filled", vec![0, 3]);
+        assert_eq!(doc.delete_filtered_rows(now, &view), None);
+        assert!(!doc.has_unsaved());
+    }
+
+    #[test]
+    fn filtered_deletion_rejects_invalid_and_unfiltered_views() {
+        let (mut doc, _) = two_header_rows();
+        for positions in [vec![], vec![0, 3, 4], vec![3, 3], vec![1], vec![5]] {
+            project_for_sort(&mut doc, ":filter 1 text filled", positions);
+            assert!(doc.filtered_deletion().is_none());
+        }
+        project_for_sort(&mut doc, ":sort 1 text", vec![4, 3, 0]);
+        assert!(doc.change_row_visibility(":hide 5").is_some());
+        assert!(doc.filtered_deletion().is_none());
+        assert!(!doc.has_unsaved());
+    }
+
+    #[test]
+    fn filtered_deletion_alternating_at_limit() {
+        let (mut doc, _) = with_two_headers(100_002);
+        project_for_sort(
+            &mut doc,
+            ":any 1 text filled",
+            (3..100_002).step_by(2).collect(),
+        );
+        let (now, view) = doc.filtered_deletion().unwrap();
+        assert!(doc.delete_filtered_rows(now, &view).is_some());
+        assert_eq!(doc.rows.len(100_002), 50_002);
+        assert_eq!(doc.rows.row_at(50_001), Some(RowId::Source(100_000)));
+        doc.apply(Intent::Undo, normal());
+        assert!(doc.rows.is_whole());
+        let (mut larger, _) = with_two_headers(100_003);
+        project_for_sort(&mut larger, ":filter 1 text filled", vec![4]);
+        assert!(larger.filtered_deletion().is_none());
     }
 
     #[test]
