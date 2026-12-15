@@ -3613,3 +3613,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - row_query_sort_preserves_source_ties_across_every_split_and_direction。32行、各列5種×2方向、2列で100通り。分割点0〜32で後半を順・前半を逆に渡し、SortSpec.reference_order と結果の全位置、読めない鍵を持つ行数を照合。3300通り一致。並列実行の計測ではない。
 - row_query_sort_exports_all_five_methods_in_both_directions。実ファイルで文字列、長さ、自然順、数、日付の昇降と複数キーの計11出力を事前に定めた行番号順と照合。02 と 2、a2 と a02 と a２、同日異表記は安定。単一キーで読めない数値・空欄・不正日付・欠落は両方向で末尾。原本不変。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- sort_spec comparison natural_order row_query_ と --target x86_64-pc-windows-gnu の実行は各43件成功。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。BIG-07 の外部退避は別項目。
+
+## 382. 行の並びの疎な位置索引（#1176）
+
+- 区間の正規化後に64区間ごとの開始位置を持つ。未確定の区間、累積長が収まらない場合はそれ以降の目印を作らない。split は区間を変更中のため従来どおり先頭から。row_order_sparse_boundaries_survive_split_restore_and_undo で長さ1〜3の205区間と原本の末尾、挿入・削除・復元・取消の各段階で全位置からの1行と最大9行を配列と照合。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_order row_change moving_rows deleting_across save_planning projected_export selected_export visible_export と --target x86_64-pc-windows-gnu で各73件成功。試験データの行番号重複を修正、入れ子・引数名の重なり・固定長区間の指摘を解消。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。計測は benchmarks §90。
