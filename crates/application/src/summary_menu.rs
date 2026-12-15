@@ -234,7 +234,46 @@ fn numeric_details(
             &[&group_digits(numbers.rewritten())],
         ));
     }
+    if stats.quartiles.is_some() {
+        histogram_rows(language, &mut items, stats, (low, high));
+    }
     items
+}
+
+fn histogram_rows(
+    language: Language,
+    items: &mut Vec<String>,
+    stats: &ColumnSummary,
+    (low, high): (
+        nene_ledger_core::decimal::Decimal,
+        nene_ledger_core::decimal::Decimal,
+    ),
+) {
+    use nene_ledger_core::notice_totals_word::NoticeTotalsWord as Totals;
+    let heading = totals_label(language, Totals::Histogram, &[]);
+    if low.total_cmp(high).is_eq() {
+        items.push(heading);
+        items.push(format!("= {}", low.trimmed().to_plain()));
+        return;
+    }
+    let Some([a, b, c]) = crate::quartile_values::boundaries((low, high)) else {
+        items.push(format!(
+            "{heading} · {}",
+            totals_label(language, Totals::Overflow, &[])
+        ));
+        return;
+    };
+    if stats.histogram.is_none() {
+        return;
+    }
+    items.push(heading);
+    for (left, right, end) in [(low, a, ")"), (a, b, ")"), (b, c, ")"), (c, high, "]")] {
+        items.push(format!(
+            "[{}, {}{end}",
+            left.trimmed().to_plain(),
+            right.trimmed().to_plain()
+        ));
+    }
 }
 
 #[cfg(test)]
