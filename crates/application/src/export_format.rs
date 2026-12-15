@@ -21,10 +21,11 @@ use crate::export_shape::ExportShape;
 use crate::status_line::encoding_name;
 
 /// 選べる文字コード（段で替わる順）。
-const ENCODINGS: [TextEncoding; 5] = [
+const ENCODINGS: [TextEncoding; 6] = [
     TextEncoding::Utf8,
     TextEncoding::Utf8WithBom,
     TextEncoding::ShiftJis,
+    TextEncoding::JisShift,
     TextEncoding::EucJp,
     TextEncoding::Utf16LeWithBom,
 ];
@@ -336,7 +337,8 @@ mod tests {
             seen.push(turned.encoding());
         }
         assert_eq!(seen.last(), Some(&TextEncoding::Utf8));
-        assert_eq!(seen.len(), 5);
+        assert_eq!(seen.len(), 6);
+        assert!(seen.contains(&TextEncoding::JisShift));
         assert_eq!(
             start.turned(ExportAspect::Encoding, false).encoding(),
             TextEncoding::Utf16LeWithBom

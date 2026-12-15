@@ -43,6 +43,7 @@ impl ReadingAspect {
                 TextEncoding::Utf8,
                 TextEncoding::Utf8WithBom,
                 TextEncoding::ShiftJis,
+                TextEncoding::JisShift,
                 TextEncoding::EucJp,
                 TextEncoding::Windows1252,
                 TextEncoding::Utf16LeWithBom,

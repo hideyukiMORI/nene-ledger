@@ -4084,3 +4084,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 既存の警告6組と9点の差を共有し、CP932 の既定を維持。設定の v1 と v2 の判別、拡張文字を構造検査で検出。列挙型の分岐漏れと clippy の同じ分岐・真偽値の数を修正。最初の両 OS 各26件の後で構文バイトを見直し、区切りと引用の文字・エスケープを文字単位から解決するよう修正。
 - cargo test --locked --lib --bin nene-ledger（core/application/scan/store/app、jis_shift exporting::tests cell_writing row_export reading_file shift_jis_roundtrip decoding_into text_encoding wording）Linux と Windows 各45件、clippy、make conformance 805件成功。拡張と2バイト目を含む5入力の全分割位置。区切り 5C・7E、引用符 5C、QuotedBackslash、Backslash の5例で 表・円・逆斜線・上線・引用符入りのセルを出力して再読一致、原本不変。
 - Linux release で全1112064スカラーを store::encoding の encoded / first_unrepresentable に通して可否一致。成功時の scan 復号・バイト長一致、制御を除く7037組が §465 の正解と cmp 一致。読み方の一覧からの選択は別途。
+
+## 467. #1346 JIS を選ぶ（JP-01、FR-002、QLT-008・013、ADR 0049）
+
+- CP932 の次に JIS を追加。読み直し10件・書き出し6件。旧9件の試験を10件と新候補の存在確認に変更。cargo test --locked --lib --bin nene-ledger（app/application/core、reading_choice reading_memory export_format export_stage choosing_a_reading jis_shift）Linux・Windows 各22件、clippy と make conformance 806件成功。出力は §466 の5方式で確認。
+- Xvfb、encoding だけでは保存前の検査が開いたので Reopen with a different encoding から jis0208 を指定。従来の CP932 → 試読 → Enter → 再起動、5文字8バイト（95 5C 81 60 81 5F 5C 7E）。F2 で末尾に x を追加、保存結果を od で照合。追加の78以外は原本通り。readings.v1.txt 内の版は2、jis-0201-0208 を記録。
+- Windows 実機の別ディレクトリで上の保存後の表を F1 → charset → Enter → jis0208 → Enter。再起動後に JIS のまま6文字9バイト、原本 cmp 一致。日本語フォントでは逆斜線と円が似て見えるので README にバイト差も記載。自動認識で作成意図は推定しない。
