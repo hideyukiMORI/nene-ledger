@@ -184,7 +184,8 @@ impl ColumnMenu {
         match (self.numbers, index) {
             (_, 0) => self.summary_visible = Some(!visible),
             (true, 1) | (false, 4) => self.numbers = !self.numbers,
-            (false, 1) => return values.repeated_command(self.column),
+            (false, 1) => return values.frequency_command(self.column, |n| n > 1),
+            (false, 5) => return values.frequency_command(self.column, |n| n == 1),
             (false, 2) if values.summary.as_ref()?.blank > 0 => {
                 return Some(alloc::format!(":filter {} text in +", self.column));
             }

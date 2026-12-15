@@ -496,6 +496,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Summary => "列の要約",
         ColumnMenuWord::Visible => "表示行",
         ColumnMenuWord::All => "全行",
+        ColumnMenuWord::Singletons => "1回だけ現れる値",
         ColumnMenuWord::DuplicateRows => "重複行",
         ColumnMenuWord::Missing => "欠落",
         ColumnMenuWord::Distinct => "種類",

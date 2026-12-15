@@ -493,6 +493,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Summary => "열 요약",
         ColumnMenuWord::Visible => "표시된 행",
         ColumnMenuWord::All => "모든 행",
+        ColumnMenuWord::Singletons => "한 번만 나온 값",
         ColumnMenuWord::DuplicateRows => "중복 행",
         ColumnMenuWord::BlankRows => "빈 값",
         ColumnMenuWord::Missing => "누락",

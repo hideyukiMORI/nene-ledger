@@ -109,12 +109,17 @@ impl ColumnValues {
         self.exact_command(column)
     }
 
-    pub(crate) fn repeated_command(&mut self, column: usize) -> Option<String> {
+    pub(crate) fn frequency_command(
+        &mut self,
+        column: usize,
+        matches: impl Fn(u64) -> bool,
+    ) -> Option<String> {
+        self.summary.as_ref()?.frequencies?;
         self.checked = self
             .counts
             .values()
             .iter()
-            .filter(|(text, count)| !text.is_empty() && **count > 1)
+            .filter(|(text, count)| !text.is_empty() && matches(**count))
             .map(|(text, _)| text.clone())
             .collect();
         (!self.checked.is_empty()).then(|| self.exact_command(column))

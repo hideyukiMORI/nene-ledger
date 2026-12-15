@@ -464,6 +464,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Summary => "列摘要",
         ColumnMenuWord::Visible => "可见行",
         ColumnMenuWord::All => "所有行",
+        ColumnMenuWord::Singletons => "仅出现一次的值",
         ColumnMenuWord::DuplicateRows => "重复行",
         ColumnMenuWord::Missing => "缺失",
         ColumnMenuWord::Distinct => "不同值",

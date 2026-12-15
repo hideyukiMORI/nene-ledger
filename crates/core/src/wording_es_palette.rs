@@ -556,6 +556,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Summary => "Resumen de columna",
         ColumnMenuWord::Visible => "Filas visibles",
         ColumnMenuWord::All => "Todas las filas",
+        ColumnMenuWord::Singletons => "Valores que aparecen una vez",
         ColumnMenuWord::DuplicateRows => "Filas duplicadas",
         ColumnMenuWord::BlankRows => "Vacías",
         ColumnMenuWord::Missing => "Ausentes",
