@@ -49,6 +49,7 @@ use nene_ledger_application::ticker::Ticker;
 use nene_ledger_application::totals_request::TotalsRequest;
 use nene_ledger_application::window_view::WindowView;
 use nene_ledger_application::zoom_level::ZoomLevel;
+use nene_ledger_application::{export_scope::ExportScope, export_view::ExportView};
 use nene_ledger_core::char_advances::CharAdvances;
 use nene_ledger_core::column_split::Splitter;
 use nene_ledger_core::failure_check_word::FailureCheckWord;
@@ -161,6 +162,7 @@ pub(crate) struct Viewer {
     inspection: Option<EncodingInspection>,
     inspection_number: u64,
     inspection_target: Option<EncodingTarget>,
+    inspection_selection: Option<(u64, ExportView)>,
     /// 直前の意図をパレットが受けたか（パレットの項目を押して閉じた直後の 2 度目の押しを、表のダブルクリックにしない）。
     palette_took_last: bool,
     /// OS の文字の倍率（百分率・起動時に読む・設定の段に掛ける・A11Y-03・GitHub Issue #263）。
@@ -209,6 +211,7 @@ impl Viewer {
             inspection: None,
             inspection_number: 0,
             inspection_target: None,
+            inspection_selection: None,
             palette_took_last: false,
             text_scale: 100,
         }
@@ -360,6 +363,7 @@ impl Viewer {
     /// 一回の保存要求を実行し、確認が必要なら保存先の印ごと保持する。
     fn start_save_request(&mut self, request: SaveRequest) {
         self.inspection = None;
+        self.inspection_selection = None;
         self.inspection_target = Some(EncodingTarget::new(
             WriteKind::Save,
             self.reader.format().encoding(),
@@ -476,7 +480,8 @@ impl Viewer {
     fn open_export(&mut self) {
         let summary = self.document.format_summary();
         let format = ExportFormat::starting(summary.format(), summary.line_endings().dominant())
-            .with_counts(self.document.export_counts());
+            .with_counts(self.document.export_counts())
+            .with_selection(self.document.export_selection().as_ref());
         if let Some(open) = self.palette.as_mut() {
             open.state_mut().enter_export(format);
         }
@@ -529,19 +534,20 @@ impl Viewer {
         view: WindowView,
     ) {
         self.inspection = None;
-        let projection = if format.visible_only() {
-            let Some(projection) = self.document.export_view() else {
-                self.export_failed(&SavingFailure::Save(SaveFailure::Cancelled), format, view);
-                return;
-            };
-            Some(projection)
-        } else {
-            None
+        let projection = match format.scope() {
+            ExportScope::All => None,
+            ExportScope::Visible => self.document.export_view(),
+            ExportScope::Selection => self.document.export_selection(),
         };
-        self.inspection_target = Some(
-            EncodingTarget::new(WriteKind::Export, format.encoding())
-                .for_visible_rows(format.visible_only()),
-        );
+        if format.scope() != ExportScope::All && projection.is_none() {
+            self.export_failed(&SavingFailure::Save(SaveFailure::Cancelled), format, view);
+            return;
+        }
+        self.inspection_target = Some(EncodingTarget::for_export(format));
+        self.inspection_selection = projection
+            .as_ref()
+            .filter(|_| format.scope() == ExportScope::Selection)
+            .map(|range| (self.document.content_revision(), range.clone()));
         let started = start_exporting(
             self.document
                 .changes()
@@ -599,10 +605,19 @@ impl Viewer {
         state.set_language(self.preferences.language());
         state.enter_encoding(EncodingListing::new(target, (number, 0)));
         self.palette = Some(self.opened(state, self.preferences.theme().palette()));
-        let projection = target
-            .visible_only()
-            .then(|| self.document.export_view())
-            .flatten();
+        let projection = match target.scope() {
+            ExportScope::All => None,
+            ExportScope::Visible => self.document.export_view(),
+            ExportScope::Selection => self
+                .inspection_selection
+                .as_ref()
+                .filter(|(revision, _)| *revision == self.document.content_revision())
+                .map(|(_, view)| view.clone()),
+        };
+        if target.scope() != ExportScope::All && projection.is_none() {
+            self.inspection_changed();
+            return;
+        }
         let inspection = EncodingInspection::new(
             (number, self.document.content_revision()),
             &self.reader,
@@ -651,11 +666,7 @@ impl Viewer {
         let current = inspection.is_current(key, &self.reader);
         let source = inspection.check_source();
         if !current {
-            self.encoding_failed(EncodingCheckFailure::Read(failure_text::check(
-                self.preferences.language(),
-                FailureCheckWord::TableChanged,
-                &[],
-            )));
+            self.inspection_changed();
             return false;
         }
         if let Err(failure) = source {
@@ -663,6 +674,14 @@ impl Viewer {
             return false;
         }
         true
+    }
+
+    fn inspection_changed(&mut self) {
+        self.encoding_failed(EncodingCheckFailure::Read(failure_text::check(
+            self.preferences.language(),
+            FailureCheckWord::TableChanged,
+            &[],
+        )));
     }
 
     fn encoding_failed(&mut self, failure: EncodingCheckFailure) {
@@ -2299,6 +2318,7 @@ impl Viewer {
     fn reload(&mut self, view: WindowView) -> Option<ClipboardText> {
         self.inspection = None;
         self.inspection_target = None;
+        self.inspection_selection = None;
         self.palette = None;
         if self.reader.path().is_none() {
             self.document
@@ -2331,6 +2351,7 @@ impl Viewer {
         (self.finding, self.replacing) = (None, None);
         self.inspection = None;
         self.inspection_target = None;
+        self.inspection_selection = None;
         self.document = fresh;
         if self.reader.opened() != previous_stamp {
             self.reading_memory.forget_qualification();
@@ -5639,6 +5660,130 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
         drop(viewer);
         std::fs::remove_file(path).unwrap();
+    }
+
+    fn selection_format(viewer: &mut Viewer) -> ExportFormat {
+        use nene_ledger_application::cursor_step::CursorStep;
+        use nene_ledger_application::export_aspect::ExportAspect;
+        viewer.palette =
+            Some(viewer.opened(CommandPalette::open(), viewer.preferences.theme().palette()));
+        viewer.open_export();
+        let state = viewer.palette.as_mut().unwrap().state_mut();
+        state.handle(
+            Intent::Move {
+                step: CursorStep::Left,
+                mode: SelectionMode::Collapse,
+            },
+            0,
+        );
+        let PaletteOutcome::Export(format) = state.click(5, 0) else {
+            panic!("selection choice")
+        };
+        viewer.close_palette();
+        assert_eq!(format.scope(), ExportScope::Selection);
+        assert_eq!(
+            format.turned(ExportAspect::Rows, true).scope(),
+            ExportScope::All
+        );
+        format
+    }
+
+    #[test]
+    fn selected_export_writes_a_rectangle_or_whole_column_in_display_order() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = b"id,code,note\n1,001,a\n2,002,b\n3,003,c\n";
+        let path = fixture("selected-export", bytes);
+        let target = path.with_extension("range");
+        let column = path.with_extension("column");
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":sort 1 num desc");
+        summary_move(&mut viewer, CursorStep::Right);
+        for step in [CursorStep::Right, CursorStep::Down] {
+            viewer.intent(
+                Intent::Move {
+                    step,
+                    mode: SelectionMode::Extend,
+                },
+                window(),
+            );
+        }
+        let format = selection_format(&mut viewer);
+        assert!(
+            format
+                .describe_in(viewer.preferences.language())
+                .contains("2 × 2")
+        );
+        viewer.start_exporting(&target, format, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(std::fs::read(&target).unwrap(), b"003,c\n002,b\n");
+        summary_move(&mut viewer, CursorStep::RowStart);
+        viewer.intent(Intent::SelectColumns, window());
+        let whole = selection_format(&mut viewer);
+        assert!(
+            whole
+                .describe_in(viewer.preferences.language())
+                .contains("4 × 1")
+        );
+        viewer.start_exporting(&column, whole, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(std::fs::read(&column).unwrap(), b"id\n3\n2\n1\n");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        for file in [path, target, column] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn selected_export_inspection_keeps_the_original_range_after_cursor_moves() {
+        use nene_ledger_application::encoding_list_state::EncodingListState;
+        use nene_ledger_application::{cursor_step::CursorStep, export_aspect::ExportAspect};
+        let bytes = "id,code\n1,😀\n2,😀\n3,😀\n".as_bytes();
+        let path = fixture("selected-inspect", bytes);
+        let target = path.with_extension("selected");
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        let sjis = |format: ExportFormat| {
+            format
+                .turned(ExportAspect::Encoding, true)
+                .turned(ExportAspect::Encoding, true)
+        };
+        summary_move(&mut viewer, CursorStep::Right);
+        viewer.intent(
+            Intent::Move {
+                step: CursorStep::Down,
+                mode: SelectionMode::Extend,
+            },
+            window(),
+        );
+        let format = sjis(selection_format(&mut viewer));
+        viewer.start_exporting(&target, format, window());
+        finish_memory_save(&mut viewer);
+        assert!(!target.exists());
+        summary_move(&mut viewer, CursorStep::Left);
+        viewer.inspect_encoding();
+        finish_encoding_inspection(&mut viewer);
+        let listing = viewer.palette.as_ref().unwrap().state().encoding().unwrap();
+        let EncodingListState::Ready(page) = listing.state() else {
+            panic!("inspection")
+        };
+        assert_eq!(page.total(), 2);
+        assert_eq!(page.findings().first(), Some((1, 1)));
+        viewer.intent(Intent::Cancel, window());
+        summary_move(&mut viewer, CursorStep::RowStart);
+        viewer.intent(Intent::SelectColumns, window());
+        let safe = sjis(selection_format(&mut viewer));
+        viewer.start_exporting(&target, safe, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(std::fs::read(&target).unwrap(), b"id\n1\n2\n3\n");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        for file in [path, target] {
+            std::fs::remove_file(file).unwrap();
+        }
     }
 
     fn visible_export_format(viewer: &Viewer) -> ExportFormat {

@@ -33,11 +33,15 @@ pub enum PaletteExportWord {
     AllRows,
     /// 表示行・表示順。
     VisibleRows,
+    /// 本文の選択範囲。
+    Selection,
+    /// 見出しを含めた選択列。
+    SelectedColumns,
 }
 
 impl PaletteExportWord {
     /// 全部の語。
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Tab,
         Self::Semicolon,
         Self::Pipe,
@@ -53,5 +57,7 @@ impl PaletteExportWord {
         Self::Rows,
         Self::AllRows,
         Self::VisibleRows,
+        Self::Selection,
+        Self::SelectedColumns,
     ];
 }

@@ -301,6 +301,8 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Quotes => "따옴표",
         PaletteExportWord::Rows => "행",
         PaletteExportWord::AllRows => "전체 · 저장 순서",
+        PaletteExportWord::Selection => "선택 영역",
+        PaletteExportWord::SelectedColumns => "머리글 포함 선택 열",
         PaletteExportWord::VisibleRows => "표시된 행 · 표시 순서",
         PaletteExportWord::Write => "이 형식으로 내보내기…",
     }

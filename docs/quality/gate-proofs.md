@@ -3601,3 +3601,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - export_view と export_planning に表示順の列を渡し、元の表の列番号で問題を報告。矩形の欠けた欄は空にして幅を保つ。列全体は固定見出しを先頭に置き、本文選択は前書きから見出しをまたいでも本文だけ。複数範囲・本文0件・索引未完成は選択対象なし。操作の入口は別。
 - cargo test --locked -p nene-ledger-application -p nene-ledger -- export_planning export_view visible_export encoding_inspection と --target x86_64-pc-windows-gnu で各37件成功。2行見出し、並べ替え後の2行、第3→第1列、列の欠落、絵文字のある編集と選択外の絵文字、追加行、通常出力を照合。引用符の試験のエスケープと引数数を修正。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
+
+## 380. 選択範囲の書き出し操作（#1172、SAVE-06・04）
+
+- /design は権限管理だけ。Claude の通常相談で出た案を参考に全行・表示行・選択を左右で替え、選択時に出力行数 × 列数と見出しの有無を表示。該当しない選択肢は省く。初期値は全行。選択の検査では失敗時にカーソルが移っても出力時の範囲を保持し、内容の版が異なる場合は中止。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- export encoding_inspection wording と --target x86_64-pc-windows-gnu 実行は各81件成功。試験の型の import 漏れを修正。selected_export_writes_a_rectangle_or_whole_column_in_display_order は降順2×2と列全体4×1を読み戻した。selected_export_inspection_keeps_the_original_range_after_cursor_moves は絵文字3件のうち選択2件で出力なし、カーソル移動後も検査2件。別列だけなら Shift_JIS で書き出せた。
+- cargo build --locked -p nene-ledger、Xvfb 1024×640、B2:C3 を選び F1 → export → Enter → 左で 2 × 2、End → Enter で別名指定。001,a と 002,b の LF 付き2行を cmp、原本も確認。cargo clippy --locked（core・application・app、--all-targets --no-deps）、make conformance 777ファイル、rustfmt --check、git diff --check 成功。

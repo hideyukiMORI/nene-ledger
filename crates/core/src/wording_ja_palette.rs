@@ -297,6 +297,8 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Quotes => "引用符",
         PaletteExportWord::Rows => "対象",
         PaletteExportWord::AllRows => "全行・保存順",
+        PaletteExportWord::Selection => "選択範囲",
+        PaletteExportWord::SelectedColumns => "選択列・見出し含む",
         PaletteExportWord::VisibleRows => "表示行・表示順",
         PaletteExportWord::Write => "この形式で書き出す…",
     }

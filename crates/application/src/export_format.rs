@@ -16,6 +16,7 @@ use nene_ledger_core::word::Word;
 use nene_ledger_core::wording;
 
 use crate::export_aspect::ExportAspect;
+use crate::export_scope::ExportScope;
 use crate::export_shape::ExportShape;
 use crate::status_line::encoding_name;
 
@@ -49,7 +50,8 @@ pub struct ExportFormat {
     policy: QuotePolicy,
     /// 表示条件があるときの全件数と表示件数（見出しを除く）。
     counts: Option<(u64, u64)>,
-    visible: bool,
+    scope: ExportScope,
+    selection: Option<(u64, usize, bool)>,
 }
 
 impl ExportFormat {
@@ -74,7 +76,8 @@ impl ExportFormat {
             },
             policy: QuotePolicy::AsNeeded,
             counts: None,
-            visible: false,
+            scope: ExportScope::All,
+            selection: None,
         }
     }
 
@@ -82,19 +85,55 @@ impl ExportFormat {
     #[must_use]
     pub fn with_counts(mut self, counts: Option<(u64, u64)>) -> Self {
         self.counts = counts;
-        self.visible = false;
+        self.scope = ExportScope::All;
         self
+    }
+
+    /// 単一の選択範囲を候補にする。件数は実際に出る行数で、列全体なら見出しも数える。
+    #[must_use]
+    pub fn with_selection(mut self, view: Option<&crate::export_view::ExportView>) -> Self {
+        self.selection =
+            view.and_then(|v| Some((v.lines(), v.selected_width()?, v.lines() > v.records())));
+        self.scope = ExportScope::All;
+        self
+    }
+
+    /// 選んだ範囲の種類。
+    #[must_use]
+    pub const fn scope(self) -> ExportScope {
+        self.scope
+    }
+
+    fn next_scope(self, forward: bool) -> ExportScope {
+        use ExportScope::{All, Selection, Visible};
+        let choices: &[ExportScope] = match (self.counts.is_some(), self.selection.is_some()) {
+            (false, false) => &[All],
+            (true, false) => &[All, Visible],
+            (false, true) => &[All, Selection],
+            (true, true) => &[All, Visible, Selection],
+        };
+        neighbour(choices, self.scope, forward)
     }
 
     /// 全件の代わりに表示順だけを書き出すか。
     #[must_use]
     pub const fn visible_only(self) -> bool {
-        self.visible
+        matches!(self.scope, ExportScope::Visible)
     }
 
     pub(crate) fn rows_label(self, language: Language) -> Option<String> {
-        let (all, shown) = self.counts?;
-        let count = crate::status_line::group_digits(if self.visible { shown } else { all });
+        let name = self.value_name(language, ExportAspect::Rows);
+        if self.scope == ExportScope::Selection {
+            let (rows, width, _) = self.selection?;
+            return Some(alloc::format!(
+                "{} × {width}  ·  {name}",
+                crate::status_line::group_digits(rows)
+            ));
+        }
+        let Some((all, shown)) = self.counts else {
+            return self.selection.map(|_| String::from(name));
+        };
+        let count = crate::status_line::group_digits(if self.visible_only() { shown } else { all });
         Some(alloc::format!(
             "{count} / {}  ·  {}",
             crate::status_line::group_digits(all),
@@ -103,7 +142,7 @@ impl ExportFormat {
     }
 
     pub(crate) const fn offers_rows(self) -> bool {
-        self.counts.is_some()
+        self.counts.is_some() || self.selection.is_some()
     }
 
     /// 面 `aspect` の値を、選べる集合の次（`forward` でなければ前）に替えた形式。端からは反対の端へ回る。
@@ -111,7 +150,7 @@ impl ExportFormat {
     pub fn turned(self, aspect: ExportAspect, forward: bool) -> Self {
         match aspect {
             ExportAspect::Rows => Self {
-                visible: self.offers_rows() && !self.visible,
+                scope: self.next_scope(forward),
                 ..self
             },
             ExportAspect::Encoding => Self {
@@ -175,13 +214,14 @@ impl ExportFormat {
                     LineEnding::CrLf | LineEnding::Cr | LineEnding::EndOfInput => "CRLF",
                 };
             }
-            ExportAspect::Rows => {
-                if self.visible {
-                    PaletteExportWord::VisibleRows
-                } else {
-                    PaletteExportWord::AllRows
+            ExportAspect::Rows => match self.scope {
+                ExportScope::All => PaletteExportWord::AllRows,
+                ExportScope::Visible => PaletteExportWord::VisibleRows,
+                ExportScope::Selection if self.selection.is_some_and(|(_, _, fixed)| fixed) => {
+                    PaletteExportWord::SelectedColumns
                 }
-            }
+                ExportScope::Selection => PaletteExportWord::Selection,
+            },
             ExportAspect::Quotes => match self.policy {
                 QuotePolicy::AsNeeded => PaletteExportWord::AsNeeded,
                 QuotePolicy::All => PaletteExportWord::AllCells,

@@ -281,6 +281,8 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Quotes => "引號",
         PaletteExportWord::Rows => "列",
         PaletteExportWord::AllRows => "全部 · 儲存順序",
+        PaletteExportWord::Selection => "選取範圍",
+        PaletteExportWord::SelectedColumns => "所選欄含標頭",
         PaletteExportWord::VisibleRows => "可見列 · 顯示順序",
         PaletteExportWord::Write => "以此格式匯出…",
     }

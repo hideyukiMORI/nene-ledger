@@ -1,5 +1,6 @@
 //! 文字コードの問題一覧が調べる範囲と文字コード。保存先や続行許可は持たない。
 
+use crate::export_scope::ExportScope;
 use crate::write_kind::WriteKind;
 use nene_ledger_core::text_encoding::TextEncoding;
 
@@ -8,7 +9,7 @@ use nene_ledger_core::text_encoding::TextEncoding;
 pub struct EncodingTarget {
     kind: WriteKind,
     encoding: TextEncoding,
-    visible: bool,
+    scope: ExportScope,
 }
 
 impl EncodingTarget {
@@ -18,21 +19,24 @@ impl EncodingTarget {
         Self {
             kind,
             encoding,
-            visible: false,
+            scope: ExportScope::All,
         }
     }
 
-    /// 表示順で書き出した列の検査には同じ表示範囲を使う。
+    /// 書き出しと同じ対象を調べる。
     #[must_use]
-    pub fn for_visible_rows(mut self, visible: bool) -> Self {
-        self.visible = visible && self.kind == WriteKind::Export;
-        self
+    pub fn for_export(format: crate::export_format::ExportFormat) -> Self {
+        Self {
+            kind: WriteKind::Export,
+            encoding: format.encoding(),
+            scope: format.scope(),
+        }
     }
 
-    /// 表示対象の行だけを検査するか。
+    /// 検査する範囲。
     #[must_use]
-    pub const fn visible_only(self) -> bool {
-        self.visible
+    pub const fn scope(self) -> ExportScope {
+        self.scope
     }
 
     /// 元の操作。これ自体は実行の許可を与えない。

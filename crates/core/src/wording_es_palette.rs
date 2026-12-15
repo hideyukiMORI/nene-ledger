@@ -337,6 +337,8 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Quotes => "Comillas",
         PaletteExportWord::Rows => "Filas",
         PaletteExportWord::AllRows => "Todas · orden de archivo",
+        PaletteExportWord::Selection => "Selección",
+        PaletteExportWord::SelectedColumns => "Columnas con encabezado",
         PaletteExportWord::VisibleRows => "Visibles · orden de vista",
         PaletteExportWord::Write => "Exportar en este formato…",
     }

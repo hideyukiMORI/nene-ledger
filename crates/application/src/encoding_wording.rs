@@ -50,7 +50,16 @@ pub(crate) fn target_name(language: Language, listing: &EncodingListing) -> Stri
         language,
         match listing.target().kind() {
             WriteKind::Save => word(PaletteEncodingWord::ScopeSave),
-            WriteKind::Export if listing.target().visible_only() => {
+            WriteKind::Export
+                if listing.target().scope() == crate::export_scope::ExportScope::Selection =>
+            {
+                Word::Palette(PaletteWord::Export(
+                    nene_ledger_core::palette_export_word::PaletteExportWord::Selection,
+                ))
+            }
+            WriteKind::Export
+                if listing.target().scope() == crate::export_scope::ExportScope::Visible =>
+            {
                 Word::Palette(PaletteWord::Export(
                     nene_ledger_core::palette_export_word::PaletteExportWord::VisibleRows,
                 ))
