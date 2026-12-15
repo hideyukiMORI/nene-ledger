@@ -4031,3 +4031,10 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - Claude /design は同意管理のみ。直接相談した案から、種類に概算の明記、重複・頻度には上限による制限の表示を採用。保持上限は3条件なので一律の数を出さない。6言語、README 更新。
 - cargo test --locked --lib --bin nene-ledger（app/application/core、column_summary column_menu wording）Linux と Windows 各36件成功。column_summary_estimate_is_labelled_and_cannot_filter で4097バイトの値と重複・空欄、概算2と抽出不可。スペイン語の文言を短縮し clippy と make conformance 803件成功。
 - Xvfb 1024×640、seq 1 100000。最初は列幅の違いでセルへ移動したため列の矢印位置を修正。Estimated distinct values 100,000（単体100316を非空件数で制限）、重複と頻度の警告。概算行で Enter を押しても要約のまま。分位点の概算は別途。
+
+## 458. #1328 四分位点の概算器（STAT-08、FR-012、ADR 0007、RS-003）
+
+- [Dunning のスケール不変条件](https://arxiv.org/abs/1903.09919) を参考に線形スケール、1群は max(1, floor(N/1024)) 件以下。8192群で整列・併合。合計や重み付きの積の桁あふれ、平均の丸めで区間外なら中止。十進のまま各半分の中央順位を含む重心を選択。小数6桁に平均を丸める。Clippy の入れ子と CNF-001 の Default を修正。
+- Linux release の単体、i=0〜1999999、i×step mod 2000000、step=1 / 1999999 / 999983 / 29831 / 65537。Q1・中央値・Q3 の正解 499999.5 / 999999.5 / 1499999.5 に対し最大差845.339未満（全体の0.0423%未満）。試験上の値で保証なし。
+- 同じ各値を100万で整数除算して10000倍。初版は中央値224.49〜9912.69と大きく外れた。併合時に重心の値が1024種類以下なら同値群を分けて扱い、中央2順位の中点を使うよう修正。5通りすべて 0 / 5000 / 10000、連番の結果不変。複雑な分布では依然誤差あり。
+- cargo test --locked --lib -p nene-ledger-core -- quantile_digest Linux・Windows 各3件成功、clippy と make conformance 804件成功。選択範囲の計算には使わない。
