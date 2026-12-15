@@ -3545,3 +3545,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 数値の割合は空欄・欠落を除いた母数で上位頻度と同じ丸め。母数なしと0%・100%を区別。列の要約で読み取れた行・読めない行を選ぶと既存の列条件を差し替える。num と date の readable / unreadable はどちらも空欄・欠落に当たらない。判定は比較の鍵を共有。2024年と2023年の2月29日、全角数字、先頭ゼロ、誤った条件を試験。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_summary row_query filter_condition column_menu と --target x86_64-pc-windows-gnu の Windows 実行で各50件成功。試験の入れ子を減らして column_summary_numbers_pick を再確認。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、rustfmt --check と git diff --check 成功。
 - cargo build --locked -p nene-ledger、Xvfb 1024×640。9件、空欄1、欠落0で 7 / 8 87.5% と表示、Non-numeric 1 を選択すると bad の1行。元ファイル不変は上記のアプリ試験で照合。
+
+## 370. 表示行の読み取り率と並べ替え（#1152、KEEP-08、ADR 0040）
+
+- 列の見出しで「読み取り率を見て並べ替え」を選んだときだけ、対象を表示行に限って背景で判定。空欄と欠落を除いた母数を明記し、初期選択は文字順。比較方法を自動で変えない。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_summary row_query column_menu column_check_menu wording は Linux と --target x86_64-pc-windows-gnu の Windows で各56件。7件から別列の条件と手動非表示で5件、母数3、数33.3%・日付66.7%、確定前後の位置と原文不変を確認。追加で Linux の column_menu_sort_rates は10001種類で値一覧を保持せず、昇降6通りの文と条件を照合。use の順序・試験の複雑度を直して再実行。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、語と ALL の照合、rustfmt --check、git diff --check 成功。
+- cargo build --locked -p nene-ledger、Xvfb 1024×640。5件のうち空欄1、数25%、日付50%。日付昇順で 20230101、2024-02-29、bad、空欄、2023-02-29。後ろの3件は保存順。

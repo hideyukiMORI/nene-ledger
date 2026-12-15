@@ -7,11 +7,21 @@ use nene_ledger_core::language::Language;
 use crate::column_menu::message;
 use nene_ledger_core::column_menu_word::ColumnMenuWord as MenuWord;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Text,
+    Numbers,
+    Sort,
+}
+
 pub(crate) fn label(language: Language) -> &'static str {
     message(language, MenuWord::Summary)
 }
 
 pub(crate) fn rows(language: Language, stats: &ColumnSummary, visible: bool) -> Vec<String> {
+    if let Some((numbers, dates)) = stats.readable {
+        return sort_rows(language, stats, numbers, dates);
+    }
     let shown = message(language, MenuWord::Visible);
     let all = message(language, MenuWord::All);
     let duplicates = message(language, MenuWord::DuplicateRows);
@@ -78,6 +88,38 @@ pub(crate) fn append_top(
         let text = visible_text(value);
         items.push(format!("{}  {share}   ›  {text}", group_digits(*count)));
     }
+}
+
+fn sort_rows(language: Language, stats: &ColumnSummary, numbers: u64, dates: u64) -> Vec<String> {
+    let total = stats
+        .rows
+        .saturating_sub(stats.blank)
+        .saturating_sub(stats.missing);
+    let word = |key| message(language, key);
+    let mut items = Vec::new();
+    for (key, count) in [
+        (MenuWord::Text, total),
+        (MenuWord::Number, numbers),
+        (MenuWord::Date, dates),
+    ] {
+        let name = word(key);
+        let share = percentage(count, total);
+        for arrow in ["↑", "↓"] {
+            items.push(format!("{arrow}   {name}    {share}"));
+        }
+    }
+    items.push(format!(
+        "{}  {}",
+        word(MenuWord::Visible),
+        group_digits(stats.rows)
+    ));
+    items.push(format!(
+        "{}  {}",
+        word(MenuWord::Nonempty),
+        group_digits(total)
+    ));
+    items.push(String::from(word(MenuWord::UnreadableLast)));
+    items
 }
 
 fn percentage(count: u64, total: u64) -> String {

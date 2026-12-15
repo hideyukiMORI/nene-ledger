@@ -479,7 +479,7 @@ impl CommandPalette {
             loading: false,
             values: None,
             summary_visible: None,
-            numbers: false,
+            mode: crate::summary_menu::Mode::Text,
             checking: false,
         }));
         menu.reset_query();
@@ -558,13 +558,13 @@ impl CommandPalette {
     #[must_use]
     pub fn column_scan(&self) -> Option<crate::row_query::RowQuery> {
         use crate::row_query::RowQuery;
+        use crate::summary_menu::Mode;
         let column = self.loading_column()?;
-        Some(if self.menu_column.as_ref()?.numbers {
-            RowQuery::numbers(column)
-        } else if self.summary_visible().is_some() {
-            RowQuery::summary(column)
-        } else {
-            RowQuery::distinct(column)
+        Some(match self.menu_column.as_ref()?.mode {
+            Mode::Sort => RowQuery::readings(column),
+            Mode::Numbers => RowQuery::numbers(column),
+            Mode::Text if self.summary_visible().is_some() => RowQuery::summary(column),
+            Mode::Text => RowQuery::distinct(column),
         })
     }
 
