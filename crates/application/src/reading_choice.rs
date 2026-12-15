@@ -236,7 +236,12 @@ mod tests {
             assert!(aspect.options().contains(&current), "{aspect:?}");
             assert!(!current.name(Language::Japanese).is_empty());
         }
-        assert_eq!(ReadingAspect::Encoding.options().len(), 9);
+        assert_eq!(ReadingAspect::Encoding.options().len(), 10);
+        assert!(
+            ReadingAspect::Encoding
+                .options()
+                .contains(&ReadingChoice::Encoding(TextEncoding::JisShift))
+        );
         // 「見出しなし」と、1〜10 行目 × 1〜3 行（ADR 0034 の決定 4）。
         assert_eq!(ReadingAspect::Header.options().len(), 31);
     }
