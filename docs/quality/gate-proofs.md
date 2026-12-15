@@ -3652,3 +3652,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - F1 で `:delete-filtered` を決定し、表示された件数を入力して再決定。件数込みの貼り付けでは確認画面まで。誤入力は再確認。Esc は取消。§387 の照合後に削除し、Ctrl+S まで原本を維持。README に抽出後の編集と制約を明記。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- delete_filtered apply_sort row_query_edits wording` 各17件成功。初回 Clippy の関数行数と一字の検索を修正し、行操作へ分離後に再検証。Windows の起動コマンド展開前に試行した分は起動せず、展開後に実行。3パッケージの clippy、rustfmt、git diff --check、Linux ビルド成功。
 - X11 仮想画面で合成 CSV 4行に `:filter 2 num = 2`。案内に2行と Esc を確認し取消、再度開いて2を入力。002・004 → Undo で全4行 → Redo。保存前は元の全バイト、Ctrl+S 後は見出しと002・004の期待バイトに cmp で一致。
+
+## 389. 編集行の逆引き（#1190、BIG-13・SORT-04・FILT-03）
+
+- RowOrder が64区間超または64件超の追加行区間を持つときだけ番号からの逆引きを用意。連続番号の先頭を二分探索し、途中なら行の同一性を順引きで確認。正規化のたびに再構築。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_order apply_sorted_rows filtered_deletion delete_filtered row_change moving_rows deleting_across save_planning projected_export selected_export visible_export` 各82件成功。境界試験で逆引きも照合し、追加1000行から4行ごとに1行を除いた逆順と原本の開区間を確認。3パッケージの clippy、rustfmt、git diff --check 成功。
+- benchmarks §93 に32行・10万行の構築、検索、欠番の比較と記憶量。置換の最初の計測は位置が先頭に偏ったため分散させた条件を追加。
