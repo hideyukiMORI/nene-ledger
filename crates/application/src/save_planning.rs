@@ -91,6 +91,11 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
             .row_at(0)
             .zip(changes.columns().column_at(0)),
         lookup,
+        transforms: changes
+            .edits()
+            .transformed_columns()
+            .filter(|&id| changes.columns().position_of(id).is_some())
+            .collect(),
         edits: changes.edits(),
         source_length,
         dialect,
@@ -101,13 +106,13 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
         body_start: 0,
         columns: RecordColumns::new(changes.columns(), width),
     };
-    if !changes.order().is_whole() || !planner.columns.is_whole() {
+    if !changes.order().is_whole() || planner.scans_records() {
         planner.body_start = planner.offset_of(0)?.unwrap_or(source_length);
         planner.plan.copy(0, planner.body_start);
     }
     for run in changes.order().runs() {
         match run {
-            OrderRun::Source { first, count } if !planner.columns.is_whole() => {
+            OrderRun::Source { first, count } if planner.scans_records() => {
                 planner.restructured_run((*first, *count), &edited)?;
             }
             OrderRun::Source { first, count } => planner.source_run((*first, *count), &edited)?,
@@ -124,6 +129,7 @@ pub fn write_plan<L: RecordLookup, S: PlanSink + ?Sized>(
 /// `after_cr` は、書いた最後の行が `\r` だけで終わったか（次に `\n` で始まる行を書くとつながる）。
 struct Planner<'lookup, L, S: ?Sized> {
     lookup: &'lookup mut L,
+    transforms: Vec<ColumnId>,
     edits: &'lookup CellEdits,
     source_length: u64,
     dialect: Dialect,
@@ -138,6 +144,10 @@ struct Planner<'lookup, L, S: ?Sized> {
 }
 
 impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
+    fn scans_records(&self) -> bool {
+        !self.transforms.is_empty() || !self.columns.is_whole()
+    }
+
     /// レコード `number` を引く。
     fn located(
         &mut self,
@@ -256,14 +266,109 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
                     .ok()
                     .and_then(|at| edited.get(at))
                     .map_or(&[][..], |(_, cells)| cells.as_slice());
-                self.restructured_record(number, &located, row)?;
+                self.write_record(number, &located, row)?;
                 ending = Some(located.record().terminator());
+                self.after_cr = ending == Some(LineEnding::Cr);
                 number = number.saturating_add(1);
             }
         }
         self.unterminated = ending == Some(LineEnding::EndOfInput);
-        self.after_cr = false;
         Ok(())
+    }
+
+    /// 変換結果はこの行だけに保持する。値が変わらない列は元の断片を使う。
+    fn write_record(
+        &mut self,
+        number: u64,
+        located: &LocatedRecord,
+        cells: &[(ColumnId, &CellValue)],
+    ) -> Result<(), SavePlanFailure<L::Failure>> {
+        if self.transforms.is_empty() {
+            return self.restructured_record(number, located, cells);
+        }
+        if !located.is_whole() {
+            return Err(SavePlanFailure::TooLong(number));
+        }
+        let changed = self.transformed_cells(number, located)?;
+        let mut applied = cells.to_vec();
+        if !changed.is_empty() {
+            applied.retain(|(id, _)| {
+                changed
+                    .binary_search_by_key(id, |(column, _)| *column)
+                    .is_err()
+            });
+            applied.extend(changed.iter().map(|(column, value)| (*column, value)));
+            applied.sort_unstable_by_key(|(column, _)| *column);
+        }
+        if !self.columns.is_whole() {
+            return self.restructured_record(number, located, &applied);
+        }
+        if applied.is_empty() {
+            if self.after_cr {
+                self.separate_blank(located.record());
+            }
+            self.plan.copy(
+                located.offset(),
+                widen(located.record().end_with_terminator()),
+            );
+        } else {
+            self.write_edited(number, located, &applied)?;
+        }
+        Ok(())
+    }
+
+    fn transformed_cells(
+        &self,
+        number: u64,
+        located: &LocatedRecord,
+    ) -> Result<Vec<(ColumnId, CellValue)>, SavePlanFailure<L::Failure>> {
+        let row = RowId::Source(number);
+        let mut changed = Vec::new();
+        for &column in &self.transforms {
+            if self.plan.stopped() {
+                return Err(SavePlanFailure::Stopped);
+            }
+            if !self.edits.has_transform(row, column) {
+                continue;
+            }
+            if let Some(result) = self.changed_cell(number, column, located)? {
+                changed.push((column, result));
+            }
+        }
+        Ok(changed)
+    }
+
+    fn changed_cell(
+        &self,
+        number: u64,
+        column: ColumnId,
+        located: &LocatedRecord,
+    ) -> Result<Option<CellValue>, SavePlanFailure<L::Failure>> {
+        let row = RowId::Source(number);
+        let source;
+        let value = match (self.edits.get(row, column), column) {
+            (Some(CellValue::Text(text)), _) => text.as_str(),
+            (Some(CellValue::Absent), _) | (None, ColumnId::Added(_)) => return Ok(None),
+            (None, ColumnId::Source(index)) => {
+                let Some(&field) = located.record().fields().get(index) else {
+                    return Ok(None);
+                };
+                let bytes =
+                    nene_ledger_core::value::value_bytes(located.bytes(), field, &self.dialect);
+                source = self
+                    .lookup
+                    .decode_cell(&bytes)
+                    .ok_or(SavePlanFailure::Unwritable {
+                        row: number,
+                        column: index,
+                    })?;
+                source.as_str()
+            }
+        };
+        Ok(self
+            .edits
+            .transformed(row, column, value)
+            .map(|result| CellValue::Text(result.into_owned())))
     }
 
     /// 列を足し消しした表の 1 行（原本のレコード `number`・書き換え `cells`）を組み立て直して書く。
@@ -338,12 +443,15 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         let Some(located) = self.located(first)? else {
             return Ok(());
         };
-        let record = located.record();
+        self.separate_blank(located.record());
+        Ok(())
+    }
+
+    fn separate_blank(&mut self, record: &Record) {
         if record.raw().is_empty() && record.terminator() == LineEnding::Lf {
             let cell = written_cell("", true, &self.dialect, LineEnding::Lf).unwrap_or_default();
             self.plan.text(&cell);
         }
-        Ok(())
     }
 
     /// 書き換えた行 `number` を、`cursor` からの続きとして書く。書いた後の位置を返す。
@@ -359,6 +467,17 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         if !located.is_whole() {
             return Err(SavePlanFailure::TooLong(number));
         }
+        self.plan
+            .copy(cursor, located.offset().saturating_sub(cursor));
+        self.write_edited(number, &located, cells)
+    }
+
+    fn write_edited(
+        &mut self,
+        number: u64,
+        located: &LocatedRecord,
+        cells: &[(ColumnId, &CellValue)],
+    ) -> Result<u64, SavePlanFailure<L::Failure>> {
         let pieces = row_pieces(
             (
                 number,
@@ -368,8 +487,6 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
             cells,
             (self.dialect, &|| self.plan.stopped()),
         )?;
-        self.plan
-            .copy(cursor, located.offset().saturating_sub(cursor));
         let mut written = located.offset();
         for piece in pieces {
             match piece {
@@ -1997,6 +2114,70 @@ mod tests {
     /// 書き換えた行でも、触っていないセルの見た目のバイト列を保つ：BOM・最後の行の改行の無さ・末尾の区切り・
     /// 引用符つきの空（`""`）と無しの空・セルの無い所（短い行）・前後の空白（KEEP-03・04・05・07）。列を足して全部の行を
     /// 組み立て直しても同じ（足した列のほかは原本のバイト列。短い行には、足した列までを空のセルで足す・ADR 0027）。
+    #[test]
+    fn transform_source_preserves_header_bytes_mixed_endings_absence_and_quotes() {
+        use nene_ledger_core::{
+            column_transform::ColumnTransform, header_rows::HeaderRows, transform::Transform,
+        };
+        let input = b"\xef\xbb\xbfid,\xff\r\n1,\"a\"\"b\"\n2,ABC\r\n3\r\n\xff,b\n4,no";
+        let mut edits = CellEdits::empty();
+        let column = ColumnId::Source(1);
+        edits.set(RowId::Source(5), column, text("yes,ok"));
+        edits.push_transform(ColumnTransform {
+            column,
+            header: Some(HeaderRows::single(0)),
+            rule: Transform::Upper,
+        });
+        assert_eq!(
+            saved(input, &edits),
+            b"\xef\xbb\xbfid,\xff\r\n1,\"A\"\"B\"\n2,ABC\r\n3\r\n\xff,B\n4,\"YES,OK\""
+        );
+        let invalid = b"id,name\n1,\xffa";
+        assert_eq!(
+            plan_of(invalid, (&RowOrder::whole(), &edits, shape())),
+            Err(SavePlanFailure::Unwritable { row: 1, column: 1 })
+        );
+    }
+
+    #[test]
+    fn transform_source_separates_blank_lf_moved_after_cr() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut edits = CellEdits::empty();
+        edits.push_transform(ColumnTransform {
+            column: ColumnId::Source(0),
+            header: None,
+            rule: Transform::Upper,
+        });
+        let mut rows = RowOrder::whole();
+        let moved = rows.remove(2, 1);
+        rows.restore(1, moved);
+        assert_eq!(
+            saved_with(b"a\rb\n\n", (&rows, &edits, shape())),
+            b"A\r\"\"\nB\n"
+        );
+    }
+
+    #[test]
+    fn transform_source_lone_empty_and_reordered_columns() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut edits = CellEdits::empty();
+        edits.push_transform(ColumnTransform {
+            column: ColumnId::Source(0),
+            header: None,
+            rule: Transform::Trim,
+        });
+        assert_eq!(
+            saved(b"   \n\" a \"\r\n\n x ", &edits),
+            b"\"\"\n\"a\"\r\n\nx"
+        );
+        let mut columns = ColumnOrder::whole();
+        columns.insert(0, 1);
+        let input = b" a ,b\n c ,d";
+        let plan =
+            plan_with_columns(input, (&RowOrder::whole(), &columns), (&edits, shape())).unwrap();
+        assert_eq!(apply(input, &plan), b",a,b\n,c,d");
+    }
+
     #[test]
     fn untouched_cells_keep_bom_quotes_blanks_spaces_and_the_missing_end() {
         let input = b"\xEF\xBB\xBF a ,\"\",,x,\r\nshort\r\n\" q \",last";

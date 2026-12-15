@@ -3871,3 +3871,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 列順変更・原本・未保存編集・追加行・欠落・見出しを組み合わせて出力、変換後の値に対する文字コード検査、指定列のみの visit_rows を照合。最初の検査位置は初回に1始まりを期待し失敗、ExportFindings::first の契約どおり0始まりにテストを修正。追加行の ß,a は引用付き SS,A、最終改行なしを維持。原本行の通常保存と適用 UI は後続。
 - cargo test --locked --lib -p nene-ledger-core -p nene-ledger-application -- transform cell_edits record_columns export_planning save_planning が Linux・Windows（--target x86_64-pc-windows-gnu）で各78件成功。続いてテストのみを追加・拡張し -- transform_added_row column_transform_reaches で両 OS 各2件成功。同じ2パッケージで cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
+
+## 429. 通常保存の原本行にも列規則を反映（GitHub #1270）
+
+- 列規則が残る場合だけ既存の分割読みに入り、対象の原文または編集値で変換を評価。見出しと対象外のバイトは復号せず、対象が不正なときは Unwritable。変換結果は行単位。通常の行の組み立てを共有。BOM・引用・改行混在・末尾改行なし・列挿入・単独空セル・Shift_JIS の実ファイルまで確認。画面での適用と変換後の符号化の事前検査は後続。
+- 初回59件成功後、添字と入れ子の静的検査を修正。行移動＋大文字化の追加試験で CR の直後へ移動した空行の LF が結合し行が消えた。既存の空行保護を共有し、A CR 空の引用セル LF B LF を確認。Plain・Backslash は引き続き引用できない。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform_source save_planning scan_lookup column_transform cell_edits を Linux と Windows（--target x86_64-pc-windows-gnu）で各60件成功。同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。

@@ -53,6 +53,14 @@ impl CellEdits {
         self.transforms.keys().copied()
     }
 
+    /// 見出しの除外を考慮し、原本から変換用に読む必要があるか調べる。
+    #[must_use]
+    pub fn has_transform(&self, row: RowId, column: ColumnId) -> bool {
+        self.transforms
+            .get(&column)
+            .is_some_and(|rules| rules.iter().any(|rule| !rule.excludes(row)))
+    }
+
     /// 編集を反映済みの値に規則を重ね、変わる場合だけ結果を返す。
     #[must_use]
     pub fn transformed<'a>(

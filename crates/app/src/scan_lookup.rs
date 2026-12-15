@@ -146,6 +146,13 @@ fn located(found: nene_ledger_scan::window_record::WindowRecord) -> LocatedRecor
 }
 
 impl RecordLookup for ScanLookup<'_> {
+    fn decode_cell(&self, bytes: &[u8]) -> Option<String> {
+        let mut text = String::new();
+        let malformed =
+            nene_ledger_scan::decoding::decode_into(self.format.encoding(), bytes, &mut text);
+        (!malformed).then_some(text)
+    }
+
     type Failure = ScanFailure;
 
     fn record(&mut self, number: u64) -> Result<Option<LocatedRecord>, ScanFailure> {
