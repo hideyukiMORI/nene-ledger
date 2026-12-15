@@ -4000,3 +4000,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - ADR 0008 の版更新条件に従って ADR 0048 を追加。第2版だけ verified と source を要求。/design は同意管理のみ、通常の案内案から実行注意の下に確認日・出典を置き、URL が読めるよう行を分けた。通信なし。第1版にメタデータを許さず、利用者が規則を新規保存するときは検査部分だけを書き出す。
 - cargo check -p nene-ledger --tests --locked、cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- check_file wording は Linux / Windows GNU 各21件成功。閏日・CRLF・片方欠落・不正な日付・制御文字・ユーザー情報付き URL・未知版・旧版の維持と未実行の確認画面を検証。同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（801ファイル）、git diff --check 成功。
+
+## 453. 外部規則の初期セット（#1318、VALD-05）
+
+- [確認日と対象範囲](../../packaging/checks/README.md)。弥生会計の通常仕訳の項目仕様、Shopify の説明と公式 CSV を参照。後者はサンプルの列順で検査。楽天市場は検索で公開の一次仕様を確定できず規則を作成していない。
+- cargo test --locked --bin nene-ledger -p nene-ledger -- preset_、Linux と Windows GNU 各3件成功。Windows 専用試験の作業場所に依存しないよう、テスト専用に同じファイルを一時配置して再読。修正後 Linux 同3件と bash tools/windows-tests.sh preset_（app 3件・application 1件）成功。製品実行ファイルへ規則を埋め込まない。
+- 合成4行ずつ。通常仕訳は伝票・小数・摘要幅超過の3行、顧客は配信同意の on だけ1行を検出し原本不変。cargo clippy --locked -p nene-ledger --all-targets --no-deps と make conformance（801ファイル）成功。実サービスへの送信なし。

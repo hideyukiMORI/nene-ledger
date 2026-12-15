@@ -6352,6 +6352,94 @@ mod tests {
     }
 
     #[test]
+    fn preset_shopify_customer_header_and_flags() {
+        let mut fields = ["other"; 18];
+        fields[..4].copy_from_slice(&[
+            "First Name",
+            "Last Name",
+            "Email",
+            "Accepts Email Marketing",
+        ]);
+        fields[13] = "Accepts SMS Marketing";
+        fields[14] = "Accepts WhatsApp Marketing";
+        fields[17] = "Tax Exempt";
+        let mut data = fields.join(",");
+        for answer in ["yes", "no", "", "on"] {
+            let mut row = [""; 18];
+            row[0] = "Sample";
+            row[3] = answer;
+            row[13] = "no";
+            row[14] = "no";
+            row[17] = "yes";
+            data.push('\n');
+            data.push_str(&row.join(","));
+        }
+        check_preset(
+            "shopify-customers",
+            &data,
+            Some(HeaderRows::single(0)),
+            (4, 1),
+        );
+    }
+
+    #[test]
+    fn preset_yayoi_journal_has_no_header() {
+        let mut data = String::new();
+        for (flag, money, memo) in [
+            ("2000", "100", 32_usize),
+            ("2111", "100", 32),
+            ("2000", "0.5", 32),
+            ("2000", "100", 33),
+        ] {
+            let mut row = [""; 25];
+            let text = "あ".repeat(memo);
+            row[0] = flag;
+            row[3] = "2026/12/15";
+            row[4] = "旅費交通費";
+            row[7] = "対象外";
+            row[8] = money;
+            row[10] = "現金";
+            row[13] = "対象外";
+            row[14] = "100";
+            row[16] = &text;
+            row[19] = "0";
+            row[24] = "no";
+            data.push_str(&row.join(","));
+            data.push('\n');
+        }
+        check_preset("yayoi-journal", &data, None, (4, 3));
+    }
+
+    fn check_preset(name: &str, data: &str, header: Option<HeaderRows>, counts: (u64, u64)) {
+        let path = fixture(name, data.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, header);
+        finish_index(&mut viewer);
+        let source = path.with_extension("checks.txt");
+        let rules = match name {
+            "shopify-customers" => {
+                include_str!("../../../packaging/checks/shopify-customers.checks.txt")
+            }
+            "yayoi-journal" => include_str!("../../../packaging/checks/yayoi-journal.checks.txt"),
+            _ => panic!("unknown test preset"),
+        };
+        std::fs::write(&source, rules).unwrap();
+        let (command, info) = crate::check_files::read(
+            &source,
+            viewer.document.widths().columns().len(),
+            Some(&viewer.cp932),
+        )
+        .unwrap();
+        assert!(info.is_some());
+        query_table(&mut viewer, &command);
+        assert_eq!(viewer.document.export_counts(), Some(counts));
+        assert_eq!(std::fs::read(&path).unwrap(), data.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(source).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_check_readings_follow_comparison_and_keep_leading_zeros() {
         let bytes = b"amount,day\n001,2024/2/29\n-0.25,2025-02-29\nbad,20260301\n,\n";
         let path = fixture("check-typed", bytes);
