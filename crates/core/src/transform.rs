@@ -18,32 +18,49 @@ pub enum Transform {
     CompactSpaces,
     /// 指定した1文字だけをすべて除く。
     Remove(char),
+    /// 指定した順で読み取れた日付だけを書き直す。
+    Date(crate::date_order::DateOrder, crate::date_style::DateStyle),
 }
 
 impl Transform {
     /// 変化がなければ None。影響件数にも保存時の原文保持にも同じ判定を使う。
     #[must_use]
     pub fn change(self, value: &str) -> Option<Cow<'_, str>> {
+        self.evaluate(value).0
+    }
+
+    /// 変更と、空でないのに指定の読み方で解釈できなかったかを返す。
+    #[must_use]
+    pub fn evaluate(self, value: &str) -> (Option<Cow<'_, str>>, bool) {
+        if value.is_empty() {
+            return (None, false);
+        }
         let result: Cow<'_, str> = match self {
             Self::Upper => value.to_uppercase().into(),
             Self::Lower => value.to_lowercase().into(),
             Self::UpperFirst => {
                 let mut chars = value.chars();
-                let first = chars.next()?;
+                let Some(first) = chars.next() else {
+                    return (None, false);
+                };
                 let mut text: String = first.to_uppercase().collect();
                 text.push_str(chars.as_str());
                 text.into()
             }
+            Self::Date(order, style) => match style.render(value, order) {
+                Some(text) => text.into(),
+                None => return (None, true),
+            },
             Self::Trim => value.trim().into(),
             Self::Remove(target) => {
                 if !value.contains(target) {
-                    return None;
+                    return (None, false);
                 }
                 value.replace(target, "").into()
             }
             Self::CompactSpaces => {
                 if !value.contains("  ") {
-                    return None;
+                    return (None, false);
                 }
                 let mut text = String::from(value);
                 let mut space = false;
@@ -55,7 +72,7 @@ impl Transform {
                 text.into()
             }
         };
-        (result != value).then_some(result)
+        ((result != value).then_some(result), false)
     }
 }
 

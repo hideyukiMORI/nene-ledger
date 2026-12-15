@@ -37,6 +37,7 @@ pub mod contrast;
 pub mod csv_writing;
 pub mod date_order;
 pub mod date_reading;
+pub mod date_style;
 pub mod date_time;
 pub mod decimal;
 pub mod decimal_sum;

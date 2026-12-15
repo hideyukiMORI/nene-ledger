@@ -539,6 +539,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::UnreadDates => "Fechas no interpretadas sin cambios",
         ColumnMenuWord::TransformEffect => {
             "Afecta a ediciones futuras · Guardar borra el historial"
         }

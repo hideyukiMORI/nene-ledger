@@ -1,6 +1,6 @@
 //! セルの値を日付として読む規則（正本・ADR 0040 の決定 4）。
 //!
-//! 並べ替え・絞り込み・要約の比較だけが使う読み方で、セルの値は変えない（KEEP-01・FR-003）。
+//! 並べ替え・絞り込み・要約と明示的な日付変換が共有する。読み取りはセルの値を変えない（KEEP-01・FR-003）。
 
 use crate::date_order::DateOrder;
 use crate::date_time::DateTime;
@@ -22,14 +22,25 @@ const SEPARATORS: [char; 3] = ['-', '/', '.'];
 /// 次は日付でない: 2 桁の年・和暦・月や曜日の名前・全角の数字・時差や秒の小数・暦に無い日付（`2026-02-30`）。
 #[must_use]
 pub fn read_date(text: &str, order: DateOrder) -> Option<DateTime> {
-    let trimmed = text.trim_matches(|character: char| {
-        character.is_ascii_whitespace() || character == IDEOGRAPHIC_SPACE
-    });
+    read_parts(text, order).map(|(date, _)| date)
+}
+
+pub(crate) fn read_parts(
+    text: &str,
+    order: DateOrder,
+) -> Option<(DateTime, core::ops::Range<usize>)> {
+    let space = |character: char| character.is_ascii_whitespace() || character == IDEOGRAPHIC_SPACE;
+    let tail = text.trim_start_matches(space);
+    let start = text.len().saturating_sub(tail.len());
+    let trimmed = tail.trim_end_matches(space);
     let (date, time) = match trimmed.split_once(['T', ' ']) {
         Some((date, time)) => (date, clock(time)?),
         None => (trimmed, (0_u32, 0_u32, 0_u32)),
     };
-    DateTime::new(calendar_day(date, order)?, time)
+    Some((
+        DateTime::new(calendar_day(date, order)?, time)?,
+        start..start.saturating_add(date.len()),
+    ))
 }
 
 /// `text` が `least`〜`most` 桁の半角の数字だけなら、その数。

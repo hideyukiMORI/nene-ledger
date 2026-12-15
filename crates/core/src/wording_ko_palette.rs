@@ -477,6 +477,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::UnreadDates => "읽을 수 없는 날짜 유지",
         ColumnMenuWord::TransformEffect => "이후 입력에도 적용 · 저장하면 실행 취소 기록 삭제",
         ColumnMenuWord::TransformConfirm => "Enter로 열에 적용 · Esc로 취소",
         ColumnMenuWord::TransformPreview => "변경 예정 / 전체 데이터 행(숨김 포함) · 미적용",

@@ -5604,6 +5604,29 @@ mod tests {
     }
 
     #[test]
+    fn transform_date_counts_unreadable_before_saving_and_preserves_clock() {
+        let data = b"id,day\n1,01/02/2026\n2,2025-02-29\n3,2024.2.29T0:05\n4,\n5\n6,2026-02-01\n";
+        let path = fixture("transform-date", data);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        preview_transform(&mut viewer, ":transform 2 date dmy iso");
+        let lines = viewer.palette.as_ref().unwrap().state().preview();
+        assert!(lines[0].starts_with("2 / 6 "), "{lines:?}");
+        assert!(lines[1].starts_with("D/M/Y  ·  1 "), "{lines:?}");
+        assert!(lines[2].contains("2026-02-01"));
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"id,day\n1,2026-02-01\n2,2025-02-29\n3,2024-02-29T0:05\n4,\n5\n6,2026-02-01\n"
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn transform_case_and_spaces_save_only_explicit_changes() {
         for (rule, expected) in [
             ("upper", "ABC  D"),

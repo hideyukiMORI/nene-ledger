@@ -97,11 +97,13 @@ pub enum ColumnMenuWord {
     TransformEffect,
     /// Enter で列に適用 · Esc で中止。
     TransformConfirm,
+    /// 読めない日付（変更なし）。
+    UnreadDates,
 }
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 48] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -149,5 +151,6 @@ impl ColumnMenuWord {
         Self::TransformPreview,
         Self::TransformEffect,
         Self::TransformConfirm,
+        Self::UnreadDates,
     ];
 }
