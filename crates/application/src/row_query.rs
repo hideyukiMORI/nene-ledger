@@ -538,6 +538,74 @@ mod tests {
     }
 
     #[test]
+    fn row_query_sort_preserves_source_ties_across_every_split_and_direction() {
+        let methods = ["text", "len", "natural", "num", "date"];
+        let specs: Vec<_> = methods
+            .iter()
+            .flat_map(|method| ["asc", "desc"].map(|dir| alloc::format!("{method} {dir}")))
+            .collect();
+        let values = [
+            None,
+            Some(""),
+            Some("\0"),
+            Some("a２"),
+            Some("a10"),
+            Some("a02"),
+            Some("0.1"),
+            Some("1e-38"),
+            Some("１"),
+            Some("-01"),
+            Some("-1.0"),
+            Some("bad"),
+            Some("20240229"),
+            Some("2024/2/29"),
+            Some("2023-02-29"),
+            Some("2023-02-28 12:56"),
+        ];
+        let rows: Vec<_> = (0..values.len() * 2)
+            .map(|i| vec![values[i % values.len()], values[(i * 7) % values.len()]])
+            .collect();
+        for left in &specs {
+            for right in &specs {
+                let cmd = alloc::format!(":sort 1 {left}; sort 2 {right}");
+                compare_splits(&cmd, &rows);
+            }
+        }
+    }
+
+    fn compare_splits(cmd: &str, rows: &[Vec<Option<&str>>]) {
+        let query = RowQuery::parse(cmd, 2).unwrap();
+        let spec = query.sort.as_ref().unwrap();
+        let reference = spec.reference_order(rows);
+        let bad = rows
+            .iter()
+            .filter(|row| {
+                spec.columns()
+                    .iter()
+                    .zip(*row)
+                    .any(|(key, value)| key.comparison.key(*value).is_unreadable())
+            })
+            .count();
+        let owned: Vec<Vec<_>> = rows
+            .iter()
+            .map(|row| row.iter().map(|v| v.map(String::from)).collect())
+            .collect();
+        let n = rows.len();
+        for cut in 0..=n {
+            let mut candidate = RowQuery::parse(cmd, 2).unwrap();
+            for pos in (cut..n).chain((0..cut).rev()) {
+                assert!(candidate.push(u64::try_from(pos).unwrap(), &owned[pos]));
+            }
+            let result = candidate.finish();
+            assert_eq!(result.unreadable(), u64::try_from(bad).unwrap(), "{cmd}");
+            let actual: Vec<_> = (0..result.len())
+                .map(|i| usize::try_from(result.original(i).unwrap()).unwrap())
+                .collect();
+            assert_eq!(actual, reference, "{cmd} split {cut}");
+        }
+    }
+
+    #[test]
     fn row_query_combines_keys_and_filters_with_stable_ties() {
         let rows: &[&[Option<&str>]] = &[
             &[Some("a2"), Some("2")],

@@ -3607,3 +3607,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - /design は権限管理だけ。Claude の通常相談で出た案を参考に全行・表示行・選択を左右で替え、選択時に出力行数 × 列数と見出しの有無を表示。該当しない選択肢は省く。初期値は全行。選択の検査では失敗時にカーソルが移っても出力時の範囲を保持し、内容の版が異なる場合は中止。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- export encoding_inspection wording と --target x86_64-pc-windows-gnu 実行は各81件成功。試験の型の import 漏れを修正。selected_export_writes_a_rectangle_or_whole_column_in_display_order は降順2×2と列全体4×1を読み戻した。selected_export_inspection_keeps_the_original_range_after_cursor_moves は絵文字3件のうち選択2件で出力なし、カーソル移動後も検査2件。別列だけなら Shift_JIS で書き出せた。
 - cargo build --locked -p nene-ledger、Xvfb 1024×640、B2:C3 を選び F1 → export → Enter → 左で 2 × 2、End → Enter で別名指定。001,a と 002,b の LF 付き2行を cmp、原本も確認。cargo clippy --locked（core・application・app、--all-targets --no-deps）、make conformance 777ファイル、rustfmt --check、git diff --check 成功。
+
+## 381. 並べ替えの比較方法・安定順・読めない行数（#1174、SORT-01〜03）
+
+- row_query_sort_preserves_source_ties_across_every_split_and_direction。32行、各列5種×2方向、2列で100通り。分割点0〜32で後半を順・前半を逆に渡し、SortSpec.reference_order と結果の全位置、読めない鍵を持つ行数を照合。3300通り一致。並列実行の計測ではない。
+- row_query_sort_exports_all_five_methods_in_both_directions。実ファイルで文字列、長さ、自然順、数、日付の昇降と複数キーの計11出力を事前に定めた行番号順と照合。02 と 2、a2 と a02 と a２、同日異表記は安定。単一キーで読めない数値・空欄・不正日付・欠落は両方向で末尾。原本不変。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- sort_spec comparison natural_order row_query_ と --target x86_64-pc-windows-gnu の実行は各43件成功。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。BIG-07 の外部退避は別項目。

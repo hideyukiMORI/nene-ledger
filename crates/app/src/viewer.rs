@@ -5689,6 +5689,47 @@ mod tests {
     }
 
     #[test]
+    fn row_query_sort_exports_all_five_methods_in_both_directions() {
+        let bytes="id,name,n,day\n1,a10,2,20240229\n2,a2,02,2024-02-29\n3,a02,-1,2023-02-29\n4,a２,bad,2023-12-31\n5,A,\n".as_bytes();
+        let path = fixture("sort-five", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        for (index, (query, ids)) in [
+            ("2 text asc", "53124"),
+            ("2 text desc", "42135"),
+            ("2 natural asc", "52341"),
+            ("2 natural desc", "12345"),
+            ("2 len asc", "52413"),
+            ("2 len desc", "13245"),
+            ("3 num asc", "31245"),
+            ("3 num desc", "12345"),
+            ("4 date asc", "41235"),
+            ("4 date desc", "12435"),
+            ("2 natural asc; sort 3 num asc", "53241"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let target = path.with_extension(format!("sorted-{index}"));
+            query_table(&mut viewer, &format!(":sort {query}"));
+            viewer.start_exporting(&target, visible_export_format(&viewer), window());
+            finish_memory_save(&mut viewer);
+            let written = std::fs::read_to_string(&target).unwrap();
+            let actual: String = written
+                .lines()
+                .skip(1)
+                .filter_map(|line| line.chars().next())
+                .collect();
+            assert_eq!(actual, ids, "{query} {written}");
+            std::fs::remove_file(target).unwrap();
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn selected_export_writes_a_rectangle_or_whole_column_in_display_order() {
         use nene_ledger_application::cursor_step::CursorStep;
         let bytes = b"id,code,note\n1,001,a\n2,002,b\n3,003,c\n";
