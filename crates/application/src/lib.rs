@@ -56,6 +56,7 @@ pub mod detail_pane;
 mod detail_place;
 pub mod document;
 pub mod document_effect;
+mod duplicate_rows;
 mod easy_motion;
 mod easy_step;
 pub mod edit_commit;
