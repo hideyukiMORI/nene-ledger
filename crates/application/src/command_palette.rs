@@ -796,6 +796,11 @@ impl CommandPalette {
                 self.language,
                 nene_ledger_core::column_menu_word::ColumnMenuWord::ApplySort,
             )));
+        } else if self.query.starts_with(":where") {
+            self.preview
+                .push(String::from(crate::row_query::RowQuery::WHERE_EXAMPLE));
+            self.preview
+                .push(String::from("! NOT   & AND   | OR   ( )   ·   a…z ×1"));
         } else if self.query.starts_with(":any") {
             self.preview
                 .push(String::from(crate::row_query::RowQuery::ANY_EXAMPLE));

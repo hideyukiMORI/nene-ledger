@@ -6363,6 +6363,38 @@ mod tests {
     }
 
     #[test]
+    fn row_query_where_survives_heading_sort_and_rejected_input() {
+        let bytes = b"id,n,tag\nx,10,T\nz,02,T\ny,1,\nw,4,T\n";
+        let path = fixture("where-test", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":as 2 num");
+        query_table(
+            &mut viewer,
+            ":where (a | b) & !c; a 1 regex ^(x|y)$; b 2 between 1..2; c 3 empty; sort 2 desc",
+        );
+        assert_eq!(viewer.document.export_counts(), Some((4, 2)));
+        assert_eq!(viewer.document.cursor_target().record(), 1);
+        let command = viewer.document.column_query(":sort 1 text desc");
+        query_table(&mut viewer, &command);
+        assert_eq!(viewer.document.cursor_target().record(), 2);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":where a|; a 1 text = A", window());
+        viewer.intent(Intent::Confirm, window());
+        let state = viewer.palette.as_ref().unwrap().state();
+        assert!(state.preview().first().unwrap().contains(":where"));
+        viewer.intent(Intent::Cancel, window());
+        assert_eq!(viewer.document.export_counts(), Some((4, 2)));
+        confirm_two_rows(&mut viewer);
+        viewer.intent(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn delete_filtered_requires_a_fresh_count_before_save() {
         let bytes = b"id,amount\n001,2\n002,10\n003,2\n004,bad\n";
         let path = fixture("delete-filtered", bytes);

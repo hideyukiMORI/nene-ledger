@@ -3714,3 +3714,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - `:where (a | b) & !c; a 1 text = Tokyo; b 1 text = Kyoto; c 2 num >= 100`。括弧、否定、AND、OR の順。値の記号は式から独立。定義か参照だけの条件・重複・不正な木は拒否。括弧と否定は合計32段以内、構築後にも Filter の深さを検査。全体の節は従来どおり32個以内。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_query column_view filter_expression filter:: column_check` 各49件。初回各43件後、複雑度・試験の入れ子・文末の指摘を解消。特別な節と列指定の解析、条件の生成、木の組み立てを整理し check の位置を保持。4式×8通りの真理値、参照列、正規表現、範囲、通常条件、降順、深さ32・33・100000を照合。3パッケージの clippy、rustfmt、make conformance（780ファイル）、git diff --check 成功。
+
+## 400. 式を保つ見出し操作と表示行の削除（#1212、FILT-02・03）
+
+- where と any の対象列にも印を出す。チェック項目の選択と個別解除は従来の filter に限定。where 単独でも削除前の件数確認を使う。F1 例と誤入力時の案内、README を更新。FEATURES 225 ID の重複なし、取り下げを除く第1段階124件中79件確認済み。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_query column_view query_results filtered_deletion delete_filtered` 各46件成功。列別の数値比較・正規表現・範囲・空欄・見出し降順・式の誤入力・削除・Undo。3パッケージの clippy、rustfmt、cargo build --locked -p nene-ledger、git diff --check 成功。Xvfb 1024×640 で F1 の例と演算子、`:where (a|b)&!c; a 1 = 001; b 2 = 02; c 1 = 004` の見出し2列の印、結果001・003を目視。元ファイルを cmp で照合。

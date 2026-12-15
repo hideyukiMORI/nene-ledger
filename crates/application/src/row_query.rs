@@ -227,12 +227,19 @@ fn assemble(
 }
 
 impl RowQuery {
+    pub(crate) const WHERE_EXAMPLE: &'static str = ":where a|b; a 1 text = A; b 1 text = B";
     pub(crate) const ANY_EXAMPLE: &'static str = ":any 1 text = Tokyo; any 2 num not >= 100";
 
     /// 無効な規則を黙って無視せず入力例を示す。
     #[must_use]
     pub fn syntax_hint(input: &str, width: usize) -> String {
-        let example = if input.contains(" regex") {
+        let example = if input.starts_with(":where")
+            || input
+                .split(';')
+                .any(|part| part.trim_start().starts_with("where "))
+        {
+            Self::WHERE_EXAMPLE
+        } else if input.contains(" regex") {
             ":filter 1 text regex ^A[0-9]+$"
         } else if input.contains(" between") {
             ":filter 1 num between 10..20"

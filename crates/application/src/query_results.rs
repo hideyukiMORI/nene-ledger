@@ -247,6 +247,16 @@ impl QueryResults {
         })
     }
 
+    pub(crate) fn filters_column(&self, column: usize) -> bool {
+        self.clauses().any(|clause| {
+            let Some((op, rest)) = clause.split_once(' ') else {
+                return false;
+            };
+            (matches!(op, "filter" | "any") || crate::filter_expression::letter(op).is_some())
+                && rest.split(' ').next().and_then(|n| n.parse::<usize>().ok()) == Some(column)
+        })
+    }
+
     fn clauses(&self) -> impl Iterator<Item = &str> {
         self.input
             .trim_start_matches(':')
@@ -278,9 +288,11 @@ impl QueryResults {
         if self.natural.is_some()
             || self.len() == 0
             || self.len() >= crate::body_mapping::body_count(records, header)
-            || !self
-                .clauses()
-                .any(|part| part.starts_with("filter ") || part.starts_with("any "))
+            || !self.clauses().any(|part| {
+                part.starts_with("filter ")
+                    || part.starts_with("any ")
+                    || part.starts_with("where ")
+            })
         {
             return None;
         }
@@ -391,6 +403,22 @@ impl QueryResults {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heading_marks_conditions_but_only_edits_direct_filters() {
+        let input = ":where a|b; a 1 text = A; b 2 text = B; any 3 text filled; sort 4 text";
+        let view = QueryResults::new(String::from(input), alloc::vec![1], 0, None);
+        for column in 1..=3 {
+            assert!(view.filters_column(column));
+            assert_eq!(view.filter_on(column), None);
+        }
+        assert!(!view.filters_column(4));
+        assert_eq!(view.combined(":filter 1 clear"), input);
+        assert_eq!(
+            view.combined(":filter 1 text filled"),
+            alloc::format!(":filter 1 text filled; {}", &input[1..])
+        );
+    }
 
     #[test]
     fn filtered_masks_match_dense_rows_in_both_orders() {

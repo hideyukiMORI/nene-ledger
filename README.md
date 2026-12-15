@@ -96,6 +96,8 @@ In the development build, combine alternatives with `any` and negate an individu
 
 A regular expression needs a non-empty match, just as in Find. Write `\x3b` for a literal semicolon in a pattern. For `between`, separate two non-empty bounds with `..`. When the bounds contain this separator, use separate `>=` and `<=` conditions. Invalid patterns and reversed bounds leave the previous result in place.
 
+Use `:where (a | b) & !c; a 1 text = Tokyo; b 1 text = Osaka; c 2 text empty` for Tokyo or Osaka with a non-empty second column. Define and use each lowercase letter once. Precedence is `!` (NOT), then `&` (AND), then `|` (OR). Parentheses and negations can nest up to 32 levels. The expression and its definitions count toward the clause limit. Heading filters and sorts keep the expression. Press Esc to remove the whole query.
+
 All `filter` and `check` clauses must hold. All `any` clauses form one group. If present, at least one must match. A row appears once even when several alternatives match. A heading filter adds a required condition and leaves the group in place. An unreadable number or missing cell fails a numeric comparison, so `num not >= 100` includes those rows too. Press Esc to clear the query.
 
 Use 1-based table columns. Choose `text`, `num`, `date`, `len` or `natural`. Sort defaults to `text asc`. Filters accept `=`, `>=`, `<=`, `empty`, `filled` and `contains`. A semicolon separates clauses (up to 32). Trailing spaces in text values count.
