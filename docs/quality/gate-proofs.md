@@ -3719,3 +3719,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - where と any の対象列にも印を出す。チェック項目の選択と個別解除は従来の filter に限定。where 単独でも削除前の件数確認を使う。F1 例と誤入力時の案内、README を更新。FEATURES 225 ID の重複なし、取り下げを除く第1段階124件中79件確認済み。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_query column_view query_results filtered_deletion delete_filtered` 各46件成功。列別の数値比較・正規表現・範囲・空欄・見出し降順・式の誤入力・削除・Undo。3パッケージの clippy、rustfmt、cargo build --locked -p nene-ledger、git diff --check 成功。Xvfb 1024×640 で F1 の例と演算子、`:where (a|b)&!c; a 1 = 001; b 2 = 02; c 1 = 004` の見出し2列の印、結果001・003を目視。元ファイルを cmp で照合。
+
+## 401. 行処理の中止後の回収（#1214、BIG-06）
+
+- 中止した仕事を実行中の欄から外し、通知とタイマーで終了済みの場合に限って回収する。結果は破棄。次の行処理・保存・書き出し・再読込と破棄時には従来の Drop で待つ。数値要約の完了処理に重ねた Esc の計測は benchmarks §96。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger -- row_query column_view column_summary column_menu save_visible delete_filtered apply_sort` 各24件。row_query_escape_closes_before_worker_and_discards_late_result は作業側を通信で止め、画面が先に閉じること、中止要求、終了後の回収、表示と原本の不変を確認。rustfmt、cargo clippy --locked -p nene-ledger --all-targets --no-deps、cargo build --locked -p nene-ledger、git diff --check 成功。
