@@ -31,6 +31,8 @@ pub enum ValidationWord {
     HalfKana,
     /// JIS X 0201 の範囲外の字（符号位置 {0}）。
     OutsideJis0201,
+    /// 正規表現に一致しない。
+    Pattern,
     /// 半角カナの検査を開く。
     CheckKana,
     /// 修正済み。
@@ -42,7 +44,7 @@ pub enum ValidationWord {
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -57,6 +59,7 @@ impl ValidationWord {
         Self::Width,
         Self::HalfKana,
         Self::OutsideJis0201,
+        Self::Pattern,
         Self::CheckKana,
         Self::Corrected,
         Self::Previous,

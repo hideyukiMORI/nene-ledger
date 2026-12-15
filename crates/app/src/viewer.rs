@@ -5652,6 +5652,28 @@ mod tests {
     }
 
     #[test]
+    fn column_check_pattern_keeps_empty_optional_and_checks_edits() {
+        let bytes = "id,tag\nA12,x\na13,x\nB99,x\n,A\nA12X,y\n";
+        let path = fixture("check-pattern", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":check 1 regex=^A[0-9]+$");
+        assert_eq!(viewer.document.export_counts(), Some((5, 2)));
+        check_frame_text(&viewer, "正規表現に一致しません");
+        viewer.intent(Intent::Type('A'), window());
+        viewer.commit_text("10", window());
+        viewer.intent(Intent::Confirm, window());
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((5, 1)));
+        query_table(&mut viewer, ":check 1 required regex=^A[0-9]+$");
+        assert_eq!(viewer.document.export_counts(), Some((5, 2)));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_check_jis0201_rechecks_the_original_characters() {
         let bytes = "name,id\n¥‾,1\nﾊﾟ,2\nア,3\nA\\,4\n😀,5\n,6\n";
         let path = fixture("check-jis", bytes.as_bytes());

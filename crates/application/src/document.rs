@@ -9496,7 +9496,7 @@ impl Document {
     fn check_status(
         &self,
         view: &crate::query_results::QueryResults,
-        check: crate::column_check::ColumnCheck,
+        check: &crate::column_check::ColumnCheck,
     ) -> String {
         use core::fmt::Write;
         use nene_ledger_core::validation_word::ValidationWord;

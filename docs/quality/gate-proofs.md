@@ -3764,3 +3764,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - `:check 1 jis0201` は [Unicode の旧対応表](https://www.unicode.org/Public/MAPPINGS/OBSOLETE/EASTASIA/JIS/JIS0201.TXT) の158文字を採用。表の SHA-256 は 3f26a4c8c083cb6303dcdfcac2b73e8119c1cc1a7da1736fc7435f6efbd037de。ローカルの glibc JIS_X0201 はカナの対応が異なる（0xB1 をアへ写す）。ここでは半角のｱとする。全 Unicode スカラー値を実装の関数に通し、対応表の第2列と集合差が空であることを Python で確認。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition` 各66件。違反3行から修正後2行、U+30A2・005C・1F600 の理由と原本不変。初回 Linux 66件後に真偽値の数の指摘を受け文字集合を列挙型に整理。両 OS 試験後に代入の文末を調整。3パッケージの clippy、rustfmt、make conformance（783ファイル）、git diff --check 成功。
+
+## 410. 列の規則に正規表現を指定（#1232、VALD-02・03）
+
+- `:check 1 regex=^A[0-9]+$`。標準の検索と同じ非空一致。空欄や欠落には required を併用できる。入力時に作った式を共有し、集計完了時の検査条件の再解析をなくした。6言語に理由を追加。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition query_results` 各69件。空式・重複・不正な式を拒否。5行中2行違反、修正後1行、必須で2行、原本不変。所有権の移動とフィールド公開範囲の指摘に対応し、取得用メソッドに整理後も各69件成功。3パッケージの clippy、rustfmt、cargo build、make conformance（783ファイル）、git diff --check 成功。
