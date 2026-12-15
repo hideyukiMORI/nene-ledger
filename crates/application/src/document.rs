@@ -3275,7 +3275,7 @@ impl Document {
         Some((
             scope,
             replacement,
-            ReplaceCompletion::new(run.stamp(), added).in_language(self.language),
+            ReplaceCompletion::new(run.stamp(), added),
         ))
     }
 
@@ -3489,7 +3489,9 @@ impl Document {
     /// 件数を見せていなければ空。置換の欄の条件の札の代わりに出す。
     #[must_use]
     pub fn replace_detail(&self) -> &[(String, bool)] {
-        self.replacing.as_ref().map_or(&[], ReplaceRun::lines)
+        self.replacing
+            .as_ref()
+            .map_or(&[], |run| run.lines(self.language))
     }
 
     /// 行へ飛ぶ段（Ctrl+G）の知らせ（GitHub Issue #307）。打つ前は表の行と列の範囲（書き方は欄の案内）、範囲の外の番号はどこまでか
@@ -19847,6 +19849,36 @@ mod tests {
         assert_eq!(document.replace_guide_tone(), NoteTone::Done);
         finding(&mut document, "zzz", true);
         assert_eq!(document.replace_guide_tone(), NoteTone::Problem);
+    }
+
+    #[test]
+    fn replacement_details_follow_language_before_and_after_delivery() {
+        let mut document = indexed_editable();
+        let query = FindQuery::new("1", FindOptions::standard());
+        assert_eq!(document.replace_all(query, "#"), DocumentEffect::Replace);
+        let prepared = counted_replacements(&mut document);
+        document.set_language(Language::English);
+        document.replace_counted(prepared);
+        let english = document.replace_detail().to_vec();
+        assert_eq!(
+            english,
+            vec![(
+                String::from("Cells only partly changed: 3, e.g. “0012”→“00#2”"),
+                true
+            )]
+        );
+        for language in Language::ALL {
+            document.set_language(language);
+            let detail = &document.replace_detail()[0].0;
+            assert!(detail.contains("0012") && detail.contains("00#2"));
+            assert!(document.replace_detail()[0].1);
+        }
+        document.set_language(Language::English);
+        assert_eq!(document.replace_detail(), english);
+        assert!(document.take_replace_pass().is_none());
+        assert_eq!(cell_text(&document, 0, 0), None);
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(cell_text(&document, 0, 0), Some("00#2"));
     }
 
     /// 件数を見せている間は、何が何に変わるかの内訳と、部分一致の注意を出す。置き換えれば消える（GitHub Issue #289）。

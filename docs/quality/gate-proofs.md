@@ -3522,3 +3522,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - §351 の固定を解消。言語の試行・取消・確定も起動時と同じ希望を読む。X11 の画面の字段を非公開に直し、両対象 cargo clippy --locked（UI・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
 - cargo test --locked -p nene-ledger-ui-x11 -p nene-ledger -p nene-ledger-application -- language frame_surface cairo_glyph_run cairo_text cairo_missing は 42 件成功。language_fonts_measure_content_and_chrome は全6言語で部品・本文・送り幅を確認。cargo test --locked --target x86_64-pc-windows-gnu -p nene-ledger-ui-win32 -p nene-ledger -- pen:: language は Windows で 5 件成功。language_formats_measure_each_probe は各地域名の DirectWrite の書式で正の寸法を確認。
 - 両対象 cargo build --locked -p nene-ledger。Xvfb 1024×640、Noto Sans CJK 各地域版あり。骨直令返海葛・日简繁한Añ の CSV を6言語で開き、代表文字を目視。表 300×98 の画像は日英西が同じ、簡繁韓はそれぞれ異なる。英語から F1 → display language → zh-hans と入力、表の画素 SHA-256 の先頭は開始・Esc が 93aba984、試行・Enter が 150ee0fa。Windows でも同じ手順で英語→簡体字→英語→簡体字の画面と設定 language = zh-hans を確認。Windows の個々の漢字の形の差までは判定していない。
+
+## 366. 全部の置換の内訳と表示言語（#1144、LANG-03）
+
+- 開始時の言語の文だけを保持する経路を修正。背景での集計は一度。replacement_details_follow_language_before_and_after_delivery で結果の受取前に英語へ変更、受取後に全言語へ切替、再集計なし・確定前の編集なし・確定後の値を確認。初回はスペイン語の « » を英語と同じとした試験が失敗。各言語の正典の文と照合し、共通の検査はデータと警告に限定。
+- 幅だけでは抜粋量が無制限になる結合文字を1024文字と8192文字で確認。前者は保持、後者は省略、途中で中止できる。短い文字列は従来の参照と比較。
+- cargo test --locked -p nene-ledger-application -p nene-ledger -- replace replacing は Linux 60 件、--target x86_64-pc-windows-gnu を加え Windows 61 件成功。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
