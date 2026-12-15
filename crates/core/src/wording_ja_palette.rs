@@ -505,6 +505,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::SaveVisibleLimit => {
             "絞り込み・並べ替え・非表示後の本文 1～{0} 行が必要です"
         }
+        ColumnMenuWord::ColumnView => "列の既定の比較方法を指定 · セルの文字は変わりません",
         ColumnMenuWord::ApplySort => "表示順を保存順に反映 · Ctrl+Z で戻す · Ctrl+S で保存",
         ColumnMenuWord::ApplySortLimit => "全行の並べ替えが必要です（本文 {0} 行まで）",
         ColumnMenuWord::CompareSort => "読み取り率を見て並べ替え",

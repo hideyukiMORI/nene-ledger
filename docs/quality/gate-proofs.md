@@ -3692,3 +3692,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 手動幅と比較方法を列IDで保持し、保存成功後に残る列を共通処理で付け替える。文字列が既定。sort・filter・any の方法の省略だけを展開。明示指定と値の空白は維持し、変更履歴や保存値に加えない。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_view row_query column_menu manual_column_width resized_width column_move` 各48件。初回各43件後、初期化が61行になる指摘を受けて手動幅と見方を ColumnViews にまとめ、幅・列移動の対象を拡大。追加、削除、Undo、移動、保存、文字列へ戻す、無効な指定、複数条件の展開を確認。内部型で重複した可視性指定を修正。3パッケージの clippy、rustfmt、make conformance（778ファイル）、git diff --check 成功。
+
+## 396. 列の見方を変更・確認（#1204、KEEP-08）
+
+- F1 の `:as 2 num` で数、date で年が先の日付、text で既定の文字列に戻す。`:as 2` は現在の設定を表示。入力した sort・filter・any の比較方法省略時だけ補い、既存の表示と明示指定を維持。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_view row_query column_menu wording` 各50件。初回は編集のないCtrl+Sの開始を待つ試験が失敗し、書き込みが始まらないことと別名保存後の両ファイルの一致を確認する形に変更。試験の複雑度指摘を解消。3パッケージの clippy、rustfmt、git diff --check、Linux ビルド成功。
+- X11 仮想画面で `:filter 2 = 2` が 2 の1件、数の指定直後も1件、再実行で 2 と 02 の2件。設定の照会は num、原本のバイトは cmp 一致。

@@ -471,6 +471,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::DeleteLimit => "请先筛选部分行（最多 {0} 行数据）",
         ColumnMenuWord::SaveVisible => "以原格式另存表头和可见行",
         ColumnMenuWord::SaveVisibleLimit => "请先筛选、排序或隐藏行 · 需 1 至 {0} 行可见数据",
+        ColumnMenuWord::ColumnView => "设置此列的默认比较方式 · 单元格内容不变",
         ColumnMenuWord::ApplySort => "应用显示顺序 · Ctrl+Z 撤销 · Ctrl+S 保存",
         ColumnMenuWord::ApplySortLimit => "请先对所有行排序（最多 {0} 行数据）",
         ColumnMenuWord::CompareSort => "比较排序方式",

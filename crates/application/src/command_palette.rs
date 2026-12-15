@@ -755,7 +755,14 @@ impl CommandPalette {
     }
 
     fn preview_row_query(&mut self) {
-        if self.query.starts_with(":save-visible") {
+        if self.query.starts_with(":as") {
+            self.preview.push(String::from(crate::column_menu::message(
+                self.language,
+                nene_ledger_core::column_menu_word::ColumnMenuWord::ColumnView,
+            )));
+            self.preview
+                .push(String::from(":as 2 num   ·   :as 2 date   ·   :as 2 text"));
+        } else if self.query.starts_with(":save-visible") {
             self.preview.push(String::from(crate::column_menu::message(
                 self.language,
                 nene_ledger_core::column_menu_word::ColumnMenuWord::SaveVisible,

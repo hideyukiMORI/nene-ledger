@@ -61,6 +61,8 @@ pub enum ColumnMenuWord {
     SaveVisible,
     /// 表示条件と対象件数。
     SaveVisibleLimit,
+    /// 方法を省略した比較の既定を選ぶ。
+    ColumnView,
     /// 日付順。
     Date,
     /// 並べ替え時の読めない行の位置。
@@ -91,7 +93,7 @@ pub enum ColumnMenuWord {
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -121,6 +123,7 @@ impl ColumnMenuWord {
         Self::DeleteLimit,
         Self::SaveVisible,
         Self::SaveVisibleLimit,
+        Self::ColumnView,
         Self::Date,
         Self::UnreadableLast,
         Self::Nonempty,

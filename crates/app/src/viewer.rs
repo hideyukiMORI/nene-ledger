@@ -1563,7 +1563,7 @@ impl Viewer {
         let input = if from_menu || state.query() == ":recheck" {
             self.document.column_query(state.query())
         } else {
-            String::from(state.query())
+            self.document.resolve_row_query(state.query())
         };
         if matches!(
             input.split_whitespace().next(),
@@ -1736,6 +1736,35 @@ impl Viewer {
         true
     }
 
+    fn choose_column_view(&mut self) -> bool {
+        let Some(open) = self.palette.as_mut() else {
+            return false;
+        };
+        let state = open.state_mut();
+        let input = state.query();
+        if input.split_whitespace().next() != Some(":as") {
+            return false;
+        }
+        if self.document.set_column_view(input) {
+            self.close_palette();
+        } else if let Some(column) = input
+            .strip_prefix(":as ")
+            .and_then(|n| n.parse::<usize>().ok())
+            && (1..=self.document.widths().columns().len()).contains(&column)
+        {
+            let method = nene_ledger_application::row_query::method_name(
+                self.document.column_view(column.saturating_sub(1)),
+            );
+            state.query_note(format!(":as {column} {method}"));
+        } else {
+            state.query_note(format!(
+                "⚠  1…{}   :as 2 num   ·   date   ·   text",
+                self.document.widths().columns().len()
+            ));
+        }
+        true
+    }
+
     fn save_visible(&mut self, view: WindowView) -> bool {
         let Some(open) = self.palette.as_mut() else {
             return false;
@@ -1771,6 +1800,7 @@ impl Viewer {
             && self.palette.as_ref().is_some_and(|o| o.state().querying())
         {
             if self.row_job.is_none()
+                && !self.choose_column_view()
                 && !self.save_visible(view)
                 && !self.counted_insert(view)
                 && !self.vim_command(view)
@@ -6203,6 +6233,62 @@ mod tests {
             std::fs::read(&path).unwrap(),
             b"city,code\nTokyo,01\nKyoto,1\nOsaka,002\nOsaka,003\n"
         );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn column_view_applies_only_to_subsequent_implicit_comparisons() {
+        let bytes = b"id,n,date\n001,2,2025/1/2\n002,10,2024/01/01\n003,02,invalid\n";
+        let path = fixture("column-view", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 2 = 2");
+        assert_eq!(viewer.document.export_counts(), Some((3, 1)));
+        palette_command(&mut viewer, ":as 2 num");
+        assert_eq!(viewer.document.export_counts(), Some((3, 1)));
+        query_table(&mut viewer, ":filter 2 = 2");
+        assert_eq!(viewer.document.export_counts(), Some((3, 2)));
+        query_table(&mut viewer, ":sort 2 desc");
+        assert_eq!(viewer.document.cursor_target().record(), 2);
+        query_table(&mut viewer, ":sort 2 text desc");
+        assert_eq!(viewer.document.cursor_target().record(), 1);
+        palette_command(&mut viewer, ":as 3 date");
+        query_table(&mut viewer, ":any 3 unreadable; any 2 = 10");
+        assert_eq!(viewer.document.export_counts(), Some((3, 2)));
+        let clean = !viewer.document.has_unsaved();
+        viewer.intent(Intent::Save, window());
+        assert!(clean && viewer.saving.is_none());
+        let target = path.with_extension("copy");
+        viewer.start_saving_as(&target);
+        finish_memory_save(&mut viewer);
+        assert_eq!(std::fs::read(&target).unwrap(), bytes);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(target).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn column_view_reports_current_choice_and_rejects_outside_range() {
+        let path = fixture("column-method", b"id,n\n001,2\n002,10\n");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":as 2 num");
+        for (input, expected) in [
+            (":as 2", ":as 2 num"),
+            (":as 3 num", "1…2"),
+            (":as 2 bad", "1…2"),
+        ] {
+            viewer.intent(Intent::OpenPalette, window());
+            viewer.commit_text(input, window());
+            viewer.intent(Intent::Confirm, window());
+            let state = viewer.palette.as_ref().unwrap().state();
+            assert!(state.preview().first().unwrap().contains(expected));
+            viewer.intent(Intent::Cancel, window());
+        }
+        assert_eq!(viewer.document.resolve_row_query(":sort 2"), ":sort 2 num");
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }
