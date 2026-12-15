@@ -3790,3 +3790,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - F1 の `:checks` は検査節だけを編集欄に戻す。Enter は現条件を維持して検査を更新。Esc は破棄、Ctrl+C は別表でも使える `:check` を渡す。ファイル・設定の変更なし。
 - 初回の Document 型参照を修正。Clippy の長い関数・テストの複雑さ等を解消し入力解決を CommandPalette に集約。cargo test --locked -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition query_results column_menu filter_expression command_palette は Linux と Windows GNU 実行で各114件成功。検査なし、編集、取消、sort 混入拒否を含む。同2パッケージ cargo clippy --all-targets --no-deps、rustfmt --check、make conformance（783ファイル）成功。
 - X11 仮想画面で `:check 1 num; filter 3 = A; check 2 date` から呼び戻し、Ctrl+C、Esc、F1、Ctrl+V で `:check 1 num; check 2 date` を確認。Enter で A の2行から B も含む3行に。原本 cmp 一致。
+
+## 415. 検査規則の交換形式（#1242、FR-027、ARC-009）
+
+- ADR 0008 に形式と移行規則を明記。共有用の field 行から検査欄を組み、既存 RowQuery で全体を検証。制御文字、別操作や列の重複を拒否。画面検討で /design は権限管理のみと判明し、通常の助言から未適用・上書き拒否の明示を後続要件にした。
+- 初回の公開列挙子の説明不足、Clippy の Errors 節・テストの型推論を修正。cargo test --locked -p nene-ledger-application -p nene-ledger -- check_file column_check wording row_query filter_condition query_results column_menu filter_expression command_palette で Linux・Windows GNU 各117件成功。check_file_limits は32/33列と1 MiB 境界、round_trip は BOM・CRLF・末尾改行なし・引用・空白を確認。application の cargo clippy --all-targets --no-deps と make conformance（784ファイル）成功。
