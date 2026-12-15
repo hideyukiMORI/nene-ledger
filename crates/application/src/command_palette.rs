@@ -906,7 +906,7 @@ impl CommandPalette {
             return false;
         };
         revision == doc.content_revision()
-            && doc.transform_target(&parsed) == Some(rule)
+            && doc.transform_target(&parsed).as_ref() == Some(&rule)
             && doc.apply_transform(rule)
     }
 

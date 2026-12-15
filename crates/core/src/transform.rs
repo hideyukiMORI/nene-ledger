@@ -4,8 +4,10 @@ use alloc::borrow::Cow;
 use alloc::string::String;
 
 /// 引用を外した値にだけ適用する。欠けたセルは作らない。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Transform {
+    /// 検索条件と置換式を履歴・保存・表示で共有する。
+    Replace(alloc::sync::Arc<(crate::find_query::FindQuery, String)>),
     /// Unicode の大文字。
     Upper,
     /// Unicode の小文字。
@@ -25,17 +27,28 @@ pub enum Transform {
 impl Transform {
     /// 変化がなければ None。影響件数にも保存時の原文保持にも同じ判定を使う。
     #[must_use]
-    pub fn change(self, value: &str) -> Option<Cow<'_, str>> {
+    pub fn change<'a>(&self, value: &'a str) -> Option<Cow<'a, str>> {
         self.evaluate(value).0
     }
 
-    /// 変更と、空でないのに指定の読み方で解釈できなかったかを返す。
+    /// 変更と、空でないのに解釈不能または置換上限を超えたかを返す。
     #[must_use]
-    pub fn evaluate(self, value: &str) -> (Option<Cow<'_, str>>, bool) {
+    pub fn evaluate<'a>(&self, value: &'a str) -> (Option<Cow<'a, str>>, bool) {
         if value.is_empty() {
             return (None, false);
         }
         let result: Cow<'_, str> = match self {
+            Self::Replace(pair) => {
+                use core::ops::ControlFlow;
+                match pair
+                    .0
+                    .replaced_with_limit((value, &pair.1), 1024 * 1024, &mut || false)
+                {
+                    ControlFlow::Break(()) => return (None, true),
+                    ControlFlow::Continue(None) => return (None, false),
+                    ControlFlow::Continue(Some(text)) => text.into(),
+                }
+            }
             Self::Upper => value.to_uppercase().into(),
             Self::Lower => value.to_lowercase().into(),
             Self::UpperFirst => {
@@ -47,16 +60,16 @@ impl Transform {
                 text.push_str(chars.as_str());
                 text.into()
             }
-            Self::Date(order, style) => match style.render(value, order) {
+            Self::Date(order, style) => match style.render(value, *order) {
                 Some(text) => text.into(),
                 None => return (None, true),
             },
             Self::Trim => value.trim().into(),
             Self::Remove(target) => {
-                if !value.contains(target) {
+                if !value.contains(*target) {
                     return (None, false);
                 }
-                value.replace(target, "").into()
+                value.replace(*target, "").into()
             }
             Self::CompactSpaces => {
                 if !value.contains("  ") {
@@ -79,6 +92,18 @@ impl Transform {
 #[cfg(test)]
 mod tests {
     use super::Transform::{CompactSpaces, Lower, Trim, Upper, UpperFirst};
+
+    #[test]
+    fn replacement_transform_checks_captured_output_size() {
+        use crate::{find_options::FindOptions, find_query::FindQuery};
+        use alloc::string::String;
+        let query = FindQuery::new("(x+)", FindOptions::standard().toggled_regex());
+        let rule = super::Transform::Replace((query, String::from("$1$1")).into());
+        let mut input = "x".repeat(512 * 1024);
+        assert_eq!(rule.change(&input).map(|v| v.len()), Some(1024 * 1024));
+        input.push('!');
+        assert_eq!(rule.evaluate(&input), (None, true));
+    }
 
     #[test]
     fn unchanged_values_keep_original_bytes() {

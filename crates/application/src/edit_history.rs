@@ -66,7 +66,7 @@ impl EditHistory {
         step: nene_ledger_core::column_transform::ColumnTransform,
         edits: &mut CellEdits,
     ) {
-        edits.push_transform(step);
+        edits.push_transform(step.clone());
         self.done.push(EditStep::Transform(step));
         self.undone.clear();
         self.advance();
@@ -182,7 +182,7 @@ impl EditHistory {
                 step.clone()
             }
             EditStep::Transform(rule) => {
-                let removed = edits.pop_transform(*rule);
+                let removed = edits.pop_transform(rule);
                 debug_assert!(removed);
                 step.clone()
             }
@@ -214,7 +214,7 @@ impl EditHistory {
             }
             EditStep::Rows(change) => change.redo(order),
             EditStep::Columns(change) => change.redo(columns),
-            EditStep::Transform(rule) => edits.push_transform(*rule),
+            EditStep::Transform(rule) => edits.push_transform(rule.clone()),
             EditStep::Patch(change) => change.redo(edits),
             EditStep::Batch(steps) => {
                 for inner in steps {
