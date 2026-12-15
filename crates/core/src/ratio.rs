@@ -176,26 +176,40 @@ impl Ratio {
             numerator: self.numerator.checked_abs()?,
             denominator: self.denominator,
         };
-        let scaled = if places >= 0 {
-            magnitude.checked_mul(Self::new(power, 1)?)
-        } else {
-            magnitude.checked_mul(Self::new(1, power)?)
-        };
-        // 整数部の桁より下で丸めると、掛け算の途中があふれることがある。切り捨てと四捨五入の結果は 0。
-        let Some(scaled) = scaled else {
-            return self.rounded_far(places, mode);
-        };
+        if places < 0 {
+            return self.round_integer(power, mode);
+        }
+        let scaled = magnitude.checked_mul(Self::new(power, 1)?)?;
         let whole = rounded_quotient(scaled.numerator, scaled.denominator, mode)?;
         let signed = if self.numerator < 0 {
             whole.checked_neg()?
         } else {
             whole
         };
-        if places >= 0 {
-            Self::new(signed, power)
-        } else {
-            Self::new(signed.checked_mul(power)?, 1)
-        }
+        Self::new(signed, power)
+    }
+
+    /// 整数部で丸める。power は 10 以上の偶数なので、半分の境界は常に整数。
+    /// 小数部の有無は切り上げにだけ必要。分母と power は掛け合わせない。
+    fn round_integer(self, power: i128, mode: RoundMode) -> Option<Self> {
+        let magnitude = self.numerator.checked_abs()?;
+        let whole = magnitude.checked_div(self.denominator)?;
+        let remainder = whole.checked_rem(power)?;
+        let up = match mode {
+            RoundMode::Down => false,
+            RoundMode::Half => remainder >= power / 2,
+            RoundMode::Up => remainder != 0 || magnitude.checked_rem(self.denominator)? != 0,
+        };
+        let base = whole.checked_sub(remainder)?;
+        let absolute = if up { base.checked_add(power)? } else { base };
+        Self::new(
+            if self.numerator < 0 {
+                absolute.checked_neg()?
+            } else {
+                absolute
+            },
+            1,
+        )
     }
 
     /// 値よりずっと上の桁で丸めたとき。切り捨てと四捨五入は 0、切り上げは 0 でなければ表せない。
@@ -320,6 +334,21 @@ mod tests {
                 [half, down, up],
                 "{numerator}/{denominator} at {places}"
             );
+        }
+    }
+
+    #[test]
+    fn rounding_integer_places_keeps_the_half_when_denominator_would_overflow() {
+        let power = 10_i128.pow(38);
+        for sign in [-1_i128, 1] {
+            let high = ratio(sign * i128::MAX, 3);
+            let expected = Some(ratio(sign * power, 1));
+            assert_eq!(high.rounded(-38, RoundMode::Half), expected);
+            assert_eq!(high.rounded(-38, RoundMode::Up), expected);
+            assert_eq!(high.rounded(-38, RoundMode::Down), Some(Ratio::ZERO));
+            let low = ratio(sign * i128::MAX, 7);
+            assert_eq!(low.rounded(-38, RoundMode::Half), Some(Ratio::ZERO));
+            assert_eq!(low.rounded(-38, RoundMode::Up), expected);
         }
     }
 

@@ -3832,3 +3832,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - :calc は既存の集計の SUM、AVERAGE（小数6桁）、COUNT、COUNTA、COUNTBLANK、MIN、MAX を表示し、Ctrl+C で値だけを渡す。集計中・未確定・あふれの値を渡さない。範囲・列の対象と数でない件数を表示。/design は権限設定のみ。通常相談の対象と件数の案を採用。
 - 初回にコピー処理の長さ・複雑さ、可変参照と試験の範囲指定を修正。cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- calculation encoding_candidate column_check_recall totals selection_stats wording は Linux と Windows GNU 各51件成功。calculation_palette_follows_the_column_scope_and_copies_only_the_value で表示行660、平均330、全行1660、非数値1。空欄・欠落・桁あふれと別のコピー操作も検証。3パッケージ clippy と make conformance（789ファイル）成功。
 - X11 仮想画面で360、1000、300、text、空文字の範囲は合計1660、平均553.333333、数3・非空4・空1・非数1、最小300・最大1000。下キーと Ctrl+C で平均を選び、貼り戻した文字列が数値だけであることを確認。別セルに貼り付けて Ctrl+Z で e に復元。原本 cmp 一致。
+
+## 422. 大きな分数の整数桁の丸め（#1257、ADR 0046、STAT-09）
+
+- #1256 の調査で発見。−i128::MAX / 3 を −38 桁で四捨五入する試験で期待 −10^38 に対し 0 を再現。分母 × 10^38 が収まらず、値より十分遠い桁と同じ扱いになっていた。負の桁は整数部を先に求め、半分（10 の正の冪の半分は必ず整数）との比較と剰余で判定する。
+- cargo test --locked -p nene-ledger-core --lib -- ratio:: formula_eval round は Linux・Windows GNU 各20件成功（広い名前一致で roundtrip 等を含み、ratio 自体は各8件）。rounding_integer_places_keeps_the_half_when_denominator_would_overflow が正負・分母3と7の回帰試験。core clippy、git diff --check 成功。
+- core の rlib にリンクした比較器に Python 多倍長整数の divmod(|n|, d × 10^k) を使った正答を渡す。seed 1257、k は1〜40、各500組の分子と正分母、正負双方、3方式の計120,000件すべて一致。表現範囲外の期待値は None。
