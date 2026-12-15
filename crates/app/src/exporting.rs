@@ -103,7 +103,7 @@ impl Table {
             sink.text(BYTE_ORDER_MARK);
         }
         let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), stopped)
-            .with_pages(changes.export_view().is_some());
+            .for_order(changes.order(), changes.export_view().is_some());
         write_export(
             changes,
             (&mut lookup, self.format.dialect(), |bytes| {
@@ -122,7 +122,7 @@ impl Table {
         stopped: &dyn Fn() -> bool,
     ) -> Result<(), SaveFailure> {
         let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), stopped)
-            .with_pages(changes.export_view().is_some());
+            .for_order(changes.order(), changes.export_view().is_some());
         let found = count_cells(
             changes,
             (&mut lookup, self.format.dialect(), |bytes| {

@@ -180,7 +180,7 @@ impl EncodingSnapshot {
 
     fn lookup<'a>(&'a self, stopped: &'a dyn Fn() -> bool) -> ScanLookup<'a> {
         ScanLookup::stoppable(&self.source, (&self.index, self.format), stopped)
-            .with_pages(self.export_view.is_some())
+            .for_order(&self.rows, self.export_view.is_some())
     }
 
     fn changes(&self) -> TableChanges<'_> {

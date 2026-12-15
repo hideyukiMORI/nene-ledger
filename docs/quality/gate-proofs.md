@@ -3624,3 +3624,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 手動非表示なし・並べ替えだけ・本文の全位置が1回ずつ・見出しを除外・索引完了・本文10万行以内を確認してから変更。本文を見出しの前後に分けて戻す。通常保存・操作の入口は変更しない。
 - apply_sorted_rows_checks_all_permutations_and_header_locations は本文5行の120通り×見出しなしと1〜3行の各6位置で2280例。位置と見出しを照合、元と同じなら無変更、他は1回で取消。追加行・編集・Undo/Redo、重複、欠落、見出し混入、範囲外、絞り込み・手動非表示を別途検査。
 - cargo test --locked -p nene-ledger-application -- apply_sorted_rows moving_rows undo_row deleting_across row_change row_order query_results と --target x86_64-pc-windows-gnu は各15件成功。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
+
+## 384. 区間の多い保存順の行境界（#1180）
+
+- ScanLookup で表示順または保存順の区間数が64を超えるときに、1行の照会と接頭辞の照会で同じ保持を使う。原文と境界は16 MiB、512区間まで。64と65区間、4符号化、長い行と中止を検査。
+- cargo test --locked -p nene-ledger -- saving:: scan_lookup selected_export visible_export row_query_ column_summary と --target x86_64-pc-windows-gnu の実行は各56件成功。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。計測用の入口を除いてから検証。Windows 実測と照合は benchmarks §91。
