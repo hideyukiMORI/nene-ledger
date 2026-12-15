@@ -50,6 +50,7 @@ Open the command palette with **F1**, type a command and press Enter.
 
 | Command | Result |
 | --- | --- |
+| `:delete-filtered` | Press Enter to see how many visible rows would be deleted. Type that number and press Enter again, or press Esc to cancel. Uses the last filter result, even after cell edits. Requires a nonempty subset and up to 100,000 data rows. Fixed headers and manually hidden rows survive. Clears the view and keeps the remaining rows in file order. Ctrl+Z undoes the deletion. Ctrl+S saves. |
 | `:apply-sort` | Make the displayed sort order an unsaved edit. Requires a completed index, a changed order, no filters or hidden rows, and at most 100,000 data rows. Fixed headers keep their file positions. Press Ctrl+Z to undo before saving or Ctrl+S to write the change. |
 | `:check 2 required digits=3 trim` | List failures in column 2. A dashed underline marks each failing cell and updates on edit or undo. Keep any combination of rules. `001` passes, `1` and `１２３` fail. `trim` flags surrounding whitespace without changing it. Empty and missing fields pass unless required. |
 | `:check 1 max-chars=3 max-width=4 no-half-kana` | Check Unicode scalar count, Japanese width and half-width katakana. Each rule is optional. Width counts ASCII, U+0080 and U+FF61–FF9F as 1 and other characters as 2. This does not check encodability. The kana rule covers U+FF66–FF9F, including voicing marks. |

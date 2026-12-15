@@ -3646,3 +3646,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 確認時の版と投影を照合。条件がない場合、0件、本文全体、重複、見出し混入、範囲外、本文10万行超を拒否。手動非表示は対象外。残る行の識別子を保存順に戻して表示条件を解除し、行の差分を一手で記録。ファイルへの書き込みなし。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-application -- filtered_deletion apply_sorted_rows moving_rows undo_row deleting_across row_change row_order query_results` 各19件成功。合成本文10万行で交互5万行を除き末尾位置と Undo を確認。本文100001行では拒否。複数見出しの位置変更、手動非表示の追加行とその編集、Undo/Redo の正味件数、同数の別投影を検査。
 - 初回は索引完了済みの5行に再度完了を通知した試験が失敗。最初から指定件数で文書を作るように修正。Clippy の試験の複雑度超過は版の照合を分離し、見出しと表示状態を組で比較。最後の組への変更後は当該1件を両環境で再確認。application・core の clippy、rustfmt、git diff --check 成功。
+
+## 388. 表示中の抽出行を件数確認後に削除（#1188、FILT-03）
+
+- F1 で `:delete-filtered` を決定し、表示された件数を入力して再決定。件数込みの貼り付けでは確認画面まで。誤入力は再確認。Esc は取消。§387 の照合後に削除し、Ctrl+S まで原本を維持。README に抽出後の編集と制約を明記。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- delete_filtered apply_sort row_query_edits wording` 各17件成功。初回 Clippy の関数行数と一字の検索を修正し、行操作へ分離後に再検証。Windows の起動コマンド展開前に試行した分は起動せず、展開後に実行。3パッケージの clippy、rustfmt、git diff --check、Linux ビルド成功。
+- X11 仮想画面で合成 CSV 4行に `:filter 2 num = 2`。案内に2行と Esc を確認し取消、再度開いて2を入力。002・004 → Undo で全4行 → Redo。保存前は元の全バイト、Ctrl+S 後は見出しと002・004の期待バイトに cmp で一致。

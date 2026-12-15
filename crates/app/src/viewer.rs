@@ -1503,6 +1503,20 @@ impl Viewer {
     }
 
     fn change_row_view(&mut self, input: &str) {
+        if input.split_whitespace().next() == Some(":delete-filtered") {
+            let Some(open) = self.palette.as_mut() else {
+                return;
+            };
+            let state = open.state_mut();
+            if self.saving.is_some() || self.row_job.is_some() {
+                state.deletion_unavailable();
+            } else if let Some(effect) = state.confirm_filtered_deletion(&mut self.document) {
+                self.close_palette();
+                self.effect(effect);
+                self.refresh_totals();
+            }
+            return;
+        }
         if input == ":apply-sort" {
             self.accept_sort();
             return;
@@ -1549,7 +1563,7 @@ impl Viewer {
         };
         if matches!(
             input.split_whitespace().next(),
-            Some(":hide" | ":show" | ":clear" | ":apply-sort")
+            Some(":hide" | ":show" | ":clear" | ":apply-sort" | ":delete-filtered")
         ) {
             self.change_row_view(&input);
             return;
@@ -6029,6 +6043,49 @@ mod tests {
         );
         drop(viewer);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn delete_filtered_requires_a_fresh_count_before_save() {
+        let bytes = b"id,amount\n001,2\n002,10\n003,2\n004,bad\n";
+        let path = fixture("delete-filtered", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 2 num = 2");
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":delete-filtered 2", window());
+        viewer.intent(Intent::Confirm, window());
+        let state = viewer.palette.as_ref().unwrap().state();
+        assert_eq!(state.query(), ":delete-filtered ");
+        assert!(state.preview().first().unwrap().contains('2'));
+        viewer.intent(Intent::Cancel, window());
+        assert!(!viewer.document.has_unsaved());
+        confirm_two_rows(&mut viewer);
+        viewer.intent(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::Redo, window());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"id,amount\n002,10\n004,bad\n"
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn confirm_two_rows(viewer: &mut Viewer) {
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":delete-filtered", window());
+        viewer.intent(Intent::Confirm, window());
+        viewer.commit_text("3", window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.document.projected() && !viewer.document.has_unsaved());
+        viewer.commit_text("2", window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.palette.is_none() && viewer.document.has_unsaved());
     }
 
     #[test]

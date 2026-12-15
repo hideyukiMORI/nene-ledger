@@ -50,6 +50,7 @@ const PAGE: usize = 10;
 pub struct CommandPalette {
     mode: PaletteMode,
     query: String,
+    deletion: Option<(u64, crate::query_results::QueryResults)>,
     lesson: Option<crate::vim_help::Lesson>,
     selected: usize,
     candidates: Vec<DialectCandidate>,
@@ -106,6 +107,7 @@ impl CommandPalette {
         Self {
             mode: PaletteMode::GoTo,
             query: String::new(),
+            deletion: None,
             selected: 0,
             lesson: None,
             candidates: Vec::new(),
@@ -135,6 +137,7 @@ impl CommandPalette {
         Self {
             mode: PaletteMode::Find,
             query: String::from(text),
+            deletion: None,
             selected: 0,
             lesson: None,
             candidates: Vec::new(),
@@ -165,6 +168,7 @@ impl CommandPalette {
         Self {
             mode: PaletteMode::Replace { with: false },
             query: String::from(text),
+            deletion: None,
             selected: 0,
             lesson: None,
             candidates: Vec::new(),
@@ -357,6 +361,7 @@ impl CommandPalette {
                 export,
             },
             query: initial,
+            deletion: None,
             selected: 0,
             lesson: None,
             candidates: Vec::new(),
@@ -396,6 +401,7 @@ impl CommandPalette {
         Self {
             mode: PaletteMode::Commands,
             query: String::new(),
+            deletion: None,
             selected: 0,
             lesson: None,
             candidates: Vec::new(),
@@ -609,6 +615,9 @@ impl CommandPalette {
     }
 
     fn reset_command_preview(&mut self) {
+        if !self.query.starts_with(":delete-filtered ") {
+            self.deletion = None;
+        }
         self.preview.clear();
         if let Some(prefix) = palette_search::query_prefix(&self.query) {
             self.preview.push(alloc::format!("{prefix}  ↵"));
@@ -653,8 +662,66 @@ impl CommandPalette {
         ));
     }
 
+    /// 最初の決定は件数を示すだけ。次の決定で表示と入力が一致したときだけ削除する。
+    pub fn confirm_filtered_deletion(
+        &mut self,
+        document: &mut crate::document::Document,
+    ) -> Option<crate::document_effect::DocumentEffect> {
+        if let Some((revision, view)) = self.deletion.take()
+            && self.query == alloc::format!(":delete-filtered {}", view.len())
+        {
+            let effect = document.delete_filtered_rows(revision, &view);
+            if effect.is_none() {
+                self.deletion_unavailable();
+            }
+            return effect;
+        }
+        self.deletion = document.filtered_deletion();
+        if self.deletion.is_some() {
+            self.query = String::from(":delete-filtered ");
+            self.whole_selected = false;
+            self.reset_command_preview();
+        } else {
+            self.deletion_unavailable();
+        }
+        None
+    }
+
+    /// 対象がないか、確認後に表示が変わった。
+    pub fn deletion_unavailable(&mut self) {
+        use nene_ledger_core::{
+            column_menu_word::ColumnMenuWord, palette_word::PaletteWord, word::Word, wording,
+        };
+        self.deletion = None;
+        let limit = crate::status_line::group_digits(crate::document::MAX_COPY_ROWS);
+        self.query_note(wording::fill(
+            self.language,
+            Word::Palette(PaletteWord::ColumnMenu(ColumnMenuWord::DeleteLimit)),
+            &[&limit],
+        ));
+    }
+
+    fn deletion_preview(&self) -> String {
+        use nene_ledger_core::{
+            column_menu_word::ColumnMenuWord, palette_word::PaletteWord, word::Word, wording,
+        };
+        let Some((_, view)) = &self.deletion else {
+            return String::from(crate::column_menu::message(
+                self.language,
+                ColumnMenuWord::DeleteFiltered,
+            ));
+        };
+        wording::fill(
+            self.language,
+            Word::Palette(PaletteWord::ColumnMenu(ColumnMenuWord::DeleteCount)),
+            &[&alloc::format!("{}", view.len())],
+        )
+    }
+
     fn preview_row_query(&mut self) {
-        if self.query.starts_with(":apply-sort") {
+        if self.query.starts_with(":delete-filtered") {
+            self.preview.push(self.deletion_preview());
+        } else if self.query.starts_with(":apply-sort") {
             self.preview.push(String::from(crate::column_menu::message(
                 self.language,
                 nene_ledger_core::column_menu_word::ColumnMenuWord::ApplySort,
