@@ -44,6 +44,49 @@ impl EncodingGuess {
         if let Some(utf16) = utf16_without_bom(sample) {
             return Self::led_by(utf16, false);
         }
+        Self::compatible(sample, complete)
+    }
+
+    /// 先頭が ASCII だけで文字コードを区別できないときだけ、末尾の標本の開始位置を返す。
+    /// 前後がつながる場合は先頭標本の末尾3バイトも含め、最初の多バイト文字を切らない。
+    #[must_use]
+    pub fn tail_start(head: &[u8], length: u64) -> Option<u64> {
+        let limit = u64::try_from(SAMPLE_LIMIT).ok()?;
+        let overlap = limit.saturating_sub(3);
+        let start = length.saturating_sub(limit).max(overlap);
+        let sample = head.get(..SAMPLE_LIMIT)?;
+        let prefix = if start == overlap {
+            sample.get(..SAMPLE_LIMIT - 3)?
+        } else {
+            sample
+        };
+        (length > limit && prefix.is_ascii() && !sample.contains(&0)).then_some(start)
+    }
+
+    /// `tail_start` から読んだ末尾の標本で ASCII 互換の候補を補う。末尾だけで旧来の符号化に確信は持たない。
+    #[must_use]
+    pub fn with_tail(self, start: u64, tail: &[u8]) -> Self {
+        if tail.contains(&0) || tail.is_empty() {
+            return self;
+        }
+        let connected = usize::try_from(start).ok() == Some(SAMPLE_LIMIT - 3);
+        // 離れた標本では最初の ASCII まで飛ばす。CP932 の後続バイトでもその直後は文字境界。
+        let bytes = if connected {
+            tail
+        } else if let Some(index) = tail.iter().position(u8::is_ascii) {
+            tail.get(index.saturating_add(1)..).unwrap_or_default()
+        } else {
+            return self;
+        };
+        let mut guess = Self::compatible(bytes, true);
+        if guess.best() != TextEncoding::Utf8 {
+            guess.confident = false;
+        }
+        guess
+    }
+
+    /// ASCII 互換の候補を比較する。
+    fn compatible(sample: &[u8], complete: bool) -> Self {
         if utf8_valid(sample, complete) {
             // ASCII だけでも確信ありとする。ASCII の範囲は UTF-8・CP932・EUC-JP・Windows-1252 で読み方が同じ。
             return Self::led_by(TextEncoding::Utf8, true);
@@ -213,6 +256,35 @@ mod tests {
         assert_eq!(guess(&input), (TextEncoding::Utf8, true));
         // 標本がファイルの全部なら、欠けた文字は誤り。
         assert_ne!(guess(&"あ".as_bytes()[..2]).0, TextEncoding::Utf8);
+    }
+
+    #[test]
+    fn tail_evidence_is_bounded_and_does_not_override_earlier_text() {
+        let head = vec![b'x'; READ_LIMIT];
+        let adjacent = EncodingGuess::tail_start(&head, 70_000).unwrap();
+        assert_eq!(adjacent, 65_533);
+        let far = EncodingGuess::tail_start(&head, 10_000_000).unwrap();
+        assert_eq!(far, 9_934_464);
+        let test = |start, tail: &[u8]| EncodingGuess::of(&head).with_tail(start, tail);
+        let cp932 = test(adjacent, NIHONGO_SHIFT_JIS);
+        assert_eq!(cp932.best(), TextEncoding::ShiftJis);
+        assert!(!cp932.confident());
+        assert_eq!(test(far, b"\x80\x80,hello").best(), TextEncoding::Utf8);
+        assert_eq!(
+            test(far, b"\x80\x80,\x82\xa0").best(),
+            TextEncoding::ShiftJis
+        );
+        assert_eq!(test(far, b"\x80\x80").best(), TextEncoding::Utf8);
+        assert_eq!(test(far, b",\x00\x82\xa0").best(), TextEncoding::Utf8);
+    }
+
+    #[test]
+    fn short_or_identifiable_text_needs_no_tail() {
+        let mut head = vec![b'x'; READ_LIMIT];
+        assert_eq!(EncodingGuess::tail_start(&head, 65_536), None);
+        head[..3].copy_from_slice("山".as_bytes());
+        assert_eq!(EncodingGuess::tail_start(&head, 70_000), None);
+        assert_eq!(EncodingGuess::tail_start(&head, 10_000_000), None);
     }
 
     /// 原本の先頭から [`READ_LIMIT`] だけ読んだ標本（app の読み方）で、`SAMPLE_LIMIT` の境目に字がまたがっても

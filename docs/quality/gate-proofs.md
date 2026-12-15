@@ -4177,3 +4177,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 後半16,000列の未編集セル読み取りが通常722.361 → 0.873 ms、分割814.029 → 2.250 ms（benchmarks 第108節）。設定・上書き・取消・try_map_values の途中エラーでも欠落数を同期。
 - Linux release で同じ追加行の9列を未編集・欠落・文字ありの全19,683通りに順次更新し、配列の右端と連続した末尾の欠落から独立に期待値を計算。幅・列番号0〜11の added_width と resolved 各236,196件一致。
 - cargo test --locked --lib（core・application、cell_edits raw_record_split added_row record_columns）4+36件、app --bin nene-ledger prepared_edits 6件成功。テストの数値型を明示して core clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
+
+## 485. #1382 先頭の判別標本がほぼ ASCII の表（OPEN-09・OPEN-17）
+
+- 初案の4 KiB延長は誤読する位置が変わるため見送り。初案のテストで既存範囲に不正バイトを入れて UTF-8 維持を期待していた箇所も訂正。画面と --dump は先頭の行を読む前に判別を共有するため、初回の判別で条件付きで末尾も調べる。ADR 0015・FEATURES 更新。
+- cargo test --locked --lib --bin nene-ledger（core・app、encoding_guess opening::tests）最終版は Linux・Windows GNU 各14+16件。保存済み指定の優先、末尾由来の通知、末尾の NUL、先頭と末尾の間の復号失敗、絵文字、切り詰めを検査。文書コメントとテストの複雑度を直し、両クレート clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
+- benchmarks 第109節に試作と最終版。Linux debug 製品と Python で境界152件と離れた末尾12件の値が一致、原本不変。

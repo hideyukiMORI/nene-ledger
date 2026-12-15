@@ -30,9 +30,6 @@ use crate::guessed::Guessed;
 use crate::open_failure::OpenFailure;
 use crate::rows::{Rows, read_first_window};
 
-/// 判別に読む量（core の標本の 64 KiB ＋ BOM ＋ 1。続きがあることを判別に伝える・GitHub Issue #10）。
-const SAMPLE_BYTES: usize = READ_LIMIT;
-
 /// 開いた先頭の行と、窓の題名と、推し量った読み方（の要約）と、見出しのレコードの番号と、判別に確信が無いときの点数。
 #[derive(Debug)]
 pub(crate) struct Opened {
@@ -177,7 +174,13 @@ pub(crate) fn open_source(
 /// 先頭を読んで文字コードを推し量り、BOM の後ろから方言を推し量る。
 pub(crate) fn guess_format(source: &Source) -> Result<Guessed, OpenFailure> {
     let sample = read_sample(source)?;
-    let encoding_guess = EncodingGuess::of(&sample);
+    let mut encoding_guess = EncodingGuess::of(&sample);
+    if let Some(start) = EncodingGuess::tail_start(&sample, source.len()) {
+        let size = BlockSize::new(nene_ledger_core::detecting::SAMPLE_LIMIT)
+            .unwrap_or(BlockSize::MEBIBYTE);
+        let tail = source.read_block(start, size)?;
+        encoding_guess = encoding_guess.with_tail(start, &tail);
+    }
     let encoding = encoding_guess.best();
     let content = after_bom(source, &sample, encoding)?;
     let detection = Detection::of_encoded(content, encoding.units());
@@ -193,9 +196,9 @@ pub(crate) fn detect(source: &Source, encoding: TextEncoding) -> Result<Detectio
     Ok(Detection::of_encoded(content, encoding.units()))
 }
 
-/// 判別に読む標本（先頭の [`READ_LIMIT`] バイト）。
+/// 判別に読む標本。
 fn read_sample(source: &Source) -> Result<Vec<u8>, ScanFailure> {
-    let size = BlockSize::new(SAMPLE_BYTES).unwrap_or(BlockSize::MEBIBYTE);
+    let size = BlockSize::new(READ_LIMIT).unwrap_or(BlockSize::MEBIBYTE);
     source.read_block(0, size)
 }
 
@@ -269,6 +272,33 @@ mod tests {
     }
 
     #[test]
+    fn late_encoding_evidence_respects_explicit_reading_and_binary_sample() {
+        let mut bytes = b"id,name\n1,".to_vec();
+        bytes.resize(READ_LIMIT + 1, b'x');
+        bytes.extend_from_slice(b"\x82\xa0\x82\xa2\n2,ok\n");
+        let path = written("late-profile.csv", &bytes);
+        let source = Source::open(&path).unwrap();
+        let format = guess_format(&source).unwrap().format();
+        assert_eq!(format.encoding(), TextEncoding::ShiftJis);
+        let chosen =
+            ReadingProfile::new(TextFormat::new(TextEncoding::Utf8, format.dialect()), None);
+        let opened = open_source(&path, &source, Some(chosen)).unwrap();
+        assert_eq!(opened.summary().format().encoding(), TextEncoding::Utf8);
+        assert_eq!(opened.encoding_doubt, None);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert_eq!(
+            open(&path).unwrap().encoding_doubt,
+            Some(TextEncoding::ShiftJis)
+        );
+        bytes.push(0);
+        assert!(
+            !guess_format(&Source::from_bytes(&bytes))
+                .unwrap()
+                .looks_binary()
+        );
+    }
+
+    #[test]
     fn malformed_after_sample_warns_without_changing_the_guess_or_source() {
         for (name, tail, warn) in [
             ("cp932", &b"\x82\xa0\x82\xa2"[..], true),
@@ -280,6 +310,7 @@ mod tests {
             let mut bytes = b"id,name\n1,".to_vec();
             bytes.resize(READ_LIMIT + 1, b'x');
             bytes.extend_from_slice(tail);
+            bytes.extend(core::iter::repeat_n(b'x', READ_LIMIT));
             bytes.extend_from_slice(b"\n2,ok\n");
             let path = written(&format!("late-{name}.csv"), &bytes);
             let opened = open(&path).unwrap();
