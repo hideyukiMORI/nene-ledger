@@ -26,6 +26,22 @@ impl QuartileValues {
         }
     }
 
+    /// 値を手放す前に最小～最大を4等分。内側の境界は右の区間に含める。
+    pub(crate) fn histogram(&self, limits: (Decimal, Decimal)) -> Option<[u64; 4]> {
+        let values = self.values.as_ref().filter(|v| !v.is_empty())?;
+        if limits.0.total_cmp(limits.1).is_eq() {
+            return Some([u64::try_from(values.len()).ok()?, 0, 0, 0]);
+        }
+        let edges = boundaries(limits)?;
+        let mut bins = [0_u64; 4];
+        for value in values {
+            let index = edges.partition_point(|edge| !edge.total_cmp(*value).is_gt());
+            let count = bins.get_mut(index)?;
+            *count = count.checked_add(1)?;
+        }
+        Some(bins)
+    }
+
     /// 中央値を選ぶと上下に分かれる。奇数個では中央の1件を外す。1件なら3点ともその値。
     pub(crate) fn finish(&mut self) -> Option<[Option<Decimal>; 3]> {
         let mut values = self.values.take()?;
@@ -41,6 +57,17 @@ impl QuartileValues {
         let upper = median(values.get_mut(len.div_ceil(2)..)?);
         Some([lower, middle, upper])
     }
+}
+
+/// 等幅の境界が正確に表せない場合は分布を出さない。表示と集計で共用する。
+pub(crate) fn boundaries((low, high): (Decimal, Decimal)) -> Option<[Decimal; 3]> {
+    use nene_ledger_core::decimal_sum::DecimalSum;
+    let middle = DecimalSum::midpoint(low, high)?;
+    Some([
+        DecimalSum::midpoint(low, middle)?,
+        middle,
+        DecimalSum::midpoint(middle, high)?,
+    ])
 }
 
 fn median(values: &mut [Decimal]) -> Option<Decimal> {
@@ -86,6 +113,45 @@ mod tests {
         }
     }
 
+    fn mixed_scale(n: i128) -> Decimal {
+        if n % 2 == 0 {
+            Decimal::new(n, 1)
+        } else {
+            Decimal::new(n * 10, 2)
+        }
+    }
+
+    #[test]
+    fn histogram_matches_integer_intervals_for_mixed_scales() {
+        for width in 1..=257_i128 {
+            let mut ranks = QuartileValues::empty();
+            let mut expected = [0_u64; 4];
+            for offset in 0..=width {
+                let n = offset - 103;
+                ranks.push(mixed_scale(n));
+                expected[usize::try_from((offset * 4 / width).min(3)).unwrap()] += 1;
+            }
+            let limits = (Decimal::new(-103, 1), Decimal::new(width - 103, 1));
+            assert_eq!(ranks.histogram(limits), Some(expected));
+            assert!(ranks.finish().is_some());
+            assert_eq!(ranks.histogram(limits), None);
+        }
+    }
+
+    #[test]
+    fn histogram_equal_values_and_unrepresentable_edges() {
+        let mut ranks = QuartileValues::empty();
+        let equal = (Decimal::new(10, 1), Decimal::new(1, 0));
+        assert_eq!(ranks.histogram(equal), None);
+        ranks.push(equal.0);
+        ranks.push(equal.1);
+        assert_eq!(ranks.histogram(equal), Some([2, 0, 0, 0]));
+        let max = Decimal::new(i128::MAX, 0);
+        ranks.push(max);
+        assert_eq!(ranks.histogram((equal.0, max)), None);
+        assert!(ranks.finish().is_some());
+    }
+
     #[test]
     fn quartiles_limit_discards_the_entire_set() {
         let mut ranks = QuartileValues::empty();
@@ -95,6 +161,7 @@ mod tests {
         assert_eq!(ranks.values.as_ref().unwrap().len(), LIMIT);
         ranks.push(Decimal::new(1, 0));
         ranks.push(Decimal::new(2, 0));
+        assert_eq!(ranks.histogram((Decimal::ZERO, Decimal::new(2, 0))), None);
         assert_eq!(ranks.finish(), None);
     }
 }

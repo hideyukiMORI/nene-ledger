@@ -6,6 +6,8 @@ use crate::value_counts::ValueCounts;
 pub struct ColumnSummary {
     /// 数として見ると選んだときだけ集計する。文字の長さ・頻度とは別の走査。
     pub numeric: Option<crate::selection_stats::SelectionStats>,
+    /// 等幅4区間の件数。同値のみなら先頭に全件。保持上限超過・境界計算不可なら None。
+    pub histogram: Option<[u64; 4]>,
     /// 下位・中央・上位の四分位点。外側の None は未計算または保持上限、各要素の None は桁あふれ。
     pub quartiles: Option<[Option<nene_ledger_core::decimal::Decimal>; 3]>,
     /// 並べ替えの比較だけで数える、空欄・欠落を除いて数・日付として読めた件数。
@@ -28,6 +30,7 @@ impl ColumnSummary {
         Self {
             numeric: None,
             quartiles: None,
+            histogram: None,
             readable: None,
             rows: 0,
             blank: 0,

@@ -3669,3 +3669,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - F1 の `:save-visible` で見出しと表示本文1〜10万行を別ファイルに保存。別ファイル専用の原本照合と保存先の印、通常保存の文字コード検査・計画・一時ファイルを共用。表示と未保存の編集を維持。README と FEATURES 更新。機能表225個の番号重複なし、取り下げを除きフェーズ1は124件中77件確認済み。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- visible_copy visible_export selected_export exporting:: export_format wording` 各36件。その後追加した visible_copy_euc 各1件も成功。BOM、混在改行、引用符、未保存編集、手動非表示、同一原本の拒否、途中中止と選択後に保存先が出現する競合を検査。EUC-JP の往復注意は既定取消なら作らず、明示続行で出力後も手元は編集を保持しUndo可能。3パッケージの clippy、rustfmt、git diff --check、Linux ビルド成功。
 - X11 仮想画面で4行から2行を選び、保存先の2/4とUTF-8、出力後も元の題名と表示行を確認。原本と別ファイルを各期待バイトと cmp で照合。Windows のネイティブダイアログは未操作。
+
+## 392. 数値の等幅分布（#1196、STAT-02）
+
+- 最小・最大を中点で2度分け、内部の境界は右、最大は最後に含める。同値のみなら先頭に全件。数値なし、保持上限超過、境界が表せない場合は分布を出さない。四分位点の計算には影響しない。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- histogram quartile column_summary decimal_sum` 各25件成功。幅1〜257、正負と混在小数桁を整数の商と照合。Clippy の試験の入れ子超過を生成処理の分離で解消し、該当各1件再確認。3パッケージの clippy、rustfmt、git diff --check 成功。
+- benchmarks §94 に数値1048576件の分布計算と四分位点の時間。

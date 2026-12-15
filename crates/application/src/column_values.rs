@@ -37,6 +37,12 @@ impl ColumnValues {
         if !self.overflow
             && let Some(stats) = &mut self.summary
         {
+            if let Some(limits) = stats
+                .numeric
+                .and_then(crate::selection_stats::SelectionStats::extremes)
+            {
+                stats.histogram = self.ranks.histogram(limits);
+            }
             stats.quartiles = self.ranks.finish();
             stats.finish(&self.counts);
             if stats.frequencies.is_some() {
