@@ -1982,3 +1982,28 @@ Linux、同じマシンの release テスト。main 68ede7d と変更後で `car
 4. 新（µs）5.6、7.6、8.7、7.9、7.8、8.9、8.6。中央値7.9 µs。
 
 入力イベントの配送、再描画、走査、終了後の回収時間は含まない。同期直後の実行順には OS のばらつきがある。中止した仕事を最大1件保持し、終了後に回収する。終了前に次の行処理・保存・書き出し・再読込・終了に進む場合はそこで待つ。集計そのものの所要時間は比較していない。
+
+## 97. Windows で同じ30万行を DuckDB と照合（#1216、BIG-15）
+
+§86 の入力（SHA-256 31dcf21be8377a7326ee9600bd0f5bc84892edcdb501c6d6db1180ea34d11f73）と Python の正解を再利用。Ledger b7acb8b の Windows GNU release 試験で §86 の Viewer 経路を実行。描画は含めず、索引、`:filter 2 text regex ^X$` または `:sort 3 num asc`、表示行の CSV 書き出し。DuckDB [公式 Windows AMD64 CLI](https://github.com/duckdb/duckdb/releases/tag/v2.0.1) 8d78114e90。zip は公開 SHA-256 9df372514a06e9edbdca294cc43fdfbfc4e80799c8292d0964239cfcbb8718cf と一致。製品への組込みはない。
+
+`duckdb -init NUL -batch -c` に次を渡す。抽出では WHERE、並べ替えでは ORDER BY だけを使う。入力順と同じ連番 id で同点を解決。全列を文字列で読み、sku の先頭ゼロを保持。
+
+```sql
+COPY (SELECT id, g AS 'group', amount, sku
+      FROM read_csv('input.csv', header=true, all_varchar=true, delim=',') t(id,g,amount,sku)
+      WHERE regexp_full_match(t.g, 'X')
+      ORDER BY CAST(amount AS BIGINT), CAST(id AS BIGINT))
+TO 'result.csv' (FORMAT CSV, HEADER);
+```
+
+操作ごと各1回予熱、各5回、先に起動する方を毎回交替。起動直前から終了検出までを Stopwatch、PeakWorkingSet64 を5 ms 待機ごとに採取。時間は ms、常駐量は観測最大の中央値（MiB）。予熱を含む24出力すべて正解の SHA-256 と全バイト一致。抽出6万行、整列30万行。入力のハッシュも不変。
+
+| 操作 | 実行 | 5回の時間 | 中央値 | 常駐量 |
+| --- | --- | --- | ---: | ---: |
+| 抽出 | Ledger | 438.0、457.7、423.7、443.2、447.3 | 443.2 | 20.7 |
+| 抽出 | DuckDB | 123.1、123.0、122.1、122.0、138.4 | 123.0 | 48.2 |
+| 数値順 | Ledger | 1224.4、1232.3、1246.3、1352.6、1445.1 | 1246.3 | 42.4 |
+| 数値順 | DuckDB | 221.9、222.5、194.1、216.9、202.9 | 216.9 | 97.9 |
+
+Ledger 内の区間中央値は索引・操作・書き出しの順で抽出25.0、259.8、135.2 ms、数値順25.1、635.4、580.3 ms。今回は DuckDB が両操作で短時間、Ledger の観測常駐量が小さい。数値の精度、照合、同期、並列度の既定、試験用プロセスと CLI の起動処理は異なる。実データ、巨大な桁数や混在型、他機種での結果は未確認。

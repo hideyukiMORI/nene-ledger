@@ -3724,3 +3724,7 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 中止した仕事を実行中の欄から外し、通知とタイマーで終了済みの場合に限って回収する。結果は破棄。次の行処理・保存・書き出し・再読込と破棄時には従来の Drop で待つ。数値要約の完了処理に重ねた Esc の計測は benchmarks §96。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger -- row_query column_view column_summary column_menu save_visible delete_filtered apply_sort` 各24件。row_query_escape_closes_before_worker_and_discards_late_result は作業側を通信で止め、画面が先に閉じること、中止要求、終了後の回収、表示と原本の不変を確認。rustfmt、cargo clippy --locked -p nene-ledger --all-targets --no-deps、cargo build --locked -p nene-ledger、git diff --check 成功。
+
+## 402. Windows での抽出と数値順の比較（#1216、BIG-15）
+
+- Linux に DuckDB CLI と Python モジュールはなく、Windows 用 CLI を一時取得し公開ハッシュ照合。計測スクリプト生成時の引用符エラーを修正。`cargo test --release --locked --target x86_64-pc-windows-gnu -p nene-ledger --no-run` で §86 の一時試験を作成後、ソースを元に戻した。Windows の同一ディレクトリで予熱と5回を実施。PowerShell の Get-FileHash、Python の read_bytes で正解と照合。benchmarks §97、git diff --check 成功。
