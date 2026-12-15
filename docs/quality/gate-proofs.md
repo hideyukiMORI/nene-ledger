@@ -3483,3 +3483,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `:any 1 text = Tokyo; any 2 num not >= 100`。any は列をまたぐ1組の OR、filter と check は各々必須。not は直後の検査だけを反転する。ADR 0040 の2値論理に従い数として読めない文字・欠落も「100以上でない」に含む。誤った相手の値や繰り返した not は開始前に拒否。上限は全指定合わせて32。
 - 初回の機能試験3件成功。clippy の複雑度を受け列指定と入力例を分離。日英共通の入力例追加時に通常検索でも例が出ていたため、typing_filters_and_enter で候補3件が1件になったことを確認。コロン入力の判定を戻し、any と :any を区別する試験を追加。
 - `cargo test --locked -p nene-ledger-application -p nene-ledger -- column_check row_query column_menu query_results command_palette::tests::typing_filters command_palette::tests::chosen_commands` と Windows GNU ターゲットで各28件成功。複数一致時の重複なし、必須条件、列メニューの並べ替え結合、編集・再検査で2件から1件、Esc と元順保存。両パッケージの cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。
+
+## 359. 絞り込みの行位置（#1130、2026-12-15）
+
+- `cargo test --locked -p nene-ledger-application -p nene-ledger -- column_check row_query column_menu query_results column_summary value_picker` と Windows GNU の実行で各36件成功。40バイトの予算で5件、重複と順不同、拒否境界、非一致、旧上限を1件越えた配列を再確保せずに渡すことを確認。application の cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。
+- [計測 §82](benchmarks.md) で変更前後に同じ100万・400万件を投入。配列の128 MiB 境界、X11 の実ファイルで進捗、中止と再実行、末尾移動を確認。並べ替えの鍵がある場合と一時ファイルへの退避は今回の変更に含まない。
