@@ -108,6 +108,7 @@ impl EncodingSnapshot {
         let outcome = visit_rows(
             self.changes(),
             (&mut lookup, self.format.dialect(), decode),
+            &query.required_columns(),
             |position, cells| {
                 if control.stopped() {
                     return false;

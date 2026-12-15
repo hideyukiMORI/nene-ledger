@@ -211,6 +211,28 @@ impl RowQuery {
             .is_some_and(|(_, values)| values.overflow && values.summary.is_none())
     }
 
+    /// 表の行を調べるのに必要な列位置だけを昇順・重複なしで返す。
+    #[must_use]
+    pub fn required_columns(&self) -> Vec<usize> {
+        if let Some((index, _)) = &self.distinct {
+            return alloc::vec![*index];
+        }
+        let mut ids = self.filter.columns();
+        if let Some(sort) = &self.sort {
+            ids.extend(sort.columns().iter().map(|key| key.column));
+        }
+        let mut indices: Vec<_> = ids
+            .into_iter()
+            .filter_map(|id| match id {
+                ColumnId::Source(index) => Some(index),
+                ColumnId::Added(_) => None,
+            })
+            .collect();
+        indices.sort_unstable();
+        indices.dedup();
+        indices
+    }
+
     /// 位置を最後の鍵にして同値の順を保つ。上限を超えたら結果全体を破棄する。
     #[must_use]
     pub fn push(&mut self, position: u64, row: &[Option<String>]) -> bool {
@@ -545,5 +567,17 @@ mod tests {
         let positions = query.into_positions();
         assert_eq!(positions.as_ptr(), first);
         assert_eq!(positions.last(), Some(&1_048_577));
+    }
+
+    #[test]
+    fn row_query_sources_combine_sort_filters_checks_and_single_column_inspections() {
+        let query = RowQuery::parse(
+            ":any 3 text filled; filter 1 num not >= 5; check 5 trim; sort 3; sort 8",
+            8,
+        )
+        .unwrap();
+        assert_eq!(query.required_columns(), vec![0, 2, 4, 7]);
+        assert_eq!(RowQuery::summary(3).required_columns(), vec![2]);
+        assert_eq!(RowQuery::distinct(2).required_columns(), vec![1]);
     }
 }

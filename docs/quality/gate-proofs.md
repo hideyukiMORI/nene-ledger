@@ -3488,3 +3488,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - `cargo test --locked -p nene-ledger-application -p nene-ledger -- column_check row_query column_menu query_results column_summary value_picker` と Windows GNU の実行で各36件成功。40バイトの予算で5件、重複と順不同、拒否境界、非一致、旧上限を1件越えた配列を再確保せずに渡すことを確認。application の cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。
 - [計測 §82](benchmarks.md) で変更前後に同じ100万・400万件を投入。配列の128 MiB 境界、X11 の実ファイルで進捗、中止と再実行、末尾移動を確認。並べ替えの鍵がある場合と一時ファイルへの退避は今回の変更に含まない。
+
+## 360. 条件に必要な列の復号（#1132、2026-12-15）
+
+- `cargo test --locked -p nene-ledger-application -p nene-ledger -- column_check row_query export_planning encoding_snapshot column_summary value_picker` と Windows GNU ターゲットで各57件成功。OR、NOT、検査、複数キーを合成した列位置、要約・値選択の参照列、列移動・追加行・追加列・編集・欠落のある表で対象セル1つだけを復号したことを検査。書き出しと文字コード検査は対象列の指定なし。
+- [計測 §83](benchmarks.md) の同じ実ファイルで3条件を各3回。引数の数、変数名、試験の整数型の指摘を直し、対象2パッケージの cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。
