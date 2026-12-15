@@ -149,6 +149,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::Unrepresentable => {
             "Contiene «{1}» U+{2}, que no se puede representar en {0}"
         }
+        TableDetailWord::CheckWidth => "Ancho {0}",
         TableDetailWord::JsonPretty => "JSON (con formato)",
     }
 }

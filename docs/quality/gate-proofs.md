@@ -3748,3 +3748,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 保存順の走査で一致が多い場合だけビット列へ移す。表示と選択集計、手動非表示、再表示、削除、書き出しが同じ対応を使う。
 - Linux と Windows GNU の `cargo test --locked -p nene-ledger-application -p nene-ledger -- row_query query_results projected_rows hidden_rows matching_rows visible_export save_visible apply_sort delete_filtered filtered_deletion export_planning` 各84件。初回は同値だけの並べ替えを適用可能と想定した試験を修正。両形式で2万行の全位置、見出し、非表示3区間、削除対象、選択集計を照合。両パッケージの clippy、rustfmt、make conformance（782ファイル）、git diff --check 成功。Linux 2000万行と Windows 30万行は benchmarks §101。
+
+## 407. セル詳細に全角2換算の桁数（#1226、JP-04）
+
+- max-width と同じ数え方。6言語で文字数・保存時のバイト数や表せない字の警告に続ける。切り詰めた行の部分値は数えない。README、FEATURES 更新。第1段階124件中80件確認済み。
+- Linux と Windows GNU の `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- pane detail_painter wording cell_rules encoded_lengths` 各58件。初回は韓国語の警告の期待値も更新。英語等を短縮し操作案内との間を空けた後も各58件。3パッケージの clippy、rustfmt、cargo build --locked -p nene-ledger、make conformance（782ファイル）、git diff --check 成功。
+- Xvfb で Ctrl+Shift+U では開かず F6 で確認。1024×640 の英語で Aｱ山 は3文字・UTF-8で7バイト・4桁、末尾 b 入力で4・8・5。初回は幅の説明が切れたため短縮後に再確認。470×530 では操作案内を優先し文字数の途中で切れる。取消後の原本を cmp で照合。
