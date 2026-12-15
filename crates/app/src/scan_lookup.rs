@@ -4,13 +4,16 @@ use nene_ledger_application::located_record::LocatedRecord;
 use nene_ledger_application::record_lookup::RecordLookup;
 use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_scan::mark::Mark;
+use nene_ledger_scan::record_page::RecordPage;
 use nene_ledger_scan::record_range::RecordRange;
 use nene_ledger_scan::scan_failure::ScanFailure;
 use nene_ledger_scan::source::Source;
+use nene_ledger_scan::sparse_index::MARK_INTERVAL;
 use nene_ledger_scan::sparse_index::SparseIndex;
 use nene_ledger_scan::windowing::{
     read_records_after, read_records_prefix, read_records_stoppable,
 };
+use std::collections::BTreeMap;
 
 /// 原本のレコードを、範囲の取り出しで引く。最近 2 回に引いたレコードの始まりを覚えておき、番号の順に引くときは目印からでなく
 /// そこから探す（GitHub Issue #209）。2 つ覚えるのは、保存の計画が区間の終わりを先に引いてから、区間の中の行を順に引くため
@@ -20,6 +23,8 @@ pub(crate) struct ScanLookup<'a> {
     index: &'a SparseIndex,
     format: TextFormat,
     known: [Option<Mark>; 2],
+    pages: BTreeMap<u64, Option<RecordPage>>,
+    budget: usize,
     stopped: Option<&'a dyn Fn() -> bool>,
 }
 
@@ -31,6 +36,8 @@ impl<'a> ScanLookup<'a> {
             index,
             format,
             known: [None, None],
+            pages: BTreeMap::new(),
+            budget: 0,
             stopped: None,
         }
     }
@@ -46,6 +53,39 @@ impl<'a> ScanLookup<'a> {
             ..Self::new(source, index, format)
         }
     }
+
+    /// 表示順の書き出しで離れた行を引くときだけ、原文と境界を最大16 MiB、512区間まで保持。
+    pub(crate) fn with_pages(mut self, projected: bool) -> Self {
+        if projected {
+            self.budget = 16 * 1024 * 1024;
+        }
+        self
+    }
+
+    fn page_record(&mut self, row: u64) -> Result<Option<LocatedRecord>, ScanFailure> {
+        let key = row / MARK_INTERVAL;
+        if self.budget > 0 && self.pages.len() < 512 && !self.pages.contains_key(&key) {
+            let page = RecordPage::read(
+                self.source,
+                (self.index, self.format),
+                row,
+                self.stopped.unwrap_or(&|| false),
+            )?;
+            let page = page.filter(|p| p.storage() <= self.budget);
+            if let Some(p) = &page {
+                self.budget = self.budget.saturating_sub(p.storage());
+            }
+            self.pages.insert(key, page);
+        }
+        Ok(self
+            .pages
+            .get(&key)
+            .and_then(Option::as_ref)
+            .and_then(|page| page.record(row))
+            .as_ref()
+            .map(located))
+    }
+
     fn read_prefix(
         &mut self,
         (first, count): (u64, usize),
@@ -78,19 +118,17 @@ impl<'a> ScanLookup<'a> {
         {
             self.known = [window.last_mark(), Some(next)];
         }
-        Ok(window
-            .records()
-            .iter()
-            .map(|found| {
-                LocatedRecord::new(
-                    found.offset(),
-                    found.bytes().to_vec(),
-                    found.record().clone(),
-                    !found.is_truncated(),
-                )
-            })
-            .collect())
+        Ok(window.records().iter().map(located).collect())
     }
+}
+
+fn located(found: &nene_ledger_scan::window_record::WindowRecord) -> LocatedRecord {
+    LocatedRecord::new(
+        found.offset(),
+        found.bytes().to_vec(),
+        found.record().clone(),
+        !found.is_truncated(),
+    )
 }
 
 impl RecordLookup for ScanLookup<'_> {
@@ -110,6 +148,14 @@ impl RecordLookup for ScanLookup<'_> {
         count: usize,
         byte_limit: usize,
     ) -> Result<Vec<LocatedRecord>, ScanFailure> {
+        if count == 1 && (self.budget > 0 || !self.pages.is_empty()) {
+            if self.stopped.is_some_and(|stop| stop()) {
+                return Ok(Vec::new());
+            }
+            if let Some(found) = self.page_record(first)? {
+                return Ok(vec![found]);
+            }
+        }
         self.read_prefix((first, count), Some(byte_limit))
     }
 }
@@ -120,6 +166,80 @@ mod tests {
     use nene_ledger_core::dialect::Dialect;
     use nene_ledger_core::text_encoding::TextEncoding;
     use nene_ledger_core::unclosed_quote::UnclosedQuote;
+
+    fn completed_index(source: &Source, format: TextFormat) -> SparseIndex {
+        use nene_ledger_scan::{
+            block_size::BlockSize, index_outcome::IndexOutcome, indexing::build_index,
+        };
+        let IndexOutcome::Finished(index) =
+            build_index(source, format, BlockSize::SIXTY_FOUR_KIBIBYTES, |_| {
+                std::ops::ControlFlow::Continue(())
+            })
+            .unwrap()
+        else {
+            panic!("cancelled")
+        };
+        index
+    }
+
+    #[test]
+    fn scan_lookup_pages_match_uncached_rows_across_marks_and_encodings() {
+        for encoding in [
+            TextEncoding::Utf8,
+            TextEncoding::ShiftJis,
+            TextEncoding::Utf16LeWithBom,
+            TextEncoding::Utf16BeWithBom,
+        ] {
+            let text = "表,\"二\n行\"\r\n\n".repeat(1025) + "末尾,\"未閉鎖\n3,終端";
+            let bytes = nene_ledger_store::encoding::encoded(&text, encoding).unwrap();
+            let source = Source::from_bytes(&bytes);
+            let format = TextFormat::new(
+                encoding,
+                Dialect::rfc4180().with_unclosed_quote(UnclosedQuote::Literal),
+            );
+            let index = completed_index(&source, format);
+            let mut plain = ScanLookup::new(&source, &index, format);
+            let mut cached = ScanLookup::new(&source, &index, format).with_pages(true);
+            for row in [1024, 0, 1023, 2048, 2051, 2050, 2047, 1024, 1, 2052] {
+                assert_eq!(
+                    cached.records_prefix(row, 1, 1).unwrap(),
+                    plain.records_prefix(row, 1, 1).unwrap(),
+                    "{encoding:?} {row}"
+                );
+            }
+            assert_eq!(cached.pages.values().flatten().count(), 3);
+            assert!(plain.pages.is_empty());
+        }
+    }
+
+    #[test]
+    fn scan_lookup_pages_skip_long_intervals_and_respect_budget_and_cancellation() {
+        let format = TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180());
+        let text = "x".repeat(65537) + &"\n".repeat(1024) + "last";
+        let source = Source::from_bytes(text.as_bytes());
+        let index = completed_index(&source, format);
+        let stop = std::cell::Cell::new(false);
+        let stopped = || stop.get();
+        let mut lookup =
+            ScanLookup::stoppable(&source, (&index, format), &stopped).with_pages(true);
+        assert_eq!(
+            lookup.records_prefix(0, 1, 1).unwrap()[0].bytes().len(),
+            65538
+        );
+        assert!(lookup.pages.values().flatten().next().is_none());
+        assert_eq!(
+            lookup.records_prefix(1024, 1, 1).unwrap()[0].bytes(),
+            b"last"
+        );
+        assert_eq!(lookup.pages.values().flatten().count(), 1);
+        stop.set(true);
+        assert!(lookup.records_prefix(1024, 1, 1).unwrap().is_empty());
+        let mut tiny = ScanLookup::new(&source, &index, format);
+        tiny.budget = 1;
+        assert_eq!(tiny.records_prefix(1024, 1, 1).unwrap()[0].bytes(), b"last");
+        assert_eq!(tiny.budget, 1);
+        assert!(tiny.pages.values().flatten().next().is_none());
+    }
 
     #[test]
     fn cancelled_save_lookup_keeps_neither_partial_rows_nor_resume_marks() {
