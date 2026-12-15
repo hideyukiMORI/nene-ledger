@@ -3505,3 +3505,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - X11 で 001 を 1e-38 に替えると合計は出ても平均が桁あふれ。`cargo test --locked -p nene-ledger-core -- averages_keep` でも None を再現。小数第7位以降がある場合は個数で割って丸め判定の1桁を残す。仮数を2倍せず、同じデータで再撮影し平均 −0.333333 を確認。
 - 製品の decimal.rs を一時の照合器から呼び、Python Random(1137) の i128 範囲の仮数、小数7〜46桁、件数1・2・3・10・千万・u64最大・1〜百万の乱数で計5万組。Python 任意精度整数で b=件数×10^(桁−6)、(2×仮数絶対値+b) を 2b で整数除算して符号を戻す計算と全件一致。
 - `cargo test --locked -p nene-ledger-application -p nene-ledger-core -p nene-ledger -- decimal::tests::averages selection_stats status_line::tests::totals column_menu column_summary value_picker wording::tests palette_layout` と Windows GNU で各47件成功。非表示時は合計4・平均2、全行ではともに0、戻る操作、ファイル不変、桁あふれ、正負の丸め境界。入れ子と試験の複雑度・変数名を直し、3パッケージの cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。
+
+## 363. 式の入力補助の到達点（#885、2026-12-15）
+
+- 親 Issue の列選択は #899・#1056（§249・323）、見出しのクリックは #905（§251）、関数名・薄い候補・引数案内は #913・#915・#917（§254〜256）、ひな形は #929（§261）。名前付きの式は ADR 0046 補足3で手動入出力に決定し #888・#889（§243・244）で実装。窓を閉じた後の自動履歴は別の #880。原本の隣や設定には自動で残さない。
+- 公開タグと main の formula_complete.rs、column_task.rs の git diff は空。document.rs と command_palette.rs の該当操作、`formula_templates_leave_rates_and_the_other_column_to_the_writer` の挿入文字列と README を照合。操作例を追加し git diff --check 成功。処理の変更がないため上記の検証を再利用。
