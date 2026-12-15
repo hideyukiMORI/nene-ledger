@@ -58,11 +58,15 @@ impl SortSpec {
     /// 行 `cells` の鍵を、バイト列の大小で比べられる形で `out` の後ろに足す（キーの順に鍵を続ける）。
     ///
     /// 2 つの行の、このバイト列の辞書順は [`Self::compare`] と同じ。
-    pub fn encode(&self, cells: &[Option<&str>], out: &mut Vec<u8>) {
+    /// どれか一つでも読めない鍵があれば true を返す。後続の鍵も必ず書く。
+    pub fn encode(&self, cells: &[Option<&str>], out: &mut Vec<u8>) -> bool {
+        let mut unreadable = false;
         for (index, column) in self.columns.iter().enumerate() {
             let key = column.comparison.key(cell_at(cells, index));
+            unreadable |= key.is_unreadable();
             encode_sort_key(&key, column.direction, out);
         }
+        unreadable
     }
 
     /// 行の並び `rows` を並べ替えた、行の位置（0 始まり）の列。等しい行は元の順（安定）。
