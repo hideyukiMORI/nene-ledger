@@ -19,12 +19,14 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
+use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
 
 /// 語 `word` のEspañolの型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
     match word {
         PaletteWord::ColumnMenu(word) => column_menu(word),
+        PaletteWord::Validation(word) => validation(word),
         PaletteWord::Theme => "tema",
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
@@ -561,5 +563,23 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Repeated => "Valores repetidos",
         ColumnMenuWord::Length => "Longitud",
         ColumnMenuWord::SummaryLimit => "Límite de valores superado",
+    }
+}
+
+const fn validation(word: ValidationWord) -> &'static str {
+    match word {
+        ValidationWord::Check => "Validar columna",
+        ValidationWord::Required => "Obligatorio",
+        ValidationWord::Digits => "3 dígitos ASCII",
+        ValidationWord::Trim => "Sin espacios externos",
+        ValidationWord::Combined => "Obligatorio, 3 dígitos, sin espacios",
+        ValidationWord::Missing => "Falta el campo obligatorio",
+        ValidationWord::Blank => "Campo obligatorio vacío",
+        ValidationWord::Space => "Espacios externos",
+        ValidationWord::Number => "Carácter distinto de 0–9",
+        ValidationWord::Length => "Se requieren {0} dígitos ASCII",
+        ValidationWord::Corrected => "Corregido",
+        ValidationWord::Previous => "Última revisión",
+        ValidationWord::Hidden => "Ocultas",
     }
 }

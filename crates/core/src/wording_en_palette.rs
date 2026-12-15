@@ -19,12 +19,14 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
+use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
 
 /// 語 `word` のEnglishの型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
     match word {
         PaletteWord::ColumnMenu(word) => column_menu(word),
+        PaletteWord::Validation(word) => validation(word),
         PaletteWord::Theme => "theme",
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
@@ -528,5 +530,23 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Repeated => "Repeated values",
         ColumnMenuWord::Length => "Length",
         ColumnMenuWord::SummaryLimit => "Value limit exceeded",
+    }
+}
+
+const fn validation(word: ValidationWord) -> &'static str {
+    match word {
+        ValidationWord::Check => "Check column",
+        ValidationWord::Required => "Required",
+        ValidationWord::Digits => "3 ASCII digits",
+        ValidationWord::Trim => "No outer whitespace",
+        ValidationWord::Combined => "Required, 3 digits, no spaces",
+        ValidationWord::Missing => "Required field missing",
+        ValidationWord::Blank => "Required field empty",
+        ValidationWord::Space => "Outer whitespace",
+        ValidationWord::Number => "Non-ASCII digit or other character",
+        ValidationWord::Length => "Expected {0} ASCII digits",
+        ValidationWord::Corrected => "Corrected",
+        ValidationWord::Previous => "Last check",
+        ValidationWord::Hidden => "Hidden",
     }
 }

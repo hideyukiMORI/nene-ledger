@@ -19,12 +19,14 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
+use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
 
 /// 語 `word` の한국어の型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
     match word {
         PaletteWord::ColumnMenu(word) => column_menu(word),
+        PaletteWord::Validation(word) => validation(word),
         PaletteWord::Theme => "색 테마",
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
@@ -498,5 +500,23 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Repeated => "중복 값",
         ColumnMenuWord::Length => "글자 수",
         ColumnMenuWord::SummaryLimit => "값 개수 제한 초과",
+    }
+}
+
+const fn validation(word: ValidationWord) -> &'static str {
+    match word {
+        ValidationWord::Check => "열 검사",
+        ValidationWord::Required => "필수",
+        ValidationWord::Digits => "반각 숫자 3자리",
+        ValidationWord::Trim => "앞뒤 공백 검사",
+        ValidationWord::Combined => "필수, 반각 3자리, 공백 없음",
+        ValidationWord::Missing => "필수 열 누락",
+        ValidationWord::Blank => "필수 값 없음",
+        ValidationWord::Space => "앞뒤 공백",
+        ValidationWord::Number => "반각 숫자 이외의 문자",
+        ValidationWord::Length => "반각 숫자 {0}자리 필요",
+        ValidationWord::Corrected => "수정됨",
+        ValidationWord::Previous => "마지막 검사",
+        ValidationWord::Hidden => "숨김",
     }
 }

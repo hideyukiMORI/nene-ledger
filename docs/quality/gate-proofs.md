@@ -3452,3 +3452,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - `cargo test --locked -p nene-ledger-core -- cell_rules filter_condition::tests` 8件成功。欠落、空欄、001、桁不足・超過、全角数字、符号、途中と前後の空白、改行などで最初の違反理由と絞り込みの一致を確認。任意指定で空文字と欠落を許し、数値への変換は行わない。先に各文字が半角数字か調べるので UTF-8 で3バイトの全角1文字は通らない。
 - 初回のテストで判定メソッド名を holds に修正。対象 clippy、rustfmt、git diff --check 成功。抑制追加なし。
+
+## 354. 列の規則と訂正後の再検査（#1076、2026-12-15）
+
+- 列メニューから既存条件と組み合わせる。F1 で `:check 2 required digits=3 trim`、訂正後は `:recheck`。必須以外で空欄・欠落は任意。桁は半角数字の個数。前後空白を報告するだけで除去しない。1列を対象に最初の理由を表示する。訂正で行が突然消えないよう前回の集合を保持。手動非表示分は内数。
+- X11 の仮想画面 1024×640 で 001、1、空欄、１２３、先頭空白付き012、欠落の6行。違反5件、元の3行目で桁数の理由。009 に訂正後も5件と修正済みを示し、再検査で4件、元の4行目で必須欄の空。初回は Esc が省略され、幅800の試験では件数も切れた。検査中の一般案内を F1 に縮めて再撮影し Esc まで確認。0件の試験で英語の画面を日本語で照合して失敗したため言語を固定。
+- `cargo test --locked -p nene-ledger-application -p nene-ledger-core -p nene-ledger -- column_check row_query column_menu column_summary wording::tests cell_rules` と `--target x86_64-pc-windows-gnu` の実行で各37件成功。誤指定拒否、列メニューで100,001行の既存条件と併用、0件、再検査中止、非表示1件、全理由、保存前不変と保存後の全バイト比較。Windows の実画面は未確認。
+- 同3パッケージの `cargo clippy --locked --all-targets --no-deps`、変更ファイルの rustfmt --check、git diff --check 成功。規則の永続化・共有と強調は対象外。

@@ -19,12 +19,14 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
+use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
 
 /// 語 `word` の繁體中文の型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
     match word {
         PaletteWord::ColumnMenu(word) => column_menu(word),
+        PaletteWord::Validation(word) => validation(word),
         PaletteWord::Theme => "配色",
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
@@ -466,5 +468,23 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Repeated => "重複值",
         ColumnMenuWord::Length => "字元數",
         ColumnMenuWord::SummaryLimit => "超過統計上限",
+    }
+}
+
+const fn validation(word: ValidationWord) -> &'static str {
+    match word {
+        ValidationWord::Check => "檢查欄",
+        ValidationWord::Required => "必填",
+        ValidationWord::Digits => "3位半形數字",
+        ValidationWord::Trim => "檢查首尾空格",
+        ValidationWord::Combined => "必填、3位半形數字、無首尾空格",
+        ValidationWord::Missing => "缺少必填欄",
+        ValidationWord::Blank => "必填欄位為空",
+        ValidationWord::Space => "首尾有空白",
+        ValidationWord::Number => "含非半形數字",
+        ValidationWord::Length => "需要{0}位半形數字",
+        ValidationWord::Corrected => "已更正",
+        ValidationWord::Previous => "上次檢查",
+        ValidationWord::Hidden => "隱藏",
     }
 }

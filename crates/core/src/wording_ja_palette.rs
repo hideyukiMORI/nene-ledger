@@ -19,12 +19,14 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
+use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
 
 /// 語 `word` の日本語の型紙。
 pub(crate) const fn text(word: PaletteWord) -> &'static str {
     match word {
         PaletteWord::ColumnMenu(word) => column_menu(word),
+        PaletteWord::Validation(word) => validation(word),
         PaletteWord::Theme => "配色",
         PaletteWord::Heading(word) => heading(word),
         PaletteWord::Field(word) => field(word),
@@ -500,5 +502,23 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Repeated => "重複の種類",
         ColumnMenuWord::Length => "文字数",
         ColumnMenuWord::SummaryLimit => "種類の集計上限",
+    }
+}
+
+const fn validation(word: ValidationWord) -> &'static str {
+    match word {
+        ValidationWord::Check => "列を検査",
+        ValidationWord::Required => "必須",
+        ValidationWord::Digits => "半角数字3桁",
+        ValidationWord::Trim => "前後の空白を検査",
+        ValidationWord::Combined => "必須・半角数字3桁・前後空白",
+        ValidationWord::Missing => "必須列が欠落",
+        ValidationWord::Blank => "必須欄が空",
+        ValidationWord::Space => "前後に空白",
+        ValidationWord::Number => "半角数字以外を含む",
+        ValidationWord::Length => "半角数字{0}桁が必要",
+        ValidationWord::Corrected => "修正済み",
+        ValidationWord::Previous => "前回の検査",
+        ValidationWord::Hidden => "非表示",
     }
 }

@@ -37,6 +37,7 @@ Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issu
 - **Formula availability.** Creating a formula column and importing formulas require a completed index and at most 100,000 total rows including headers and preamble. Clear sorting, filters and manual hides first. Ledger checks before opening the formula field or reading a formula file.
 - **Check a column.** Open the header menu and choose **Column summary**. Select the first line to switch between visible and all data rows. Distinct values, duplicates and character lengths exclude blank and missing cells. Choose **Duplicate rows** or **Blank** to filter this column while keeping other filters and manual hides. Use Clear column filter to remove the condition. If the value list exceeds its limits, only row, blank, missing and length statistics remain available.
 - **Export visible rows.** After sorting, filtering or hiding rows, choose Export in F1 and change the row scope to Visible. The new file includes headers and edits in display order, including matching rows off screen. The default export and Ctrl+S keep all rows in source order.
+- **Check product codes.** In the column menu, choose the column check and a rule to narrow the current results. The status bar shows the original row, column and first problem. Corrected records stay in the list until you recheck. Manually hidden matches count toward the total. Use `:show all` to reveal them. Esc stops a running check.
 - **Full screen.** Press F11 or choose **Toggle full screen** in the command palette. Repeat to restore the previous window, including its maximized state. On X11 this requires a window manager that supports EWMH full screen.
 - **Insert blank rows below.** Press `Ctrl+Shift+Insert` to add one row under the current cell or as many rows as you selected. To set a count, use the F1 commands below. Undo reverses each insertion in one step. Clear sorting, filters and hidden rows before inserting.
 - **Enter records across rows.** In Basic mode, use Tab to move from B2 through C2 to D2. Press Enter to commit D2 and move to B3. Shift+Tab can retrace the row. Arrow keys, a click or Esc end the sequence. On the last row, Enter commits without adding a row.
@@ -46,6 +47,8 @@ Open the command palette with **F1**, type a command and press Enter.
 
 | Command | Result |
 | --- | --- |
+| `:check 2 required digits=3 trim` | List failures in column 2. Keep any combination of rules. `001` passes, `1` and `１２３` fail. `trim` flags surrounding whitespace without changing it. Empty and missing fields pass unless required. |
+| `:recheck` | Run the active check again, including unsaved changes |
 | `:above 3`, `:below 100` | Add blank rows above or below the selection (1–100,000) |
 | `:left 2`, `:right 5` | Add blank columns to the left or right (1–16,384) |
 | `:hide` | Hide the selected row or contiguous range of rows |

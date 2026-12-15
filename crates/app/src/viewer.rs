@@ -1506,7 +1506,7 @@ impl Viewer {
             return;
         };
         let state = open.state_mut();
-        let input = if from_menu {
+        let input = if from_menu || state.query() == ":recheck" {
             self.document.column_query(state.query())
         } else {
             String::from(state.query())
@@ -1523,9 +1523,7 @@ impl Viewer {
             .column_scan()
             .or_else(|| RowQuery::parse(&input, width))
         else {
-            state.query_note(format!(
-                "⚠  1…{width}   :sort 2 num desc; filter 1 text = Tokyo"
-            ));
+            state.query_note(RowQuery::syntax_hint(&input, width));
             return;
         };
         let language = self.preferences.language();
@@ -5226,6 +5224,81 @@ mod tests {
             assert!(!viewer.document.projected());
         }
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn column_check_explains_rows_rechecks_edits_and_keeps_hidden_values() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = "Name,Code\na,001\nb,1\nc,\nd,１２３\ne, 012\nf\n";
+        let path = fixture("validate", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":hide 4");
+        query_table(&mut viewer, ":check 2 required digits=3 trim");
+        assert_eq!(viewer.document.export_counts(), Some((6, 4)));
+        assert!(!viewer.document.has_unsaved());
+        check_frame_text(&viewer, "3 行目 · 2 列目 · 半角数字3桁が必要");
+        check_frame_text(&viewer, "前回の検査 5 · 非表示 1");
+        for reason in ["半角数字以外を含む", "前後に空白", "必須列が欠落"] {
+            summary_move(&mut viewer, CursorStep::Down);
+            check_frame_text(&viewer, reason);
+        }
+        for _ in 0..3_u8 {
+            summary_move(&mut viewer, CursorStep::Up);
+        }
+        viewer.intent(Intent::Type('0'), window());
+        viewer.commit_text("09", window());
+        viewer.intent(Intent::Confirm, window());
+        summary_move(&mut viewer, CursorStep::Up);
+        check_frame_text(&viewer, "修正済み");
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((6, 3)));
+        palette_command(&mut viewer, ":show all");
+        check_frame_text(&viewer, "必須欄が空");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            bytes.replace("b,1", "b,009")
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn column_check_menu_combines_filter_and_cancel_preserves_projection() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let path = fixture(
+            "check-menu",
+            format!("Code,City\n1,B\n{}", "001,A\n".repeat(100_000)).as_bytes(),
+        );
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 2 text = A");
+        let menu = CommandPalette::column_menu(1, viewer.preferences.language());
+        viewer.palette = Some(viewer.opened(menu, viewer.preferences.theme().palette()));
+        summary_move(&mut viewer, CursorStep::Bottom);
+        summary_move(&mut viewer, CursorStep::Up);
+        viewer.intent(Intent::Confirm, window());
+        summary_move(&mut viewer, CursorStep::Bottom);
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.row_job.is_some());
+        finish_value_picker(&mut viewer);
+        assert_eq!(viewer.document.export_counts(), Some((100_001, 0)));
+        check_frame_text(&viewer, "前回の検査 0");
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":recheck", window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.row_job.is_some());
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.row_job.is_none());
+        assert_eq!(viewer.document.export_counts(), Some((100_001, 0)));
+        query_table(&mut viewer, ":check 1 digits=3");
+        assert_eq!(viewer.document.export_counts(), Some((100_001, 1)));
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }
