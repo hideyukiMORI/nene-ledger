@@ -5,6 +5,9 @@ use core::ops::ControlFlow;
 
 /// 範囲のレコードを 1 つずつ受け取る畳み込み（裏の仕事 `RangeJob` に渡す）。何を数えるかは呼ぶ側が決める。
 pub trait RecordFold: Send {
+    /// `RangeJob` で走査が成功したときだけ、結果を渡す前に同じ仕事で一度だけ仕上げる。
+    fn finish_range(&mut self) {}
+
     /// レコードの番号 `number` の `record` を取り込む。範囲の先頭から順に、1 度ずつ呼ばれる。
     fn record(&mut self, number: u64, record: &WindowRecord);
 

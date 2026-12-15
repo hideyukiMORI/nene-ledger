@@ -42,6 +42,10 @@ impl QuartileValues {
         Some(bins)
     }
 
+    pub(crate) fn take_median(&mut self) -> Option<Decimal> {
+        median(&mut self.values.take()?)
+    }
+
     /// 中央値を選ぶと上下に分かれる。奇数個では中央の1件を外す。1件なら3点ともその値。
     pub(crate) fn finish(&mut self) -> Option<[Option<Decimal>; 3]> {
         let mut values = self.values.take()?;
