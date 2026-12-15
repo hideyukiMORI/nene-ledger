@@ -30,6 +30,9 @@ pub(crate) fn encoded_bytes(text: &str, encoding: TextEncoding) -> Option<Cow<'_
             ));
         }
         TextEncoding::JisShift => {
+            if jis_ascii(text) {
+                return Some(Cow::Borrowed(text.as_bytes()));
+            }
             let mut out = Vec::with_capacity(text.len());
             for ch in text.chars() {
                 write_jis(ch, |bytes| out.extend_from_slice(bytes))?;
@@ -40,6 +43,12 @@ pub(crate) fn encoded_bytes(text: &str, encoding: TextEncoding) -> Option<Cow<'_
     }
     let (bytes, _, unmappable) = legacy(encoding)?.encode(text);
     (!unmappable).then_some(bytes)
+}
+
+// JIS X 0201 の 5C・7E は ASCII と異なる。
+fn jis_ascii(text: &str) -> bool {
+    text.bytes()
+        .all(|b| b.is_ascii() && !matches!(b, b'\\' | b'~'))
 }
 
 fn write_jis(ch: char, write: impl FnOnce(&[u8])) -> Option<()> {
@@ -64,7 +73,19 @@ fn write_jis(ch: char, write: impl FnOnce(&[u8])) -> Option<()> {
     Some(())
 }
 
-fn check_jis(text: &str, stopped: impl Fn() -> bool) -> ControlFlow<(), Option<char>> {
+fn check_jis(mut text: &str, stopped: impl Fn() -> bool) -> ControlFlow<(), Option<char>> {
+    while !text.is_empty() {
+        if stopped() {
+            return ControlFlow::Break(());
+        }
+        let Some((chunk, rest)) = text.split_at_checked(text.len().min(1024)) else {
+            break;
+        };
+        if !jis_ascii(chunk) {
+            break;
+        }
+        text = rest;
+    }
     for (index, ch) in text.chars().enumerate() {
         if index.is_multiple_of(1024) && stopped() {
             return ControlFlow::Break(());
@@ -264,6 +285,29 @@ mod tests {
             assert_eq!(first_unrepresentable(&input, jis), Some(ch));
             assert_eq!(encoded(&input, jis), None);
         }
+    }
+
+    #[test]
+    fn jis_shift_long_values_keep_controls_boundaries_and_first_error() {
+        let jis = TextEncoding::JisShift;
+        let ascii = "a\0,\r\n".repeat(2048);
+        assert!(matches!(encoded_bytes(&ascii, jis), Some(Cow::Borrowed(_))));
+        for len in [255, 256, 1023, 1024, 1025] {
+            let head = "a".repeat(len);
+            let input = format!("{head}表¥\\‾\0表");
+            let bytes = encoded(&input, jis).unwrap();
+            assert_eq!(&bytes[len..], b"\x95\x5c\x5c\x81\x5f\x7e\x00\x95\x5c");
+            assert_eq!(first_unrepresentable(&input, jis), None);
+            assert_eq!(first_unrepresentable(&format!("{input}~①"), jis), Some('~'));
+        }
+        let calls = std::cell::Cell::new(0_usize);
+        assert_eq!(
+            first_unrepresentable_checked(&ascii, jis, || {
+                calls.set(calls.get() + 1);
+                calls.get() >= 4
+            }),
+            ControlFlow::Break(())
+        );
     }
 
     /// 2 バイトの組が `encoding_rs` の `Shift_JIS` で 1 字に復号できるか。

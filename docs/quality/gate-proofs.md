@@ -4145,3 +4145,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 5列の表で1列に分割した x の第3列に z を書くと x,,z,, を保存した。末尾の欠落の印が途中に移っても最後の値で切る。通常の追加行は表幅のまま。表示で1列を問う場合はその位置までを下限に渡し、未編集の行は走査しない。
 - raw_record_split_extensions_keep_the_rest_missing は手入力と貼付けの各回で x,,z → Undo で x → Redo で x,,z。split_added_row_extends_only_to_the_last_new_value で通常保存と出力も一致。cargo test --locked --lib（application・core、raw_record record_columns cell_edits added_row save_planning export_planning）106+3件。試験の入れ子を関数に分け、表示側の幅の引数を調整後も同じ109件成功。両クレート clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
+
+## 479. #1370 JIS の検査と符号化（JP-01・SAVE-04・QLT-014・ARC-013）
+
+- 記憶を使う試作、短い値の処理、ビルド終了後の再測定と採用した方式を benchmarks §107 に記録。試作の clippy は不要な遅延評価と数値型の補完を指摘。独自の記憶を使う部分を除去し、中止試験の型を明示。既存の依存の機能だけを変更した。新規依存なし、許可先と Cargo.lock は不変。
+- cargo test --locked --lib --bin nene-ledger（store・scan・app、encoding::tests jis_shift encoding_candidates shift_jis_roundtrip encoding_snapshot）Linux、Windows で各18件成功。5C・7E・NUL・1024バイトの前後・中止・先頭の問題文字を含む。store clippy --all-targets --no-deps、make deny、make conformance 806ファイル、git diff --check 成功。

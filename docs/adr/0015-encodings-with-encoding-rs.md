@@ -65,3 +65,7 @@ Unicode の旧 [JIS0201](https://www.unicode.org/Public/MAPPINGS/OBSOLETE/EASTAS
 | 81CA | FFE2 | 00AC |
 
 特に U+005C は既定と旧対応表で符号化の長さも変わる。区切りや引用符を文字から決める場合に注意する。
+
+### 漢字の符号化（2026-12-15、GitHub Issue #1370）
+
+store で既存の encoding_rs の fast-kanji-encode を有効にし、漢字の符号化で同じ表を索引から引く。版と依存先は変えない。CP932、JIS の Shift_JIS、EUC-JP の符号化結果を変更前と全スカラーで照合した。Windows GNU release の増分は ASCII の処理も含めて39,672バイト。独自に直近の文字を記憶する案と比較した条件は [benchmarks §107](../quality/benchmarks.md) に記録。
