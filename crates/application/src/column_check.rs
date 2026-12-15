@@ -49,6 +49,7 @@ impl ColumnCheck {
             choices,
             reading: Comparison::Text,
             pattern: None,
+            repeated: None,
             max_chars: None,
             max_width: None,
         };
@@ -117,6 +118,7 @@ impl ColumnCheck {
                 );
             }
             Err(CellFault::NotListed) => ValidationWord::NotListed,
+            Err(CellFault::Duplicate) => ValidationWord::Duplicate,
             Err(CellFault::UnreadableNumber) => ValidationWord::UnreadableNumber,
             Err(CellFault::UnreadableDate) => ValidationWord::UnreadableDate,
             Err(CellFault::Pattern) => ValidationWord::Pattern,

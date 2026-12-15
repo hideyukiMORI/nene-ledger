@@ -502,6 +502,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Duplicate => "值重複",
         ValidationWord::HeaderExpected => "第 {0} 欄預期的標題",
         ValidationWord::HeaderActual => "目前標題",
         ValidationWord::OutsideCp932 => "CP932 無法表示 · U+{0}",

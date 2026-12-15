@@ -3973,3 +3973,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - :check 1 name=id; check 2 name="Unit Price" num。指定した各列の非空の見出しを上から「 / 」で結び、編集済みの値と元データを照合。切断時は拒否。違う場合は現在の結果を保ち走査しない。/design は同意管理のみ、通常の提案の列番号・期待名・実名の順を取り入れ、期待名と実名は6言語の別行とした。規則ファイルは同じ版の field 内、従来版では未知の規則となる。
 - cargo check --locked --tests、cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_check check_file transform_preview wording で Linux 初回40件。Clippy の名前の重なり・初期化順・行数を修正、列検査とファイル25件、準備処理をパレットに集めた後は column_check check_file column_names row_query の66件、Windows GNU は当初の範囲40件成功。規則の保存・再読、誤った順序の拒否、再検査を確認。
 - column_check_header_raw_multirow_and_cut を両 OS 各1件追加実行。複数見出し、改行の表示記号と原値の区別、切断を確認。3パッケージの cargo clippy --locked --all-targets --no-deps、追加後の application の同検査、make conformance（797ファイル）、git diff --check 成功。
+
+## 448. 一意性の判定と理由（#1308、VALD-02 の一部）
+
+- RepeatedValues に空欄・欠落を除く非加工の文字列を保持。初出だけ UTF-8 バイト数+128を見積もり、保持できない場合は挿入前に拒否。CellRules の判定と6言語の理由を追加。走査とコマンドの接続は次段。
+- cargo test --locked --lib -p nene-ledger-core -p nene-ledger-application -- repeated_values cell_rules column_check wording、Linux / Windows GNU 各22件成功。大小・幅・先頭ゼロ・必須との組合せ、131バイトでの拒否を確認。CNF-001 の指摘で derive Default を外し empty に限定。Linux の対象2件再実行、同2パッケージの cargo clippy --locked --all-targets --no-deps と make conformance（798ファイル）成功。
