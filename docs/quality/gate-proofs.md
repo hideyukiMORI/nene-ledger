@@ -3738,3 +3738,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - ページ参照と一括読み取りの両方で、位置と切り詰めの有無を記録後にバイト列とセル位置を移す。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-scan -p nene-ledger -- scan_lookup record_page windowing row_query visible_export save_visible apply_sort` 各28件成功。両パッケージの clippy、rustfmt、cargo build --locked -p nene-ledger、make conformance（780ファイル）、git diff --check 成功。Windows での計測と照合は benchmarks §99。
+
+## 405. 一致行のビット列（#1222、FILT-02）
+
+- 行数を先に受け取り、保存順に一致行を追加。64行単位の語と512行ごとの累計で一致件数と表示位置を求める。重複・逆順・範囲外は拒否。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-application -- matching_rows` 各1件。10行数×10間隔を配列と照合。初回の clippy で型変換・桁区切り・試験の複雑度を修正後、両 OS とも成功。application の clippy、rustfmt、make conformance（781ファイル）、git diff --check 成功。1222万行の比較は benchmarks §100。
