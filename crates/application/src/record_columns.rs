@@ -59,16 +59,18 @@ pub(crate) fn added_cells<'edits>(
     row: RowId,
     columns: &[ColumnId],
 ) -> Vec<Cow<'edits, str>> {
-    let Ok(cells) = try_added_cells(edits, row, columns, Ok::<_, core::convert::Infallible>);
+    let Ok(cells) = try_added_cells(edits, row, columns, |value| {
+        Ok::<_, core::convert::Infallible>(value.unwrap_or_default())
+    });
     cells
 }
 
-/// 保存と書き出しで共通の列順で値を集める。中止したら途中の行を返さない。
+/// 保存と書き出しで共通の列順で値を集める。途中の欠落は変換せず None で渡す。中止したら途中の行を返さない。
 pub(crate) fn try_added_cells<'edits, T, E>(
     edits: &'edits CellEdits,
     row: RowId,
     columns: &[ColumnId],
-    mut convert: impl FnMut(Cow<'edits, str>) -> Result<T, E>,
+    mut convert: impl FnMut(Option<Cow<'edits, str>>) -> Result<T, E>,
 ) -> Result<Vec<T>, E> {
     let mut source_end = None;
     let mut kept = 0;
@@ -83,12 +85,12 @@ pub(crate) fn try_added_cells<'edits, T, E>(
             }
             (None, ColumnId::Added(_)) => Some(""),
         };
-        let text = value.unwrap_or("");
-        cells.push(convert(
+        let transformed = value.map(|text| {
             edits
                 .transformed(row, column, text)
-                .unwrap_or(Cow::Borrowed(text)),
-        )?);
+                .unwrap_or(Cow::Borrowed(text))
+        });
+        cells.push(convert(transformed)?);
         if value.is_some() {
             kept = cells.len();
         }

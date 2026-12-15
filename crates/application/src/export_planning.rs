@@ -490,7 +490,7 @@ where
             let columns = self.columns.for_added(self.edits, row);
             let cells = try_added_cells(self.edits, row, columns, |value| {
                 (!(self.stopped)(self.context))
-                    .then(|| Some(value.into_owned()))
+                    .then(|| value.map(alloc::borrow::Cow::into_owned))
                     .ok_or(SavePlanFailure::Stopped)
             })?;
             self.row(cells, (false, true))?;
@@ -1534,5 +1534,51 @@ mod tests {
         assert_eq!(seen[1].1.as_deref(), Some("new"));
         assert_eq!(seen[2].0.as_deref(), Some("edit"));
         assert_eq!(seen[3].0, None);
+    }
+    #[test]
+    fn row_query_distinguishes_moved_absence_from_inserted_blanks() {
+        let mut order = RowOrder::whole();
+        let added = order.insert(1, 2);
+        let mut columns = ColumnOrder::whole();
+        let moved = columns.remove(1, 1);
+        columns.restore(0, moved);
+        let mut edits = CellEdits::empty();
+        edits.set(
+            added[0],
+            ColumnId::Source(0),
+            CellValue::Text(String::from("x")),
+        );
+        edits.set(added[0], ColumnId::Source(1), CellValue::Absent);
+        let changes = TableChanges::new(
+            (&order, &columns),
+            &edits,
+            AddedRowShape::new(2, LineEnding::Lf),
+        );
+        let mut lookup = InMemory {
+            input: b"a,b\n",
+            dialect: Dialect::rfc4180(),
+        };
+        let mut seen = Vec::new();
+        visit_rows(
+            changes,
+            (&mut lookup, Dialect::rfc4180(), decode),
+            &[0, 1],
+            |_, row| {
+                seen.push(row.to_vec());
+                true
+            },
+        )
+        .unwrap();
+        assert_eq!(seen[1], [None, Some(String::from("x"))]);
+        assert_eq!(seen[2], [Some(String::new()), Some(String::new())]);
+        let mut out = Collected(String::new());
+        write_export(
+            changes,
+            (&mut lookup, Dialect::rfc4180(), decode),
+            shape(b';', QuotePolicy::AsNeeded, LineEnding::Lf),
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(out.0, "b;a\n;x\n;\n");
     }
 }

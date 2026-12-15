@@ -4110,3 +4110,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - benchmarks §102 に再現手順、標準エラー読取のやり直し、時間・記憶・正解照合を記録。§86 の入力、§97 の DuckDB と照合。Windows の一時試験を取り外して git status と git diff --check を確認。
 - 初画面・索引の既存の記録とも対応させ、機能表を実装済みに更新。外部比較に残りがあるため確認済みには含めない。
+
+## 472. #1356 追加行の途中の欠落（KEEP-05・EDIT-14）
+
+- row_query_distinguishes_moved_absence_from_inserted_blanks で第2列を先頭に移した短い追加行が [Some(""), Some("x")] になることを再現。try_added_cells の変換関数に値の有無を渡し、欠落に列変換を掛けない。質問・検査へは [None, Some("x")]、通常挿入は空文字2つ、出力は ;x と ;。
+- cargo test --locked --lib -p nene-ledger-application -- record_columns save_planning export_planning column_summary row_query で既存113件成功。追加試験の出力だけ3列固定の試験関数で余分な区切りが出たので、同じ2列の TableChanges を write_export に渡して当該試験成功。製品側は同じ。application clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。

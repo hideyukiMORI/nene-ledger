@@ -651,7 +651,7 @@ fn added_line<F>(
         if stopped() {
             return Err(SavePlanFailure::Stopped);
         }
-        Ok(value)
+        Ok(value.unwrap_or_default())
     })?;
     let width = values.len().max(1);
     for column in 0..width {
