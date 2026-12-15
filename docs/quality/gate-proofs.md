@@ -3510,3 +3510,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - 親 Issue の列選択は #899・#1056（§249・323）、見出しのクリックは #905（§251）、関数名・薄い候補・引数案内は #913・#915・#917（§254〜256）、ひな形は #929（§261）。名前付きの式は ADR 0046 補足3で手動入出力に決定し #888・#889（§243・244）で実装。窓を閉じた後の自動履歴は別の #880。原本の隣や設定には自動で残さない。
 - 公開タグと main の formula_complete.rs、column_task.rs の git diff は空。document.rs と command_palette.rs の該当操作、`formula_templates_leave_rates_and_the_other_column_to_the_writer` の挿入文字列と README を照合。操作例を追加し git diff --check 成功。処理の変更がないため上記の検証を再利用。
+
+## 364. 頻度上位と原文からの抽出（#1140、2026-12-15）
+
+- 列の要約と同じ集計で空欄と欠落を除き、原文ごとに数える。TopGroups に一意の文字列の UTF-8 と件数を渡し、同数は鍵の順。表示件数は5。値が少数でも 0%・100% に丸まって見えないよう <0.1%・>99.9% とした。計数上限を超えた場合や数の要約では順位を作らない。
+- X11 1024×640 で9行（空欄1）のうち 001 が2件で25.0%、次の4種類が各12.5%。001 を選ぶと元の2・4行目だけを表示。1 は除外。改行入りの原文と ↵ を含む原文を混ぜ、セミコロンと改行を含む2件だけに絞れることを確認。同じ見え方になるので制御文字などを引用して表示し、実際の記号と区別する試験を追加した。
+- `cargo test --locked -p nene-ledger-application -p nene-ledger-core -p nene-ledger -- top_groups column_values row_query column_menu column_summary value_picker wording::tests palette_layout` と Windows GNU の実行は各68件成功。順位計算の入れ子を整理し、3パッケージの cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。

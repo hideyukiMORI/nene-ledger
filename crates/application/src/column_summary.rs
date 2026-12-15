@@ -99,5 +99,6 @@ mod tests {
         assert_eq!((stats.rows, stats.missing), (10_003, 1));
         assert_eq!(stats.lengths, Some((1, 9)));
         assert_eq!(stats.frequencies, None);
+        assert!(result.into_values().unwrap().ranked.is_empty());
     }
 }

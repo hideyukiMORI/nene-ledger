@@ -50,6 +50,51 @@ pub(crate) fn rows(language: Language, stats: &ColumnSummary, visible: bool) -> 
     items
 }
 
+/// 範囲・重複・空欄・欠落・数・種類・重複種類・長さ・分母の後。
+pub(crate) const TOP_START: usize = 9;
+
+pub(crate) fn append_top(
+    language: Language,
+    stats: &ColumnSummary,
+    ranked: &[(String, u64)],
+    items: &mut Vec<String>,
+) {
+    let nonempty = stats
+        .rows
+        .saturating_sub(stats.blank)
+        .saturating_sub(stats.missing);
+    if ranked.is_empty() || nonempty == 0 {
+        return;
+    }
+    items.push(format!(
+        "{}  {}",
+        message(language, MenuWord::Top),
+        group_digits(nonempty)
+    ));
+    for (value, count) in ranked {
+        let amount = u128::from(*count) * 1000 + u128::from(nonempty / 2);
+        let tenths = amount / u128::from(nonempty);
+        let share = if tenths == 0 {
+            String::from("<0.1%")
+        } else if tenths == 1000 && *count < nonempty {
+            String::from(">99.9%")
+        } else {
+            format!("{}.{}%", tenths / 10, tenths % 10)
+        };
+        let text = visible_text(value);
+        items.push(format!("{}  {share}   ›  {text}", group_digits(*count)));
+    }
+}
+
+pub(crate) fn visible_text(value: &str) -> String {
+    // 実際の改行と、記号「↵」そのものを含む値も見分けられるようにする。
+    if value.trim() != value || value.contains(['"', '\\']) || value.chars().any(char::is_control) {
+        format!("\"{}\"", value.escape_debug())
+    } else {
+        String::from(value)
+    }
+}
+
 fn numeric_rows(
     language: Language,
     stats: &ColumnSummary,
@@ -107,6 +152,47 @@ fn numeric_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn column_summary_ranked_labels_distinguish_controls_and_literal_characters() {
+        assert_ne!(visible_text("x\ny"), visible_text("x↵y"));
+        assert_ne!(visible_text("x\ny"), visible_text("x\\ny"));
+        assert_ne!(visible_text(" x "), visible_text("\" x \""));
+        assert_eq!(visible_text("001"), "001");
+    }
+    #[test]
+    fn column_summary_ranked_values_exclude_missing_and_blank_and_keep_ties_stable() {
+        let mut query = RowQuery::summary(1);
+        for value in ["z", "x", "a", "1", "001", "001", "v", "w", ""] {
+            assert!(query.push(0, &[Some(String::from(value))]));
+        }
+        assert!(query.push(1, &[]));
+        let values = query.finish().into_values().unwrap();
+        let stats = values.summary.as_ref().unwrap();
+        let mut items = rows(Language::English, stats, true);
+        append_top(Language::English, stats, &values.ranked, &mut items);
+        assert_eq!(items.len(), TOP_START + 5);
+        assert_eq!(items[TOP_START - 1], "Top 5 · Non-empty cells  8");
+        assert_eq!(items[TOP_START], "2  25.0%   ›  001");
+        assert_eq!(items[TOP_START + 1], "1  12.5%   ›  1");
+        assert!(items.last().unwrap().ends_with("  w"));
+    }
+
+    #[test]
+    fn column_summary_ranked_extreme_shares_do_not_hide_exceptions() {
+        let stats = ColumnSummary {
+            rows: u64::MAX,
+            ..ColumnSummary::default()
+        };
+        let mut items = Vec::new();
+        append_top(
+            Language::English,
+            &stats,
+            &[(String::from("a"), u64::MAX - 1), (String::from("b"), 1)],
+            &mut items,
+        );
+        assert!(items[1].contains(">99.9%"));
+        assert!(items[2].contains("<0.1%"));
+    }
     use crate::row_query::RowQuery;
     fn numeric(values: &[Option<&str>]) -> Vec<String> {
         let mut query = RowQuery::numbers(1);

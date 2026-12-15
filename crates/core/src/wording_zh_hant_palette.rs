@@ -469,6 +469,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Length => "字元數",
         ColumnMenuWord::AsNumbers => "以數字檢視",
         ColumnMenuWord::Minimum => "最小值",
+        ColumnMenuWord::Top => "前5項 · 非空儲存格",
         ColumnMenuWord::Maximum => "最大值",
         ColumnMenuWord::SummaryLimit => "超過統計上限",
     }

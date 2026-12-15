@@ -24,6 +24,32 @@ impl ValueCounts {
         true
     }
 
+    /// 生の UTF-8 を鍵にする。同数のときは元の文字列の順で選ぶ。
+    pub(crate) fn top(&self, limit: usize) -> alloc::vec::Vec<(String, u64)> {
+        use nene_ledger_core::{run_group::RunGroup, top_groups::TopGroups};
+        let mut top = TopGroups::new(limit);
+        // 同一値をまとめた文字列順の列での開始位置。原本の行番号には使わない。
+        let mut first = 0_u64;
+        for (value, &count) in &self.counts {
+            if !value.is_empty() {
+                top.add(RunGroup {
+                    key: value.as_bytes().to_vec(),
+                    count,
+                    first,
+                });
+                first = first.saturating_add(count);
+            }
+        }
+        top.into_sorted()
+            .into_iter()
+            .filter_map(|group| {
+                let key = core::str::from_utf8(&group.key).ok()?;
+                let (text, &count) = self.counts.get_key_value(key)?;
+                Some((text.clone(), count))
+            })
+            .collect()
+    }
+
     pub(crate) fn values(&self) -> &BTreeMap<String, u64> {
         &self.counts
     }
