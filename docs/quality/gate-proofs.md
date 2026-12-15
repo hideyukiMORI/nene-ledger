@@ -4199,3 +4199,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - Microsoft Learn の掲載手順と画像要件を確認。初回の資料取得で応答を配列として扱い失敗し、文字列として再取得。原稿を見出し別に読み、短い説明45〜137字、制限込みの説明617〜3951字、新機能61〜299字、機能8〜20件、説明付き画像各4枚、検索語各7件。言語の設定と MSIX の6言語を照合。
 - Get-AppxPackage では既存の Store 版 1.3.99.0 を確認。管理者権限がないため WACK は実行していない。開発登録・Store への提出・公開タグの作成なし。抑制追加とスキーマ変更なし。
 - Windows 側に各言語の入力欄ごとのテキスト、画像、包み、照合用一覧と検査手順を準備。73ファイルを SHA-256 で再照合。Windows からコピーした画像の実行属性を外した。リリースノートは公開時にそのまま添付するため、同梱規則の説明には公開予定タグの絶対 URL を使う。タグの公開まではリポジトリ内の packaging/checks/README.md を参照。make conformance 812ファイル、git diff --cached --check 成功。
+
+## 488. #1388 1.4.99.0 x64 の WACK（ADR 0035・QLT-013）
+
+- #1386 の候補と 47c5f36 の tools/wack.ps1 の一致を照合。既存の Store 版と対象プロセスの不在を確認し、設定を退避してハッシュを照合。管理者 PowerShell で wack.ps1 -Package に MSIX を指定。appcert reset と test が終了し終了コード 0。XML の REPORT 属性 OVERALL_RESULT は WARNING。TEST ごとの RESULT は PASS 22、WARNING 1、FAIL 1。[項目別記録](../store/README.md)。XML はローカルに保存し SHA-256 は `1d15e8e278a8a7495c8eac88c44e472ce5ac3b6cac97c4d750eb98dbd5440a08`。
+- 追加報告 dNX を前版と候補の exe 内で大文字小文字を区別せず検索。前版は0、候補は ASCII 2箇所、UTF-16LE は両方0。Rust ソースにも該当名なし。Python struct で PE を読み、ファイル位置 0x54937c と 0x54a06c はいずれも .pdata（先頭 0x536600）の12バイト単位のエントリの先頭から8バイト目（0起点）。値 0x584e64 と 0x586e64 は .xdata の範囲 [0x551000, 0x5910e0) にある。[Microsoft の x64 例外処理仕様](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170)に照らして例外情報への相対アドレスと判断。検査器が照合した位置自体は XML にない。
+- 検査後の SHA-256 は第487節の MSIX と同一。設定の退避先と diff -qr 一致。Get-AppxPackage で 1.3.99.0、署名種別 Store、状態 Ok を再確認。登録変更、提出なし。検証記録のみで製品変更なし。
