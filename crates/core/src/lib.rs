@@ -144,6 +144,7 @@ pub mod pixel_size;
 pub mod plan_sink;
 pub mod pointer_point;
 pub mod preedit;
+pub mod quantile_digest;
 pub mod quote_escape;
 pub mod quote_policy;
 pub mod quoting;
