@@ -363,3 +363,14 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 3. 提出前に MSIX の SHA-256 を照合し、管理者の PowerShell で `tools/wack.ps1 -Package <MSIXのパス>` を実行する。総合判定と各項目を確認する。1.3.0 の検査結果はこの版に適用しない。別環境での登録起動、署名済み更新は未確認。公開タグの作成、提出は別途判断する。
 
 撮影条件は 1366×768、neutral-light、110%、詳細4行。架空の商品表は[日本語](screenshots/products.csv)・[英語](screenshots/en/products.csv)と、追加言語は画像と同じ場所の products.csv。01 は起動直後、02 は F1 で `:hide 3-4` を実行し数量列の見出しを選択、03 は `:calc`、04 は Esc 後に `:transform 6 date ymd compact` のプレビュー。未適用のまま取り消して閉じた。
+
+## 1.4.0 更新候補の WACK（2026-12-15、GitHub Issue #1388）
+
+上記の 1.4.99.0 x64 を管理者権限で検査した。総合 **WARNING**。24 件中 22 件が PASS。1.3.0 と同じ2項目で注意が残り、任意項目の検出内容が1つ増えた。
+
+| 検査 | 結果 | 内容 |
+|---|---|---|
+| DPIAwarenessValidation（必須） | WARNING | exe を処理できず DPI 非対応と判定。実行時の DPI 設定については前版の記録を参照。 |
+| ブロック済みの実行可能ファイル（任意） | FAIL | 前版の CreateProcessW、cmd.exe に加えて dNX を報告。追加分は例外処理用アドレスのバイト列に一致し、誤検出の可能性が高い。 |
+
+[検証記録 第488節](../quality/gate-proofs.md)。過去の認定と今回の検査は、今回のストア認定を保証しない。既存の Store 版は 1.3.99.0 のまま。候補の開発登録・署名後の更新・提出は行っていない。
