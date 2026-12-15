@@ -5911,6 +5911,28 @@ mod tests {
     }
 
     #[test]
+    fn column_check_emoji_distinguishes_keycaps_and_rechecks_edits() {
+        let bytes = "name,id\n123,1\n1\u{fe0f}\u{20e3},2\n👩‍💻,3\n©,4\n©\u{fe0f},5\n,6\n";
+        let path = fixture("check-emoji", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":check 1 no-emoji");
+        assert_eq!(viewer.document.export_counts(), Some((6, 3)));
+        check_frame_text(&viewer, "絵文字を含みます");
+        palette_command(&mut viewer, ":faults");
+        viewer.intent(Intent::Type('1'), window());
+        viewer.intent(Intent::Confirm, window());
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((6, 2)));
+        query_table(&mut viewer, ":check 1 required no-emoji");
+        assert_eq!(viewer.document.export_counts(), Some((6, 3)));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_check_jis0201_rechecks_the_original_characters() {
         let bytes = "name,id\n¥‾,1\nﾊﾟ,2\nア,3\nA\\,4\n😀,5\n,6\n";
         let path = fixture("check-jis", bytes.as_bytes());

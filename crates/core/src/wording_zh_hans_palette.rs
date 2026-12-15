@@ -495,6 +495,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Emoji => "含有表情符号",
         ValidationWord::Unchecked => "尚未检查",
         ValidationWord::NoCheckRow => "请选择检查结果中的一行",
         ValidationWord::Review => "尚未应用 · Enter 检查 · Esc 取消",

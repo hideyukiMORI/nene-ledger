@@ -3813,3 +3813,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 検査の抽出行・修正と再検査（§413）に F1 :faults を追加。状態欄と同じ判定で各列の先頭の違反・未判定を表示。矢印と Enter で移動、判定が変わっていたら更新だけ。/design は許可管理のみで通常相談の未判定を区別する案を採用。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_check wording command_palette は Linux・Windows GNU 各79件成功。column_check_faults_reveal_the_chosen_column_and_refresh_after_edits で2件目へ移動、修正、Undo、原本不変。column_check_faults_keep_unread_fields_separate_and_reject_stale_jumps で途中行・古い候補・修正済み。初回は検査列への自動移動を考慮せず開始列を誤認、左へ移動して初期位置を確認する試験に修正。作業場所が画像フォルダのままだった Windows コマンドはリポジトリで実施。Clippy の must_use と試験の複雑さを修正、同3パッケージ clippy、make conformance 成功。
 - X11 仮想画面で元2行目の1列目と2列目に数値・日付の理由、下キーで候補選択、確定で2列目の選択枠を確認。CSV は cmp 一致。
+
+## 419. 絵文字表示の検査（#1250、VALD-07）
+
+- [UTS #51](https://www.unicode.org/reports/tr51/) に沿って既定の絵文字表示（直後 VS15 を除く）、Emoji + VS16、キーキャップ、絵記号の ZWJ 結合を検出。表示指定のないテキスト記号は通す。正規の絵文字列かどうかを厳密に判定する用途は対象外。規則作成時だけ既存の正規表現を組み、ASCII の値は照合を省く。
+- 一時の Rust 比較器を core の rlib とリンクし、公式 emoji-test.txt の符号位置列を文字列に直して CellRules::emoji_query へ。[16.0](https://www.unicode.org/Public/emoji/16.0/emoji-test.txt) の fully-qualified は3781/3781。照合器の Unicode 16 だけでは [18.0](https://www.unicode.org/Public/emoji/latest/emoji-test.txt)（2026-04-30、SHA-256 8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a）の3947/3963。追加16字を補い3963/3963、minimally-qualified 1029/1029、component 9/9、unqualified 36/243（通常表示の文字は許可）。全スカラー値を一字ずつ同じ式で調べ [18.0 Emoji_Presentation](https://www.unicode.org/Public/18.0.0/ucd/emoji/emoji-data.txt) の1228字と対称差0。
+- 規則の解析は Clippy の複雑さ指摘で設定を分離。cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_check wording cell_rules check_file は Linux・Windows GNU 各37件成功。column_check_emoji_distinguishes_keycaps_and_rechecks_edits でセル移動、修正、空欄、再検査、原本不変。3パッケージの clippy と make conformance 成功。

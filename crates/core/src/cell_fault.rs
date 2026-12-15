@@ -19,6 +19,8 @@ pub enum CellFault {
     Width(usize),
     /// 半角カタカナを含む。
     HalfKana,
+    /// 絵文字表示の文字または列を含む。
+    Emoji,
     /// JIS X 0201 の図形文字と空白に含まれない先頭の字。
     OutsideJis0201(char),
     /// 正規表現に一致しない。

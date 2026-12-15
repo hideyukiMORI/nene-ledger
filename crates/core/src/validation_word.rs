@@ -69,10 +69,12 @@ pub enum ValidationWord {
     Unchecked,
     /// 検査結果の行を選んでください。
     NoCheckRow,
+    /// 絵文字を含みます。
+    Emoji,
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -106,5 +108,6 @@ impl ValidationWord {
         Self::WriteFailed,
         Self::Unchecked,
         Self::NoCheckRow,
+        Self::Emoji,
     ];
 }

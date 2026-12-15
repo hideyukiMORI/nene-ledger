@@ -20,6 +20,8 @@ pub struct CellRules {
     pub max_width: Option<NonZeroUsize>,
     /// 半角のカタカナと濁点・半濁点を許さない。
     pub no_half_kana: bool,
+    /// 禁止する絵文字の照合式。規則を作るときだけ組み立てる。
+    pub forbidden_emoji: Option<alloc::sync::Arc<crate::find_query::FindQuery>>,
     /// 許可する文字の集合。
     pub characters: CharacterSet,
     /// 数値や日付を明示された場合だけ、同じ方法で読めることを確かめる。
@@ -31,6 +33,23 @@ pub struct CellRules {
 }
 
 impl CellRules {
+    /// UTS #51。既定で絵文字表示の字（VS15 指定は除外）、VS16、キーキャップ、絵記号の ZWJ 結合。
+    #[must_use]
+    pub fn emoji_query() -> crate::find_query::FindQuery {
+        crate::find_query::FindQuery::new(
+            concat!(
+                // Unicode 16 の照合器に Emoji 17・18 の既定絵文字表示16字を補う（§419）。
+                r"[\p{Emoji_Presentation}\x{1F6D8}-\x{1F6D9}\x{1FA8A}-\x{1FA8E}\x{1FAC8}",
+                r"\x{1FACC}\x{1FACD}\x{1FADD}\x{1FAEA}\x{1FAEB}\x{1FAEF}\x{1FAF9}\x{1FAFA}]",
+                r"(?:[^\x{FE0E}]|\z)|\p{Emoji}\x{FE0F}|",
+                r"[0-9#*]\x{20E3}|\p{Extended_Pictographic}\x{200D}\p{Extended_Pictographic}"
+            ),
+            crate::find_options::FindOptions::standard()
+                .matching_case()
+                .toggled_regex(),
+        )
+    }
+
     fn reading_fault(&self, text: &str) -> Option<CellFault> {
         let reason = match self.reading {
             Comparison::Number => CellFault::UnreadableNumber,
@@ -43,7 +62,7 @@ impl CellRules {
             .then_some(reason)
     }
 
-    /// 欠落・空文字、前後空白、半角カナ、文字集合、文字数、字幅、見方、選択肢、式、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
+    /// 欠落・空文字、前後空白、半角カナ、絵文字、文字集合、文字数、字幅、見方、選択肢、式、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
     #[must_use]
     pub fn fault(&self, cell: Option<&str>) -> Option<CellFault> {
         let Some(text) = cell else {
@@ -57,6 +76,13 @@ impl CellRules {
         }
         if self.no_half_kana && text.chars().any(crate::word_class::half_kana) {
             return Some(CellFault::HalfKana);
+        }
+        if self
+            .forbidden_emoji
+            .as_ref()
+            .is_some_and(|emoji| !text.is_ascii() && emoji.matches(text))
+        {
+            return Some(CellFault::Emoji);
         }
         if self.characters == CharacterSet::Jis0201
             && let Some(ch) = text.chars().find(|&ch| !jis0201(ch))
@@ -121,6 +147,7 @@ mod tests {
             max_chars: None,
             max_width: None,
             no_half_kana: false,
+            forbidden_emoji: None,
             characters: CharacterSet::Unrestricted,
             reading: Comparison::Text,
             choices: None,
@@ -159,6 +186,7 @@ mod tests {
             max_chars: NonZeroUsize::new(3),
             max_width: NonZeroUsize::new(4),
             no_half_kana: false,
+            forbidden_emoji: None,
             characters: CharacterSet::Unrestricted,
             reading: Comparison::Text,
             choices: None,
@@ -175,6 +203,42 @@ mod tests {
             check.fault(Some("e\u{301}ab")),
             Some(CellFault::Characters(3))
         );
+    }
+
+    #[test]
+    fn cell_rules_emoji_keep_ordinary_digits_symbols_and_text_variants() {
+        let check = CellRules {
+            digits: None,
+            forbidden_emoji: Some(alloc::sync::Arc::new(CellRules::emoji_query())),
+            ..rules()
+        };
+        for plain in [
+            "123#*",
+            "©™❤",
+            "☕\u{fe0e}",
+            "東京𠮷",
+            "e\u{301}",
+            "A\u{200d}B",
+            "A\u{fe0f}",
+        ] {
+            assert_eq!(check.fault(Some(plain)), None, "{plain}");
+        }
+        for emoji in [
+            "\u{1faea}",
+            "\u{1faeb}",
+            "👩‍💻",
+            "🇯🇵",
+            "👍🏽",
+            "x😀y",
+            "☕",
+            "©\u{fe0f}",
+            "1\u{20e3}",
+            "*\u{fe0f}\u{20e3}",
+            "❤\u{200d}🔥",
+            "☕\u{fe0e}☕",
+        ] {
+            assert_eq!(check.fault(Some(emoji)), Some(CellFault::Emoji), "{emoji}");
+        }
     }
 
     #[test]
