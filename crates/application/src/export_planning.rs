@@ -21,7 +21,7 @@ use nene_ledger_core::value::value_bytes;
 use crate::export_findings::ExportFindings;
 use crate::export_shape::ExportShape;
 use crate::located_record::LocatedRecord;
-use crate::record_columns::{RecordColumns, try_added_cells};
+use crate::record_columns::{RecordColumns, projected_columns, projected_width, try_added_cells};
 use crate::record_lookup::{CHUNK_BYTES, CHUNK_RECORDS, RecordLookup};
 use crate::save_plan_failure::SavePlanFailure;
 use crate::table_changes::TableChanges;
@@ -441,24 +441,9 @@ where
         let fields = located.record().fields();
         let width = self.edits.edited_width(row).max(fields.len());
         let columns = self.columns.for_source(width);
-        let capacity = self
-            .selected
-            .and_then(|indices| indices.last())
-            .map_or(columns.len(), |last| {
-                columns.len().min(last.saturating_add(1))
-            });
         let cells = &mut self.cells;
-        cells.reserve(capacity);
-        let count = self.selected.map_or(columns.len(), <[usize]>::len);
-        for slot in 0..count {
-            let target = self
-                .selected
-                .and_then(|indices| indices.get(slot))
-                .copied()
-                .unwrap_or(slot);
-            let Some(&column) = columns.get(target) else {
-                break;
-            };
+        cells.reserve(projected_width(columns.len(), self.selected));
+        for (target, column) in projected_columns(columns, self.selected) {
             if cells.len() < target {
                 cells.resize_with(target, || None);
             }
@@ -494,7 +479,7 @@ where
         for &added in rows {
             let row = RowId::Added(added);
             let columns = self.columns.for_added(self.edits, row);
-            self.cells = try_added_cells(self.edits, row, columns, |value| {
+            self.cells = try_added_cells(self.edits, row, (columns, self.selected), |value| {
                 (!(self.stopped)(self.context))
                     .then(|| value.map(alloc::borrow::Cow::into_owned))
                     .ok_or(SavePlanFailure::Stopped)
@@ -1590,5 +1575,49 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out.0, "b;a\n;x\n;\n");
+    }
+
+    #[test]
+    fn row_query_reads_selected_added_columns() {
+        let mut order = RowOrder::whole();
+        let rows = order.insert(0, 2);
+        let columns = ColumnOrder::whole();
+        let mut edits = CellEdits::empty();
+        for &row in &rows {
+            edits.set(
+                row,
+                ColumnId::Source(2),
+                CellValue::Text(String::from("0123")),
+            );
+            edits.set(
+                row,
+                ColumnId::Source(511),
+                CellValue::Text(String::from("outside")),
+            );
+        }
+        let changes = TableChanges::new(
+            (&order, &columns),
+            &edits,
+            AddedRowShape::new(512, LineEnding::Lf),
+        );
+        let mut lookup = InMemory {
+            input: b"",
+            dialect: Dialect::rfc4180(),
+        };
+        let mut count = 0;
+        visit_rows(
+            changes,
+            (&mut lookup, Dialect::rfc4180(), decode),
+            &[2],
+            |_, row| {
+                assert_eq!(row.len(), 3);
+                assert!(row[0].is_none() && row[1].is_none());
+                assert_eq!(row.get(2).and_then(Option::as_deref), Some("0123"));
+                count += 1;
+                true
+            },
+        )
+        .unwrap();
+        assert_eq!(count, rows.len());
     }
 }

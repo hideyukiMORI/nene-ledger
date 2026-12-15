@@ -53,29 +53,54 @@ impl<'order> RecordColumns<'order> {
     }
 }
 
+/// 必要な列のうち最も右の位置まで確保する。行が短ければその幅まで。
+pub(crate) fn projected_width(width: usize, selected: Option<&[usize]>) -> usize {
+    selected.map_or(width, |indices| {
+        indices
+            .last()
+            .map_or(0, |last| width.min(last.saturating_add(1)))
+    })
+}
+
+/// 指定があれば昇順の列位置だけを元の位置とともに返す。短い行の右端で止める。
+pub(crate) fn projected_columns<'a>(
+    columns: &'a [ColumnId],
+    selected: Option<&'a [usize]>,
+) -> impl Iterator<Item = (usize, ColumnId)> + 'a {
+    let count = selected.map_or(columns.len(), <[usize]>::len);
+    (0..count).map_while(move |slot| {
+        let at = selected
+            .and_then(|indices| indices.get(slot))
+            .copied()
+            .unwrap_or(slot);
+        columns.get(at).map(|&column| (at, column))
+    })
+}
+
 /// 追加行の値。末尾欠落だけ除き、中間欠落は位置を保つ空セルにする。
 pub(crate) fn added_cells<'edits>(
     edits: &'edits CellEdits,
     row: RowId,
     columns: &[ColumnId],
 ) -> Vec<Cow<'edits, str>> {
-    let Ok(cells) = try_added_cells(edits, row, columns, |value| {
+    let Ok(cells) = try_added_cells(edits, row, (columns, None), |value| {
         Ok::<_, core::convert::Infallible>(value.unwrap_or_default())
     });
     cells
 }
 
 /// 保存と書き出しで共通の列順で値を集める。途中の欠落は変換せず None で渡す。中止したら途中の行を返さない。
-pub(crate) fn try_added_cells<'edits, T, E>(
+pub(crate) fn try_added_cells<'edits, T: Default, E>(
     edits: &'edits CellEdits,
     row: RowId,
-    columns: &[ColumnId],
+    (columns, selected): (&[ColumnId], Option<&[usize]>),
     mut convert: impl FnMut(Option<Cow<'edits, str>>) -> Result<T, E>,
 ) -> Result<Vec<T>, E> {
     let mut source_end = None;
     let mut kept = 0;
-    let mut cells = Vec::with_capacity(columns.len());
-    for &column in columns {
+    let mut cells = Vec::with_capacity(projected_width(columns.len(), selected));
+    for (target, column) in projected_columns(columns, selected) {
+        cells.resize_with(target, T::default);
         let value = match (edits.get(row, column), column) {
             (Some(CellValue::Text(text)), _) => Some(text.as_str()),
             (Some(CellValue::Absent), _) => None,
@@ -111,7 +136,7 @@ mod tests {
         let columns: Vec<_> = (0..8192).map(ColumnId::Source).collect();
         let mut calls = 0_usize;
         let edits = CellEdits::empty();
-        let result = try_added_cells(&edits, RowId::Added(0), &columns, |value| {
+        let result = try_added_cells(&edits, RowId::Added(0), (&columns, None), |value| {
             calls += 1;
             if calls == 2 {
                 Err(SavePlanFailure::<()>::Stopped)
