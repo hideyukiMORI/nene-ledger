@@ -3902,3 +3902,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 原本に連続空白があり表示だけが一致する例を固定。列変換下で原本の ASCII だけによる候補除外を止める。単一と一括の置換判定を共有し、列規則で結果が同じなら除く。内訳は変換後、履歴は変換前。大文字化した列で b1 を xyz に置換し B1 → XYZ の内訳、2回の Undo で差分なし。列規則があるときだけ内訳の対を一時保持する。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-application -p nene-ledger -- find_scope replace_breakdown replace_completion replacing_ replace_fold finding_ を Linux と Windows（--target x86_64-pc-windows-gnu）で各39件成功。初回の複雑度を内訳準備の分離で修正。同2パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
+
+## 435. 派生列の入力に列変換を反映（GitHub #1282）
+
+- 列の複製、分割の見本と実行、結合、行複製、式の見本・書込み・式の一括評価に変換結果を渡す。式は参照した列で変化した文字列だけを行単位で保持。タブを含む単価を trim 後に数量と掛け、見本と実行で 12 × 3 = 36。a b を大文字化して複製 A B、分割の先頭 A、結合 A B-東京。適用操作は後続。
+- cargo test --locked --lib -p nene-ledger-application -- formula_ duplicating_ duplicate_columns splitting_ split_ joining_ join_columns transform_inputs は Linux と Windows（--target x86_64-pc-windows-gnu）各57件成功。既存55件を確認後、評価時の入れ子を整理し2件追加。cargo clippy --locked -p nene-ledger-application --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
