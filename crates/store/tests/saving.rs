@@ -211,6 +211,85 @@ mod saving {
         assert!(leftovers(&dir).is_empty());
     }
 
+    #[test]
+    fn saving_distant_short_copies_reads_bounded_blocks_and_preserves_exact_bytes() {
+        struct Measured(Bytes, Vec<(u64, usize)>);
+        impl SourceBytes for Measured {
+            type Failure = ErrorKind;
+            fn read_at(&mut self, offset: u64, buffer: &mut [u8]) -> Result<usize, ErrorKind> {
+                self.1.push((offset, buffer.len()));
+                self.0.read_at(offset, buffer)
+            }
+        }
+        let dir = folder("distant");
+        let target = dir.join("distant.csv");
+        let mut source = Measured(
+            Bytes((0..=250_u8).cycle().take(3 * 1024 * 1024).collect()),
+            Vec::new(),
+        );
+        let mut plan = SavePlan::empty();
+        let mut expected = Vec::new();
+        for (at, len) in [
+            (0_usize, 3_usize),
+            (2_097_150, 8),
+            (2_097_140, 7),
+            (4_100, 4),
+            (4_096, 3),
+        ] {
+            plan.copy(u64::try_from(at).unwrap(), u64::try_from(len).unwrap());
+            expected.extend_from_slice(&source.0.0[at..at + len]);
+        }
+        save(
+            &target,
+            (&plan, TextEncoding::Utf8, SaveTarget::Absent),
+            &mut source,
+            &RenameReplacing,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(target).unwrap(), expected);
+        assert_eq!(source.1, [(0, 1_048_576), (2_093_056, 4102), (4096, 4096)]);
+        source.1.clear();
+        let sequential = dir.join("sequential.csv");
+        save(
+            &sequential,
+            (
+                &whole(source.0.0.len()),
+                TextEncoding::Utf8,
+                SaveTarget::Absent,
+            ),
+            &mut source,
+            &RenameReplacing,
+        )
+        .unwrap();
+        assert_eq!(
+            source.1,
+            [
+                (0, 1_048_576),
+                (1_048_576, 1_048_576),
+                (2_097_152, 1_048_576)
+            ]
+        );
+        assert_eq!(std::fs::read(sequential).unwrap(), source.0.0);
+    }
+
+    #[test]
+    fn saving_distant_short_copy_rejects_a_shortened_source_at_the_boundary() {
+        let dir = folder("distant-short");
+        let target = dir.join("new.csv");
+        let mut plan = SavePlan::empty();
+        plan.copy(8190, 6);
+        let mut source = Bytes(vec![b'x'; 8193]);
+        let result = save(
+            &target,
+            (&plan, TextEncoding::Utf8, SaveTarget::Absent),
+            &mut source,
+            &RenameReplacing,
+        );
+        assert_eq!(result, Err(SaveFailure::SourceShrank));
+        assert!(!target.exists());
+        assert!(leftovers(&dir).is_empty());
+    }
+
     /// 2 バイトずつ返し、2 回目の読み出しだけ指定のエラーを返す。
     struct ShortReads {
         bytes: Bytes,

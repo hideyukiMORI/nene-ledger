@@ -3629,3 +3629,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - ScanLookup で表示順または保存順の区間数が64を超えるときに、1行の照会と接頭辞の照会で同じ保持を使う。原文と境界は16 MiB、512区間まで。64と65区間、4符号化、長い行と中止を検査。
 - cargo test --locked -p nene-ledger -- saving:: scan_lookup selected_export visible_export row_query_ column_summary と --target x86_64-pc-windows-gnu の実行は各56件成功。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。計測用の入口を除いてから検証。Windows 実測と照合は benchmarks §91。
+
+## 385. 保存で離れた短い区間を写す（#1182）
+
+- cargo test --locked -p nene-ledger-store --test saving は Linux 37件、--target x86_64-pc-windows-gnu 実行35件成功。saving_distant_short_copies_reads_bounded_blocks_and_preserves_exact_bytes で要求の位置と長さ、境界をまたぐ出力と逆方向の再利用を照合。原本が途中で切れたときは SourceShrank、出力・一時ファイルなし。既存の取消・中断・失敗・原本変更試験も成功。
+- 試験で数値の型の既定値に頼ったシフトを明示的な長さに修正。cargo clippy --locked -p nene-ledger-store --all-targets --no-deps、rustfmt --check、git diff --check 成功。Windows の一時の release 計測用入口は復元。計測は benchmarks §92。
