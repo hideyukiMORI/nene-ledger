@@ -3861,3 +3861,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - F1 :transform 2 upper 等。指定列のみを裏で走査。未保存の差分を重ね、見出しを除き非表示行を含む。表示順には適用しない。Claude CLI の /design はアクセス管理用のため権限変更せず通常相談。件数と前後の例を分け、最初の差を中心に各18文字まで、制御文字をエスケープ。適用機能は後続。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform_preview row_query wording。Linux と Windows（--target x86_64-pc-windows-gnu）各51件成功。絞り込みで隠れた2行だけが変化（編集 x を含む）、1万文字後の空白、10003件、対象外の指定を検証。初回の可視性混在と分岐の複雑度、分割位置の誤り、公開欄の説明不足を修正し再検証。同じ3パッケージで cargo clippy --locked --all-targets --no-deps、make conformance（792ファイル）、git diff --check 成功。
 - Xvfb 1024×640、5行の2列目 a〜e に upper で5 / 5 と a → A、Esc 後 trim で0 / 5 と例なし。元のCSVを cmp で照合。
+
+## 427. 原本と差分に列規則を重ねる（GitHub #1266）
+
+- ADR 0005・0024。CellEdits に列の同一性ごとの規則だけを持ち、原本と編集を解決してから順に作用させる。見出しは規則ごとに原本の範囲を保持し、追加行は原本と区別する。最終結果が一致すれば変更なし。適用操作と保存は後続。
+- cargo test --locked --lib -p nene-ledger-core -- transform cell_edits を Linux と Windows（--target x86_64-pc-windows-gnu）で各7件成功。追加列・追加行・欠落・未保存の編集・2行の見出し・相殺・逆順の取り消し・異なる規則の取り消し拒否を検証。行番号1億は疎な参照1件で、全行の走査計測ではない。cargo clippy --locked -p nene-ledger-core --all-targets --no-deps、make conformance（793ファイル）成功。

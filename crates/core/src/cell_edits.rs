@@ -5,15 +5,17 @@ use alloc::vec::Vec;
 
 use crate::cell_value::CellValue;
 use crate::column_id::ColumnId;
+use crate::column_transform::ColumnTransform;
 use crate::row_id::RowId;
 
 /// 行の昇順にまとめた、列の同一性と借用した編集値。
 pub type EditedRows<'edits> = Vec<(RowId, Vec<(ColumnId, &'edits CellValue)>)>;
 
-/// セルの書き換えの疎な写像。記憶は書き換えたセルの数に比例する（BIG-13）。
+/// セルの書き換えの疎な写像。記憶は書き換えたセルの数と列規則の数に比例する（BIG-13）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellEdits {
     cells: BTreeMap<(RowId, ColumnId), CellValue>,
+    transforms: BTreeMap<ColumnId, Vec<ColumnTransform>>,
 }
 
 impl CellEdits {
@@ -22,7 +24,59 @@ impl CellEdits {
     pub fn empty() -> Self {
         Self {
             cells: BTreeMap::new(),
+            transforms: BTreeMap::new(),
         }
+    }
+
+    /// 列規則を追加する。セル単位の差分は変更しない。
+    pub fn push_transform(&mut self, step: ColumnTransform) {
+        self.transforms.entry(step.column).or_default().push(step);
+    }
+
+    /// その列の最後の規則が一致するときだけ取り消す。
+    pub fn pop_transform(&mut self, step: ColumnTransform) -> bool {
+        let Some(rules) = self.transforms.get_mut(&step.column) else {
+            return false;
+        };
+        if rules.last() != Some(&step) {
+            return false;
+        }
+        rules.pop();
+        if rules.is_empty() {
+            self.transforms.remove(&step.column);
+        }
+        true
+    }
+
+    /// 規則のある列。列を削除しても取り消すまでは識別子を保持する。
+    pub fn transformed_columns(&self) -> impl Iterator<Item = ColumnId> + '_ {
+        self.transforms.keys().copied()
+    }
+
+    /// 編集を反映済みの値に規則を重ね、変わる場合だけ結果を返す。
+    #[must_use]
+    pub fn transformed<'a>(
+        &self,
+        row: RowId,
+        column: ColumnId,
+        value: &'a str,
+    ) -> Option<alloc::borrow::Cow<'a, str>> {
+        ColumnTransform::change(self.transforms.get(&column)?, row, value)
+    }
+
+    /// 原本に差分と列規則を順に重ねる。欠落は欠落のまま。
+    #[must_use]
+    pub fn effective<'a>(
+        &'a self,
+        row: RowId,
+        column: ColumnId,
+        source: Option<&'a str>,
+    ) -> Option<alloc::borrow::Cow<'a, str>> {
+        let value = self.resolved(row, column, source)?;
+        Some(
+            self.transformed(row, column, value)
+                .unwrap_or(alloc::borrow::Cow::Borrowed(value)),
+        )
     }
 
     /// セルを書き換える。前の書き換えを返す（Undo の逆の操作に使う）。
@@ -120,7 +174,7 @@ impl CellEdits {
     /// 書き換えが 1 つも無いか。
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.cells.is_empty()
+        self.cells.is_empty() && self.transforms.is_empty()
     }
 
     /// 書き換えた行ごとの、列と値の列。行の昇順（原本の行が先、足した行が後）、行の中は列の昇順。
