@@ -13,20 +13,45 @@ use nene_ledger_core::value::value;
 use nene_ledger_core::word::Word;
 use nene_ledger_core::wording;
 
+// UTF-8 で切り直す間だけ、JIS の構文文字と同じ番号の ASCII を交換する。
+// 逆の交換も同じ処理。入力に現れ得るすべての文字を退避用の予約文字なしで保つ。
+fn swap_syntax(text: &str) -> String {
+    let yen = TextUnits::JisShift.syntax(b'\\');
+    let overline = TextUnits::JisShift.syntax(b'~');
+    text.chars()
+        .map(|ch| match ch {
+            '\\' => yen,
+            '~' => overline,
+            c if c == yen => '\\',
+            c if c == overline => '~',
+            other => other,
+        })
+        .collect()
+}
+
 /// 復号済みの文字列を行とセルへ分ける。空の欄は空のセル1つで、行を黙って消さない。
 #[must_use]
 pub fn record_cells(text: &str, dialect: Dialect) -> Vec<Vec<String>> {
     if text.is_empty() {
         return vec![vec![String::new()]];
     }
+    let jis = dialect.units() == TextUnits::JisShift;
+    let swapped = jis.then(|| swap_syntax(text));
+    let input = swapped.as_deref().unwrap_or(text).as_bytes();
     let dialect = dialect.with_units(TextUnits::SingleByte);
-    Records::new(text.as_bytes(), dialect)
+    Records::new(input, dialect)
         .map(|record| {
             record
                 .fields()
                 .iter()
                 .map(|&field| {
-                    String::from_utf8_lossy(&value(text.as_bytes(), field, &dialect)).into_owned()
+                    let bytes = value(input, field, &dialect);
+                    let decoded = String::from_utf8_lossy(&bytes);
+                    if jis {
+                        swap_syntax(&decoded)
+                    } else {
+                        decoded.into_owned()
+                    }
                 })
                 .collect()
         })
@@ -100,6 +125,24 @@ mod tests {
         assert_eq!(
             record_message_in(Language::Spanish, RecordNotice::Unread),
             "No se pudo leer la fila original"
+        );
+    }
+    #[test]
+    fn raw_record_parser_distinguishes_jis_syntax_from_literal_text() {
+        let escaped = Dialect::new(Delimiter::TAB, Quoting::Backslash, b'"').unwrap();
+        let text = "¥n\t\\n\t¥¥\t‾~";
+        assert_eq!(
+            record_cells(text, escaped.with_units(TextUnits::JisShift)),
+            vec![vec!["\n", "\\n", "¥", "‾~"]]
+        );
+        assert_eq!(
+            record_cells(text, escaped.with_units(TextUnits::ShiftJis)),
+            vec![vec!["¥n", "\n", "¥¥", "‾~"]]
+        );
+        let quoted = Dialect::new(Delimiter::new(b'~').unwrap(), Quoting::Doubled, b'\\').unwrap();
+        assert_eq!(
+            record_cells("¥a‾b¥¥c¥‾\\~", quoted.with_units(TextUnits::JisShift)),
+            vec![vec!["a‾b¥c", "\\~"]]
         );
     }
 }
