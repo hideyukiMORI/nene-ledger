@@ -109,11 +109,13 @@ pub enum ColumnMenuWord {
     KeepLast,
     /// 編集後は :duplicates を再実行してください。
     RecheckDuplicates,
+    /// 種類（概算）。
+    EstimatedDistinct,
 }
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 54] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -167,5 +169,6 @@ impl ColumnMenuWord {
         Self::KeepFirst,
         Self::KeepLast,
         Self::RecheckDuplicates,
+        Self::EstimatedDistinct,
     ];
 }

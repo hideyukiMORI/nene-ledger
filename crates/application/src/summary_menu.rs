@@ -58,6 +58,9 @@ pub(crate) fn rows(language: Language, stats: &ColumnSummary, visible: bool) -> 
         items.push(action(message(language, MenuWord::Singletons), singles));
         items.push(format!("{distinct}    {kinds}"));
         items.push(format!("{repeated}    {groups}"));
+    } else if let Some(estimate) = stats.estimated_kinds {
+        let label = message(language, MenuWord::EstimatedDistinct);
+        items.push(format!("{label}    {}", group_digits(estimate)));
     }
     let range = stats
         .lengths
@@ -349,6 +352,23 @@ mod tests {
         assert_eq!(items[TOP_START], "2  25.0%   ›  001");
         assert_eq!(items[TOP_START + 1], "1  12.5%   ›  1");
         assert!(items.last().unwrap().ends_with("  w"));
+    }
+
+    #[test]
+    fn column_summary_estimate_is_labelled_and_cannot_filter() {
+        let mut scan = RowQuery::summary(1);
+        let large = "A".repeat(4097);
+        for value in ["A", "A", "", large.as_str()] {
+            assert!(scan.push(0, &[Some(String::from(value))]));
+        }
+        let result = scan.finish();
+        let stats = result.column_summary().unwrap();
+        let items = rows(Language::Japanese, stats, false);
+        assert_eq!(items[5], "種類（概算）    2");
+        assert!(items[1].contains("重複"));
+        let mut values = result.into_values().unwrap();
+        assert!(values.frequency_command(1, |n| n > 1).is_none());
+        assert!(values.frequency_command(1, |n| n == 1).is_none());
     }
 
     #[test]

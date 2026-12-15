@@ -484,6 +484,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::EstimatedDistinct => "種類（概算）",
         ColumnMenuWord::KeepFirst => "最初を残し、後の重複行を表示",
         ColumnMenuWord::KeepLast => "最後を残し、前の重複行を表示",
         ColumnMenuWord::RecheckDuplicates => "編集後は :duplicates を再実行してください",
@@ -537,7 +538,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Minimum => "最小",
         ColumnMenuWord::Top => "上位5件 · 空欄と欠落を除く",
         ColumnMenuWord::Maximum => "最大",
-        ColumnMenuWord::SummaryLimit => "種類の集計上限",
+        ColumnMenuWord::SummaryLimit => "集計上限のため重複・頻度は不明",
     }
 }
 

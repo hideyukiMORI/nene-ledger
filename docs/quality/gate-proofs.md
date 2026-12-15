@@ -4025,3 +4025,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - [Flajolet ほか](https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf) の HyperLogLog を参考に64ビット、2^14 個の 1 B レジスタ、FNV-1a 後に混合。小数域は空きの減少ごとの期待試行回数を固定小数点で加算。最初の clippy 指摘は入れ子の切り出し・可視性・型・テスト整理で解消。cargo test --locked --lib -p nene-ledger-application -- column_summary cardinality は Linux・Windows 各11件、clippy と make conformance 803件成功。
 - Linux rustc -O で集計器単体（上下限制約前）。1からの十進、台帳-8桁、9849575243234327431倍の下位64ビット16進16桁、十進/A、東京都9桁番地。各 10001・40000・41000・50000・100000・1000000件、絶対相対誤差最大 3.26% → 2.01%。最終100万件の推定は 994579 / 995189 / 998466 / 990678 / 1020142。
 - 前4系列と東京都{4〜49}-9桁番地の計50系列×25000〜100000の1000刻み、各3800点。切替をレジスタ数の2.5 / 3 / 3.5 / 4倍で比較し平均絶対誤差率 0.890 / 0.750 / 0.733 / 0.746%、95百分位 2.307 / 1.842 / 1.810 / 1.835%。3.5倍採用。最大3.232%は当該試験内、一般の上限保証なし。
+
+## 457. #1326 種類数の概算表示（STAT-08、FR-012、ADR 0007）
+
+- Claude /design は同意管理のみ。直接相談した案から、種類に概算の明記、重複・頻度には上限による制限の表示を採用。保持上限は3条件なので一律の数を出さない。6言語、README 更新。
+- cargo test --locked --lib --bin nene-ledger（app/application/core、column_summary column_menu wording）Linux と Windows 各36件成功。column_summary_estimate_is_labelled_and_cannot_filter で4097バイトの値と重複・空欄、概算2と抽出不可。スペイン語の文言を短縮し clippy と make conformance 803件成功。
+- Xvfb 1024×640、seq 1 100000。最初は列幅の違いでセルへ移動したため列の矢印位置を修正。Estimated distinct values 100,000（単体100316を非空件数で制限）、重複と頻度の警告。概算行で Enter を押しても要約のまま。分位点の概算は別途。

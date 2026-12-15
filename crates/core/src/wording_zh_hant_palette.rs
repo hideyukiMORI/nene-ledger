@@ -450,6 +450,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::EstimatedDistinct => "不同值（估計）",
         ColumnMenuWord::KeepFirst => "保留首列，顯示後續重複列",
         ColumnMenuWord::KeepLast => "保留末列，顯示之前的重複列",
         ColumnMenuWord::RecheckDuplicates => "編輯後請重新執行 :duplicates",
@@ -501,7 +502,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Minimum => "最小值",
         ColumnMenuWord::Top => "前5項 · 非空儲存格",
         ColumnMenuWord::Maximum => "最大值",
-        ColumnMenuWord::SummaryLimit => "超過統計上限",
+        ColumnMenuWord::SummaryLimit => "已達上限，無法統計重複項目和頻率",
     }
 }
 

@@ -482,6 +482,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::EstimatedDistinct => "고유 값 수(추정)",
         ColumnMenuWord::KeepFirst => "첫 행 유지, 이후 중복 행 표시",
         ColumnMenuWord::KeepLast => "마지막 행 유지, 이전 중복 행 표시",
         ColumnMenuWord::RecheckDuplicates => "편집 후 :duplicates 를 다시 실행하세요",
@@ -533,7 +534,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Minimum => "최솟값",
         ColumnMenuWord::Top => "상위 5개 · 값이 있는 셀",
         ColumnMenuWord::Maximum => "최댓값",
-        ColumnMenuWord::SummaryLimit => "값 개수 제한 초과",
+        ColumnMenuWord::SummaryLimit => "한도 초과 · 중복 및 빈도 확인 불가",
     }
 }
 
