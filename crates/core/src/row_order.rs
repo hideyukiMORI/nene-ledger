@@ -2,7 +2,7 @@
 //!
 //! 行の挿入と削除は区間を割って並べ替えるだけで、原本は読まない。記憶は編集の回数に比例する（BIG-13）。
 //! 位置（画面の行の順）は 0 始まりで、前書きと見出しのレコードも数える（原本のレコードの番号と同じ数え方）。
-//! 🔴 位置からの引き当ては区間を頭から辿る（区間の数に比例）。区間が数十万になる編集の速さは、画面に入れる Issue で測る。
+//! 表示位置からは区間の累積長を目印にする。行の同一性から位置への逆引きは区間を頭から辿る。
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -10,11 +10,15 @@ use alloc::vec::Vec;
 use crate::order_run::OrderRun;
 use crate::row_id::RowId;
 
+const STRIDE: usize = 64;
+
 /// 行の並び。区間の列と、次に足す行の通し番号。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowOrder {
     runs: Vec<OrderRun>,
     next_added: u64,
+    /// STRIDE 区間ごとの次の開始位置。先頭の 0 は格納しない。
+    starts: Vec<u64>,
 }
 
 impl RowOrder {
@@ -29,6 +33,7 @@ impl RowOrder {
         Self {
             runs: vec![Self::WHOLE],
             next_added: 0,
+            starts: Vec::new(),
         }
     }
 
@@ -55,8 +60,8 @@ impl RowOrder {
     /// `index` 番目の行。並びの外なら `None`（終わりまでの区間に落ちれば、原本の終わりを確かめずに返す）。
     #[must_use]
     pub fn row_at(&self, index: u64) -> Option<RowId> {
-        let mut rest = index;
-        for run in &self.runs {
+        let (runs, mut rest) = self.starting_at(index);
+        for run in runs {
             let open = matches!(run, OrderRun::Source { count: None, .. });
             let length = run.len(0);
             if open || rest < length {
@@ -65,6 +70,22 @@ impl RowOrder {
             rest = rest.saturating_sub(length);
         }
         None
+    }
+
+    /// index 以前の最後の目印から先と、そこからの相対位置。小さい表は先頭から。
+    fn starting_at(&self, index: u64) -> (&[OrderRun], u64) {
+        if self.starts.is_empty() {
+            return (&self.runs, index);
+        }
+        let n = self.starts.partition_point(|&start| start <= index);
+        let Some(&base) = n.checked_sub(1).and_then(|i| self.starts.get(i)) else {
+            return (&self.runs, index);
+        };
+        let skip = n.saturating_mul(STRIDE);
+        (
+            self.runs.get(skip..).unwrap_or_default(),
+            index.saturating_sub(base),
+        )
     }
 
     /// 行 `row` の位置。並びに無ければ `None`（終わりまでの区間は、原本の終わりを確かめずに数える）。
@@ -83,9 +104,10 @@ impl RowOrder {
     /// `index` 番目から `count` 行の区間（原本の区間は行の数を決めて返す）。原本を読む側が区間ごとに読む。
     /// 終わりまでの区間に落ちる分は、原本の終わりを確かめずに `count` 行まで返す（読む側で短くなる）。
     #[must_use]
-    pub fn slice(&self, mut index: u64, mut count: u64) -> Vec<OrderRun> {
+    pub fn slice(&self, start_index: u64, mut count: u64) -> Vec<OrderRun> {
+        let (runs, mut index) = self.starting_at(start_index);
         let mut result = Vec::new();
-        for run in &self.runs {
+        for run in runs {
             if count == 0 {
                 break;
             }
@@ -172,7 +194,29 @@ impl RowOrder {
     fn normalize(&mut self) {
         self.runs.retain(|run| !run.is_empty());
         self.runs.dedup_by(merge_into_previous);
+        self.starts.clear();
+        let blocks = self.runs.len().saturating_sub(1) / STRIDE;
+        if blocks == 0 {
+            self.starts = Vec::new();
+            return;
+        }
+        let mut total = 0_u64;
+        for block in self.runs.as_chunks::<STRIDE>().0.iter().take(blocks) {
+            let Some(next) = block.iter().try_fold(total, closed_end) else {
+                return;
+            };
+            total = next;
+            self.starts.push(total);
+        }
     }
+}
+
+/// 終わりが未確定の区間や累積長が収まらない所から先には目印を作らない。
+fn closed_end(total: u64, run: &OrderRun) -> Option<u64> {
+    if matches!(run, OrderRun::Source { count: None, .. }) {
+        return None;
+    }
+    total.checked_add(run.len(0))
 }
 
 /// `dedup_by` が渡す順は後ろ、前。連続したときは前にまとめて後ろを除く。
@@ -271,6 +315,62 @@ mod tests {
         (0..order.len(SOURCE))
             .map(|index| order.row_at(index).unwrap())
             .collect()
+    }
+
+    fn check_boundaries(order: &RowOrder, expected: &[RowId]) {
+        for (index, &row) in expected.iter().enumerate() {
+            let start = u64::try_from(index).unwrap();
+            assert_eq!(order.row_at(start), Some(row));
+            let length = 9.min(expected.len() - index);
+            let mut block = Vec::new();
+            for run in order.slice(start, u64::try_from(length).unwrap()) {
+                block.extend((0..run.len(0)).map(|i| run.row_at(i).unwrap()));
+            }
+            assert_eq!(block, expected[index..index + length]);
+        }
+    }
+
+    #[test]
+    fn row_order_sparse_boundaries_survive_split_restore_and_undo() {
+        let mut order = RowOrder::whole();
+        let runs: Vec<_> = (0_u64..205)
+            .rev()
+            .map(|i| OrderRun::Source {
+                first: i * 3,
+                count: Some(i % 3 + 1),
+            })
+            .collect();
+        let mut expected: Vec<_> = (0_u64..205)
+            .rev()
+            .flat_map(|i| (i * 3..=i * 3 + i % 3).map(RowId::Source))
+            .collect();
+        let end = u64::try_from(expected.len()).unwrap();
+        let original = order.remove(0, 615);
+        expected.extend((615..645).map(RowId::Source));
+        order.restore(0, runs);
+        assert_eq!(order.starts.len(), 3);
+        check_boundaries(&order, &expected);
+        let added = order.insert(128, 9);
+        expected.splice(128..128, added);
+        check_boundaries(&order, &expected);
+        let removed = order.remove(117, 212);
+        let piece: Vec<_> = expected.drain(117..329).collect();
+        check_boundaries(&order, &expected);
+        order.restore(117, removed);
+        expected.splice(117..117, piece);
+        check_boundaries(&order, &expected);
+        order.remove(128, 9);
+        expected.drain(128..137);
+        check_boundaries(&order, &expected);
+        order.remove(0, end);
+        order.restore(0, original);
+        assert_eq!(
+            order,
+            RowOrder {
+                next_added: 9,
+                ..RowOrder::whole()
+            }
+        );
     }
 
     #[test]
