@@ -3844,3 +3844,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - F1 :calc sum 2 / :calc average -1。指定は−38〜10。SelectionStats の合計と数の個数から Ratio を作り、ROUND・ROUNDDOWN・ROUNDUP は既存の丸め（負の桁は §422）を使う。平均の6桁表示を入力に使わず、途中の指定・範囲外・あふれはコピー不可。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-application -p nene-ledger -- calculation totals selection_stats command_palette は Linux・Windows GNU 各92件成功。calculation_rounds_before_display_precision_and_preserves_sign で −1.2349999 の6桁表示 −1.235 に対し2桁の四捨五入は −1.23。2パッケージ clippy、make conformance、git diff --check 成功。
 - X11 仮想画面で −125、−165、空欄2、非数1を選択。平均 −145 を十の位まで丸め、順に −150、−140、−150 を表示。2件目を Ctrl+C でコピーし貼り戻した文字列は −140。CSV は cmp 一致。
+
+## 424. 明示的な中央値と原文の種類数（#1260、STAT-09）
+
+- :calc more を確定すると範囲集計と同じ対象を数え直す。表示中・再読込・背景処理とも同じ集計器を使い、数値は一度だけ読む。通常は追加の値を保持しない。背景処理は同じ RangeJob 内で選択順位を確定し、終了前後の取消を確認。上限を超えた結果を概算に替えない。
+- 初回の入れ子・可視性・複雑さ・文書の指摘を修正。未保存の変更を試験に加えた際に全行の期待値が旧値3.5のままで失敗。編集後の1・6・8・9に合わせ7に修正。cargo test --locked --lib --bin nene-ledger（core、scan、application、app、calculation totals selection_stats selection_accumulator range_job wording）は Linux・Windows GNU 各53件成功。Linux scan --test folding -- job_ の完了・中止3件、4パッケージ clippy、make conformance（790ファイル）成功。
+- calculation_more_tracks_visible_and_all_rows_and_their_edits で編集後の表示行は中央値5・2種類、全行は7・5種類。selection_accumulator_median_and_distinct_have_independent_limits は10,001種類で中央値5000を維持、1,048,577個の同値で種類数1を維持。X11 で360、1000、300、text、空欄から中央値360と4種類、非数1を表示し Ctrl+C と貼り戻しで4を確認。原本 cmp 一致。

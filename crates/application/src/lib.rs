@@ -184,6 +184,7 @@ pub mod scrollbars;
 pub mod scrolling;
 pub mod search_stamp;
 pub mod selection;
+pub mod selection_accumulator;
 pub mod selection_mode;
 pub mod selection_stats;
 pub mod selection_totals;

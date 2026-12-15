@@ -8738,6 +8738,19 @@ impl Document {
     /// 範囲が見えている行の中なら読み直さずに数え、外なら選んだ行を読ませる（`count_totals` に渡す）。
     /// `MAX_TOTAL_ROWS` を超えれば裏で数えさせる（`totals_report` に知らせる・Issue #43）。
     pub fn refresh_totals(&mut self) -> TotalsRequest {
+        self.selection_request(false)
+    }
+
+    /// 集計欄から要求された場合だけ同じ対象を順位付きで数え直す。
+    pub fn detailed_totals(&mut self) -> TotalsRequest {
+        if !matches!(self.calculation_stats(),Some(stats) if stats.details().is_none()) {
+            return TotalsRequest::Unchanged;
+        }
+        self.totals_cache.invalidate();
+        self.selection_request(true)
+    }
+
+    fn selection_request(&mut self, detailed: bool) -> TotalsRequest {
         let ranges: Vec<Selection> = self.ranges().all().collect();
         // ドラッグ中は数えず、離してから数える（裏の計算が指の動きのたびに始まっては止まるのを避ける）。
         if self.hold.is_some_and(PointerHold::dragging_cells)
@@ -8772,14 +8785,14 @@ impl Document {
             .filter(|rows| self.rows_hold_ranges(rows))
         {
             let stats = self.stats_of(
-                first,
+                (first, detailed),
                 rows.iter(),
                 (
                     |row: &&ViewRow, column| row.values().get(column),
                     |row: &&ViewRow| row.values().len(),
                 ),
             );
-            self.totals = SelectionTotals::Counted(stats);
+            self.totals = stats.map_or(SelectionTotals::Failed, SelectionTotals::Counted);
             return TotalsRequest::Settled;
         }
         let first_line = self.line_of(first);
@@ -8831,17 +8844,17 @@ impl Document {
     /// 列の数が見出しと違う原本の行は数えておく（`width` は行のセルの数・GitHub Issue #329）。
     fn stats_of<R, C, W>(
         &self,
-        first: u64,
+        (first, detailed): (u64, bool),
         rows: impl Iterator<Item = R>,
         (cell, width): (C, W),
-    ) -> SelectionStats
+    ) -> Option<SelectionStats>
     where
         C: for<'row> Fn(&'row R, usize) -> Option<&'row str>,
         W: Fn(&R) -> usize,
     {
         let bands = self.ranges().bands();
         let expected = self.expected_columns();
-        let mut stats = SelectionStats::empty();
+        let mut stats = crate::selection_accumulator::SelectionAccumulator::new(detailed);
         for (row, body) in rows.zip(first..) {
             let Some(band) = bands.iter().find(|band| band.rows().contains(&body)) else {
                 continue;
@@ -8851,15 +8864,16 @@ impl Document {
             if let Some(expected) = expected.filter(|_| matches!(id, RowId::Source(_))) {
                 stats.add_shape(width(&row), expected);
             }
-            stats.add_cells(
-                |column| {
-                    self.edits
-                        .resolved(id, self.column_id(column), cell(&row, column))
-                },
-                &self.source_columns(band.columns()),
-            );
+            let columns = self.source_columns(band.columns());
+            for value in columns.into_iter().flatten().filter_map(|column| {
+                self.edits
+                    .resolved(id, self.column_id(column), cell(&row, column))
+            }) {
+                stats.add(value);
+            }
         }
-        stats
+        stats.finish();
+        stats.stats()
     }
 
     /// 裏の集計の知らせ（進み具合・数え終えた・止めた・読めなかった）を取り込む。裏で数えている間だけ受け付ける。
@@ -8915,6 +8929,16 @@ impl Document {
     /// レコード `first_record`（選んだ範囲の最初の行）から読んだ行 `rows`（復号したセルの値）から、見出しのレコードを除いて
     /// 選んだ範囲を集計する（重なりは 1 回だけ）。
     pub fn count_totals(&mut self, first_record: u64, (rows, cuts): (&[CellRow], &[CutRecord])) {
+        self.count_selection(first_record, (rows, cuts), false);
+    }
+
+    /// 読み直した範囲を、明示されたときだけ順位付きで集計する。
+    pub fn count_selection(
+        &mut self,
+        first_record: u64,
+        (rows, cuts): (&[CellRow], &[CutRecord]),
+        detailed: bool,
+    ) {
         if self.selected_rows_are_cut(cuts) {
             self.totals = SelectionTotals::Truncated;
             return;
@@ -8930,11 +8954,11 @@ impl Document {
             }
         });
         let stats = self.stats_of(
-            first,
+            (first, detailed),
             arranged,
             (|row, column| row.get(column), |row| row.len()),
         );
-        self.totals = SelectionTotals::Counted(stats);
+        self.totals = stats.map_or(SelectionTotals::Failed, SelectionTotals::Counted);
     }
 
     /// 行 `rows` が、選んだ範囲の列（元の列）をどれも持っているか（窓の行が一部の列だけを持つとき・ADR 0033 の決定 3）。

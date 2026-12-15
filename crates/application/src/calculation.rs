@@ -17,6 +17,8 @@ pub(crate) enum Calculation {
     CountBlank,
     Min,
     Max,
+    Median,
+    Distinct,
     Rounded {
         average: bool,
         places: i128,
@@ -40,6 +42,9 @@ impl Calculation {
     ];
 
     fn choices(input: &str) -> Option<Vec<Self>> {
+        if input.trim_end() == ":calc more" {
+            return Some(alloc::vec![Self::Median, Self::Distinct]);
+        }
         let mut args = input.split_ascii_whitespace();
         (args.next()? == ":calc").then_some(())?;
         let Some(source) = args.next() else {
@@ -74,12 +79,29 @@ impl Calculation {
             Self::CountBlank => "COUNTBLANK",
             Self::Min => "MIN",
             Self::Max => "MAX",
+            Self::Median => "MEDIAN",
+            Self::Distinct => "COUNTUNIQUE",
             Self::Rounded { mode, .. } => match mode {
                 RoundMode::Half => "ROUND",
                 RoundMode::Down => "ROUNDDOWN",
                 RoundMode::Up => "ROUNDUP",
             },
         }
+    }
+
+    fn rounded(
+        stats: SelectionStats,
+        average: bool,
+        places: i128,
+        mode: RoundMode,
+    ) -> Option<String> {
+        let sum = Ratio::from_decimal(stats.sum()?)?;
+        let exact = if average {
+            sum.checked_div(Ratio::new(i128::from(stats.numbers()), 1)?)?
+        } else {
+            sum
+        };
+        exact.rounded(places, mode)?.to_plain()
     }
 
     fn value(self, stats: SelectionStats) -> Option<String> {
@@ -89,15 +111,7 @@ impl Calculation {
                 average,
                 places,
                 mode,
-            } => {
-                let sum = Ratio::from_decimal(stats.sum()?)?;
-                let exact = if average {
-                    sum.checked_div(Ratio::new(i128::from(stats.numbers()), 1)?)?
-                } else {
-                    sum
-                };
-                exact.rounded(places, mode)?.to_plain()
-            }
+            } => Self::rounded(stats, average, places, mode),
             Self::Sum => Some(stats.sum()?.to_plain()),
             Self::Average => Some(stats.average()?.to_plain()),
             Self::Count => Some(format!("{}", stats.numbers())),
@@ -105,6 +119,8 @@ impl Calculation {
             Self::CountBlank => Some(format!("{}", stats.empties())),
             Self::Min => Some(stats.extremes()?.0.to_plain()),
             Self::Max => Some(stats.extremes()?.1.to_plain()),
+            Self::Median => Some(stats.details()?.0?.to_plain()),
+            Self::Distinct => Some(format!("{}", stats.details()?.1?)),
         }
     }
 
@@ -118,9 +134,12 @@ impl Calculation {
         stats: SelectionStats,
         scope: &str,
     ) -> Vec<String> {
+        if input.trim_end() == ":calc more" && stats.details().is_none() {
+            return alloc::vec![String::from("MEDIAN  ·  COUNTUNIQUE   ↵")];
+        }
         let Some(choices) = Self::choices(input) else {
             return alloc::vec![String::from(
-                ":calc sum 2   ·   :calc average -1   ·   -38…10"
+                ":calc more   ·   :calc sum 2   ·   :calc average -1   ·   -38…10"
             )];
         };
         let missing = if stats.numbers() == 0 {
@@ -134,6 +153,17 @@ impl Calculation {
                 let name = function.name();
                 match function.value(stats) {
                     Some(value) => format!("{name}   {value}"),
+                    None if *function == Self::Distinct
+                        || (*function == Self::Median
+                            && stats.numbers()
+                                > u64::try_from(crate::quartile_values::LIMIT)
+                                    .unwrap_or(u64::MAX)) =>
+                    {
+                        format!(
+                            "{name}   —  {}",
+                            label(language, NoticeTotalsWord::DetailLimit, &[])
+                        )
+                    }
                     None => format!("{name}   —  {}", label(language, missing, &[])),
                 }
             })
@@ -150,6 +180,11 @@ impl Calculation {
             lines.push(count(NoticeTotalsWord::Rewritten, stats.rewritten()));
         }
         lines.push(String::from("↑ ↓    Ctrl+C    Esc"));
+        if input == ":calc" {
+            lines.push(String::from(
+                ":calc more  ↵   ·   :calc sum 2   ·   :calc average 2",
+            ));
+        }
         lines
     }
 }

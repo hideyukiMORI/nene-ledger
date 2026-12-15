@@ -2,6 +2,7 @@
 
 use nene_ledger_application::projected_rows::ProjectedRows;
 use nene_ledger_application::row_band::RowBand;
+use nene_ledger_application::selection_accumulator::SelectionAccumulator;
 use nene_ledger_application::selection_stats::SelectionStats;
 use nene_ledger_core::cell_edits::CellEdits;
 use nene_ledger_core::column_id::ColumnId;
@@ -17,7 +18,7 @@ use nene_ledger_scan::window_record::WindowRecord;
 /// （`rows::read_rows`）と同じ規則で復号して `SelectionStats` に足す（重なりは 1 回だけ）。見出しのレコードは数えない。
 #[derive(Debug)]
 pub(crate) struct TotalsFold {
-    stats: SelectionStats,
+    stats: SelectionAccumulator,
     edits: CellEdits,
     decoded: String,
     projected: Option<ProjectedRows>,
@@ -33,7 +34,7 @@ impl TotalsFold {
     /// 帯 `bands`（行はレコードの番号・上から）を数える。見出しのレコード `header` は除く。
     pub(crate) fn new(bands: Vec<RowBand>, header: Option<HeaderRows>, format: TextFormat) -> Self {
         Self {
-            stats: SelectionStats::empty(),
+            stats: SelectionAccumulator::new(false),
             edits: CellEdits::empty(),
             decoded: String::new(),
             projected: None,
@@ -43,6 +44,13 @@ impl TotalsFold {
             format,
             expected: None,
         }
+    }
+
+    pub(crate) fn detailed(mut self, enabled: bool) -> Self {
+        if enabled {
+            self.stats = SelectionAccumulator::new(true);
+        }
+        self
     }
 
     /// 表示順の単一範囲に含まれる原本の番号。見出しは既に除外済み。
@@ -74,11 +82,18 @@ impl TotalsFold {
 
     /// 全体を数えた集計。選んだ行を切り詰めていれば出さない。
     pub(crate) fn stats(&self) -> Option<SelectionStats> {
-        (!self.truncated).then_some(self.stats)
+        (!self.truncated).then_some(())?;
+        self.stats.stats()
     }
 }
 
 impl RecordFold for TotalsFold {
+    fn finish_range(&mut self) {
+        if !self.truncated {
+            self.stats.finish();
+        }
+    }
+
     fn is_done(&self) -> bool {
         self.truncated
     }

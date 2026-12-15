@@ -11,6 +11,7 @@ use nene_ledger_core::number_reading::{is_plain_number, read_number};
 /// 空のセルとセルが無いは数えない（RS-004）。数は 10 進で正確に、足す順に依らずに足す（GitHub Issue #42）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SelectionStats {
+    details: Option<(Option<Decimal>, Option<usize>)>,
     cells: u64,
     numbers: u64,
     sum: DecimalSum,
@@ -42,6 +43,7 @@ impl SelectionStats {
     #[must_use]
     pub fn empty() -> Self {
         Self {
+            details: None,
             cells: 0,
             numbers: 0,
             sum: DecimalSum::ZERO,
@@ -77,6 +79,7 @@ impl SelectionStats {
 
     /// 追加時に読んだ値を列の順位にも使う。空欄や読めなかった値は返さない。
     pub(crate) fn add_number(&mut self, value: &str) -> Option<Decimal> {
+        self.details = None;
         if value.is_empty() {
             self.empties = self.empties.saturating_add(1);
             return None;
@@ -107,6 +110,13 @@ impl SelectionStats {
         } else if number.total_cmp(high).is_gt() {
             self.extremes = Some((low, number));
         }
+    }
+
+    pub(crate) fn details(self) -> Option<(Option<Decimal>, Option<usize>)> {
+        self.details
+    }
+    pub(crate) fn set_details(&mut self, median: Option<Decimal>, distinct: Option<usize>) {
+        self.details = Some((median, distinct));
     }
 
     /// 数の最小と最大。数が無ければ `None`。

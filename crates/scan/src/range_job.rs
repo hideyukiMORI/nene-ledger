@@ -55,10 +55,14 @@ impl<F: Send + 'static> RangeJob<F> {
                 &mut fold,
                 |done| report_progress(control, wake, (done, total), &mut last_reported),
             )?;
-            Ok(match flow {
-                ControlFlow::Continue(()) => RangeOutcome::Finished(fold),
-                ControlFlow::Break(()) => RangeOutcome::Cancelled,
-            })
+            if flow.is_break() || control.check().is_break() {
+                return Ok(RangeOutcome::Cancelled);
+            }
+            fold.finish_range();
+            if control.check().is_break() {
+                return Ok(RangeOutcome::Cancelled);
+            }
+            Ok(RangeOutcome::Finished(fold))
         })
     }
 

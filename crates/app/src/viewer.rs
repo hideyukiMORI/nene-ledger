@@ -1170,7 +1170,12 @@ impl Viewer {
     /// 選んだ範囲が変わっていれば集計を作り直す（前の裏の計算は捨てる）。見えている行の外なら選んだ行を読み
     /// （読めなければ出さない）、大きければ裏で数え始める（始められなければ読めなかったと知らせる）。
     fn refresh_totals(&mut self) {
-        let (first_line, count, background) = match self.document.refresh_totals() {
+        let request = self.document.refresh_totals();
+        self.run_totals(request, false);
+    }
+
+    fn run_totals(&mut self, request: TotalsRequest, detailed: bool) {
+        let (first_line, count, background) = match request {
             TotalsRequest::Unchanged => return,
             TotalsRequest::Settled => {
                 self.totals = None;
@@ -1192,6 +1197,7 @@ impl Viewer {
         if let Some(projected) = background {
             let (bands, header) = self.document.totals_scope();
             let fold = TotalsFold::new(bands, header, self.reader.format())
+                .detailed(detailed)
                 .with_projection(projected)
                 .with_edits(self.document.edits().clone())
                 .with_expected(self.document.totals_expected_columns());
@@ -1201,7 +1207,8 @@ impl Viewer {
                 Err(_failure) => self.document.totals_report(SelectionTotals::Failed),
             }
         } else if let Ok((rows, cuts)) = self.read_lines(first_line, count, None) {
-            self.document.count_totals(first_line, (&rows, &cuts));
+            self.document
+                .count_selection(first_line, (&rows, &cuts), detailed);
         }
     }
 
@@ -1796,6 +1803,22 @@ impl Viewer {
             .is_some_and(|open| open.state().calculating())
     }
 
+    fn calculation_command(&mut self) -> bool {
+        if !self.calculating() {
+            return false;
+        }
+        if self
+            .palette
+            .as_ref()
+            .is_some_and(|open| open.state().query().trim_end() == ":calc more")
+        {
+            let request = self.document.detailed_totals();
+            self.run_totals(request, true);
+            self.sync_preview();
+        }
+        true
+    }
+
     fn calculation_copy(&self) -> Option<ClipboardText> {
         let state = self.palette.as_ref()?.state();
         self.document
@@ -1871,7 +1894,7 @@ impl Viewer {
         {
             if self.row_job.is_none()
                 && !self.choose_column_view()
-                && !self.calculating()
+                && !self.calculation_command()
                 && !self.fault_command(view)
                 && !self.check_file_command()
                 && !self.save_visible(view)
@@ -5333,6 +5356,43 @@ mod tests {
     fn open_calculation(viewer: &mut Viewer) {
         viewer.intent(Intent::OpenPalette, window());
         viewer.commit_text(":calc", window());
+    }
+
+    fn request_details(viewer: &mut Viewer) {
+        open_calculation(viewer);
+        viewer.commit_text(" more", window());
+        assert!(viewer.intent(Intent::Copy, window()).is_none());
+        viewer.intent(Intent::Confirm, window());
+        finish_column_totals(viewer);
+    }
+
+    #[test]
+    fn calculation_more_tracks_visible_and_all_rows_and_their_edits() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = b"price,id\n1,a\n001,a\n6,b\n8,b\ntext,c\n,c\n";
+        let path = fixture("calc-more", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        viewer.intent(Intent::Type('9'), window());
+        viewer.intent(Intent::Confirm, window());
+        query_table(&mut viewer, ":filter 2 text = a");
+        viewer.intent(Intent::SelectColumns, window());
+        request_details(&mut viewer);
+        assert_eq!(viewer.intent(Intent::Copy, window()).unwrap().as_str(), "5");
+        summary_move(&mut viewer, CursorStep::Down);
+        assert_eq!(viewer.intent(Intent::Copy, window()).unwrap().as_str(), "2");
+        viewer.intent(Intent::Cancel, window());
+        viewer.intent(Intent::SelectColumns, window());
+        finish_column_totals(&mut viewer);
+        request_details(&mut viewer);
+        assert_eq!(viewer.intent(Intent::Copy, window()).unwrap().as_str(), "7");
+        summary_move(&mut viewer, CursorStep::Down);
+        assert_eq!(viewer.intent(Intent::Copy, window()).unwrap().as_str(), "5");
+        viewer.intent(Intent::Cancel, window());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

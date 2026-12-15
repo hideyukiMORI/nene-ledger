@@ -314,6 +314,7 @@ const fn export(word: NoticeExportWord) -> &'static str {
 /// 選んだ範囲の集計の文。
 const fn totals(word: NoticeTotalsWord) -> &'static str {
     match word {
+        NoticeTotalsWord::DetailLimit => "超出统计上限",
         NoticeTotalsWord::Selection => "选定区域",
         NoticeTotalsWord::ChooseCells => "请选择范围或列",
         NoticeTotalsWord::Counting => "正在汇总 {0}%（按 Esc 停止）",
