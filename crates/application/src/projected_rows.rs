@@ -39,6 +39,20 @@ impl ProjectedRows {
         })
     }
 
+    pub(crate) fn matching(
+        first: u64,
+        last: u64,
+        rows: alloc::sync::Arc<crate::matching_rows::MatchingRows>,
+        skipped: crate::hidden_rows::HiddenRows,
+    ) -> Option<Self> {
+        let count = last.checked_sub(first)?.checked_add(1)?;
+        Some(Self {
+            first,
+            count,
+            members: ProjectedMembers::Matches(rows, skipped),
+        })
+    }
+
     pub(crate) fn excluding(
         first: u64,
         last: u64,
@@ -60,6 +74,15 @@ impl ProjectedRows {
     #[must_use]
     pub fn contains(&self, line: u64) -> bool {
         match &self.members {
+            ProjectedMembers::Matches(rows, skipped) => {
+                line.checked_sub(self.first)
+                    .is_some_and(|offset| offset < self.count)
+                    && rows
+                        .position(line)
+                        .and_then(|index| u64::try_from(index).ok())
+                        .and_then(|index| skipped.visible(index))
+                        .is_some()
+            }
             ProjectedMembers::Except(skipped) => {
                 line.checked_sub(self.first)
                     .is_some_and(|offset| offset < self.count)

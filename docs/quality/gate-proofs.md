@@ -3743,3 +3743,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 行数を先に受け取り、保存順に一致行を追加。64行単位の語と512行ごとの累計で一致件数と表示位置を求める。重複・逆順・範囲外は拒否。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-application -- matching_rows` 各1件。10行数×10間隔を配列と照合。初回の clippy で型変換・桁区切り・試験の複雑度を修正後、両 OS とも成功。application の clippy、rustfmt、make conformance（781ファイル）、git diff --check 成功。1222万行の比較は benchmarks §100。
+
+## 406. 保存順の絞り込み結果の切り替え（#1224、FILT-02・03、SAVE-06）
+
+- 保存順の走査で一致が多い場合だけビット列へ移す。表示と選択集計、手動非表示、再表示、削除、書き出しが同じ対応を使う。
+- Linux と Windows GNU の `cargo test --locked -p nene-ledger-application -p nene-ledger -- row_query query_results projected_rows hidden_rows matching_rows visible_export save_visible apply_sort delete_filtered filtered_deletion export_planning` 各84件。初回は同値だけの並べ替えを適用可能と想定した試験を修正。両形式で2万行の全位置、見出し、非表示3区間、削除対象、選択集計を照合。両パッケージの clippy、rustfmt、make conformance（782ファイル）、git diff --check 成功。Linux 2000万行と Windows 30万行は benchmarks §101。

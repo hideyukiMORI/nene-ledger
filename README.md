@@ -106,7 +106,7 @@ Results appear directly in the table. Headers stay fixed and row numbers refer t
 
 Copy and search follow the displayed rows. Editing a cell keeps it in place until you run the query again. **Ctrl+S saves all rows in their underlying order**, including hidden rows. Clear the view before inserting, deleting or duplicating rows or columns, splitting or joining columns, editing raw records or pasting beyond the table.
 
-A query stops if estimated result storage exceeds 128 MiB or a record cannot be read in full. Available since 1.1.0.
+When many rows match a filter without sorting, Ledger can store the matches as a bit per table row plus counts every 512 rows. Sparse results and sorted rows keep a list of positions. A query stops if estimated result storage exceeds 128 MiB or a record cannot be read in full. Available since 1.1.0.
 
 ## Optional Vim keys
 
