@@ -4171,3 +4171,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 詳細欄の簡易判定は基本面内の字や Windows-1252 で不正確だった。両 UI が呼ぶ Viewer の描画に store::encoding::first_unrepresentable を渡した。文字の表は増やさず、表なしの Document::frame 単独は従来どおり。
 - cargo test --locked --lib --bin nene-ledger（application・app、detail_pane detail_painter pane_counts_bytes pane_uses_saving）Linux と Windows GNU で各7+1件成功。JIS「¥①😀」→2460、Windows-1252「€山」→5C71、CP932「①♥😀」と EUC-JP「¥♥😀」→2665。テストの変数名重複を直して両クレート clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
 - Xvfb の CP932 へ「①♥😀」を貼ると保存前の詳細に ♥ U+2665、Ctrl+S で同じ字と2行2列を示し原本 cmp 一致。
+
+## 484. #1380 追加行の末尾の判定（BIG-13）
+
+- 後半16,000列の未編集セル読み取りが通常722.361 → 0.873 ms、分割814.029 → 2.250 ms（benchmarks 第108節）。設定・上書き・取消・try_map_values の途中エラーでも欠落数を同期。
+- Linux release で同じ追加行の9列を未編集・欠落・文字ありの全19,683通りに順次更新し、配列の右端と連続した末尾の欠落から独立に期待値を計算。幅・列番号0〜11の added_width と resolved 各236,196件一致。
+- cargo test --locked --lib（core・application、cell_edits raw_record_split added_row record_columns）4+36件、app --bin nene-ledger prepared_edits 6件成功。テストの数値型を明示して core clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。

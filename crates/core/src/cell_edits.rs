@@ -15,6 +15,8 @@ pub type EditedRows<'edits> = Vec<(RowId, Vec<(ColumnId, &'edits CellValue)>)>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellEdits {
     cells: BTreeMap<(RowId, ColumnId), CellValue>,
+    /// 原本列で明示的に欠落させた数。0 の行は持たない。
+    absent: BTreeMap<RowId, usize>,
     transforms: BTreeMap<ColumnId, Vec<ColumnTransform>>,
 }
 
@@ -24,6 +26,7 @@ impl CellEdits {
     pub fn empty() -> Self {
         Self {
             cells: BTreeMap::new(),
+            absent: BTreeMap::new(),
             transforms: BTreeMap::new(),
         }
     }
@@ -117,7 +120,15 @@ impl CellEdits {
 
     /// セルを書き換える。前の書き換えを返す（Undo の逆の操作に使う）。
     pub fn set(&mut self, row: RowId, column: ColumnId, value: CellValue) -> Option<CellValue> {
-        self.cells.insert((row, column), value)
+        let absent = value == CellValue::Absent;
+        let old = self.cells.insert((row, column), value);
+        update_absent(
+            &mut self.absent,
+            (row, column),
+            old == Some(CellValue::Absent),
+            absent,
+        );
+        old
     }
 
     /// 差分を行・列の同一性とともに写し替える。欠落の差分も渡す。
@@ -129,14 +140,30 @@ impl CellEdits {
         F: FnMut(RowId, ColumnId, &mut CellValue) -> Result<(), E>,
     {
         for (&(row, column), value) in &mut self.cells {
-            map(row, column, value)?;
+            let before = *value == CellValue::Absent;
+            let result = map(row, column, value);
+            // 写し替えてからエラーになっても索引を実際の差分に合わせる。
+            update_absent(
+                &mut self.absent,
+                (row, column),
+                before,
+                *value == CellValue::Absent,
+            );
+            result?;
         }
         Ok(())
     }
 
     /// セルの書き換えを外す（原本の値に戻す）。外した書き換えを返す。
     pub fn clear(&mut self, row: RowId, column: ColumnId) -> Option<CellValue> {
-        self.cells.remove(&(row, column))
+        let old = self.cells.remove(&(row, column));
+        update_absent(
+            &mut self.absent,
+            (row, column),
+            old == Some(CellValue::Absent),
+            false,
+        );
+        old
     }
 
     /// セルの書き換え。無ければ `None`（原本の値のまま）。
@@ -165,7 +192,8 @@ impl CellEdits {
     /// 列の移動や挿入で、末尾より右の原本列が表の途中に現れることがある。
     fn past_split_end(&self, row: RowId, column: ColumnId) -> bool {
         matches!((row, column), (RowId::Added(_), ColumnId::Source(index))
-            if index >= self.added_width(row, index.saturating_add(1)))
+            // 未編集の列は連続した末尾の欠落には含まれない。
+            if self.absent.contains_key(&row) && index >= self.edited_width(row))
     }
 
     /// 行 `row` のセルを 1 つでも書き換えているか。
@@ -211,17 +239,11 @@ impl CellEdits {
         if width == 0 {
             return table_width;
         }
-        let kept = self.kept_width(row, width);
-        if kept < width || width >= table_width {
-            return kept;
+        if self.absent.contains_key(&row) {
+            self.kept_width(row, width)
+        } else {
+            width.max(table_width)
         }
-        // 分割時の末尾の印が途中に残っている場合は、最後に書いた列で終える。
-        let split = self
-            .cells
-            .range((row, ColumnId::Source(0))..(row, ColumnId::Source(width)))
-            .rev()
-            .any(|(_, value)| *value == CellValue::Absent);
-        if split { width } else { table_width }
     }
 
     /// 書き換えが 1 つも無いか。
@@ -279,10 +301,65 @@ impl CellEdits {
     }
 }
 
+/// 挿入列の欠落は元の行の末尾に影響しない。
+fn update_absent(
+    counts: &mut BTreeMap<RowId, usize>,
+    (row, column): (RowId, ColumnId),
+    before: bool,
+    after: bool,
+) {
+    if before == after || matches!(column, ColumnId::Added(_)) {
+        return;
+    }
+    if after {
+        let count = counts.entry(row).or_default();
+        *count = count.saturating_add(1);
+    } else if let Some(count) = counts.get_mut(&row) {
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            counts.remove(&row);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use alloc::string::String;
+
+    #[test]
+    fn split_marks_follow_overwrites_clear_and_partial_mapping() {
+        let mut edits = CellEdits::empty();
+        let row = RowId::Added(3);
+        let first = ColumnId::Source(1);
+        let last = ColumnId::Source(4);
+        edits.set(row, ColumnId::Added(0), CellValue::Absent);
+        edits.set(row, first, CellValue::Absent);
+        edits.set(row, first, CellValue::Absent);
+        edits.set(row, last, CellValue::Absent);
+        assert_eq!(edits.added_width(row, 9), 4);
+        assert_eq!(edits.resolved(row, ColumnId::Source(3), Some("")), Some(""));
+        edits.set(row, last, CellValue::Text(String::new()));
+        assert_eq!(edits.added_width(row, 9), 5);
+        edits.clear(row, first);
+        assert_eq!(edits.added_width(row, 9), 9);
+        let result = edits.try_map_values(|_, _, value| {
+            *value = CellValue::Absent;
+            Err::<(), _>(1_u8)
+        });
+        assert_eq!(result, Err(1_u8));
+        assert_eq!(edits.added_width(row, 9), 4);
+        edits
+            .try_map_values(|_, _, value| {
+                *value = CellValue::Text(String::new());
+                Ok::<_, ()>(())
+            })
+            .unwrap();
+        assert_eq!(edits.added_width(row, 9), 9);
+        edits.clear(row, last);
+        edits.clear(row, ColumnId::Added(0));
+        assert_eq!(edits, CellEdits::empty());
+    }
 
     #[test]
     fn split_end_overrides_display_padding_but_keeps_real_blanks() {
