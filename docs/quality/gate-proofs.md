@@ -3897,3 +3897,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - CellEdits::effective を TSV と HTML の上限付きコピー、画面と再読込、背景の選択集計で使用。編集した全角空白と原本の半角空白を trim した後は空欄2件・非空1件・数1件。初回の期待値で cells に空欄を含めて失敗し、定義を確認して修正。HTML の値属性と TSV、Undo 後の空白も検証。適用 UI は後続。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-application -p nene-ledger -- transform_copy totals copy clipboard_html tsv を Linux と Windows（--target x86_64-pc-windows-gnu）で各65件成功。同2パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
+
+## 434. 列変換後の検索と置換（GitHub #1280）
+
+- 原本に連続空白があり表示だけが一致する例を固定。列変換下で原本の ASCII だけによる候補除外を止める。単一と一括の置換判定を共有し、列規則で結果が同じなら除く。内訳は変換後、履歴は変換前。大文字化した列で b1 を xyz に置換し B1 → XYZ の内訳、2回の Undo で差分なし。列規則があるときだけ内訳の対を一時保持する。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-application -p nene-ledger -- find_scope replace_breakdown replace_completion replacing_ replace_fold finding_ を Linux と Windows（--target x86_64-pc-windows-gnu）で各39件成功。初回の複雑度を内訳準備の分離で修正。同2パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。

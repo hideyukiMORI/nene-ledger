@@ -3434,13 +3434,16 @@ impl Document {
             .get(table)
             .map(String::from)
             .unwrap_or_default();
-        let shown = match self.edits.get(row.row(), id) {
-            Some(CellValue::Text(value)) => value.clone(),
-            Some(CellValue::Absent) => return None,
-            None => file.clone(),
-        };
-        let after = query.replaced(&shown, replacement)?;
-        (after != shown).then(|| (CellChange::new(row.row(), id, shown, after), file))
+        let before = self.edits.resolved(row.row(), id, Some(&file))?;
+        let change = FindScope::replace_value(
+            (&self.edits, row.row(), id),
+            before,
+            (query, replacement),
+            &mut || false,
+        )
+        .continue_value()
+        .flatten()?;
+        Some((change, file))
     }
 
     /// 置換の段の全部（Alt+A）：`query` の当たりを `replacement` に置き換えるセルを、原本の行は裏で、足した行は差分から
@@ -20842,6 +20845,32 @@ mod tests {
     }
 
     /// 件数を見せている間は、何が何に変わるかの内訳と、部分一致の注意を出す。置き換えれば消える（GitHub Issue #289）。
+    #[test]
+    fn replacing_transformed_value_shows_effect_and_restores_original_on_undo() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut doc = indexed_editable();
+        let rule = ColumnTransform {
+            column: ColumnId::Source(0),
+            header: None,
+            rule: Transform::Upper,
+        };
+        doc.history.record_transform(rule, &mut doc.edits);
+        replacing_all(&mut doc, "b1", "xyz");
+        let lines = doc.replace_detail();
+        assert!(
+            lines
+                .iter()
+                .any(|(line, _)| line.contains("B1") && line.contains("XYZ")),
+            "{lines:?}"
+        );
+        doc.apply(Intent::Confirm, normal());
+        assert_eq!(cell_text(&doc, 1, 0), Some("xyz"));
+        doc.apply(Intent::Undo, normal());
+        assert_eq!(cell_text(&doc, 1, 0), None);
+        doc.apply(Intent::Undo, normal());
+        assert!(!doc.has_unsaved());
+    }
+
     #[test]
     fn replacing_all_shows_what_changes_into_what() {
         let mut document = indexed_editable();

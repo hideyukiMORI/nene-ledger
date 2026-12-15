@@ -213,6 +213,7 @@ impl FindScope {
     pub fn skips_ascii_record(&self, row: RowId, raw: &[u8], dialect: &Dialect) -> bool {
         !self.blank_rows
             && self.problem.is_none()
+            && self.edits.transformed_columns().next().is_none()
             && !self.edits.touches_row(row)
             && raw.is_ascii()
             && self.query.rules_out_ascii(raw, dialect)
@@ -326,34 +327,64 @@ impl FindScope {
             ColumnId::Source(index) => source(index),
             ColumnId::Added(_) => None,
         };
-        let shown = match self.edits.get(row, column) {
-            Some(CellValue::Text(value)) => Some(value.as_str()),
-            Some(CellValue::Absent) => None,
-            None => match column {
-                ColumnId::Source(_) => file.as_deref(),
-                ColumnId::Added(_) => None,
-            },
-        };
-        let Some(shown) = shown else {
+        let Some(before) = self.edits.resolved(row, column, file.as_deref()) else {
             return ControlFlow::Continue(None);
         };
-        let Some(after) = self.query.replaced_checked(shown, replacement, stopped)? else {
+        let Some(change) = Self::replace_value(
+            (&self.edits, row, column),
+            before,
+            (&self.query, replacement),
+            stopped,
+        )?
+        else {
             return ControlFlow::Continue(None);
         };
-        if after == shown {
+        ControlFlow::Continue(Some((change, file.unwrap_or_default())))
+    }
+
+    pub(crate) fn replace_value<F: FnMut() -> bool>(
+        (edits, row, column): (&CellEdits, RowId, ColumnId),
+        before: &str,
+        (query, replacement): (&FindQuery, &str),
+        stopped: &mut F,
+    ) -> ControlFlow<(), Option<CellChange>> {
+        let display = edits.transformed(row, column, before);
+        let shown = display.as_deref().unwrap_or(before);
+        let Some(after) = query.replaced_checked(shown, replacement, stopped)? else {
+            return ControlFlow::Continue(None);
+        };
+        if edits
+            .transformed(row, column, &after)
+            .as_deref()
+            .unwrap_or(&after)
+            == shown
+        {
             return ControlFlow::Continue(None);
         }
-        let mut before = String::with_capacity(shown.len());
-        for part in nene_ledger_core::text_chunks::chunks(shown) {
+        let mut original = String::with_capacity(before.len());
+        for part in nene_ledger_core::text_chunks::chunks(before) {
             if stopped() {
                 return ControlFlow::Break(());
             }
-            before.push_str(part);
+            original.push_str(part);
         }
-        ControlFlow::Continue(Some((
-            CellChange::new(row, column, before, after),
-            file.unwrap_or_default(),
-        )))
+        ControlFlow::Continue(Some(CellChange::new(row, column, original, after)))
+    }
+
+    pub(crate) fn preview_pair<'a>(
+        &self,
+        change: &'a CellChange,
+    ) -> (alloc::borrow::Cow<'a, str>, alloc::borrow::Cow<'a, str>) {
+        let shown = |text| {
+            self.edits
+                .transformed(change.row(), change.column(), text)
+                .unwrap_or(alloc::borrow::Cow::Borrowed(text))
+        };
+        (shown(change.before()), shown(change.after()))
+    }
+
+    pub(crate) fn transforms(&self) -> bool {
+        self.edits.transformed_columns().next().is_some()
     }
 
     /// 行 `row` の表示の `display` 列目のセルが当たるか。
@@ -373,10 +404,12 @@ impl FindScope {
             return ControlFlow::Continue(false);
         };
         let mut matches = |value: &str| {
+            let changed = self.edits.transformed(row, column, value);
+            let shown = changed.as_deref().unwrap_or(value);
             if self.blank_rows {
-                ControlFlow::Continue(!value.is_empty())
+                ControlFlow::Continue(!shown.is_empty())
             } else {
-                self.query.matches_checked(value, stopped)
+                self.query.matches_checked(shown, stopped)
             }
         };
         match self.edits.get(row, column) {
@@ -476,6 +509,34 @@ mod tests {
     }
 
     /// 置き換えは当たるセルと同じセルに、見えている値（書き換えた値）を元に書く。ファイルの値も添える。
+    #[test]
+    fn transformed_find_keeps_raw_undo_and_shows_final_replacement() {
+        use nene_ledger_core::{
+            column_transform::ColumnTransform, dialect::Dialect, transform::Transform,
+        };
+        let row = RowId::Source(2);
+        let column = ColumnId::Source(1);
+        let mut edits = CellEdits::empty();
+        for rule in [Transform::CompactSpaces, Transform::Upper] {
+            edits.push_transform(ColumnTransform {
+                column,
+                rule,
+                header: None,
+            });
+        }
+        let query = scope("A B", edits);
+        let source = |_| Some(String::from("a  b!"));
+        assert!(!query.skips_ascii_record(row, b"x,a  b!", &Dialect::rfc4180()));
+        assert_eq!(query.first_in_row(row, 0..1, source), Some(0));
+        let (change, file) = query.replaced_cell((row, 0), &source, "z").unwrap();
+        assert_eq!(change.before(), "a  b!");
+        assert_eq!(file, "a  b!");
+        let (from, to) = query.preview_pair(&change);
+        assert_eq!(from, "A B!");
+        assert_eq!(to, "Z!");
+        assert!(query.replaced_cell((row, 0), &source, "a b").is_none());
+    }
+
     #[test]
     fn replacing_writes_over_the_shown_value_of_matching_cells() {
         let row = RowId::Source(4);

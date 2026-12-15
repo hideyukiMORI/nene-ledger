@@ -58,23 +58,40 @@ impl ReplaceBreakdown {
         (replacement, query): (&str, &FindQuery),
         stopped: &mut F,
     ) -> ControlFlow<(), Self> {
+        Self::pairs(
+            changes
+                .iter()
+                .map(|(change, _)| (change.before(), change.after())),
+            (replacement, query),
+            stopped,
+        )
+    }
+
+    pub(crate) fn pairs<'a, I, F: FnMut() -> bool>(
+        changes: I,
+        (replacement, query): (&str, &FindQuery),
+        stopped: &mut F,
+    ) -> ControlFlow<(), Self>
+    where
+        I: Iterator<Item = (&'a str, &'a str)>,
+    {
         check(stopped)?;
         let literal = !query.options().regex();
         let mut whole: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         let mut partial: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         let mut variants: BTreeMap<&str, usize> = BTreeMap::new();
-        for (change, _) in changes {
+        for (before, after) in changes {
             check(stopped)?;
-            if literal && let Some(found) = variant_of_checked(query, change.before(), stopped)? {
+            if literal && let Some(found) = variant_of_checked(query, before, stopped)? {
                 let count = variants.entry(found).or_insert(0);
                 *count = count.saturating_add(1);
             }
-            let group = if literal && change.after() != replacement {
+            let group = if literal && after != replacement {
                 &mut partial
             } else {
                 &mut whole
             };
-            let count = group.entry((change.before(), change.after())).or_insert(0);
+            let count = group.entry((before, after)).or_insert(0);
             *count = count.saturating_add(1);
         }
         let variant = variants
