@@ -35,6 +35,12 @@ pub(crate) fn encoded_bytes(text: &str, encoding: TextEncoding) -> Option<Cow<'_
     (!unmappable).then_some(bytes)
 }
 
+/// 検査規則の CP932 用。保存時と同じ符号化器で1字を調べる。
+#[must_use]
+pub fn cp932_encodable(ch: char) -> bool {
+    first_unrepresentable(ch.encode_utf8(&mut [0; 4]), TextEncoding::ShiftJis).is_none()
+}
+
 /// 既存の符号化表で表せない最初の文字。Unicodeならすべて表せる。
 /// 固定長の出力バッファを使い、長い正常な接頭辞でも値全体の複製は作らない。
 #[must_use]

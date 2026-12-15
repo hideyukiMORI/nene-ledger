@@ -264,10 +264,20 @@ impl RowQuery {
     /// 例: `:sort 2 num desc; filter 1 text = Tokyo`。filter は全て、check は1列以上の違反、any は一つ以上を満たす。
     #[must_use]
     pub fn parse(input: &str, width: usize) -> Option<Self> {
+        Self::parse_with_cp932(input, width, None)
+    }
+
+    /// 保存側から与えた判定で CP932 の規則も読める。判定がなければその規則は拒否。
+    #[must_use]
+    pub fn parse_with_cp932(
+        input: &str,
+        width: usize,
+        encoder: Option<&crate::cp932::Cp932>,
+    ) -> Option<Self> {
         let mut columns = Vec::new();
         let mut conditions = Vec::new();
         let mut alternatives = Vec::new();
-        let mut expression = crate::filter_expression::FilterExpression::empty();
+        let mut expression = crate::filter_expression::FilterExpression::empty(encoder);
         for (index_in_query, clause) in input.strip_prefix(':')?.split(';').enumerate() {
             let clause = clause.trim_start();
             (index_in_query < 32).then_some(())?;

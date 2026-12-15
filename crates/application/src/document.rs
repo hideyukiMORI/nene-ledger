@@ -12270,7 +12270,7 @@ mod tests {
     #[test]
     fn column_check_faults_keep_unread_fields_separate_and_reject_stale_jumps() {
         let mut doc = indexed_editable();
-        let rule = crate::column_check::ColumnCheck::parse("check 2 num").unwrap();
+        let rule = crate::column_check::ColumnCheck::parse("check 2 num", None).unwrap();
         let view =
             crate::query_results::QueryResults::new(String::from(":check 2 num"), vec![0], 0, None)
                 .with_checks(vec![rule]);

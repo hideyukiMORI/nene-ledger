@@ -4,6 +4,7 @@ use nene_ledger_adapters_windows::check_text;
 #[cfg(not(windows))]
 use nene_ledger_adapters_x11::check_text;
 use nene_ledger_application::check_file::{self, CheckFile};
+use nene_ledger_application::cp932::Cp932;
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -26,7 +27,11 @@ impl From<std::io::Error> for CheckFailure {
 ///
 /// # Errors
 /// 読めない、UTF-8 以外、上限超過、未対応の版、規則の誤り。
-pub(crate) fn read(path: &Path, width: usize) -> Result<String, CheckFailure> {
+pub(crate) fn read(
+    path: &Path,
+    width: usize,
+    encoder: Option<&Cp932>,
+) -> Result<String, CheckFailure> {
     let text = check_text::read(path).map_err(|error| {
         if error.kind() == ErrorKind::FileTooLarge {
             CheckFailure::Rules(CheckFile::TooLarge)
@@ -34,15 +39,20 @@ pub(crate) fn read(path: &Path, width: usize) -> Result<String, CheckFailure> {
             CheckFailure::File(error.kind())
         }
     })?;
-    check_file::decode(&text, width).map_err(CheckFailure::Rules)
+    check_file::decode(&text, width, encoder).map_err(CheckFailure::Rules)
 }
 
 /// 一時ファイルを同期してから同じフォルダに新しい名前を付ける。
 ///
 /// # Errors
 /// 規則が不正、既存の名前、書き込み・同期・ハードリンクの作成に失敗。
-pub(crate) fn create(path: &Path, editor: &str, width: usize) -> Result<(), CheckFailure> {
-    let text = check_file::encode(editor, width).map_err(CheckFailure::Rules)?;
+pub(crate) fn create(
+    path: &Path,
+    editor: &str,
+    width: usize,
+    encoder: Option<&Cp932>,
+) -> Result<(), CheckFailure> {
+    let text = check_file::encode(editor, width, encoder).map_err(CheckFailure::Rules)?;
     check_text::create(path, &text).map_err(CheckFailure::from)
 }
 
@@ -106,7 +116,7 @@ fn notify(
 
 pub(crate) fn handle(
     state: &mut CommandPalette,
-    doc: &Document,
+    (doc, encoder): (&Document, &Cp932),
     current: Option<&Path>,
     language: Language,
 ) -> bool {
@@ -133,9 +143,9 @@ pub(crate) fn handle(
         return true;
     };
     let outcome = if let Some(input) = editor {
-        create(&path, &input, width).map(|()| ValidationWord::Saved)
+        create(&path, &input, width, Some(encoder)).map(|()| ValidationWord::Saved)
     } else {
-        read(&path, width).map(|input| {
+        read(&path, width, Some(encoder)).map(|input| {
             state.edit_checks(input);
             ValidationWord::Review
         })
@@ -164,20 +174,35 @@ mod tests {
     }
 
     #[test]
+    fn check_files_cp932_survives_sharing() {
+        let root = scratch("cp932");
+        let path = root.join("jp.txt");
+        let encoder = Cp932::new(nene_ledger_store::encoding::cp932_encodable);
+        let editor = ":checks 1 cp932; check 2 required cp932";
+        create(&path, editor, 2, Some(&encoder)).unwrap();
+        assert_eq!(read(&path, 2, Some(&encoder)).unwrap(), editor);
+        assert_eq!(
+            read(&path, 2, None),
+            Err(CheckFailure::Rules(CheckFile::Invalid))
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn check_files_do_not_overwrite_existing_names_or_links() {
         let root = scratch("create");
         let path = root.join("商品.checks.txt");
-        create(&path, EDITOR, 2).unwrap();
-        assert_eq!(read(&path, 2).unwrap(), EDITOR);
+        create(&path, EDITOR, 2, None).unwrap();
+        assert_eq!(read(&path, 2, None).unwrap(), EDITOR);
         let alias = root.join("alias");
         fs::hard_link(&path, &alias).unwrap();
         for target in [&path, &alias] {
             assert_eq!(
-                create(target, ":checks 1 date", 2),
+                create(target, ":checks 1 date", 2, None),
                 Err(CheckFailure::File(ErrorKind::AlreadyExists))
             );
         }
-        assert_eq!(read(&path, 2).unwrap(), EDITOR);
+        assert_eq!(read(&path, 2, None).unwrap(), EDITOR);
         assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
         fs::remove_dir_all(root).unwrap();
     }
@@ -187,25 +212,31 @@ mod tests {
         let root = scratch("invalid");
         let path = root.join("rules.txt");
         assert_eq!(
-            create(&path, EDITOR, 1),
+            create(&path, EDITOR, 1, None),
             Err(CheckFailure::Rules(CheckFile::Invalid))
         );
         assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
-        assert_eq!(read(&path, 2), Err(CheckFailure::File(ErrorKind::NotFound)));
         assert_eq!(
-            read(&root, 2),
+            read(&path, 2, None),
+            Err(CheckFailure::File(ErrorKind::NotFound))
+        );
+        assert_eq!(
+            read(&root, 2, None),
             Err(CheckFailure::File(ErrorKind::InvalidInput))
         );
         fs::write(&path, [255_u8]).unwrap();
         assert_eq!(
-            read(&path, 2),
+            read(&path, 2, None),
             Err(CheckFailure::File(ErrorKind::InvalidData))
         );
         fs::write(&path, "NeNe Ledger checks 3\nfield 1 num").unwrap();
-        assert_eq!(read(&path, 2), Err(CheckFailure::Rules(CheckFile::Version)));
+        assert_eq!(
+            read(&path, 2, None),
+            Err(CheckFailure::Rules(CheckFile::Version))
+        );
         fs::write(&path, vec![0_u8; check_file::LIMIT + 1]).unwrap();
         assert_eq!(
-            read(&path, 2),
+            read(&path, 2, None),
             Err(CheckFailure::Rules(CheckFile::TooLarge))
         );
         fs::remove_dir_all(root).unwrap();
@@ -218,7 +249,7 @@ mod tests {
         let barrier = std::sync::Barrier::new(2);
         let attempt = |editor: &str| {
             barrier.wait();
-            create(&path, editor, 2)
+            create(&path, editor, 2, None)
         };
         let other = ":checks 1 date";
         let (first, second) = std::thread::scope(|scope| {
@@ -235,7 +266,7 @@ mod tests {
             second.unwrap();
             other
         };
-        assert_eq!(read(&path, 2).unwrap(), winner);
+        assert_eq!(read(&path, 2, None).unwrap(), winner);
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
         fs::remove_dir_all(root).unwrap();
     }

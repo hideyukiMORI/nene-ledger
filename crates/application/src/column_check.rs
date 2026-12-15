@@ -15,7 +15,7 @@ pub(crate) struct ColumnCheck {
 }
 
 impl ColumnCheck {
-    pub(crate) fn parse(clause: &str) -> Option<Self> {
+    pub(crate) fn parse(clause: &str, cp932: Option<&crate::cp932::Cp932>) -> Option<Self> {
         let clause = clause.strip_prefix("check ")?;
         let (clause, choices) = match clause.split_once(" one-of=") {
             Some((head, items)) => (
@@ -39,7 +39,7 @@ impl ColumnCheck {
             max_chars: None,
             max_width: None,
         };
-        set_rules(&mut rules, parts)?;
+        set_rules(&mut rules, parts, cp932)?;
         Some(Self { column, rules })
     }
 
@@ -82,10 +82,15 @@ impl ColumnCheck {
             Err(CellFault::Blank) => ValidationWord::Blank,
             Err(CellFault::OuterSpace) => ValidationWord::Space,
             Err(CellFault::NotDigits) => ValidationWord::Number,
-            Err(CellFault::OutsideJis0201(ch)) => {
+            Err(CellFault::OutsideJis0201(ch) | CellFault::OutsideCp932(ch)) => {
+                let key = if matches!(result, Err(CellFault::OutsideCp932(_))) {
+                    ValidationWord::OutsideCp932
+                } else {
+                    ValidationWord::OutsideJis0201
+                };
                 return wording::fill(
                     language,
-                    Word::Palette(PaletteWord::Validation(ValidationWord::OutsideJis0201)),
+                    Word::Palette(PaletteWord::Validation(key)),
                     &[&alloc::format!("{:04X}", u32::from(ch))],
                 );
             }
@@ -103,7 +108,11 @@ impl ColumnCheck {
     }
 }
 
-fn set_rules<'a>(rules: &mut CellRules, parts: impl Iterator<Item = &'a str>) -> Option<()> {
+fn set_rules<'a>(
+    rules: &mut CellRules,
+    parts: impl Iterator<Item = &'a str>,
+    cp932: Option<&crate::cp932::Cp932>,
+) -> Option<()> {
     let mut specified = rules.choices.is_some();
     for arg in parts {
         match arg {
@@ -112,9 +121,7 @@ fn set_rules<'a>(rules: &mut CellRules, parts: impl Iterator<Item = &'a str>) ->
             }
             "required" if !rules.required => rules.required = true,
             "trim" if !rules.no_outer_space => rules.no_outer_space = true,
-            "jis0201" if rules.characters == CharacterSet::Unrestricted => {
-                rules.characters = CharacterSet::Jis0201;
-            }
+            "jis0201" | "cp932" => set_charset(rules, arg, cp932)?,
             "no-emoji" => forbid_emoji(rules)?,
             "no-half-kana" if !rules.no_half_kana => rules.no_half_kana = true,
             value => set_value(rules, value)?,
@@ -122,6 +129,20 @@ fn set_rules<'a>(rules: &mut CellRules, parts: impl Iterator<Item = &'a str>) ->
         specified = true;
     }
     specified.then_some(())
+}
+
+fn set_charset(
+    rules: &mut CellRules,
+    name: &str,
+    cp932: Option<&crate::cp932::Cp932>,
+) -> Option<()> {
+    (rules.characters == CharacterSet::Unrestricted).then_some(())?;
+    rules.characters = if name == "cp932" {
+        cp932?.characters()
+    } else {
+        CharacterSet::Jis0201
+    };
+    Some(())
 }
 
 fn forbid_emoji(rules: &mut CellRules) -> Option<()> {
@@ -164,7 +185,7 @@ mod tests {
     fn column_check_only_marks_available_raw_values_and_completed_edits() {
         use crate::{cell_row::CellRow, view_row::ViewRow};
         use nene_ledger_core::{cell_fault::CellFault, cell_value::CellValue};
-        let check = super::ColumnCheck::parse("check 2 required trim").unwrap();
+        let check = super::ColumnCheck::parse("check 2 required trim", None).unwrap();
         let row = ViewRow::new(0, &["a", "\tvalue"]);
         assert_eq!(
             check.current(&row, None, false),

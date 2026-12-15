@@ -42,6 +42,7 @@ pub mod columns_notice;
 pub mod command_id;
 pub mod command_palette;
 pub mod copy_shape;
+pub mod cp932;
 pub mod cursor_moves;
 pub mod cursor_step;
 pub mod cut_mark;

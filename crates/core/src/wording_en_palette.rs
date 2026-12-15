@@ -557,6 +557,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::OutsideCp932 => "Outside CP932 · U+{0}",
         ValidationWord::Emoji => "Contains emoji",
         ValidationWord::Unchecked => "Not checked yet",
         ValidationWord::NoCheckRow => "Select a row in the check results",
