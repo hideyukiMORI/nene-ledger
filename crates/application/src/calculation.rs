@@ -6,6 +6,7 @@ use nene_ledger_core::{
     language::Language, notice_totals_word::NoticeTotalsWord, notice_word::NoticeWord, word::Word,
     wording,
 };
+use nene_ledger_core::{ratio::Ratio, round_mode::RoundMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Calculation {
@@ -16,6 +17,11 @@ pub(crate) enum Calculation {
     CountBlank,
     Min,
     Max,
+    Rounded {
+        average: bool,
+        places: i128,
+        mode: RoundMode,
+    },
 }
 
 pub(crate) fn label(language: Language, key: NoticeTotalsWord, args: &[&str]) -> String {
@@ -33,6 +39,32 @@ impl Calculation {
         Self::Max,
     ];
 
+    fn choices(input: &str) -> Option<Vec<Self>> {
+        let mut args = input.split_ascii_whitespace();
+        (args.next()? == ":calc").then_some(())?;
+        let Some(source) = args.next() else {
+            return Some(Self::ALL.to_vec());
+        };
+        let average = match source {
+            "sum" => false,
+            "average" => true,
+            _ => return None,
+        };
+        let places = args.next()?.parse::<i128>().ok()?;
+        (args.next().is_none()
+            && (-38..=i128::from(nene_ledger_core::ratio::WRITTEN_SCALE)).contains(&places))
+        .then_some(())?;
+        Some(
+            [RoundMode::Half, RoundMode::Down, RoundMode::Up]
+                .map(|mode| Self::Rounded {
+                    average,
+                    places,
+                    mode,
+                })
+                .to_vec(),
+        )
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Sum => "SUM",
@@ -42,12 +74,30 @@ impl Calculation {
             Self::CountBlank => "COUNTBLANK",
             Self::Min => "MIN",
             Self::Max => "MAX",
+            Self::Rounded { mode, .. } => match mode {
+                RoundMode::Half => "ROUND",
+                RoundMode::Down => "ROUNDDOWN",
+                RoundMode::Up => "ROUNDUP",
+            },
         }
     }
 
     fn value(self, stats: SelectionStats) -> Option<String> {
         match self {
-            Self::Sum if stats.numbers() == 0 => None,
+            Self::Sum | Self::Rounded { .. } if stats.numbers() == 0 => None,
+            Self::Rounded {
+                average,
+                places,
+                mode,
+            } => {
+                let sum = Ratio::from_decimal(stats.sum()?)?;
+                let exact = if average {
+                    sum.checked_div(Ratio::new(i128::from(stats.numbers()), 1)?)?
+                } else {
+                    sum
+                };
+                exact.rounded(places, mode)?.to_plain()
+            }
             Self::Sum => Some(stats.sum()?.to_plain()),
             Self::Average => Some(stats.average()?.to_plain()),
             Self::Count => Some(format!("{}", stats.numbers())),
@@ -58,17 +108,27 @@ impl Calculation {
         }
     }
 
-    pub(crate) fn copy(stats: SelectionStats, index: usize) -> Option<String> {
-        Self::ALL.get(index)?.value(stats)
+    pub(crate) fn copy(input: &str, stats: SelectionStats, index: usize) -> Option<String> {
+        Self::choices(input)?.get(index)?.value(stats)
     }
 
-    pub(crate) fn lines(language: Language, stats: SelectionStats, scope: &str) -> Vec<String> {
+    pub(crate) fn lines(
+        input: &str,
+        language: Language,
+        stats: SelectionStats,
+        scope: &str,
+    ) -> Vec<String> {
+        let Some(choices) = Self::choices(input) else {
+            return alloc::vec![String::from(
+                ":calc sum 2   ·   :calc average -1   ·   -38…10"
+            )];
+        };
         let missing = if stats.numbers() == 0 {
             NoticeTotalsWord::NoNumbers
         } else {
             NoticeTotalsWord::Overflow
         };
-        let mut lines: Vec<_> = Self::ALL
+        let mut lines: Vec<_> = choices
             .iter()
             .map(|function| {
                 let name = function.name();
@@ -99,6 +159,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn calculation_rounds_before_display_precision_and_preserves_sign() {
+        let mut stats = SelectionStats::empty();
+        stats.add("-1.2349999");
+        stats.add("-1.2349999");
+        stats.add("x");
+        assert_eq!(stats.average().unwrap().to_plain(), "-1.235");
+        for (input, expected) in [
+            (":calc average 2", ["-1.23", "-1.23", "-1.24"]),
+            (":calc sum 2", ["-2.47", "-2.46", "-2.47"]),
+            (":calc sum -1", ["0", "0", "-10"]),
+            (
+                ":calc average 10",
+                ["-1.2349999", "-1.2349999", "-1.2349999"],
+            ),
+        ] {
+            for (index, value) in expected.into_iter().enumerate() {
+                assert_eq!(
+                    Calculation::copy(input, stats, index).as_deref(),
+                    Some(value)
+                );
+            }
+        }
+        for input in [
+            ":calc min 0",
+            ":calc average",
+            ":calc sum 11",
+            ":calc sum -39",
+            ":calc sum 1 x",
+        ] {
+            assert_eq!(Calculation::copy(input, stats, 0), None);
+        }
+        assert_eq!(
+            Calculation::copy(":calc average 0", SelectionStats::empty(), 0),
+            None
+        );
+    }
+
+    #[test]
     fn calculation_counts_distinguish_missing_blank_and_non_numeric() {
         let mut stats = SelectionStats::empty();
         let cells = [Some("1.5"), Some("2"), Some("=5"), Some(""), None];
@@ -107,9 +205,12 @@ mod tests {
             .into_iter()
             .enumerate()
         {
-            assert_eq!(Calculation::copy(stats, index).as_deref(), Some(expected));
+            assert_eq!(
+                Calculation::copy(":calc", stats, index).as_deref(),
+                Some(expected)
+            );
         }
-        assert_eq!(Calculation::copy(stats, 7), None);
+        assert_eq!(Calculation::copy(":calc", stats, 7), None);
         assert_eq!(stats.not_numbers(), 1);
     }
 
@@ -117,12 +218,12 @@ mod tests {
     fn calculation_never_copies_a_missing_or_overflowed_sum() {
         let mut stats = SelectionStats::empty();
         stats.add("=");
-        assert_eq!(Calculation::copy(stats, 0), None);
-        assert_eq!(Calculation::copy(stats, 2).as_deref(), Some("0"));
+        assert_eq!(Calculation::copy(":calc", stats, 0), None);
+        assert_eq!(Calculation::copy(":calc", stats, 2).as_deref(), Some("0"));
         stats.add("2");
         stats.add("1e-38");
-        assert_eq!(Calculation::copy(stats, 0), None);
-        assert_eq!(Calculation::copy(stats, 1), None);
-        assert_eq!(Calculation::copy(stats, 6).as_deref(), Some("2"));
+        assert_eq!(Calculation::copy(":calc", stats, 0), None);
+        assert_eq!(Calculation::copy(":calc", stats, 1), None);
+        assert_eq!(Calculation::copy(":calc", stats, 6).as_deref(), Some("2"));
     }
 }
