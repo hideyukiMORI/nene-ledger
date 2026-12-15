@@ -3962,3 +3962,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - F1 :transform 2 wide と narrow。対象以外と見出しを保持。transform_width_quotes_new_csv_delimiters_and_preserves_other_bytes で全角のカンマ・引用符から CSV の区切り・引用符に変わる場合の引用、ガとパの分解・逆変換、① の保持、混在改行と BOM・欠落・最終改行なしを保存結果で確認。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-application -p nene-ledger -- transform、Linux と Windows GNU 各29件成功。同2パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（796ファイル）、git diff --check 成功。NFKC を含まないため項目全体の確認済み化は保留。
+
+## 446. NFKC の採否に向けた独立試験（#1304、XFRM-07）
+
+- [ADR 0047（提案）](../adr/0047-nfkc.md) に入力、適合試験の作り方、5回の中央値と初回の失敗・修正を記載。試験用パッケージで cargo run --release --locked、cargo build --release --locked --target x86_64-pc-windows-gnu と実行、cargo tree -e features、cargo deny --locked check。両 OS で100855件一致、対象外1094910スカラー不変。no_std と alloc の入出力上限付き試作も公式データに一致。
+- 提案のみ。製品の依存・許可・ゲート・スキーマ・動作は変更せず。git diff --check と索引の相対リンクを確認。
