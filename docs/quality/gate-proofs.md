@@ -3995,3 +3995,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - F1 :template code,id。該当する列を左に集め、表示中の行を見出し付きで出す設定を開く。通常の書き出しと同じく範囲や形式を確認してから別ファイルへ。初回のデザイン相談は引用符を直して再実行。/design は同意管理のみ。通常の提案を踏まえて列順と書き出しの案内、指定位置付きのエラーを6言語に追加。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_template selected_export export_format wording、Linux と Windows GNU 各18件成功。名前が足りない場合に画面を維持、絞り込み・降順を保ち code,id の順で003,3と002,2を出力、原本不変。Clippy のテスト変数の重なり・類似指摘を直し該当1件再実行。3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（799ファイル）、git diff --check 成功。
 - cargo build --locked -p nene-ledger。Xvfb 1024×640 で id,skip,code の3列に適用、初期範囲4×2・見出し込みと UTF-8、LF を確認。Esc で code,id の選択が残り skip は右端。原本 cmp 一致。
+
+## 452. 出典付きの規則ファイル（#1316、VALD-05）
+
+- ADR 0008 の版更新条件に従って ADR 0048 を追加。第2版だけ verified と source を要求。/design は同意管理のみ、通常の案内案から実行注意の下に確認日・出典を置き、URL が読めるよう行を分けた。通信なし。第1版にメタデータを許さず、利用者が規則を新規保存するときは検査部分だけを書き出す。
+- cargo check -p nene-ledger --tests --locked、cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- check_file wording は Linux / Windows GNU 各21件成功。閏日・CRLF・片方欠落・不正な日付・制御文字・ユーザー情報付き URL・未知版・旧版の維持と未実行の確認画面を検証。同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（801ファイル）、git diff --check 成功。
