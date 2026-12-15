@@ -334,6 +334,15 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
         NoticeColumnsWord::KeepOne => "No se pueden eliminar todas las columnas",
         NoticeColumnsWord::Moved => "Columnas movidas: {0} (Ctrl+Z para deshacer)",
         NoticeColumnsWord::Duplicated => "Columnas duplicadas: {0} (Ctrl+Z para deshacer)",
+        NoticeColumnsWord::FormulaAwaitIndex => {
+            "Las fórmulas estarán disponibles al terminar la indexación"
+        }
+        NoticeColumnsWord::FormulaView => {
+            "Quita el orden y los filtros y muestra todas las filas para usar fórmulas"
+        }
+        NoticeColumnsWord::FormulaLimit => {
+            "Límite de fórmulas: {1} filas. Hay {0} con cabeceras y preámbulo"
+        }
         NoticeColumnsWord::AwaitIndex => {
             "Las columnas se podrán duplicar, dividir o unir cuando se conozca el número de filas (se está creando el índice)"
         }

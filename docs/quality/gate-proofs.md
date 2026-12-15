@@ -3424,3 +3424,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 旧実装は保存順で隣を探すので、表示上連続した非表示が別の位置に出て、残り1行の上下では直前しか選べなかった。表示順の除外区間から件数と範囲を取り、押したときだけ保存順で該当行をまとめて戻す。row_visibility_sorted_gaps_restore_only_the_displayed_neighbours で上2件・下1件を各々クリックし、別に隠したフィルター対象外の行が隠れたままなのも確認。
 - `cargo test --locked -p nene-ledger -p nene-ledger-application -- row_visibility hidden_rows hidden_find projected_totals` Linux と Windows GNU 実行で各19件成功。構造変更の取消・見出し保護・検索・集計・保存も含む。対象 clippy、rustfmt、git diff --check 成功。抑制追加なし。
 - X11 仮想画面で D,B,C,A を文字昇順に並べ、:hide 2-3 と :hide 5 で C の横に ↑2 と ↓1、見出しに ↶3。↓1 をクリックし C,D の2件と +2、↶2 を確認。
+
+## 349. 計算列の利用条件を先に確認する（GitHub #1114）
+
+- 直接入力は既に開始前に制限があった。従来の式ファイル読み込みはファイル読取後に判定しており、投影時には理由がなかった。選択前にも条件を調べ、編集確定は適用時まで待つ。索引・行数・表示条件を6言語で通知。X11 の100万データ行で F1 の直接入力と式ファイル読込の両方が見出し込み1,000,001行、上限100,000行と表示。
+- `cargo test --locked -p nene-ledger-application -p nene-ledger -- formula_preflight formula_sheet formula_history formula_preview rewritten_dependency duplicating_a_column duplicating_rows_` Linux・Windows GNU で各13件成功。選択前の未確定編集、境界、原本不変、依存順、Undo を含む。対象 clippy・rustfmt・git diff --check 成功。抑制追加なし。変更前の計測は benchmarks §80。

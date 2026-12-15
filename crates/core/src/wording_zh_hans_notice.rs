@@ -252,6 +252,9 @@ const fn columns(word: NoticeColumnsWord) -> &'static str {
         NoticeColumnsWord::KeepOne => "不能删除所有列",
         NoticeColumnsWord::Moved => "已移动 {0} 列（按 Ctrl+Z 撤销）",
         NoticeColumnsWord::Duplicated => "已复制出 {0} 列（按 Ctrl+Z 撤销）",
+        NoticeColumnsWord::FormulaAwaitIndex => "索引完成后可使用计算列",
+        NoticeColumnsWord::FormulaView => "请取消排序和筛选并显示所有行，再使用计算列",
+        NoticeColumnsWord::FormulaLimit => "计算列最多支持 {1} 行，含表头和前言共 {0} 行",
         NoticeColumnsWord::AwaitIndex => {
             "列的复制、拆分、合并要在行数确定后才能进行（正在建立索引）"
         }

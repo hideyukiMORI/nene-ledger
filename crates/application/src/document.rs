@@ -4598,17 +4598,30 @@ impl Document {
         if !self.may_duplicate() {
             return None;
         }
+        self.column_span(false)
+    }
+
+    // 全行を読む列操作の上限は見出し・前書き・追加行も含めて判定する。
+    fn column_span(&mut self, formula: bool) -> Option<(u64, u64)> {
         if self.chosen_columns().is_none() {
             self.notice = Some(Notice::Columns(ColumnsNotice::Reordered));
             return None;
         }
         let Some(records) = self.records() else {
-            self.notice = Some(Notice::Columns(ColumnsNotice::AwaitIndex));
+            self.notice = Some(Notice::Columns(if formula {
+                ColumnsNotice::FormulaAwaitIndex
+            } else {
+                ColumnsNotice::AwaitIndex
+            }));
             return None;
         };
         let lines = self.rows.len(records);
         if lines > MAX_COPY_ROWS {
-            self.notice = Some(Notice::Rows(RowsNotice::TooMany));
+            self.notice = Some(if formula {
+                Notice::Columns(ColumnsNotice::FormulaLimit(lines))
+            } else {
+                Notice::Rows(RowsNotice::TooMany)
+            });
             return None;
         }
         Some((0, lines))
@@ -4616,6 +4629,14 @@ impl Document {
 
     /// 複製の前に断るか（閉じる問いの間・保存の途中・読み取り専用）。断らなければ、直していた欄を確定する。
     fn may_duplicate(&mut self) -> bool {
+        if !self.can_change_columns_or_rows() {
+            return false;
+        }
+        self.commit_edit();
+        true
+    }
+
+    fn can_change_columns_or_rows(&mut self) -> bool {
         if self.closing != CloseState::Open {
             return false;
         }
@@ -4623,11 +4644,7 @@ impl Document {
             self.notice = Some(self.busy_notice());
             return false;
         }
-        if self.refuses_change() {
-            return false;
-        }
-        self.commit_edit();
-        true
+        !self.refuses_change()
     }
 
     /// `duplicate_columns_request` が読ませた全部の行（位置 `first_line` から `rows`・切り詰めたレコード `cuts`）から、
@@ -4877,7 +4894,25 @@ impl Document {
     /// 式で列を作る（パレット・ADR 0046 の決定 1）前に、合成ルートに読ませる行。断り方は列の複製と同じ（索引の前・
     /// 行が多い・入れ替えた列が離れている）。断るときは知らせて `None`。
     pub fn formula_column_request(&mut self) -> Option<(u64, u64)> {
-        self.duplicate_columns_request()
+        let span = self.formula_span()?;
+        self.commit_edit();
+        Some(span)
+    }
+
+    fn formula_span(&mut self) -> Option<(u64, u64)> {
+        if self.projected() {
+            self.notice = Some(Notice::Columns(ColumnsNotice::FormulaView));
+            return None;
+        }
+        if !self.can_change_columns_or_rows() {
+            return None;
+        }
+        self.column_span(true)
+    }
+
+    /// ファイル選択を開く前に式の適用条件を調べる。選択を取り消す可能性があるので編集は確定しない。
+    pub fn can_import_formulas(&mut self) -> bool {
+        self.formula_span().is_some()
     }
 
     /// 打った式 `text` を、書く先 `place` での列の名前で読めるか。読めなければ知らせて `false`（位置と理由は段の見本の所に出ている）。
@@ -5268,7 +5303,7 @@ impl Document {
 
     /// 式のファイルを読み込む前に、合成ルートに読ませる行（断り方は式で列を作るときと同じ）。
     pub fn formula_sheet_request(&mut self) -> Option<(u64, u64)> {
-        self.duplicate_columns_request()
+        self.formula_column_request()
     }
 
     /// 式のファイルの中身 `sheet` の式を参照先から評価し、表の右の端に、式の数だけ列を足す（ADR 0046 の補足 3）。後の式は、
@@ -15478,6 +15513,34 @@ mod tests {
 
     /// 式で列を作ると、カーソルの列のすぐ右に 1 列を足して結果を書く。見出しは `計算1`。空のセル・数として読めない値の
     /// 行は書かず、理由ごとに数えて、式と一緒に知らせる。元の列には触らない。Ctrl+Z 1 回で列ごと戻る（ADR 0046 の決定 1・5）。
+    #[test]
+    fn formula_preflight_counts_headers_and_defers_commit_until_file_choice() {
+        let mut doc = headed();
+        assert!(!doc.can_import_formulas());
+        assert_eq!(
+            doc.notice,
+            Some(Notice::Columns(ColumnsNotice::FormulaAwaitIndex))
+        );
+        doc.report(JobReport::Finished(IndexSummary::new(MAX_COPY_ROWS, None)));
+        doc.apply(Intent::Type('9'), normal());
+        assert!(doc.can_import_formulas());
+        assert!(doc.editor().is_some());
+        doc.apply(Intent::Cancel, normal());
+        assert_eq!(doc.formula_column_request(), Some((0, MAX_COPY_ROWS)));
+        doc.project(Some(crate::query_results::QueryResults::new(
+            String::from(":filter 1 text = 1"),
+            vec![1],
+            0,
+            None,
+        )));
+        assert_eq!(doc.formula_sheet_request(), None);
+        assert_eq!(
+            doc.notice,
+            Some(Notice::Columns(ColumnsNotice::FormulaView))
+        );
+        assert!(!doc.has_unsaved());
+    }
+
     #[test]
     fn a_formula_writes_one_column_to_the_right_and_keeps_the_originals() {
         let (mut document, rows) = sales();
