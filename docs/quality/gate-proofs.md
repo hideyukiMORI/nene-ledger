@@ -3882,3 +3882,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 保存の問題一覧と列変換時の書込み前検査に visit_written を使う。変更のない原本は除き、編集値は原本と重ねて数えない。Shift_JIS で ß → SS が通り、円記号の往復注意は確認後に通り、絵文字は確認済みでも拒否。Windows-1252 原文の µ → Μ（ギリシャ大文字）を表現不能として検出。セルの欠落・追加・削除・取消も確認。適用 UI は後続。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- visit_written save_planning encoding_inspection save_roundtrip が Linux と Windows（--target x86_64-pc-windows-gnu）で各72件成功。初回の引数の型、入れ子、テスト内の変数名の重複を修正。同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
+
+## 431. 列変換の Undo / Redo（GitHub #1274）
+
+- EditStep::Transform で規則のみを履歴に積み、既存の revision を進める。セル編集→規則→取り消し2回→やり直し2回、別編集でのやり直し破棄を検証。全行の変換前の値は保持しない。規則が残ったまま保存に成功すると旧原本の履歴を消去。規則を取り消して保存した場合は従来の編集履歴・やり直しを保持。適用の画面は後続。
+- cargo test --locked --lib -p nene-ledger-application -- transform_history edit_history undo_still_works_after_saving drops_the_history を Linux・Windows（--target x86_64-pc-windows-gnu）で各10件成功。初回は入力の確定操作不足で2件失敗しテストを修正。関数の行数と変数名を修正し cargo clippy --locked -p nene-ledger-application --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。

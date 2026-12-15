@@ -858,7 +858,12 @@ impl Document {
             || self.columns.runs() != self.baseline.1.as_slice();
         // 履歴は残し、触ったセルのファイルの値を保存した値に進める（保存の後も元に戻せる）。
         // 行を足し消しした手があれば、保存の後は原本のレコードの番号が変わるので、履歴を残せない（ADR 0027）。
-        if self.history.has_row_steps() || !self.rows.is_whole() || !self.columns.is_whole() {
+        // 規則で変換した原本は保存時に置き換わる。全行の旧値を差分には持たない。
+        if self.history.has_row_steps()
+            || !self.rows.is_whole()
+            || !self.columns.is_whole()
+            || self.edits.transformed_columns().next().is_some()
+        {
             self.history.clear_after_save();
         } else {
             self.history.saved(&self.edits);
@@ -4457,6 +4462,15 @@ impl Document {
             self.history
                 .undo((&mut self.edits, &mut self.rows, &mut self.columns))
         };
+        self.history_effect(step, redo, window)
+    }
+
+    fn history_effect(
+        &mut self,
+        step: Option<EditStep>,
+        redo: bool,
+        window: WindowView,
+    ) -> DocumentEffect {
         match step {
             None => {
                 self.notice = Some(if redo {
@@ -4477,6 +4491,14 @@ impl Document {
                     Notice::Undone(changes.len())
                 });
                 effect
+            }
+            Some(EditStep::Transform(_)) => {
+                self.notice = Some(Notice::Columns(if redo {
+                    ColumnsNotice::Redone(1)
+                } else {
+                    ColumnsNotice::Undone(1)
+                }));
+                DocumentEffect::Stay
             }
             Some(EditStep::Columns(change)) => {
                 self.column_step_taken(&change, redo);
@@ -4601,9 +4623,11 @@ impl Document {
     ) -> Option<DocumentEffect> {
         let patch = flat.iter().find_map(|step| match step {
             EditStep::Patch(patch) => self.rows.position_of(patch.row()).map(|_| patch),
-            EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) | EditStep::Batch(_) => {
-                None
-            }
+            EditStep::Transform(_)
+            | EditStep::Cells(_)
+            | EditStep::Rows(_)
+            | EditStep::Columns(_)
+            | EditStep::Batch(_) => None,
         })?;
         self.record_reread = true;
         let effect = self.reveal_cell(patch.row(), ColumnId::Source(0), window);
@@ -4611,7 +4635,8 @@ impl Document {
             .iter()
             .map(|step| match step {
                 EditStep::Patch(changed) => changed.count(),
-                EditStep::Cells(_)
+                EditStep::Transform(_)
+                | EditStep::Cells(_)
                 | EditStep::Rows(_)
                 | EditStep::Columns(_)
                 | EditStep::Batch(_) => 0,
@@ -10667,7 +10692,11 @@ fn flattened(steps: &[EditStep]) -> Vec<&EditStep> {
         .iter()
         .flat_map(|step| match step {
             EditStep::Batch(inner) => flattened(inner),
-            EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) | EditStep::Patch(_) => {
+            EditStep::Transform(_)
+            | EditStep::Cells(_)
+            | EditStep::Rows(_)
+            | EditStep::Columns(_)
+            | EditStep::Patch(_) => {
                 vec![step]
             }
         })
@@ -18625,6 +18654,67 @@ mod tests {
             edited(&document, 0, 0),
             Some(&CellValue::Text(String::from("x")))
         );
+    }
+
+    #[test]
+    fn transform_history_takes_one_step_and_keeps_the_edited_value() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut doc = editable();
+        typed(&mut doc, "abc");
+        doc.commit_edit();
+        let column = ColumnId::Source(0);
+        let step = ColumnTransform {
+            column,
+            header: None,
+            rule: Transform::Upper,
+        };
+        let revision = doc.content_revision();
+        doc.history.record_transform(step, &mut doc.edits);
+        assert_ne!(doc.content_revision(), revision);
+        assert_eq!(doc.history.undo_count(), 2);
+        let current = |current_doc: &Document| {
+            current_doc
+                .edits
+                .effective(RowId::Source(0), column, Some("0012"))
+                .unwrap()
+                .into_owned()
+        };
+        assert_eq!(current(&doc), "ABC");
+        doc.apply(Intent::Undo, normal());
+        assert_eq!(current(&doc), "abc");
+        doc.apply(Intent::Undo, normal());
+        assert!(!doc.has_unsaved());
+        doc.apply(Intent::Redo, normal());
+        doc.apply(Intent::Redo, normal());
+        assert_eq!(current(&doc), "ABC");
+        doc.apply(Intent::Undo, normal());
+        typed(&mut doc, "different");
+        doc.commit_edit();
+        assert_eq!(doc.history.redo_count(), 0);
+    }
+
+    #[test]
+    fn transform_history_only_discards_previous_source_when_applied_at_save() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        for undo in [false, true] {
+            let mut doc = editable();
+            typed(&mut doc, "abc");
+            doc.commit_edit();
+            let step = ColumnTransform {
+                column: ColumnId::Source(0),
+                header: None,
+                rule: Transform::Upper,
+            };
+            doc.history.record_transform(step, &mut doc.edits);
+            if undo {
+                doc.apply(Intent::Undo, normal());
+            }
+            doc.begin_saving();
+            doc.saved(doc.edits().clone());
+            assert!(!doc.has_unsaved());
+            assert_eq!(doc.history.undo_count(), usize::from(undo));
+            assert_eq!(doc.history.redo_count(), usize::from(undo));
+        }
     }
 
     #[test]
