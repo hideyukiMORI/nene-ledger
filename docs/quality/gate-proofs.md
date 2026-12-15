@@ -4012,3 +4012,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - Claude の /design は同意管理のみ。直接相談の頭文字案は2件のため保留し、既存の上下選択を使用。:preset + Enter で実行ファイル隣の checks を列挙。全128項目まで、英小文字・数字・ハイフン1〜64文字 + .checks.txt の通常ファイルを名前順に表示。選択時も再列挙して名前で照合。欠落時は失敗。同名ファイルの内容変更は検出しない。読み込み以降は :open-checks と同じ。6言語。
 - cargo test --locked --lib --bin nene-ledger（core/application/app、preset_ check_file wording）Linux と Windows GNU 各24件成功。clippy は未使用引数の型と借用を修正、Linux 成功。make conformance 802件成功。
 - Xvfb 1024×640 で2行目の弥生を選択。出典末尾が 1854 までしか見えず、38文字ごとに折り返して 18545 まで再確認。Windows 実機 winui.ps1 1100×660 は Shopify の確認日と URL 全体、未適用から Esc、元 CSV の cmp 一致。狭い画面では見切れる可能性あり。パッケージへの組込みは別途。
+
+## 455. #1322 規則ファイルの同梱（VALD-05、FR-027、QLT-013）
+
+- 7215852 の git archive を独立展開し変更を適用。bash tools/dist.sh と bash tools/msix.sh（notices-check、build-windows、Windows SDK）成功。ZIP SHA-256 6b78c7159f8fdcf37860d7e93e5ad251bc3b0796f0552aa289a6a9c328ea6cdd、未署名 MSIX d43a4655c6210d95e13c00f54a58a54565d7fb9f5af6d4de01014efddb284ace。試作後に dist.sh 冒頭のコメントのみ補足。
+- Python zipfile.testzip と namelist / read で実行ファイルが1件、同じ階層の checks/README.md と両 *.checks.txt が各1件、実行ファイル・規則・説明書が原本と全バイト一致。ZIP を別に展開し Windows 実機で :preset → 2候補 → Shopify 確認日と出典 → Esc、元表 cmp 一致。MSIX は内容まで。署名・設置・公開なし。
+- 例示のうち弥生通常仕訳と Shopify 顧客の一部を収録。対象範囲は同梱説明を参照。楽天は未収録。機能台帳225 ID 一意、フェーズ1有効124件のうち確認済み92件。

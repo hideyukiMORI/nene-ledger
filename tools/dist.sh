@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 配る zip を作る（ADR 0032・GitHub Issue #183）。手元（施主が実機で試す候補）と release の workflow の両方がこれを呼ぶ。
-# 中身: nene-ledger.exe・LICENSE・THIRD-PARTY-NOTICES.txt・README.txt・samples/。出力は dist/ に zip と sha256。
+# 中身: nene-ledger.exe・LICENSE・THIRD-PARTY-NOTICES.txt・README.txt・samples/・checks/。出力は dist/ に zip と sha256。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CARGO="${CARGO:-cargo}"
@@ -17,6 +17,8 @@ rm -rf "${stage}" "dist/${name}.zip" "dist/${name}.zip.sha256"
 mkdir -p "${stage}/samples"
 cp target/x86_64-pc-windows-gnu/release/nene-ledger.exe "${stage}/"
 cp LICENSE THIRD-PARTY-NOTICES.txt "${stage}/"
+mkdir -p "${stage}/checks"
+cp packaging/checks/README.md packaging/checks/*.checks.txt "${stage}/checks/"
 cp docs/release/README.txt "${stage}/README.txt"
 for sample in screenshot.csv shift-jis-pipe.csv utf16le-tab.txt keep-values.csv; do
   cp "crates/app/fixtures/${sample}" "${stage}/samples/"
