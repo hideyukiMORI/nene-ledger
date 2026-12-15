@@ -19,7 +19,8 @@ pub struct TransformPreview {
 }
 
 impl TransformPreview {
-    pub(crate) const HELP: &'static str = ":transform 2 upper   ·   lower   first   trim   compact";
+    pub(crate) const HELP: &'static str =
+        ":transform 2 upper  lower  first  trim  compact  remove U+200B";
 
     pub(crate) fn parse(input: &str, width: usize) -> Option<(usize, Self)> {
         let mut parts = input.split_ascii_whitespace();
@@ -31,6 +32,7 @@ impl TransformPreview {
             "lower" => Transform::Lower,
             "first" => Transform::UpperFirst,
             "trim" => Transform::Trim,
+            "remove" => Transform::Remove(invisible(parts.next()?)?),
             "compact" => Transform::CompactSpaces,
             _ => return None,
         };
@@ -55,6 +57,17 @@ impl TransformPreview {
         self.changed = self.changed.saturating_add(1);
         self.example.get_or_insert_with(|| example(value, &after));
     }
+}
+
+fn invisible(input: &str) -> Option<char> {
+    let code = input
+        .strip_prefix("U+")
+        .or_else(|| input.strip_prefix("u+"))?;
+    if code.len() != 4 || !code.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let symbol = char::from_u32(u32::from_str_radix(code, 16).ok()?)?;
+    crate::cell_display::mark_of(symbol).map(|_| symbol)
 }
 
 fn example(before: &str, after: &str) -> String {
@@ -94,6 +107,26 @@ mod tests {
             ":transform 2 trim extra",
         ] {
             assert!(RowQuery::transform(input, 2).is_none());
+        }
+    }
+
+    #[test]
+    fn transform_preview_remove_requires_one_marked_character() {
+        for code in [
+            "U+0041",
+            "U+D800",
+            "U+200",
+            "U+200B U+200C",
+            "200B",
+            "U+00000",
+            "U++020",
+        ] {
+            let input = alloc::format!(":transform 1 remove {code}");
+            assert!(RowQuery::transform(&input, 1).is_none());
+        }
+        for code in ["U+200b", "u+0000", "U+2060", "U+FEFF", "U+00A0", "U+0009"] {
+            let input = alloc::format!(":transform 1 remove {code}");
+            assert!(RowQuery::transform(&input, 1).is_some());
         }
     }
 

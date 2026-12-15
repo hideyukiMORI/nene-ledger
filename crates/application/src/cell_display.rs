@@ -57,7 +57,7 @@ fn shown_characters(value: &str) -> impl Iterator<Item = (usize, char)> + '_ {
 
 /// 字 `character` を表示で替える印（替えなければ `None`）。`single_line` と `is_single_line` の正本（2 つが食い違わない
 /// ように表を 1 つにする）。`\r\n` の `\n` は `single_line` が `\r` と合わせて 1 つの印にする。
-const fn mark_of(character: char) -> Option<char> {
+pub(crate) const fn mark_of(character: char) -> Option<char> {
     match character {
         '\r' | '\n' | '\u{2028}' | '\u{2029}' => Some(LINE_BREAK),
         '\t' => Some(TAB),
