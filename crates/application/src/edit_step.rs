@@ -11,6 +11,8 @@ use crate::row_change::RowChange;
 /// 元に戻す・やり直すの 1 手。セルの書き換えの束か、行の足し消しか、それらを 1 手にまとめた束。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditStep {
+    /// 列変換を一つ重ねた。セルの値は履歴に複製しない。
+    Transform(nene_ledger_core::column_transform::ColumnTransform),
     /// セルの書き換えの束（確定 1 回で 1 つのセル・貼り付け 1 回で貼ったセル）。
     Cells(Vec<CellChange>),
     /// 行の足し消し（ADR 0027）。
@@ -30,7 +32,11 @@ impl EditStep {
     pub fn cell_changes(&self) -> &[CellChange] {
         match self {
             Self::Cells(changes) => changes,
-            Self::Rows(_) | Self::Columns(_) | Self::Patch(_) | Self::Batch(_) => &[],
+            Self::Rows(_)
+            | Self::Columns(_)
+            | Self::Transform(_)
+            | Self::Patch(_)
+            | Self::Batch(_) => &[],
         }
     }
 
@@ -39,7 +45,11 @@ impl EditStep {
     pub const fn column_change(&self) -> Option<&ColumnChange> {
         match self {
             Self::Columns(change) => Some(change),
-            Self::Cells(_) | Self::Rows(_) | Self::Patch(_) | Self::Batch(_) => None,
+            Self::Cells(_)
+            | Self::Rows(_)
+            | Self::Transform(_)
+            | Self::Patch(_)
+            | Self::Batch(_) => None,
         }
     }
 
@@ -48,7 +58,11 @@ impl EditStep {
     pub const fn row_change(&self) -> Option<&RowChange> {
         match self {
             Self::Rows(change) => Some(change),
-            Self::Cells(_) | Self::Columns(_) | Self::Patch(_) | Self::Batch(_) => None,
+            Self::Cells(_)
+            | Self::Columns(_)
+            | Self::Transform(_)
+            | Self::Patch(_)
+            | Self::Batch(_) => None,
         }
     }
 }

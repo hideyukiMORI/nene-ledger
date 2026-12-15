@@ -60,6 +60,18 @@ impl EditHistory {
         self.advance();
     }
 
+    /// 列規則を重ね、1 手で戻せるようにする。
+    pub fn record_transform(
+        &mut self,
+        step: nene_ledger_core::column_transform::ColumnTransform,
+        edits: &mut CellEdits,
+    ) {
+        edits.push_transform(step);
+        self.done.push(EditStep::Transform(step));
+        self.undone.clear();
+        self.advance();
+    }
+
     /// 行の足し消し `change`（並びにはもう行った）を 1 手として積む。やり直しの列は捨てる。
     pub fn record_rows(&mut self, change: RowChange) {
         self.done.push(EditStep::Rows(change));
@@ -169,6 +181,11 @@ impl EditHistory {
                 change.undo(columns);
                 step.clone()
             }
+            EditStep::Transform(rule) => {
+                let removed = edits.pop_transform(*rule);
+                debug_assert!(removed);
+                step.clone()
+            }
             EditStep::Patch(change) => {
                 change.undo(edits);
                 step.clone()
@@ -197,6 +214,7 @@ impl EditHistory {
             }
             EditStep::Rows(change) => change.redo(order),
             EditStep::Columns(change) => change.redo(columns),
+            EditStep::Transform(rule) => edits.push_transform(*rule),
             EditStep::Patch(change) => change.redo(edits),
             EditStep::Batch(steps) => {
                 for inner in steps {
@@ -291,7 +309,7 @@ fn rewrite_width(step: &EditStep) -> usize {
     match step {
         EditStep::Patch(patch) => patch.written_width(),
         EditStep::Batch(steps) => steps.iter().map(rewrite_width).max().unwrap_or(0),
-        EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) => 0,
+        EditStep::Transform(_) | EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) => 0,
     }
 }
 
@@ -300,7 +318,9 @@ fn rewrites_cell(step: &EditStep, row: RowId, column: ColumnId) -> bool {
     match step {
         EditStep::Patch(patch) => patch.rewrites(row, column),
         EditStep::Batch(steps) => steps.iter().any(|inner| rewrites_cell(inner, row, column)),
-        EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) => false,
+        EditStep::Transform(_) | EditStep::Cells(_) | EditStep::Rows(_) | EditStep::Columns(_) => {
+            false
+        }
     }
 }
 
@@ -309,7 +329,7 @@ fn changes_order(step: &EditStep) -> bool {
     match step {
         // 消したセルは保存すると原本から無くなり、列の番号が行の終わりを越えるので、履歴を残せない。
         EditStep::Rows(_) | EditStep::Columns(_) | EditStep::Patch(_) => true,
-        EditStep::Cells(_) => false,
+        EditStep::Transform(_) | EditStep::Cells(_) => false,
         EditStep::Batch(steps) => steps.iter().any(changes_order),
     }
 }
