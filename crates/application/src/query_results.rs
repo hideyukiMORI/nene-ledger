@@ -14,6 +14,8 @@ pub struct QueryResults {
     check: Option<crate::column_check::ColumnCheck>,
     input: String,
     positions: alloc::sync::Arc<Vec<u64>>,
+    /// 実際の位置が保存順なら、逆引きも非表示の適用も境界を二分探索できる。
+    ordered: bool,
     /// 並べ替えも絞り込みも無いときは位置の配列を作らず表の長さだけを持つ。
     natural: Option<u64>,
     /// 保存順で指定した非表示と、照合結果の上で除く位置。
@@ -36,6 +38,7 @@ impl QueryResults {
                     .find_map(|part| crate::column_check::ColumnCheck::parse(part.trim_start()))
             }),
             input,
+            ordered: positions.is_sorted(),
             positions: alloc::sync::Arc::new(positions),
             natural: None,
             hidden: HiddenRows::empty(),
@@ -58,6 +61,10 @@ impl QueryResults {
 
     pub(crate) fn filtered(&self) -> bool {
         self.natural.is_none()
+    }
+
+    pub(crate) fn in_save_order(&self) -> bool {
+        self.ordered
     }
 
     /// 末尾の行だけは直前・直後に別のボタンが必要な場合がある。
@@ -155,7 +162,18 @@ impl QueryResults {
             natural
         });
         view.skipped = HiddenRows::empty();
-        if view.filtered() && hidden.count() > 0 {
+        if view.filtered() && hidden.count() > 0 && view.ordered {
+            let boundary = |limit| {
+                u64::try_from(view.positions.partition_point(|&line| line < limit))
+                    .unwrap_or(u64::MAX)
+            };
+            view.skipped.hide(
+                hidden
+                    .ranges()
+                    .map(|range| boundary(range.start)..boundary(range.end)),
+                None,
+            );
+        } else if view.filtered() && hidden.count() > 0 {
             let gaps = view
                 .positions
                 .iter()
@@ -306,11 +324,66 @@ impl QueryResults {
                 .visible(original)
                 .filter(|_| original < records);
         }
-        let index = self.positions.iter().position(|&line| line == original)?;
+        let index = if self.ordered {
+            let first = self.positions.partition_point(|&line| line < original);
+            (self.positions.get(first) == Some(&original)).then_some(first)?
+        } else {
+            self.positions.iter().position(|&line| line == original)?
+        };
         self.skipped.visible(u64::try_from(index).ok()?)
     }
 
     pub(crate) fn unreadable(&self) -> u64 {
         self.unreadable
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filtered_masks_match_dense_rows_in_both_orders() {
+        for selected in 0..64_u64 {
+            let mut positions: Vec<u64> = (0..6).filter(|row| selected & (1 << row) != 0).collect();
+            compare_masks(&positions);
+            positions.reverse();
+            compare_masks(&positions);
+        }
+    }
+
+    fn compare_masks(positions: &[u64]) {
+        let view = QueryResults::new(String::new(), positions.to_vec(), 0, None);
+        for mask in 0..64_u64 {
+            compare_mask(&view, positions, mask);
+        }
+    }
+
+    fn compare_mask(view: &QueryResults, positions: &[u64], mask: u64) {
+        let mut hidden = HiddenRows::empty();
+        hidden.hide(
+            (0..6)
+                .filter(|row| mask & (1 << row) != 0)
+                .map(|row| row..row + 1),
+            None,
+        );
+        let visible: Vec<u64> = positions
+            .iter()
+            .copied()
+            .filter(|row| mask & (1 << row) == 0)
+            .collect();
+        let masked = QueryResults::masked(Some(view.clone()), hidden, 6, None).unwrap();
+        assert_eq!(masked.len(), u64::try_from(visible.len()).unwrap());
+        for row in 0..=6 {
+            assert_eq!(
+                masked.original(row),
+                visible.get(usize::try_from(row).unwrap()).copied()
+            );
+            let expected = visible.iter().position(|&line| line == row);
+            assert_eq!(
+                masked.body(row),
+                expected.map(|i| u64::try_from(i).unwrap())
+            );
+        }
     }
 }

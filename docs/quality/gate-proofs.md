@@ -3528,3 +3528,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 開始時の言語の文だけを保持する経路を修正。背景での集計は一度。replacement_details_follow_language_before_and_after_delivery で結果の受取前に英語へ変更、受取後に全言語へ切替、再集計なし・確定前の編集なし・確定後の値を確認。初回はスペイン語の « » を英語と同じとした試験が失敗。各言語の正典の文と照合し、共通の検査はデータと警告に限定。
 - 幅だけでは抜粋量が無制限になる結合文字を1024文字と8192文字で確認。前者は保持、後者は省略、途中で中止できる。短い文字列は従来の参照と比較。
 - cargo test --locked -p nene-ledger-application -p nene-ledger -- replace replacing は Linux 60 件、--target x86_64-pc-windows-gnu を加え Windows 61 件成功。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
+
+## 367. 保存順の絞り込みの表示位置（#1146、FIND-01、QLT-014）
+
+- cargo test --locked -p nene-ledger-application -p nene-ledger -- filtered_ projected_ row_query row_visibility hidden_ find_scope projection は69件成功。filtered_masks_match_dense_rows_in_both_orders は6行の全抽出・全非表示・順逆の8192通りを単純な配列の両方向と比較。filtered_find_snapshot_shares_save_order_and_keeps_hidden_lines は再表示・絞り込み解除後も開始時の対応を確認。
+- 試験の深い入れ子と数値型の暗黙補完を指摘され、順逆の呼び分けに分割。filtered_masks を再実行して成功。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。変更前後の測定と構築時の負担は benchmarks §85。

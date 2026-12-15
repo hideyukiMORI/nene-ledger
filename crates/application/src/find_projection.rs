@@ -15,7 +15,7 @@ pub(crate) enum FindProjection {
         header: Option<HeaderRows>,
         lines: Range<u64>,
     },
-    /// 構造変更・絞り込み・並べ替えがあるときの行の同一性順の位置表。
+    /// 構造変更・順序が変わる並べ替えがあるときの行の同一性順の位置表。
     Indexed(Vec<(RowId, u64)>),
 }
 
