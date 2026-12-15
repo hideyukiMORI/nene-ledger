@@ -84,6 +84,7 @@ pub mod export_shape;
 pub mod export_view;
 mod field_clipboard;
 pub mod file_stamp;
+mod filter_expression;
 mod find_area;
 pub mod find_bound;
 pub mod find_completion;
