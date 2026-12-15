@@ -77,6 +77,7 @@ pub mod export_format;
 pub mod export_line;
 pub mod export_notice;
 pub mod export_planning;
+pub mod export_scope;
 pub mod export_shape;
 pub mod export_view;
 mod field_clipboard;
