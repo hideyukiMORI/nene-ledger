@@ -118,6 +118,7 @@ pub mod job_state;
 pub mod key_guide;
 pub mod line_hit;
 pub mod located_record;
+pub mod matching_rows;
 pub mod motion_clock;
 pub mod note_tone;
 pub mod notice;
