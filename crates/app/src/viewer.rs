@@ -5652,6 +5652,31 @@ mod tests {
     }
 
     #[test]
+    fn column_check_allowed_values_keep_exact_text_and_csv_quotes() {
+        let bytes = "code,id\n001,1\n1,2\nＸ,3\nX,4\nx,5\n\"A,B\",6\nBlue Sky,7\n,8\n";
+        let path = fixture("check-choices", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, r#":check 1 one-of=001,X,"A,B",Blue Sky"#);
+        assert_eq!(viewer.document.export_counts(), Some((8, 3)));
+        assert_eq!(viewer.document.cursor_target().record(), 2);
+        check_frame_text(&viewer, "選択肢にない値です");
+        viewer.intent(Intent::Type('X'), window());
+        viewer.intent(Intent::Confirm, window());
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((8, 2)));
+        query_table(
+            &mut viewer,
+            r#":check 1 required one-of=001,X,"A,B",Blue Sky"#,
+        );
+        assert_eq!(viewer.document.export_counts(), Some((8, 3)));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_check_pattern_keeps_empty_optional_and_checks_edits() {
         let bytes = "id,tag\nA12,x\na13,x\nB99,x\n,A\nA12X,y\n";
         let path = fixture("check-pattern", bytes.as_bytes());

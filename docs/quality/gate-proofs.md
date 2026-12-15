@@ -3769,3 +3769,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - `:check 1 regex=^A[0-9]+$`。標準の検索と同じ非空一致。空欄や欠落には required を併用できる。入力時に作った式を共有し、集計完了時の検査条件の再解析をなくした。6言語に理由を追加。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition query_results` 各69件。空式・重複・不正な式を拒否。5行中2行違反、修正後1行、必須で2行、原本不変。所有権の移動とフィールド公開範囲の指摘に対応し、取得用メソッドに整理後も各69件成功。3パッケージの clippy、rustfmt、cargo build、make conformance（783ファイル）、git diff --check 成功。
+
+## 411. 許可値を列挙する検査（#1234、VALD-02・03）
+
+- `:check 1 required one-of=001,X,"A,B",Blue Sky`。CSV の既存規則で読み、空白や文字幅を保つ。空欄・欠落は required で判定。列挙は最後に置く。6言語の理由と one-of・regex の入力例を追加。
+- Linux と Windows GNU の `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition query_results column_values` 各76件。試験データの引用を修正し Linux 75件後に解析の複雑度を下げ、上限試験を追加。8行中3行違反→修正後2行→必須で3行、原本不変。1万件、4096バイト、全体1 MiB の制限、重複と空要素、閉じない引用を確認。3パッケージの clippy、rustfmt、cargo build、make conformance（783ファイル）、git diff --check 成功。
