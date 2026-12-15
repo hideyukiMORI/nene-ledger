@@ -95,7 +95,7 @@ impl CellRules {
             return Some(CellFault::Characters(limit.get()));
         }
         if let Some(limit) = self.max_width
-            && crate::text_encoding::TextEncoding::ShiftJis.encoded_length(text)
+            && crate::text_encoding::TextEncoding::check_width(text)
                 > u64::try_from(limit.get()).unwrap_or(u64::MAX)
         {
             return Some(CellFault::Width(limit.get()));
@@ -234,6 +234,7 @@ mod tests {
         }
         assert_eq!(check.fault(None), None);
         assert_eq!(check.fault(Some("0001")), Some(CellFault::Characters(3)));
+        assert_eq!(check.fault(Some("¥‾1")), Some(CellFault::Width(4)));
         assert_eq!(check.fault(Some("東京1")), Some(CellFault::Width(4)));
         assert_eq!(check.fault(Some("ＡＢＣ")), Some(CellFault::Width(4)));
         assert_eq!(
