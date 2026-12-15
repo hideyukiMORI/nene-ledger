@@ -2,7 +2,7 @@
 
 A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files, and it never changes your data on its own.
 
-> **Windows downloads (2026-12-15)** — [Microsoft Store **1.4.0**](https://apps.microsoft.com/detail/9NWL80964HVB) (free) · [GitHub ZIP **1.3.0**](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.3.0)
+> **Windows downloads (2026-12-15)** — [Microsoft Store **1.4.0**](https://apps.microsoft.com/detail/9NWL80964HVB) (free) · [GitHub ZIP **1.4.0**](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)
 >
 > The interface supports six languages. Version 1.4.0 adds row hiding, totals for visible rows, column checks and full screen. See [feature status](docs/FEATURES.md) for remaining work on statistics, transforms and validation, and [quality gates](docs/QUALITY_GATES.md) for the checks in effect.
 
@@ -12,7 +12,7 @@ A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files,
 2. Start it and choose a file (`Ctrl+O` opens another one), or use **Open with** on a `.csv`, `.tsv` or `.tab` file.
 3. The **≡** button in the title bar (or `Ctrl+Shift+P` / `F1`) opens the command palette, with the key list and **About** (version and license). Commands can be searched by their names in the language shown; type `language` to change the display language.
 
-Without the Store: [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) has a zip of 1.3.0. It needs no installer and is not code-signed (SmartScreen: **More info** → **Run anyway**).
+For a portable installation, download the [Windows x64 ZIP and SHA-256 checksum](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0). Extract the ZIP and run `nene-ledger.exe`. The ZIP build is unsigned, so Windows may show a SmartScreen warning.
 
 Release notes (Japanese): [1.4.0](docs/release/1.4.0.md) (visible rows, totals and column checks), [1.3.0](docs/release/1.3.0.md) (calculated columns and reusable formulas), [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13. Versions 1.3.0 and 1.4.0 followed on 2026-12-15.
 
@@ -35,7 +35,7 @@ Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issu
 
 ## New in 1.4.0
 
-The [Windows Store version](https://apps.microsoft.com/detail/9NWL80964HVB) includes the Windows changes below. The 1.3.0 ZIP predates them. See the [Japanese release notes](docs/release/1.4.0.md) for examples.
+Both Windows downloads include the same editor features. See the [Japanese release notes](docs/release/1.4.0.md) for examples.
 
 - **Choose a Shift_JIS mapping.** The default Japanese Shift_JIS option is CP932. For the historical JIS X 0201/0208 mapping, press F1, choose **Reopen with a different encoding**, type `jis0208`, review the preview and press Enter. For export choose **Shift_JIS（JIS X 0201/0208）**. This excludes CP932 extensions. Some fonts show similar glyphs for the yen sign (5C) and backslash (81 5F). Overline is 7E. See [the nine differences](docs/adr/0015-encodings-with-encoding-rs.md). Remembering a JIS choice updates the reading settings to version 2, which older builds cannot load.
 - **Filter by value and count.** Open a column heading’s arrow and choose **Select values**. Counts include all data rows, even hidden and filtered rows, and reflect unsaved edits. Blank fields count separately from missing cells, which do not appear in the list. Use ↑ and ↓ to move and Enter to toggle a choice. Choose **Apply** to keep any checked value together with filters on other columns. **Select all** applies to the current search results. Press Esc to cancel. If the list exceeds 10,000 values, 4,096 UTF-8 bytes per value or 1 MiB of distinct text, use a typed condition instead.

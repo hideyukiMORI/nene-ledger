@@ -1,6 +1,6 @@
 # Microsoft Store への提出（ADR 0035・GitHub Issue #342）
 
-> **[Microsoft Store で 1.4.0 を公開中](https://apps.microsoft.com/detail/9NWL80964HVB)**（2026-12-15、Store ID `9NWL80964HVB`）。掲載は6言語。[GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) の最新 ZIP は 1.3.0。
+> **[Microsoft Store で 1.4.0 を公開中](https://apps.microsoft.com/detail/9NWL80964HVB)**（2026-12-15、Store ID `9NWL80964HVB`）。掲載は6言語。[GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) の最新 ZIP は [1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)。
 >
 > 1.0.0 の公開は 2026-12-09、1.1.0 と 1.2.0 は 2026-12-13、1.3.0 と 1.4.0 は 2026-12-15。以下の準備・検査記録は各作業時点の状態を示す。
 
@@ -382,3 +382,9 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 [Microsoft Store](https://apps.microsoft.com/detail/9NWL80964HVB) の公開カタログで、日本・米国・中国・台湾・韓国・スペインの6地域に Windows x64 用パッケージ `1.4.99.0` が掲載されていることを確認した。各地域で該当言語の説明、短い説明、スクリーンショット4枚を確認した。個々の端末への更新時期はこの確認からは分からない。
 
 [1.4.0 の変更点](../release/1.4.0.md)には、表示行の集計や列の検査の操作例がある。
+
+## GitHub Releases 1.4.0（2026-12-15、GitHub Issue #1392）
+
+[正式版 v1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0) は [Release ワークフロー](https://github.com/hideyukiMORI/nene-ledger/actions/runs/49565284314) がタグから構築した。公開 ZIP の SHA-256 は `108ce35539a1fe42aef95310058d714176429903d47581006e512dfc386bce11`。上の候補作成時のハッシュは手元の ZIP 用。
+
+公開 ZIP を取得し、配布した SHA-256 との一致と ZIP の整合性を確認した。候補と同じ11ファイルを収録し、実行ファイル以外の10ファイルはバイト単位で一致した。実行ファイルは候補とバイト列が異なり、公開版の PE ヘッダーで x64 を確認した。
