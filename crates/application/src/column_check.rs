@@ -203,7 +203,8 @@ mod tests {
             "1 regex=x regex=y",
             "1 max-chars=+1",
             "1 max-width=９",
-            "1 trim; check 2 required",
+            "1 trim; check 1 required",
+            "1 trim; check 3 required",
         ] {
             assert!(
                 RowQuery::parse(&alloc::format!(":check {clause}"), 2).is_none(),

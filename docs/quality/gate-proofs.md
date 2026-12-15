@@ -3779,3 +3779,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - `:check 1 num` と `:check 2 required date`。比較の読み方は絞り込みと共有。数値・日付を重複指定したら拒否。判定の理由を6言語で追加。
 - Linux と Windows GNU の `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition query_results comparison:: date_reading number_reading` 各87件。比較の unreadable と行位置を照合。001・負の小数・閏日・不正日・空欄、修正と再検査、原本不変。clippy が指摘した試験の列番号に usize を明示し column_check_readings を両 OS 再実行。3パッケージの clippy、rustfmt、make conformance（783ファイル）、git diff --check 成功。
+
+## 413. 複数列を一度に検査（#1238、VALD-02・03）
+
+- `:check 1 num; filter 3 = x; check 2 date`。通常条件に合い、いずれかの指定列に違反する行を1回ずつ表示。カーソル位置の違反か最初の未修正の違反を表示する。未取得セルがあれば行全体を修正済みとは扱わない。
+- Linux と Windows GNU の `cargo test --locked -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition query_results column_menu filter_expression` 各60件。5行中3行・違反4セル、カーソル移動と理由、編集後3セル、Undo・Redo、再検査、並べ替え、原本不変。同一列の二重指定と範囲外を拒否。両パッケージの clippy、rustfmt、cargo build、make conformance（783ファイル）、git diff --check 成功。

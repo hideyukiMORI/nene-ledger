@@ -5629,6 +5629,40 @@ mod tests {
     }
 
     #[test]
+    fn column_check_multiple_columns_share_rows_and_prioritize_the_active_fault() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes=b"price,day,group\nbad,bad,x\n7,2025-02-29,x\nbad,2024-02-29,x\n6,2020/3/4,x\nbad,bad,y\n";
+        let path = fixture("check-multiple", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":check 1 num; filter 3 = x; check 2 date");
+        assert_eq!(viewer.document.export_counts(), Some((5, 3)));
+        assert_eq!(violation_dashes(&viewer), 12);
+        check_frame_text(&viewer, "数値として読めません");
+        summary_move(&mut viewer, CursorStep::Right);
+        check_frame_text(&viewer, "日付として読めません");
+        summary_move(&mut viewer, CursorStep::Left);
+        viewer.intent(Intent::Type('1'), window());
+        viewer.intent(Intent::Confirm, window());
+        assert_eq!(violation_dashes(&viewer), 9);
+        check_frame_text(&viewer, "日付として読めません");
+        viewer.intent(Intent::Undo, window());
+        assert_eq!(violation_dashes(&viewer), 12);
+        viewer.intent(Intent::Redo, window());
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((5, 3)));
+        assert_eq!(violation_dashes(&viewer), 9);
+        let command = viewer.document.column_query(":sort 1 num");
+        query_table(&mut viewer, &command);
+        assert_eq!(viewer.document.export_counts(), Some((5, 3)));
+        assert_eq!(violation_dashes(&viewer), 9);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_check_dashes_follow_raw_text_missing_cells_and_undo() {
         let bytes = b"id,code\na,\tab\nb\nc,ok\nd,\n";
         let path = fixture("check-dash", bytes);

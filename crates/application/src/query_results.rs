@@ -12,7 +12,7 @@ type Gap = Option<core::ops::Range<u64>>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryResults {
     distinct: Option<crate::column_values::ColumnValues>,
-    check: Option<crate::column_check::ColumnCheck>,
+    checks: Vec<crate::column_check::ColumnCheck>,
     input: String,
     positions: QueryPositions,
     /// 実際の位置が保存順なら、逆引きも非表示の適用も境界を二分探索できる。
@@ -34,7 +34,7 @@ impl QueryResults {
     ) -> Self {
         Self {
             distinct,
-            check: None,
+            checks: Vec::new(),
             input,
             ordered: positions.is_sorted(),
             positions: QueryPositions::List(alloc::sync::Arc::new(positions)),
@@ -51,17 +51,25 @@ impl QueryResults {
         view
     }
 
-    pub(crate) fn with_check(mut self, check: Option<crate::column_check::ColumnCheck>) -> Self {
-        self.check = check;
+    pub(crate) fn with_checks(mut self, checks: Vec<crate::column_check::ColumnCheck>) -> Self {
+        self.checks = checks;
         self
     }
 
     pub(crate) fn check(&self) -> Option<&crate::column_check::ColumnCheck> {
-        self.check.as_ref()
+        self.checks.first()
+    }
+
+    pub(crate) fn checks(&self) -> &[crate::column_check::ColumnCheck] {
+        &self.checks
+    }
+
+    pub(crate) fn check_for(&self, column: usize) -> Option<&crate::column_check::ColumnCheck> {
+        self.checks.iter().find(|rule| rule.column == column)
     }
 
     pub(crate) fn recheck(&self) -> Option<&str> {
-        self.check.as_ref().map(|_| self.input.as_str())
+        self.check().map(|_| self.input.as_str())
     }
 
     pub(crate) fn hidden_matches(&self) -> u64 {

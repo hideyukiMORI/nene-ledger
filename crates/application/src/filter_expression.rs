@@ -5,7 +5,8 @@ use nene_ledger_core::filter::Filter;
 
 /// 式1個と、名前ごとに1回定義し1回参照する条件。大きな集合や正規表現を複製しない。
 pub(crate) struct FilterExpression<'a> {
-    check: Option<crate::column_check::ColumnCheck>,
+    checks: Vec<crate::column_check::ColumnCheck>,
+    check_slot: Option<usize>,
     input: Option<&'a str>,
     terms: BTreeMap<u8, Filter>,
 }
@@ -13,7 +14,8 @@ pub(crate) struct FilterExpression<'a> {
 impl<'a> FilterExpression<'a> {
     pub(crate) const fn empty() -> Self {
         Self {
-            check: None,
+            checks: Vec::new(),
+            check_slot: None,
             input: None,
             terms: BTreeMap::new(),
         }
@@ -32,14 +34,23 @@ impl<'a> FilterExpression<'a> {
         let Some(rule) = crate::column_check::ColumnCheck::parse(clause) else {
             return Some(false);
         };
-        (self.check.is_none() && rule.column < width).then_some(())?;
-        self.check = Some(rule.clone());
-        conditions.push(rule.filter());
+        (rule.column < width && !self.checks.iter().any(|other| other.column == rule.column))
+            .then_some(())?;
+        let slot = self.check_slot.get_or_insert_with(|| {
+            let next = conditions.len();
+            conditions.push(Filter::Any(Vec::new()));
+            next
+        });
+        let Filter::Any(group) = conditions.get_mut(*slot)? else {
+            return None;
+        };
+        group.push(rule.clone().filter());
+        self.checks.push(rule);
         Some(true)
     }
 
-    pub(crate) fn take_check(&mut self) -> Option<crate::column_check::ColumnCheck> {
-        self.check.take()
+    pub(crate) fn take_checks(&mut self) -> Vec<crate::column_check::ColumnCheck> {
+        core::mem::take(&mut self.checks)
     }
 
     pub(crate) fn define(&mut self, name: &str, condition: Filter) -> Option<()> {

@@ -732,10 +732,7 @@ impl<'view> FramePainter<'view> {
             }
         }
         if matches!(style, RowStyle::Body(_))
-            && let Some(check) = self
-                .projection
-                .and_then(crate::query_results::QueryResults::check)
-            && source == check.column
+            && let Some(check) = self.projection.and_then(|view| view.check_for(source))
             && matches!(
                 check.current(row, edited, self.row_is_cut(row)),
                 Some(Err(_))
