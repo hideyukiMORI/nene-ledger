@@ -5125,6 +5125,32 @@ mod tests {
     }
 
     #[test]
+    fn row_query_regex_range_rejects_broken_input_without_losing_results() {
+        let bytes = "id,amount\nZ,1\nＡ１,2\na2,3\na3,4\n";
+        let path = fixture("regex-range", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        query_table(
+            &mut viewer,
+            ":filter 1 text regex ^(x|a[0-9])$; filter 2 num between 1..3; sort 2 num desc",
+        );
+        assert_eq!(viewer.document.export_counts(), Some((4, 3)));
+        assert_eq!(viewer.document.cursor_target().record(), 3);
+        for invalid in [":filter 1 text not regex [", ":filter 2 num between 3..1"] {
+            viewer.intent(Intent::OpenPalette, window());
+            viewer.commit_text(invalid, window());
+            viewer.intent(Intent::Confirm, window());
+            assert!(viewer.palette.is_some() && viewer.row_job.is_none());
+            viewer.intent(Intent::Cancel, window());
+            assert_eq!(viewer.document.export_counts(), Some((4, 3)));
+        }
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn row_query_table_uses_edits_and_returns_to_original_order() {
         let bytes = b"id,amount\n1,2\n2,10\n3,10\n4,bad\n";
         let path = fixture("row-query", bytes);
