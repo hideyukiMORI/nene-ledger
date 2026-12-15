@@ -64,6 +64,13 @@ impl CellEdits {
         ColumnTransform::change(self.transforms.get(&column)?, row, value)
     }
 
+    /// 差分まで反映した所有値に列規則を重ねる。変化しないときはバッファを保つ。
+    pub fn transform_owned(&self, row: RowId, column: ColumnId, value: &mut alloc::string::String) {
+        if let Some(changed) = self.transformed(row, column, value) {
+            *value = changed.into_owned();
+        }
+    }
+
     /// 原本に差分と列規則を順に重ねる。欠落は欠落のまま。
     #[must_use]
     pub fn effective<'a>(

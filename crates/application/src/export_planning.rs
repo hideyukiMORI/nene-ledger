@@ -464,14 +464,18 @@ where
             } else {
                 None
             };
-            cells.push(match (edit, column) {
+            let mut cell = match (edit, column) {
                 (Some(CellValue::Text(text)), _) => Some(text.clone()),
                 (Some(CellValue::Absent), _) => None,
                 (None, ColumnId::Source(index)) => fields.get(index).map(|&field| {
                     (self.decode)(&value_bytes(located.bytes(), field, &self.source))
                 }),
                 (None, ColumnId::Added(_)) => Some(String::new()),
-            });
+            };
+            if let Some(text) = &mut cell {
+                self.edits.transform_owned(row, column, text);
+            }
+            cells.push(cell);
         }
         // 原本の空の行（触っていない）は、空の行のまま書く。
         let blank = !touched && located.record().raw().is_empty();
@@ -486,7 +490,7 @@ where
             let columns = self.columns.for_added(self.edits, row);
             let cells = try_added_cells(self.edits, row, columns, |value| {
                 (!(self.stopped)(self.context))
-                    .then(|| Some(String::from(value)))
+                    .then(|| Some(value.into_owned()))
                     .ok_or(SavePlanFailure::Stopped)
             })?;
             self.row(cells, (false, true))?;
@@ -941,6 +945,70 @@ mod tests {
             shape(b';', QuotePolicy::AsNeeded, LineEnding::CrLf),
         );
         assert_eq!(out, "c;d\r\na;b\r\n");
+    }
+
+    #[test]
+    fn column_transform_reaches_export_and_inspection_in_column_order() {
+        use nene_ledger_core::{
+            column_transform::ColumnTransform, header_rows::HeaderRows, transform::Transform,
+        };
+        let input = "id,name\n1,a\n2,b\n3,c\n";
+        let mut edits = CellEdits::empty();
+        let mut order = RowOrder::whole();
+        let mut columns = ColumnOrder::whole();
+        let added = order.insert(2, 1);
+        let column = ColumnId::Source(1);
+        edits.set(added[0], column, CellValue::Text("ß".into()));
+        edits.set(RowId::Source(2), column, CellValue::Text("edit".into()));
+        edits.set(RowId::Source(3), column, CellValue::Absent);
+        edits.push_transform(ColumnTransform {
+            column,
+            header: Some(HeaderRows::single(0)),
+            rule: Transform::Upper,
+        });
+        columns.insert(0, 1);
+        let output = exported(
+            input,
+            (&order, &columns, &edits),
+            shape(b',', QuotePolicy::AsNeeded, LineEnding::Lf),
+        );
+        assert_eq!(output, ",id,name\n,1,A\n,,SS,\n,2,EDIT\n,3\n");
+        let changes = TableChanges::new(
+            (&order, &columns),
+            &edits,
+            AddedRowShape::new(4, LineEnding::Lf),
+        );
+        let mut lookup = InMemory {
+            input: input.as_bytes(),
+            dialect: dialect(b','),
+        };
+        let findings = count_cells(
+            changes,
+            (&mut lookup, dialect(b','), decode),
+            (
+                |value: &str| matches!(value, "SS" | "EDIT" | "A").then_some('!'),
+                |_| None,
+                || false,
+            ),
+        )
+        .unwrap();
+        assert_eq!((findings.count(), findings.first()), (3, Some((1, 2))));
+        let mut visible = Vec::new();
+        visit_rows(
+            changes,
+            (&mut lookup, dialect(b','), decode),
+            &[2],
+            |_, cells| {
+                visible.push(cells.get(2).cloned().flatten());
+                true
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            visible,
+            [Some("name"), Some("A"), Some("SS"), Some("EDIT"), None]
+                .map(|text| text.map(String::from))
+        );
     }
 
     #[test]

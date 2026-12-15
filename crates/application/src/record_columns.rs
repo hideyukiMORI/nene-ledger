@@ -1,5 +1,6 @@
 //! 行の幅と欠落を保つ列の投影。保存と書き出しが同じColumnOrderを使う。
 
+use alloc::borrow::Cow;
 use alloc::vec::Vec;
 use nene_ledger_core::cell_edits::CellEdits;
 use nene_ledger_core::cell_value::CellValue;
@@ -57,7 +58,7 @@ pub(crate) fn added_cells<'edits>(
     edits: &'edits CellEdits,
     row: RowId,
     columns: &[ColumnId],
-) -> Vec<&'edits str> {
+) -> Vec<Cow<'edits, str>> {
     let Ok(cells) = try_added_cells(edits, row, columns, Ok::<_, core::convert::Infallible>);
     cells
 }
@@ -67,7 +68,7 @@ pub(crate) fn try_added_cells<'edits, T, E>(
     edits: &'edits CellEdits,
     row: RowId,
     columns: &[ColumnId],
-    mut convert: impl FnMut(&'edits str) -> Result<T, E>,
+    mut convert: impl FnMut(Cow<'edits, str>) -> Result<T, E>,
 ) -> Result<Vec<T>, E> {
     let mut source_end = None;
     let mut kept = 0;
@@ -82,7 +83,12 @@ pub(crate) fn try_added_cells<'edits, T, E>(
             }
             (None, ColumnId::Added(_)) => Some(""),
         };
-        cells.push(convert(value.unwrap_or(""))?);
+        let text = value.unwrap_or("");
+        cells.push(convert(
+            edits
+                .transformed(row, column, text)
+                .unwrap_or(Cow::Borrowed(text)),
+        )?);
         if value.is_some() {
             kept = cells.len();
         }
