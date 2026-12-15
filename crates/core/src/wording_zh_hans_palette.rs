@@ -504,6 +504,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::HeaderExpected => "第 {0} 列应有的表头",
+        ValidationWord::HeaderActual => "当前表头",
         ValidationWord::OutsideCp932 => "CP932 无法表示 · U+{0}",
         ValidationWord::Emoji => "含有表情符号",
         ValidationWord::Unchecked => "尚未检查",

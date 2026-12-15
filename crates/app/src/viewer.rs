@@ -108,6 +108,7 @@ use nene_ledger_application::encoding_listing::EncodingListing;
 use nene_ledger_application::encoding_page_request::EncodingPageRequest;
 use nene_ledger_application::encoding_target::EncodingTarget;
 use nene_ledger_application::query_results::QueryResults;
+#[cfg(test)]
 use nene_ledger_application::row_query::RowQuery;
 use nene_ledger_application::write_kind::WriteKind;
 use nene_ledger_store::encoding_check_failure::EncodingCheckFailure;
@@ -1587,13 +1588,7 @@ impl Viewer {
             self.change_row_view(&input);
             return;
         }
-        let width = self.document.widths().columns().len();
-        let Some(query) = state
-            .column_scan()
-            .or_else(|| RowQuery::transform(&input, width))
-            .or_else(|| RowQuery::parse_with_cp932(&input, width, Some(&self.cp932)))
-        else {
-            state.query_note(RowQuery::syntax_hint(&input, width));
+        let Some(query) = state.prepare_query(&input, &self.document, &self.cp932) else {
             return;
         };
         let language = self.preferences.language();
@@ -6120,6 +6115,35 @@ mod tests {
                 .contains("⚠")
         );
         viewer.intent(Intent::Cancel, window());
+    }
+
+    #[test]
+    fn column_check_header_order_rejects_before_scan_and_keeps_results() {
+        let data = b"id,Unit Price\n001,42\n002,bad\n003,30\n";
+        let path = fixture("check-header", data);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        let input = r#":check 1 name=id; check 2 name="Unit Price" num"#;
+        query_table(&mut viewer, input);
+        assert_eq!(viewer.document.view().rows().len(), 1);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":check 2 name=id required", window());
+        viewer.intent(Intent::Confirm, window());
+        let lines = viewer.palette.as_ref().unwrap().state().preview();
+        assert!(
+            lines[0].contains('2') && lines[0].contains("\"id\""),
+            "{lines:?}"
+        );
+        assert!(lines[1].contains("Unit Price"), "{lines:?}");
+        assert!(viewer.row_job.is_none());
+        assert_eq!(viewer.document.view().rows().len(), 1);
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::Cancel, window());
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.view().rows().len(), 1);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

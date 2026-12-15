@@ -83,6 +83,28 @@ pub fn decode(
 mod tests {
     use super::*;
     #[test]
+    fn check_file_keeps_quoted_names_and_refuses_missing_names() {
+        let editor = r#":checks 2 name="Unit ""Price""" num; check 1 name=番号; check 3 name=code one-of=A,B"#;
+        let file = encode(editor, 3, None).unwrap();
+        assert_eq!(decode(&file, 3, None).unwrap(), editor);
+        for arg in [
+            "name=",
+            "name= other",
+            "name=a name=b",
+            "name=\"a\"b",
+            "name=\"\"",
+            "name=\"a",
+            "name=a\"",
+        ] {
+            assert_eq!(
+                encode(&alloc::format!(":checks 1 {arg}"), 1, None),
+                Err(CheckFile::Invalid),
+                "{arg}"
+            );
+        }
+    }
+
+    #[test]
     fn check_file_round_trip_preserves_choices_and_trailing_space() {
         let editor = ":checks 1 required regex=^A[0-9]+$; check 2 one-of=001,\"東京,大阪\",A B ";
         let file = encode(editor, 2, None).unwrap();

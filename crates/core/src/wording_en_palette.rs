@@ -566,6 +566,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::HeaderExpected => "Expected header in column {0}",
+        ValidationWord::HeaderActual => "Current header",
         ValidationWord::OutsideCp932 => "Outside CP932 · U+{0}",
         ValidationWord::Emoji => "Contains emoji",
         ValidationWord::Unchecked => "Not checked yet",

@@ -3967,3 +3967,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - [ADR 0047（提案）](../adr/0047-nfkc.md) に入力、適合試験の作り方、5回の中央値と初回の失敗・修正を記載。試験用パッケージで cargo run --release --locked、cargo build --release --locked --target x86_64-pc-windows-gnu と実行、cargo tree -e features、cargo deny --locked check。両 OS で100855件一致、対象外1094910スカラー不変。no_std と alloc の入出力上限付き試作も公式データに一致。
 - 提案のみ。製品の依存・許可・ゲート・スキーマ・動作は変更せず。git diff --check と索引の相対リンクを確認。
+
+## 447. 検査規則に列の位置と見出し名を追加（#1306、VALD-02）
+
+- :check 1 name=id; check 2 name="Unit Price" num。指定した各列の非空の見出しを上から「 / 」で結び、編集済みの値と元データを照合。切断時は拒否。違う場合は現在の結果を保ち走査しない。/design は同意管理のみ、通常の提案の列番号・期待名・実名の順を取り入れ、期待名と実名は6言語の別行とした。規則ファイルは同じ版の field 内、従来版では未知の規則となる。
+- cargo check --locked --tests、cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_check check_file transform_preview wording で Linux 初回40件。Clippy の名前の重なり・初期化順・行数を修正、列検査とファイル25件、準備処理をパレットに集めた後は column_check check_file column_names row_query の66件、Windows GNU は当初の範囲40件成功。規則の保存・再読、誤った順序の拒否、再検査を確認。
+- column_check_header_raw_multirow_and_cut を両 OS 各1件追加実行。複数見出し、改行の表示記号と原値の区別、切断を確認。3パッケージの cargo clippy --locked --all-targets --no-deps、追加後の application の同検査、make conformance（797ファイル）、git diff --check 成功。

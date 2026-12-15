@@ -340,6 +340,21 @@ impl RowQuery {
         }
     }
 
+    pub(crate) fn header_mismatch(
+        &self,
+        doc: &crate::document::Document,
+    ) -> Option<(usize, String, String)> {
+        self.checks.iter().find_map(|check| {
+            let expected = check.name.as_deref()?;
+            let actual = doc.checked_column_name(check.column).unwrap_or_default();
+            (actual != expected).then(|| {
+                let (first, second) =
+                    crate::transform_preview::difference_samples(expected, &actual);
+                (check.column.saturating_add(1), first, second)
+            })
+        })
+    }
+
     pub(crate) fn accepts(&self, value: &str) -> bool {
         self.filter.matches(&|_| Some(value))
     }
