@@ -181,7 +181,14 @@ where
                     .ok_or(SavePlanFailure::Missing(position))?,
                 None => position,
             };
-            for (column, cell) in cells.iter().enumerate() {
+            let columns = changes
+                .export_view()
+                .and_then(crate::export_view::ExportView::columns);
+            for (slot, cell) in cells.iter().enumerate() {
+                let column = columns
+                    .and_then(|ids| ids.get(slot))
+                    .copied()
+                    .unwrap_or(slot);
                 if check() {
                     return Err(SavePlanFailure::Stopped);
                 }
@@ -245,12 +252,31 @@ where
     D: Fn(&[u8]) -> String,
     T: FnMut(&mut C, u64, &[String], RowTraits) -> Result<(), SavePlanFailure<L::Failure>>,
 {
+    let columns = changes
+        .export_view()
+        .and_then(crate::export_view::ExportView::columns);
+    let selected = columns.map(|order| {
+        let mut sorted = order.to_vec();
+        sorted.sort_unstable();
+        sorted
+    });
     each_optional_row(
-        (changes, None),
+        (changes, selected.as_deref()),
         (lookup, source, decode, chunk_records),
         control,
-        |context, position, cells, traits| {
-            let filled: Vec<String> = cells.into_iter().map(Option::unwrap_or_default).collect();
+        |context, position, mut cells, traits| {
+            let filled: Vec<String> = match columns {
+                None => cells.into_iter().map(Option::unwrap_or_default).collect(),
+                Some(order) => order
+                    .iter()
+                    .map(|&index| {
+                        cells
+                            .get_mut(index)
+                            .and_then(Option::take)
+                            .unwrap_or_default()
+                    })
+                    .collect(),
+            };
             take(context, position, &filled, traits)
         },
     )
@@ -1119,6 +1145,58 @@ mod tests {
     }
 
     #[test]
+    fn selected_export_keeps_body_positions_and_maps_each_issue_to_the_table() {
+        use crate::{export_view::ExportView, query_results::QueryResults};
+        use nene_ledger_core::header_rows::HeaderRows;
+        let input = "before,😀,A\nid,name,code\nunit,u,n\n1,😀,x\n2\n3,ok,z\n";
+        let (order, cols) = (RowOrder::whole(), ColumnOrder::whole());
+        let mut edits = CellEdits::empty();
+        edits.set(
+            RowId::Source(3),
+            ColumnId::Source(2),
+            CellValue::Text(String::from("a,😀")),
+        );
+        let changes = TableChanges::new(
+            (&order, &cols),
+            &edits,
+            AddedRowShape::new(3, LineEnding::Lf),
+        );
+        let header = HeaderRows::new(1, 2);
+        let rows = QueryResults::new(String::new(), alloc::vec![5, 4, 3, 0], 0, None);
+        let view = ExportView::selected(Some(&rows), (header, false), (1, 2), alloc::vec![2, 0]);
+        let chosen = changes.with_export_view(Some(&view));
+        assert_eq!(projected_text(chosen, input), ",2\n\"a,😀\",1\n");
+        let source = dialect(b',');
+        let mut lookup = InMemory {
+            input: input.as_bytes(),
+            dialect: source,
+        };
+        let emoji = |text: &str| text.contains('😀').then_some('😀');
+        let found = count_cells(
+            chosen,
+            (&mut lookup, source, decode),
+            (emoji, |_| None, || false),
+        )
+        .unwrap();
+        assert_eq!((found.count(), found.first()), (1, Some((3, 2))));
+        let body = ExportView::selected(None, (header, false), (0, 3), alloc::vec![0]);
+        assert_eq!(
+            projected_text(changes.with_export_view(Some(&body)), input),
+            "before\n1\n2\n"
+        );
+        let all = ExportView::selected(None, (header, true), (0, 4), alloc::vec![0]);
+        assert_eq!(
+            projected_text(changes.with_export_view(Some(&all)), input),
+            "id\nunit\nbefore\n1\n2\n3\n"
+        );
+        let shown = ExportView::selected(Some(&rows), (header, true), (0, 4), alloc::vec![0]);
+        assert_eq!(
+            projected_text(changes.with_export_view(Some(&shown)), input),
+            "id\nunit\n3\n2\n1\nbefore\n"
+        );
+    }
+
+    #[test]
     fn projected_export_resolves_added_rows_by_identity_and_preserves_normal_output() {
         let input = "1,A\n2,B\n3,C\n";
         let mut order = RowOrder::whole();
@@ -1139,6 +1217,12 @@ mod tests {
         assert_eq!(
             projected_text(changes.with_export_view(Some(&view)), input),
             "3,C\nnew,\n2,B\n"
+        );
+        let selected =
+            crate::export_view::ExportView::selected(None, (None, false), (1, 2), alloc::vec![0]);
+        assert_eq!(
+            projected_text(changes.with_export_view(Some(&selected)), input),
+            "new\n2\n"
         );
         assert_eq!(projected_text(changes, input), "1,A\nnew,\n2,B\n3,C\n");
     }

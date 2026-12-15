@@ -484,6 +484,33 @@ impl Document {
         ))
     }
 
+    /// 連続した選択範囲の書き出し。列全体なら見出しを含め、本文の矩形なら選んだセルだけ。
+    /// 索引の完成までは最後の行が確定しないので対象にしない。
+    #[must_use]
+    pub fn export_selection(&self) -> Option<crate::export_view::ExportView> {
+        self.records()?;
+        if !self.others.is_empty() || self.row_total() == 0 {
+            return None;
+        }
+        let (top, bottom) = (self.selection.top_left(), self.selection.bottom_right());
+        let whole = top.body() == 0 && bottom.body() == TO_END;
+        let (first, last) = self.row_span();
+        let count = last.checked_sub(first)?.checked_add(1)?;
+        let width = self.columns.len(self.logical_source_width());
+        if bottom.column() >= width {
+            return None;
+        }
+        let columns = (top.column()..=bottom.column())
+            .map(|i| self.source_column(i))
+            .collect();
+        Some(crate::export_view::ExportView::selected(
+            self.projection.as_ref(),
+            (self.file_header(), whole),
+            (first, count),
+            columns,
+        ))
+    }
+
     /// 保存していない変更があるか（セルの書き換え・行の並び・列の並び）。未保存の印・保存・閉じるときの確認・
     /// 読み方を変えてよいかの判断は、すべてこれで決める（GitHub Issue #107）。編集中のセルは確定するまで数えない。
     #[must_use]
