@@ -796,7 +796,7 @@ fn value_text(
         },
     );
     // JP-04。検査と同じ桁数を最後に置き、窓が狭くても文字コードの警告を優先する。
-    let width = group_digits(TextEncoding::ShiftJis.encoded_length(value));
+    let width = group_digits(TextEncoding::check_width(value));
     let check = detail(language, TableDetailWord::CheckWidth, &[&width]);
     let full = format!("{prefix}{character_label}　{bytes}{json}{marks}　{check}");
     if fits(&full) {

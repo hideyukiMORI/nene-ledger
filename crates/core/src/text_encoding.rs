@@ -76,9 +76,24 @@ impl TextEncoding {
                 .chars()
                 .fold(0_u64, |n, c| n.saturating_add(crate::jis_shift::width(c))),
             Self::ShiftJis | Self::EucJp => text.chars().fold(0_u64, |total, character| {
-                total.saturating_add(self.japanese_width(character))
+                // CP932 と EUC-JP では円・上線も 5C・7E の1バイト。往復注意の対象。
+                let bytes = if matches!(character, '\u{00a5}' | '\u{203e}') {
+                    1
+                } else {
+                    self.japanese_width(character)
+                };
+                total.saturating_add(bytes)
             }),
         }
+    }
+
+    /// JP-04 の桁数。ASCII・U+0080・半角カナ類は1、それ以外は2。
+    /// 保存時に別の字に変わる円・上線も、入力規則と詳細表示では2桁のまま。
+    #[must_use]
+    pub fn check_width(text: &str) -> u64 {
+        text.chars().fold(0_u64, |total, character| {
+            total.saturating_add(Self::ShiftJis.japanese_width(character))
+        })
     }
 
     /// 値 `text` の中で、この文字コードでは**必ず**表せない最初の字。表を引かずに言い切れるものだけ：`Shift_JIS`（CP932）と
@@ -100,7 +115,7 @@ impl TextEncoding {
         }
     }
 
-    /// `Shift_JIS`（CP932）と EUC-JP の 1 字のバイト数。ASCII は 1、半角カナは `Shift_JIS` で 1・EUC-JP で 2
+    /// 置き換えを伴わない場合の1文字の幅。ASCII は 1、半角カナは `Shift_JIS` で 1・EUC-JP で 2
     /// （`8E` を前に置く）、ほかは 2。`Shift_JIS` の `0x80` は WHATWG の復号で `U+0080` の 1 バイト。
     fn japanese_width(self, character: char) -> u64 {
         let halfwidth_kana = ('\u{FF61}'..='\u{FF9F}').contains(&character);
@@ -166,6 +181,19 @@ mod tests {
                 .iter()
                 .any(|encoding| encoding.bom().len() == LONGEST_BOM)
         );
+    }
+
+    #[test]
+    fn encoded_lengths_of_yen_and_overline_differ_from_check_width() {
+        for encoding in [
+            TextEncoding::ShiftJis,
+            TextEncoding::EucJp,
+            TextEncoding::JisShift,
+        ] {
+            assert_eq!(encoding.encoded_length("¥‾"), 2);
+        }
+        assert_eq!(TextEncoding::check_width("¥‾"), 4);
+        assert_eq!(TextEncoding::check_width("¥‾1"), 5);
     }
 
     #[test]

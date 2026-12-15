@@ -4160,3 +4160,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - §480 の再現。外部のデザイン相談用コマンドは権限管理専用で、権限変更なし。通常相談の短い2文の案から、セルごとの説明と保存前の再検査を残した。英語とスペイン語を短縮後、Xvfb 1024×640 の6言語で日本語にも切れを発見。日本語を短縮し640×480の日英西で再確認。スペイン語の問題行で U+FF5E の末尾も切れたので列名と状態を短縮し同じ画面で2件とも全文を確認。各回 cmp 一致。
 - cargo test --locked --lib（application・core、encoding_candidate_hint encoding_wording wording::tests）1+8件、両クレート clippy --all-targets --no-deps、make conformance 806ファイル成功。最後のスペイン語変更後は core wording::tests 8件、git diff --check 成功。
+
+## 482. #1376 円と上線の長さ（JP-02・JP-04）
+
+- Linux release で全1112064スカラーを1字ずつ store::encoding::encoded に渡し、成功時の長さを TextEncoding::encoded_length と比較。変更前は CP932・EUC-JP の U+00A5 と U+203E が2対1バイト（5C・7E）。変更後 JIS 7070、CP932 7521、EUC-JP 7520、Windows-1252 256件すべて一致。入力規則と詳細の幅は check_width に分け、¥‾1 は上限4を超える。
+- cargo test --locked --lib（application・core、encoded_lengths cell_rules detail_pane detail_painter shift_jis_roundtrip）6+13件、scan --test encoding encoded_lengths_match 1件、core・application clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。Xvfb の CP932 に ¥‾ を貼ると2文字・2バイト・4桁。Ctrl+S の往復注意1件、既定取消、Esc 後に原本 cmp 一致。
