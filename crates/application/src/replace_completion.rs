@@ -33,6 +33,31 @@ impl ReplaceCompletion {
         Self { stamp, added }
     }
 
+    fn breakdown<F: FnMut() -> bool>(
+        scope: &FindScope,
+        replacement: &str,
+        changes: &[(CellChange, String)],
+        stopped: &mut F,
+    ) -> ControlFlow<(), ReplaceBreakdown> {
+        let breakdown = if scope.transforms() {
+            let mut pairs = Vec::with_capacity(changes.len());
+            for (change, _) in changes {
+                check(stopped)?;
+                pairs.push(scope.preview_pair(change));
+            }
+            ReplaceBreakdown::pairs(
+                pairs
+                    .iter()
+                    .map(|(before, after)| (before.as_ref(), after.as_ref())),
+                (replacement, scope.query()),
+                stopped,
+            )?
+        } else {
+            ReplaceBreakdown::of_checked(changes, (replacement, scope.query()), stopped)?
+        };
+        ControlFlow::Continue(breakdown)
+    }
+
     /// 全体の上限を確認し、置換内訳・短い案内を背景で完成させる。
     pub fn finish<F: FnMut() -> bool>(
         self,
@@ -66,8 +91,7 @@ impl ReplaceCompletion {
         if changes.is_empty() {
             return ControlFlow::Continue(self.complete(ReplacementOutcome::Nothing(skipped)));
         }
-        let breakdown =
-            ReplaceBreakdown::of_checked(&changes, (replacement, scope.query()), stopped)?;
+        let breakdown = Self::breakdown(scope, replacement, &changes, stopped)?;
         // 集計は一度だけ。確認中に表示言語が変わっても、UI で原文を読み直さない。
         let mut lines = Vec::with_capacity(Language::ALL.len());
         for language in Language::ALL {
