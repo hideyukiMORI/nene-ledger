@@ -3477,3 +3477,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - `cargo test --locked -p nene-ledger-application -- totals_keep_extremes`。2 と 1e-38 の選択で修正前は件数2、合計は桁あふれ、範囲なし。比較時に桁をそろえて i128 の範囲を超え、両端を捨てていた。集計と状態欄を Decimal::total_cmp に統一。
 - 同パッケージの `-- selection_stats status_line::tests::totals totals_fold` で11件成功。正負の両順で合計の桁あふれと範囲を併記。5 と 5.0 では範囲を省略。cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。文言生成までの試験で窓の幅による省略は対象外。
+
+## 358. F1 の条件の組み合わせ（#1128、2026-12-15）
+
+- `:any 1 text = Tokyo; any 2 num not >= 100`。any は列をまたぐ1組の OR、filter と check は各々必須。not は直後の検査だけを反転する。ADR 0040 の2値論理に従い数として読めない文字・欠落も「100以上でない」に含む。誤った相手の値や繰り返した not は開始前に拒否。上限は全指定合わせて32。
+- 初回の機能試験3件成功。clippy の複雑度を受け列指定と入力例を分離。日英共通の入力例追加時に通常検索でも例が出ていたため、typing_filters_and_enter で候補3件が1件になったことを確認。コロン入力の判定を戻し、any と :any を区別する試験を追加。
+- `cargo test --locked -p nene-ledger-application -p nene-ledger -- column_check row_query column_menu query_results command_palette::tests::typing_filters command_palette::tests::chosen_commands` と Windows GNU ターゲットで各28件成功。複数一致時の重複なし、必須条件、列メニューの並べ替え結合、編集・再検査で2件から1件、Esc と元順保存。両パッケージの cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。

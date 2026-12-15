@@ -5516,6 +5516,41 @@ mod tests {
     }
 
     #[test]
+    fn row_query_any_keeps_menu_sort_edits_recheck_and_source_order() {
+        let path = fixture(
+            "any-query",
+            b"city,code\nTokyo,01\nKyoto,1\nOsaka,2\nOsaka,003\n",
+        );
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(
+            &mut viewer,
+            ":any 1 text = Tokyo; any 2 num not <= 1; check 2 digits=3",
+        );
+        assert_eq!(viewer.document.export_counts(), Some((4, 2)));
+        let sorted = viewer.document.column_query(":sort 2 num desc");
+        query_table(&mut viewer, &sorted);
+        assert_eq!(viewer.document.cursor_target().record(), 3);
+        viewer.intent(Intent::Type('0'), window());
+        viewer.commit_text("02", window());
+        viewer.intent(Intent::Confirm, window());
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((4, 1)));
+        assert_eq!(viewer.document.cursor_target().record(), 1);
+        viewer.intent(Intent::Cancel, window());
+        assert!(!viewer.document.projected());
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"city,code\nTokyo,01\nKyoto,1\nOsaka,002\nOsaka,003\n"
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn row_query_edits_undo_and_save_keep_file_order() {
         let path = fixture("query-save", b"id,amount\n1,2\n2,10\n3,5\n");
         let mut viewer = edited_viewer(&path);

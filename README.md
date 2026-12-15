@@ -71,6 +71,16 @@ For multiple sort keys and additional comparisons, open the command palette with
 | `:filter 2 num >= 100; sort 3 date desc; sort 1 natural` | At least 100 in column 2, newest date first, then a2 before a10 |
 | `:filter 1 text filled; filter 2 num <= 20` | Both conditions must hold |
 
+In the development build, combine alternatives with `any` and negate an individual test with `not`.
+
+| Query | Result |
+| --- | --- |
+| `:any 1 text = Tokyo; any 1 text = Osaka; filter 2 num >= 100` | Tokyo or Osaka, with a value of at least 100 in column 2 |
+| `:any 1 text = Tokyo; any 2 num >= 100` | Tokyo in column 1 or at least 100 in column 2 |
+| `:filter 1 text not contains Tokyo` | Exclude rows containing Tokyo in column 1 |
+
+All `filter` and `check` clauses must hold. All `any` clauses form one group. If present, at least one must match. A row appears once even when several alternatives match. A heading filter adds a required condition and leaves the group in place. An unreadable number or missing cell fails a numeric comparison, so `num not >= 100` includes those rows too. Press Esc to clear the query.
+
 Use 1-based table columns. Choose `text`, `num`, `date`, `len` or `natural`. Sort defaults to `text asc`. Filters accept `=`, `>=`, `<=`, `empty`, `filled` and `contains`. A semicolon separates clauses (up to 32). Trailing spaces in text values count.
 
 Results appear directly in the table. Headers stay fixed and row numbers refer to the underlying table. Ties keep their original order. Unreadable keys sort last in either direction and the warning count shows affected rows. Press Esc to cancel a running query or clear the current view. The heading menu also offers **Clear sort and filters**.
