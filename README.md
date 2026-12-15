@@ -98,7 +98,10 @@ Press **Ctrl+Shift+Space** to switch between standard editing and Vim keys. Try 
 
 Open the palette (**F1**), choose **New column from formula…** and type a formula such as `Total = ROUNDDOWN([Price]*[Qty]*110%, 0)`. The visible rows are previewed as you type, `[` lists the column names (use **↑ ↓** to select and **Tab** to insert), and **Enter** adds a column on the right. The results are written as plain values: the CSV stays a CSV, and the original columns are not touched. An empty cell is not treated as 0 (use `NZ([Col])`), and rows that cannot be calculated stay empty and are counted with the reason.
 
-- On a column made this way, the same command reopens its formula; **Enter** rewrites that column. **↑** recalls earlier formulas.
+- **Insert a column.** Click a visible column heading outside the formula panel, or type `[` and choose a name with **↑ ↓** and **Tab**.
+- **Find a function.** Type `RO`, select `ROUNDDOWN(` with **↑ ↓**, then press **Tab**. The faint suffix shows what Tab will insert. Inside the parentheses, the hint describes the current argument.
+- **Try a template.** Type `Gross = [Price]?`, choose the tax template and press **Tab**. Finish with `10%)` to get `Gross = [Price]*(1+10%)`. Check the preview before pressing **Enter**. The other templates multiply by a rate or join two columns. Use `?` after a single column reference.
+- **Revise or reuse.** On a calculated column, the same command reopens its formula. **Enter** rewrites that column. When no suggestions are open, **↑** recalls earlier formulas from the current window.
 - **Export formulas…** writes the names and formulas of those columns to a small text file (`name = formula`, one per line). **Import formulas…** on another table adds the same columns. Formulas are saved nowhere else.
 
 Available after indexing for tables of up to 100,000 rows. Recalculate manually after changing inputs. The decisions are in [ADR 0046](docs/adr/0046-formula-column.md) (Japanese).
