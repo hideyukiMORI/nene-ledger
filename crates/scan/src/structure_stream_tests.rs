@@ -153,3 +153,25 @@ fn structure_stream_matches_the_reference_on_generated_inputs() {
         }
     }
 }
+
+#[test]
+fn jis_shift_extension_and_second_byte_cross_every_chunk_boundary() {
+    let format = TextFormat::new(TextEncoding::JisShift, Dialect::rfc4180());
+    for (bytes, expected, bad) in [
+        (b"\x95\x5c\x5c\x81\x5f\x7e".as_slice(), "表¥\\‾", false),
+        (b"\x81\x80\x81\x60", "÷〜", false),
+        (b"\x87\x40\x80\x95\x5c", "��表", true),
+        (b"\xfa\x40\xed\x40\xf0\x40", "���", true),
+        (b"\x81", "�", true),
+    ] {
+        let read = decode(format.encoding(), bytes);
+        assert_eq!(read.text(), expected);
+        assert_eq!(read.malformed(), bad);
+        for split in 0..=bytes.len() {
+            let mut stream = StructureStream::new(format, 0, &[]);
+            stream.feed(&bytes[..split]);
+            stream.feed(&bytes[split..]);
+            assert_eq!(stream.finish(), StructureSummary::new(1, false, bad, false));
+        }
+    }
+}

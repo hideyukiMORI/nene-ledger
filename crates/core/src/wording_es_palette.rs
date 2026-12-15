@@ -300,6 +300,7 @@ const fn reading(word: PaletteReadingWord) -> &'static str {
 /// 読み方の面ごとの欄の案内・呼び名と、文字コードの注。
 const fn aspect(word: PaletteAspectWord) -> &'static str {
     match word {
+        PaletteAspectWord::NoteJis => "JIS X 0201/0208 sin extensiones",
         PaletteAspectWord::FilterDelimiter => {
             "Filtrar con letras latinas o escribir un delimitador (p. ej.: tab, #)"
         }

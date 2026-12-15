@@ -229,7 +229,7 @@ fn written_row(
         return Ok(String::new());
     }
     if lone {
-        let quote = char::from(shape.dialect().quote());
+        let quote = shape.dialect().units().syntax(shape.dialect().quote());
         return Ok(String::from_iter([quote, quote]));
     }
     exported_row_at(

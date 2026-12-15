@@ -129,6 +129,11 @@ impl Table {
         (encoding, shape, confirmed): (TextEncoding, ExportShape, bool),
         (sink, stopped): (&mut dyn PlanSink, &dyn Fn() -> bool),
     ) -> Result<(), SaveFailure> {
+        let shape = ExportShape::new(
+            shape.dialect().with_units(encoding.units()),
+            shape.policy(),
+            shape.line_ending(),
+        );
         if !writes_every_character(encoding) {
             self.inspect(changes, (encoding, confirmed), stopped)?;
         }
@@ -220,7 +225,10 @@ const fn writes_every_character(encoding: TextEncoding) -> bool {
         | TextEncoding::Utf16BeWithBom
         | TextEncoding::Utf16Le
         | TextEncoding::Utf16Be => true,
-        TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252 => false,
+        TextEncoding::JisShift
+        | TextEncoding::ShiftJis
+        | TextEncoding::EucJp
+        | TextEncoding::Windows1252 => false,
     }
 }
 
@@ -546,6 +554,43 @@ mod tests {
         );
         assert_eq!(std::fs::read(&path).unwrap(), original);
         assert_eq!(names(path.parent().unwrap()), ["out.tsv", "source.csv"]);
+    }
+
+    #[test]
+    fn jis_shift_exports_syntax_bytes_separately_from_cell_characters() {
+        use nene_ledger_core::{records::Records, value::value};
+        let original = "\u{feff}id,memo\n1,\"表¥\\‾,a\"\"b\"\n";
+        let path = fixture("jis-structural", original.as_bytes());
+        let jis = TextEncoding::JisShift;
+        for (number, (separator, quoting, quote)) in [
+            (b'\\', Quoting::Doubled, b'"'),
+            (b'~', Quoting::Doubled, b'"'),
+            (b',', Quoting::Doubled, b'\\'),
+            (b',', Quoting::QuotedBackslash, b'"'),
+            (b'\t', Quoting::Backslash, b'"'),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let target = path.with_file_name(format!("out-{number}.csv"));
+            let dialect = Dialect::new(Delimiter::new(separator).unwrap(), quoting, quote).unwrap();
+            let output = ExportShape::new(dialect, QuotePolicy::AsNeeded, LineEnding::Lf);
+            exported(&path, &CellEdits::empty(), &target, (jis, output)).unwrap();
+            let saved = std::fs::read(target).unwrap();
+            let reading = dialect.with_units(jis.units());
+            let row = Records::new(&saved, reading).nth(1).unwrap();
+            let cells: Vec<_> = row
+                .fields()
+                .iter()
+                .map(|&f| {
+                    nene_ledger_scan::decoding::decode(jis, &value(&saved, f, &reading))
+                        .text()
+                        .to_owned()
+                })
+                .collect();
+            assert_eq!(cells, ["1", "表¥\\‾,a\"b"], "{number}: {saved:?}");
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), original.as_bytes());
     }
 
     /// UTF-8 の表を `Shift_JIS` と UTF-16LE（BOM 付き）で書き出す。既にある書き出し先は置き換える。

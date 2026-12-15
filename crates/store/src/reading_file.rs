@@ -1,4 +1,4 @@
-//! 読み方設定の版1。知らない版・破損・重複を黙って落とさない（ADR0042）。
+//! 読み方設定の版1・2。知らない版・破損・重複を黙って落とさない（ADR0042）。
 
 use crate::reading_failure::ReadingFailure;
 use crate::reading_profile::ReadingProfile;
@@ -22,12 +22,12 @@ pub(crate) fn parse(text: &str) -> Result<Readings, ReadingFailure> {
         return Err(ReadingFailure::TooLarge);
     }
     let mut records = Readings::new();
-    let mut version = false;
+    let mut version = None;
     for line in text.lines().filter(|line| !line.is_empty()) {
         let (key, value) = line.split_once(" = ").ok_or(ReadingFailure::Invalid)?;
         match key {
-            "version" if !version && value == "1" => version = true,
-            "reading" if version => {
+            "version" if version.is_none() && matches!(value, "1" | "2") => version = Some(value),
+            "reading" if version.is_some() => {
                 let record = parse_record(value)?;
                 if records.insert(record.key().to_owned(), record).is_some() {
                     return Err(ReadingFailure::Invalid);
@@ -39,17 +39,27 @@ pub(crate) fn parse(text: &str) -> Result<Readings, ReadingFailure> {
             _ => return Err(ReadingFailure::Invalid),
         }
     }
-    if !version {
+    if version.is_none() || (version == Some("1") && needs_second(&records)) {
         return Err(ReadingFailure::Invalid);
     }
     Ok(records)
+}
+
+fn needs_second(records: &Readings) -> bool {
+    records
+        .values()
+        .any(|record| record.profile().format().encoding() == TextEncoding::JisShift)
 }
 
 pub(crate) fn encode(records: &Readings) -> Result<String, ReadingFailure> {
     if records.len() > MAX_RECORDS {
         return Err(ReadingFailure::TooLarge);
     }
-    let mut text = String::from("version = 1\n");
+    let mut text = String::from(if needs_second(records) {
+        "version = 2\n"
+    } else {
+        "version = 1\n"
+    });
     for record in records.values() {
         text.push_str(&encode_record(record)?);
         if text.len() > MAX_BYTES {
@@ -179,13 +189,14 @@ fn encode_record(record: &ReadingRecord) -> Result<String, ReadingFailure> {
     ))
 }
 
-const ENCODINGS: [(&str, TextEncoding); 9] = [
+const ENCODINGS: [(&str, TextEncoding); 10] = [
     ("utf8", TextEncoding::Utf8),
     ("utf8-bom", TextEncoding::Utf8WithBom),
     ("utf16le", TextEncoding::Utf16Le),
     ("utf16le-bom", TextEncoding::Utf16LeWithBom),
     ("utf16be", TextEncoding::Utf16Be),
     ("utf16be-bom", TextEncoding::Utf16BeWithBom),
+    ("jis-0201-0208", TextEncoding::JisShift),
     ("shift-jis", TextEncoding::ShiftJis),
     ("euc-jp", TextEncoding::EucJp),
     ("windows-1252", TextEncoding::Windows1252),
@@ -232,7 +243,8 @@ mod tests {
         let good = format!("version = 1\n{line}");
         assert!(parse(&good).is_ok());
         for bad in [
-            good.replace("version = 1", "version = 2"),
+            good.replace("version = 1", "version = 3"),
+            good.replace("utf8", "jis-0201-0208"),
             format!("{good}{line}"),
             format!("{good}version = 1\n"),
             good.replace("9,1,2,-,-", "9,1,1000000000,-,-"),

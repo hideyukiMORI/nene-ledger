@@ -53,8 +53,8 @@ pub fn written_cell_checked(
 ) -> Result<String, CellWriteFailure> {
     let normalized = normalized_value_checked(input, dialect, line_break, stopped)?;
     let value = normalized.as_ref();
-    let delimiter = char::from(dialect.delimiter().byte());
-    let quote = char::from(dialect.quote());
+    let delimiter = dialect.units().syntax(dialect.delimiter().byte());
+    let quote = dialect.units().syntax(dialect.quote());
     let mut needs_quote = was_quoted;
     for part in crate::text_chunks::chunks(value) {
         check(stopped)?;
@@ -180,7 +180,8 @@ fn broken(
 }
 
 fn append_part(out: &mut String, part: &str, dialect: Dialect) {
-    let quote = char::from(dialect.quote());
+    let quote = dialect.units().syntax(dialect.quote());
+    let escape = dialect.units().syntax(b'\\');
     match dialect.quoting() {
         Quoting::Doubled => {
             for piece in part.split_inclusive(quote) {
@@ -192,33 +193,39 @@ fn append_part(out: &mut String, part: &str, dialect: Dialect) {
         }
         Quoting::QuotedBackslash => {
             for character in part.chars() {
-                if character == quote || character == '\\' {
-                    out.push('\\');
+                if character == quote || character == escape {
+                    out.push(escape);
                 }
                 out.push(character);
             }
         }
         Quoting::Backslash => {
             for character in part.chars() {
-                append_backslashed(out, character, char::from(dialect.delimiter().byte()));
+                append_backslashed(
+                    out,
+                    character,
+                    dialect.units().syntax(dialect.delimiter().byte()),
+                    escape,
+                );
             }
         }
         Quoting::Plain => out.push_str(part),
     }
 }
 
-fn append_backslashed(out: &mut String, character: char, delimiter: char) {
-    match character {
-        '\\' => out.push_str("\\\\"),
-        '\t' => out.push_str("\\t"),
-        '\n' => out.push_str("\\n"),
-        '\r' => out.push_str("\\r"),
-        other if other == delimiter => {
-            out.push('\\');
+fn append_backslashed(out: &mut String, character: char, delimiter: char, escape: char) {
+    let code = match character {
+        '\t' => 't',
+        '\n' => 'n',
+        '\r' => 'r',
+        other if other == delimiter || other == escape => other,
+        other => {
             out.push(other);
+            return;
         }
-        other => out.push(other),
-    }
+    };
+    out.push(escape);
+    out.push(code);
 }
 
 #[cfg(test)]

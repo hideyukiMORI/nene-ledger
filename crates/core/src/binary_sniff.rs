@@ -10,7 +10,7 @@ use crate::text_units::TextUnits;
 #[must_use]
 pub fn looks_binary(content: &[u8], units: TextUnits) -> bool {
     match units {
-        TextUnits::SingleByte | TextUnits::ShiftJis => content.contains(&0),
+        TextUnits::SingleByte | TextUnits::ShiftJis | TextUnits::JisShift => content.contains(&0),
         TextUnits::Utf16Le | TextUnits::Utf16Be => content.as_chunks::<2>().0.contains(&[0, 0]),
     }
 }

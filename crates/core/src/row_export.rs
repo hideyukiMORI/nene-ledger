@@ -47,7 +47,7 @@ pub fn exported_row_at<S: AsRef<str>>(
     (position, line_break): (u64, LineEnding),
     stopped: &dyn Fn() -> bool,
 ) -> Result<String, CellWriteFailure> {
-    let delimiter = char::from(dialect.delimiter().byte());
+    let delimiter = dialect.units().syntax(dialect.delimiter().byte());
     let quoted = policy == QuotePolicy::All;
     let mut row = String::new();
     for (index, cell) in cells.iter().enumerate() {

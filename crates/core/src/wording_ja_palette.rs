@@ -262,6 +262,7 @@ const fn reading(word: PaletteReadingWord) -> &'static str {
 /// 読み方の面ごとの欄の案内・呼び名と、文字コードの注。
 const fn aspect(word: PaletteAspectWord) -> &'static str {
     match word {
+        PaletteAspectWord::NoteJis => "JIS X 0201・0208（拡張なし）",
         PaletteAspectWord::FilterDelimiter => "英字で絞るか、区切りの字を 1 つ打つ（例: tab, #）",
         PaletteAspectWord::FilterEncoding => "英字で絞る（例: sjis, utf8）",
         PaletteAspectWord::FilterQuoting => "英字で絞る（例: single）",

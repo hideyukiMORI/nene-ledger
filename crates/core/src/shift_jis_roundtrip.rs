@@ -68,32 +68,25 @@ const fn checker(encoding: TextEncoding) -> Option<fn(char) -> bool> {
         | TextEncoding::Utf16LeWithBom
         | TextEncoding::Utf16Be
         | TextEncoding::Utf16BeWithBom
+        | TextEncoding::JisShift
         | TextEncoding::Windows1252 => None,
     }
 }
 
-/// JISとCP932で同じ符号位置に対応する6対。警告と候補の由来を一つに保つ。
-const MAPPING_PAIRS: [(char, char); 6] = [
-    ('\u{301C}', '\u{FF5E}'),
-    ('\u{2016}', '\u{2225}'),
-    ('\u{2212}', '\u{FF0D}'),
-    ('\u{00A2}', '\u{FFE0}'),
-    ('\u{00A3}', '\u{FFE1}'),
-    ('\u{00AC}', '\u{FFE2}'),
-];
-
 /// 写像差の相方。符号化可能性や意味の同一性は保証しない（ADR 0036）。
 #[must_use]
 pub fn mapping_partner(character: char) -> Option<char> {
-    MAPPING_PAIRS.iter().find_map(|&(jis, cp932)| {
-        if character == jis {
-            Some(cp932)
-        } else if character == cp932 {
-            Some(jis)
-        } else {
-            None
-        }
-    })
+    crate::jis_shift::MAPPING_PAIRS
+        .iter()
+        .find_map(|&(cp932, jis)| {
+            if character == jis {
+                Some(cp932)
+            } else if character == cp932 {
+                Some(jis)
+            } else {
+                None
+            }
+        })
 }
 
 const fn euc_risk(character: char) -> bool {

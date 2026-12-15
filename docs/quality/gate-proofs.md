@@ -4078,3 +4078,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 対応例を §464 の旧 SHIFTJIS.TXT に固定。自動判別の変更なし。CP932 からの差分9点だけを共有し、拡張の除外は既存の ShiftJisExtension。Clippy の複雑度指摘を受けて逆引きと長さの試験を分離。
 - cargo test --locked --lib -p nene-ledger-core -- jis_shift shift_jis_extension Linux と Windows 各6件、clippy と make conformance 805件成功。
 - Linux release の一時プローブで単バイトと上位非0の2バイトを列挙。制御33点と拡張を除き、復号と差分変換で得た7037件の文字・幅と元バイトへの逆変換が全件一致。逆方向も Unicode の全スカラー（ASCII 制御を除く）を通し、差分変換→encoding_rs→拡張除外で同一の7037組のみ、余分な別名0件。
+
+## 466. #1344 JIS の読み書き（JP-01、FR-002・003、ADR 0015・0049、QLT-008）
+
+- 既存の警告6組と9点の差を共有し、CP932 の既定を維持。設定の v1 と v2 の判別、拡張文字を構造検査で検出。列挙型の分岐漏れと clippy の同じ分岐・真偽値の数を修正。最初の両 OS 各26件の後で構文バイトを見直し、区切りと引用の文字・エスケープを文字単位から解決するよう修正。
+- cargo test --locked --lib --bin nene-ledger（core/application/scan/store/app、jis_shift exporting::tests cell_writing row_export reading_file shift_jis_roundtrip decoding_into text_encoding wording）Linux と Windows 各45件、clippy、make conformance 805件成功。拡張と2バイト目を含む5入力の全分割位置。区切り 5C・7E、引用符 5C、QuotedBackslash、Backslash の5例で 表・円・逆斜線・上線・引用符入りのセルを出力して再読一致、原本不変。
+- Linux release で全1112064スカラーを store::encoding の encoded / first_unrepresentable に通して可否一致。成功時の scan 復号・バイト長一致、制御を除く7037組が §465 の正解と cmp 一致。読み方の一覧からの選択は別途。

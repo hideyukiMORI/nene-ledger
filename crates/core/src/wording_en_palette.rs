@@ -276,6 +276,7 @@ const fn reading(word: PaletteReadingWord) -> &'static str {
 /// 読み方の面ごとの欄の案内・呼び名と、文字コードの注。
 const fn aspect(word: PaletteAspectWord) -> &'static str {
     match word {
+        PaletteAspectWord::NoteJis => "JIS X 0201/0208 without extensions",
         PaletteAspectWord::FilterDelimiter => {
             "Type to filter, or type a single delimiter (e.g. tab, #)"
         }

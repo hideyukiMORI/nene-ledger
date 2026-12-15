@@ -389,7 +389,7 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
             values.insert(column, Some(cell));
         }
         let lone = written_cell("", true, &self.dialect, record.terminator()).unwrap_or_default();
-        let delimiter = char::from(self.dialect.delimiter().byte());
+        let delimiter = self.dialect.units().syntax(self.dialect.delimiter().byte());
         let source_width = record
             .fields()
             .len()
@@ -645,7 +645,7 @@ fn added_line<F>(
     shape: AddedRowShape,
     (dialect, stopped): (Dialect, &dyn Fn() -> bool),
 ) -> Result<String, SavePlanFailure<F>> {
-    let delimiter = char::from(dialect.delimiter().byte());
+    let delimiter = dialect.units().syntax(dialect.delimiter().byte());
     let mut line = String::new();
     let values = try_added_cells(edits, RowId::Added(added), columns, |value| {
         if stopped() {
@@ -741,7 +741,7 @@ fn row_pieces<F>(
         let lone = written_cell("", true, &dialect, record.terminator()).unwrap_or_default();
         written.push((0, lone));
     }
-    let delimiter = char::from(dialect.delimiter().byte());
+    let delimiter = dialect.units().syntax(dialect.delimiter().byte());
     let pieces = match kept {
         Some(kept) => trimmed_row(record, written, delimiter, kept),
         None => edited_row(record, written, delimiter),

@@ -35,11 +35,13 @@ pub enum PaletteAspectWord {
     NoteWindows1252,
     /// `Excel の Unicode テキスト`。
     NoteUtf16,
+    /// JIS X 0201・0208（拡張なし）。
+    NoteJis,
 }
 
 impl PaletteAspectWord {
     /// 全部の語。
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::FilterDelimiter,
         Self::FilterEncoding,
         Self::FilterQuoting,
@@ -56,5 +58,6 @@ impl PaletteAspectWord {
         Self::NoteEucJp,
         Self::NoteWindows1252,
         Self::NoteUtf16,
+        Self::NoteJis,
     ];
 }

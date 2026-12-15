@@ -29,10 +29,51 @@ pub(crate) fn encoded_bytes(text: &str, encoding: TextEncoding) -> Option<Cow<'_
                 text.encode_utf16().flat_map(u16::to_be_bytes).collect(),
             ));
         }
+        TextEncoding::JisShift => {
+            let mut out = Vec::with_capacity(text.len());
+            for ch in text.chars() {
+                write_jis(ch, |bytes| out.extend_from_slice(bytes))?;
+            }
+            return Some(Cow::Owned(out));
+        }
         TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252 => {}
     }
     let (bytes, _, unmappable) = legacy(encoding)?.encode(text);
     (!unmappable).then_some(bytes)
+}
+
+fn write_jis(ch: char, write: impl FnOnce(&[u8])) -> Option<()> {
+    use nene_ledger_core::{jis_shift, shift_jis_extension::ShiftJisExtension};
+    let cp = jis_shift::to_cp932(ch)?;
+    let mut temp = [0_u8; 4];
+    let text = cp.encode_utf8(&mut temp);
+    if cp.is_ascii() {
+        write(text.as_bytes());
+        return Some(());
+    }
+    let mut buffer = [0_u8; 16];
+    let (status, _, used) = SHIFT_JIS
+        .new_encoder()
+        .encode_from_utf8_without_replacement(text, &mut buffer, true);
+    let bytes = buffer.get(..used)?;
+    if !matches!(status, EncoderResult::InputEmpty) || ShiftJisExtension::first_in(bytes).is_some()
+    {
+        return None;
+    }
+    write(bytes);
+    Some(())
+}
+
+fn check_jis(text: &str, stopped: impl Fn() -> bool) -> ControlFlow<(), Option<char>> {
+    for (index, ch) in text.chars().enumerate() {
+        if index.is_multiple_of(1024) && stopped() {
+            return ControlFlow::Break(());
+        }
+        if write_jis(ch, |_| {}).is_none() {
+            return ControlFlow::Continue(Some(ch));
+        }
+    }
+    ControlFlow::Continue(None)
 }
 
 /// 検査規則の CP932 用。保存時と同じ符号化器で1字を調べる。
@@ -58,6 +99,9 @@ pub fn first_unrepresentable_checked<P: Fn() -> bool>(
 ) -> ControlFlow<(), Option<char>> {
     if stopped() {
         return ControlFlow::Break(());
+    }
+    if encoding == TextEncoding::JisShift {
+        return check_jis(text, stopped);
     }
     let Some(encoding) = legacy(encoding) else {
         return ControlFlow::Continue(None);
@@ -90,6 +134,7 @@ const fn legacy(encoding: TextEncoding) -> Option<&'static Encoding> {
         | TextEncoding::Utf16Le
         | TextEncoding::Utf16LeWithBom
         | TextEncoding::Utf16Be
+        | TextEncoding::JisShift
         | TextEncoding::Utf16BeWithBom => None,
     }
 }
@@ -200,6 +245,24 @@ mod tests {
         ] {
             assert_eq!(first_unrepresentable("日本😀𠮷", encoding), None);
             assert!(encoded("日本😀𠮷", encoding).is_some());
+        }
+    }
+
+    #[test]
+    fn jis_shift_writes_only_the_selected_character_set() {
+        let jis = TextEncoding::JisShift;
+        let symbols = "表¥\\‾〜‖−¢£¬";
+        let expected = b"\x95\x5c\x5c\x81\x5f\x7e\x81\x60\x81\x61\x81\x7c\x81\x91\x81\x92\x81\xca";
+        assert_eq!(encoded(symbols, jis).unwrap(), expected);
+        assert_eq!(
+            jis.encoded_length(symbols),
+            u64::try_from(expected.len()).unwrap()
+        );
+        assert_eq!(first_unrepresentable(symbols, jis), None);
+        for ch in "～~＼￠￡￢∥－髙①😀\u{80}\u{e000}".chars() {
+            let input = format!("表{ch}");
+            assert_eq!(first_unrepresentable(&input, jis), Some(ch));
+            assert_eq!(encoded(&input, jis), None);
         }
     }
 
