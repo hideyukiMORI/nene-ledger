@@ -112,6 +112,12 @@ impl QueryResults {
         Some(view)
     }
 
+    /// 列の要約を指定した走査だけが返す。
+    #[must_use]
+    pub fn column_summary(&self) -> Option<&crate::column_summary::ColumnSummary> {
+        self.distinct.as_ref()?.summary.as_deref()
+    }
+
     pub(crate) fn into_values(self) -> Option<crate::column_values::ColumnValues> {
         self.distinct
     }

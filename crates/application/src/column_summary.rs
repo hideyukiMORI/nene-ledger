@@ -1,0 +1,97 @@
+//! 列の点検。値の種類・重複・長さは空欄と欠落を除き、元の文字列で調べる。
+use crate::value_counts::ValueCounts;
+
+/// データ行の確定した要約。頻度の上限を超えると種類と重複だけを未確定とする。
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ColumnSummary {
+    /// 見出しを除く対象行数。
+    pub rows: u64,
+    /// 存在する長さゼロの値。
+    pub blank: u64,
+    /// その列のセルがない行。
+    pub missing: u64,
+    /// 空でない値の最短・最長（比較方法 Length と同じ Unicode スカラー値の数）。
+    pub lengths: Option<(usize, usize)>,
+    /// 異なる値の種類数、重複した種類数、それらに属する全行数（最初の出現も含む）。
+    pub frequencies: Option<(usize, usize, u64)>,
+}
+
+impl ColumnSummary {
+    pub(crate) fn visit(&mut self, cell: Option<&str>) {
+        self.rows = self.rows.saturating_add(1);
+        match cell {
+            None => self.missing = self.missing.saturating_add(1),
+            Some("") => self.blank = self.blank.saturating_add(1),
+            Some(text) => {
+                let size = text.chars().count();
+                let (low, high) = self.lengths.unwrap_or((size, size));
+                self.lengths = Some((low.min(size), high.max(size)));
+            }
+        }
+    }
+
+    pub(crate) fn finish(&mut self, counts: &ValueCounts) {
+        let mut kinds = 0_usize;
+        let mut repeated = 0_usize;
+        let mut rows = 0_u64;
+        for (value, &count) in counts.values() {
+            if value.is_empty() {
+                continue;
+            }
+            kinds = kinds.saturating_add(1);
+            if count > 1 {
+                repeated = repeated.saturating_add(1);
+                rows = rows.saturating_add(count);
+            }
+        }
+        self.frequencies = Some((kinds, repeated, rows));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::row_query::RowQuery;
+    use alloc::string::String;
+
+    #[test]
+    fn column_summary_separates_absent_empty_and_repeated_text() {
+        let mut scan = RowQuery::summary(2);
+        for text in ["001", "001", "1", "", "", "東🦀", "東🦀", "東🦀"] {
+            assert!(scan.push(0, &[None, Some(String::from(text))]));
+        }
+        assert!(scan.push(0, &[None, None]));
+        assert!(scan.push(0, &[]));
+        let result = scan.finish();
+        let stats = result.column_summary().unwrap();
+        assert_eq!((stats.rows, stats.blank, stats.missing), (10, 2, 2));
+        assert_eq!(stats.lengths, Some((1, 3)));
+        assert_eq!(stats.frequencies, Some((3, 2, 5)));
+    }
+
+    #[test]
+    fn column_summary_absent_lengths_and_zero_frequencies_are_distinct() {
+        let mut scan = RowQuery::summary(1);
+        assert!(scan.push(0, &[Some(String::new())]));
+        let result = scan.finish();
+        let stats = result.column_summary().unwrap();
+        assert_eq!(stats.lengths, None);
+        assert_eq!(stats.frequencies, Some((0, 0, 0)));
+        assert!(RowQuery::distinct(1).finish().column_summary().is_none());
+    }
+
+    #[test]
+    fn column_summary_keeps_counting_after_discarding_frequencies() {
+        let mut scan = RowQuery::summary(1);
+        for n in 0..10_001 {
+            assert!(scan.push(n, &[Some(alloc::format!("{n}"))]));
+        }
+        assert!(!scan.values_limited());
+        assert!(scan.push(0, &[Some(String::from("日本語abcdef"))]));
+        assert!(scan.push(0, &[]));
+        let result = scan.finish();
+        let stats = result.column_summary().unwrap();
+        assert_eq!((stats.rows, stats.missing), (10_003, 1));
+        assert_eq!(stats.lengths, Some((1, 9)));
+        assert_eq!(stats.frequencies, None);
+    }
+}

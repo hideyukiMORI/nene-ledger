@@ -32,6 +32,7 @@ pub mod column_change;
 mod column_menu;
 pub mod column_place;
 pub mod column_shift;
+pub mod column_summary;
 pub mod column_task;
 mod column_values;
 pub mod columns_notice;
