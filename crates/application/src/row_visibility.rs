@@ -11,6 +11,8 @@ pub enum RowVisibility {
     Hide(Range<u64>),
     /// 指定した区間だけを戻す。
     Show(Range<u64>),
+    /// 絞り込み・並べ替え後の一覧の指定区間を戻す（画面のボタン用）。
+    ShowProjected(Range<u64>),
     /// 手動で隠した行をすべて戻す。
     ShowAll,
 }

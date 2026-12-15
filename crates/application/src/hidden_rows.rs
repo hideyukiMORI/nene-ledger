@@ -50,22 +50,49 @@ impl HiddenRows {
 
     /// 保存順の指定範囲を再表示する。範囲の両側に残る部分は独立に保持する。
     pub fn show(&mut self, range: Range<u64>) {
-        if range.is_empty() {
-            return;
+        if !range.is_empty() {
+            self.show_sorted(core::iter::once(range));
         }
+    }
+
+    /// 複数の非連続な行を元の順でまとめて戻す。区間を行ごとに作り直さない。
+    pub(crate) fn show_positions(&mut self, lines: &[u64]) {
+        let mut ordered = lines.to_vec();
+        ordered.sort_unstable();
+        self.show_sorted(ordered.into_iter().map(|line| line..line.saturating_add(1)));
+    }
+
+    fn show_sorted(&mut self, ranges: impl Iterator<Item = Range<u64>>) {
+        let mut remove = ranges.peekable();
         let mut kept = Vec::new();
-        for (span, _) in self.spans.drain(..) {
-            let left = span.start..span.end.min(range.start);
-            let right = span.start.max(range.end)..span.end;
-            kept.extend(
-                [left, right]
-                    .into_iter()
-                    .filter(|part| !part.is_empty())
-                    .map(|part| (part, 0)),
-            );
+        for (mut span, _) in self.spans.drain(..) {
+            Self::subtract(&mut span, &mut remove, &mut kept);
+            if !span.is_empty() {
+                kept.push((span, 0));
+            }
         }
         self.spans = kept;
         self.recount();
+    }
+
+    fn subtract(
+        span: &mut Range<u64>,
+        remove: &mut core::iter::Peekable<impl Iterator<Item = Range<u64>>>,
+        kept: &mut Vec<(Range<u64>, u64)>,
+    ) {
+        while let Some(range) = remove.peek() {
+            if range.start >= span.end {
+                break;
+            }
+            if span.start < range.start {
+                kept.push((span.start..range.start, 0));
+            }
+            span.start = span.start.max(range.end);
+            if range.end > span.end {
+                break;
+            }
+            remove.next();
+        }
     }
 
     fn recount(&mut self) {
@@ -87,11 +114,11 @@ impl HiddenRows {
         self.spans.iter().map(|(span, _)| span.clone())
     }
 
-    /// 行番号の直前か直後に隠した範囲があるときの再表示先。両方なら直前を優先する。
-    pub(crate) fn adjacent(&self, line: u64) -> Option<Range<u64>> {
+    /// 指定位置の直前に終わる区間。最後の行の後ろには末尾の次の位置を渡す。
+    pub(crate) fn before(&self, line: u64) -> Option<Range<u64>> {
         let index = self.spans.partition_point(|(range, _)| range.end < line);
         let (range, _) = self.spans.get(index)?;
-        (range.end == line || line.checked_add(1) == Some(range.start)).then(|| range.clone())
+        (range.end == line).then(|| range.clone())
     }
 
     /// 表示位置から隠す前の位置へ。表の終端は呼び側が判定する。

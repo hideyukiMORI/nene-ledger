@@ -1026,34 +1026,43 @@ impl<'view> FramePainter<'view> {
     fn gutter(&mut self, gutter: PixelRect, row: &ViewRow, style: RowStyle) {
         if !self.gutter_label(gutter, style) {
             self.paint_gutter(gutter, row, style);
-            self.reveal_button(gutter, row, style);
+            self.reveal_button(gutter, style);
         }
     }
 
-    fn reveal_button(&mut self, gutter: PixelRect, row: &ViewRow, style: RowStyle) {
+    fn reveal_button(&mut self, gutter: PixelRect, style: RowStyle) {
         let Some(view) = self.projection else {
             return;
         };
-        let original = matches!(style, RowStyle::Body(_)).then_some(row.number());
-        if original.is_none() && gutter.origin().y() != 0 {
-            return;
-        }
-        let Some((count, _)) = view.reveal(original) else {
-            return;
+        let body = match style {
+            RowStyle::Body(body) => Some(body),
+            RowStyle::Header | RowStyle::Numbers if gutter.origin().y() == 0 => None,
+            RowStyle::Header | RowStyle::Numbers => return,
         };
-        let width = view.reveal_width(self.metrics.half_width());
-        let left = gutter.size().width().saturating_sub(width);
-        let rect = PixelRect::new(
-            PixelPoint::new(left, gutter.origin().y()),
-            PixelSize::new(width, gutter.size().height()),
-        );
-        self.fill(rect, self.palette.selection());
-        let symbol = if original.is_none() { "↶" } else { "+" };
-        self.text(
-            rect,
-            &alloc::format!("{symbol}{count}"),
-            self.palette.text(),
-        );
+        let width = view.button_width(self.metrics.half_width());
+        let slots = view
+            .reveal_width(self.metrics.half_width())
+            .checked_div(width)
+            .unwrap_or(0);
+        for slot in 0..slots {
+            let Some((count, symbol, _)) = view.reveal(body, slot) else {
+                continue;
+            };
+            let left = gutter
+                .size()
+                .width()
+                .saturating_sub(width.saturating_mul(slot.saturating_add(1)));
+            let rect = PixelRect::new(
+                PixelPoint::new(left, gutter.origin().y()),
+                PixelSize::new(width, gutter.size().height()),
+            );
+            self.fill(rect, self.palette.selection());
+            self.text(
+                rect,
+                &alloc::format!("{symbol}{count}"),
+                self.palette.text(),
+            );
+        }
     }
 
     /// `style` の行に跳び先の印があれば、行番号の代わりに、欄 `gutter` の全体を強調の色にして印を出す（番号は跳ぶ間だけ
