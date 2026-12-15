@@ -380,6 +380,80 @@ mod tests {
         .unwrap()
     }
 
+    fn jis_problem(kind: WriteKind, value: char) -> EncodingPage {
+        let mut snapshot = changed_snapshot(kind);
+        let encoding = TextEncoding::JisShift;
+        snapshot.format = TextFormat::new(encoding, Dialect::rfc4180());
+        snapshot.target = EncodingTarget::new(kind, encoding);
+        snapshot.edits.set(
+            RowId::Source(2),
+            ColumnId::Source(1),
+            CellValue::Text(format!("表{value}")),
+        );
+        run(snapshot).unwrap()
+    }
+
+    #[test]
+    fn jis_shift_suggestions_are_stable_for_save_and_export() {
+        use nene_ledger_store::encoding::encoded;
+        let jis = TextEncoding::JisShift;
+        for (original, partner, trail) in [
+            ('～', '〜', 0x60_u8),
+            ('∥', '‖', 0x61),
+            ('－', '−', 0x7c),
+            ('￠', '¢', 0x91),
+            ('￡', '£', 0x92),
+            ('￢', '¬', 0xca),
+        ] {
+            assert_eq!(encoded(&original.to_string(), jis), None);
+            let bytes = encoded(&partner.to_string(), jis).unwrap();
+            assert_eq!(bytes, [0x81, trail]);
+            assert_eq!(
+                nene_ledger_scan::decoding::decode(jis, &bytes).text(),
+                partner.to_string()
+            );
+            check_jis_partner(original, partner);
+        }
+    }
+
+    fn check_jis_partner(original: char, partner: char) {
+        use nene_ledger_application::encoding_candidate::EncodingCandidate;
+        for kind in [WriteKind::Save, WriteKind::Export] {
+            let page = jis_problem(kind, original);
+            assert_eq!(
+                (page.findings().count(), page.findings().roundtrip_count()),
+                (1, 0)
+            );
+            assert_eq!(page.issues()[0].position(), (2, 1));
+            assert_eq!(
+                page.issues()[0].kind(),
+                EncodingIssueKind::Unrepresentable(original)
+            );
+            assert_eq!(
+                page.issues()[0].candidate(),
+                Some(EncodingCandidate::Mapping(partner))
+            );
+            assert!(jis_problem(kind, partner).issues().is_empty());
+        }
+    }
+
+    #[test]
+    fn jis_shift_inspection_does_not_guess_or_warn_for_stable_symbols() {
+        for kind in [WriteKind::Save, WriteKind::Export] {
+            for original in ['髙', '①', '😀', '~', '＼'] {
+                let page = jis_problem(kind, original);
+                assert_eq!(page.issues()[0].candidate(), None);
+                assert_eq!(
+                    page.issues()[0].kind(),
+                    EncodingIssueKind::Unrepresentable(original)
+                );
+            }
+            for stable in ['¥', '\\', '‾'] {
+                assert!(jis_problem(kind, stable).issues().is_empty());
+            }
+        }
+    }
+
     #[test]
     fn euc_jp_encoding_inspection_matches_the_encoder_and_current_table() {
         for kind in [WriteKind::Save, WriteKind::Export] {

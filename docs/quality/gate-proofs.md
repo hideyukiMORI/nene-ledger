@@ -4150,3 +4150,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 記憶を使う試作、短い値の処理、ビルド終了後の再測定と採用した方式を benchmarks §107 に記録。試作の clippy は不要な遅延評価と数値型の補完を指摘。独自の記憶を使う部分を除去し、中止試験の型を明示。既存の依存の機能だけを変更した。新規依存なし、許可先と Cargo.lock は不変。
 - cargo test --locked --lib --bin nene-ledger（store・scan・app、encoding::tests jis_shift encoding_candidates shift_jis_roundtrip encoding_snapshot）Linux、Windows で各18件成功。5C・7E・NUL・1024バイトの前後・中止・先頭の問題文字を含む。store clippy --all-targets --no-deps、make deny、make conformance 806ファイル、git diff --check 成功。
+
+## 480. #1372 JIS の問題文字と参考候補（JP-03・SAVE-04）
+
+- cargo test --locked --bin nene-ledger -p nene-ledger -- encoding_snapshot encoding_candidates。6対の候補を通常保存と形式変更の両方で確認、問題位置・相方のバイト・再読込・再検査、髙①😀とチルダ・全角逆斜線には提案なし、円・逆斜線・上線は問題なし。Linux 10件、試験の複雑度11を指摘され符号化と検査の照合を分けた後 Linux と Windows 各10件成功、app clippy --all-targets --no-deps と git diff --check 成功。
+- 両OSの debug 版で charset → jis0208、2・3行目の第2列を全角チルダと丸1へ変更、unrepresentable を実行。Xvfb 英語は貼り付け、Windows 日本語は文字入力。書けない2件・往復0件、U+FF5E に U+301C、U+2460 は候補なし。両方で原本 cmp 一致。Xvfb 内の Ctrl+C は E3 80 9C、次の問題へ Enter で3行目第2列へ移動。英語は案内行の末尾が切れたので #1373。§151 の CP932 と合わせて JP-03 を確認済みとした。
