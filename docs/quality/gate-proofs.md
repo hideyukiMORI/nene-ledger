@@ -4090,3 +4090,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - CP932 の次に JIS を追加。読み直し10件・書き出し6件。旧9件の試験を10件と新候補の存在確認に変更。cargo test --locked --lib --bin nene-ledger（app/application/core、reading_choice reading_memory export_format export_stage choosing_a_reading jis_shift）Linux・Windows 各22件、clippy と make conformance 806件成功。出力は §466 の5方式で確認。
 - Xvfb、encoding だけでは保存前の検査が開いたので Reopen with a different encoding から jis0208 を指定。従来の CP932 → 試読 → Enter → 再起動、5文字8バイト（95 5C 81 60 81 5F 5C 7E）。F2 で末尾に x を追加、保存結果を od で照合。追加の78以外は原本通り。readings.v1.txt 内の版は2、jis-0201-0208 を記録。
 - Windows 実機の別ディレクトリで上の保存後の表を F1 → charset → Enter → jis0208 → Enter。再起動後に JIS のまま6文字9バイト、原本 cmp 一致。日本語フォントでは逆斜線と円が似て見えるので README にバイト差も記載。自動認識で作成意図は推定しない。
+
+## 468. #1348 JIS の元の行を再分割（JP-01・EDIT-14、ADR 0038・0049）
+
+- reader は復号済みの行を渡す。修正前の raw_record_parser_distinguishes_jis_syntax_from_literal_text で、円+n がそのまま残り、逆斜線+n が改行になった。プレビューと確定の共通の record_cells で JIS の場合だけ 5C・7E の字を ASCII と交換し、既存の Records と value を通した後で同じ交換を行う。入力中の ASCII や符号化できない編集中の字も予約文字に使わない。
+- 円で改行を逃がす、円を重ねる、円を引用符・上線を区切りにする、比較用 CP932 を検証。cargo test --locked --lib -p nene-ledger-application -- raw_record record_preview record_edit は Linux と Windows 各16件成功。application clippy --all-targets --no-deps、make conformance（806ファイル）、git diff --check 成功。
