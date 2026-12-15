@@ -1,5 +1,6 @@
 //! 列見出しからの問い合わせ。描画と当たり判定は同じ幅を使う。
 use crate::column_check::label;
+use crate::summary_menu::Mode;
 use crate::text_condition::TextCondition;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -58,6 +59,7 @@ fn choices(language: Language, value: &str) -> Vec<String> {
             String::from(empty),
             String::from(clear_column),
             String::from(clear),
+            alloc::format!("{}   ›", message(language, MenuWord::CompareSort)),
             alloc::format!("{}   ›", label(language, ValidationWord::Check)),
             alloc::format!("{}   ›", crate::summary_menu::label(language)),
         ];
@@ -91,12 +93,24 @@ pub(crate) struct ColumnMenu {
     pub loading: bool,
     pub checking: bool,
     pub summary_visible: Option<bool>,
-    pub numbers: bool,
+    pub mode: Mode,
     pub values: Option<crate::column_values::ColumnValues>,
 }
 
 pub(crate) fn count_scope(language: Language) -> &'static str {
     message(language, MenuWord::Scope)
+}
+
+fn sort_command(column: usize, index: usize) -> Option<String> {
+    let suffix = [
+        "text asc",
+        "text desc",
+        "num asc",
+        "num desc",
+        "date asc",
+        "date desc",
+    ];
+    Some(alloc::format!(":sort {column} {}", suffix.get(index)?))
 }
 
 impl ColumnMenu {
@@ -106,7 +120,10 @@ impl ColumnMenu {
         }
         let search = message(language, MenuWord::Search);
         let limit = message(language, MenuWord::Limit);
-        if self.numbers {
+        if self.mode == Mode::Sort {
+            return message(language, MenuWord::CompareSort);
+        }
+        if self.mode == Mode::Numbers {
             return message(language, MenuWord::AsNumbers);
         }
         if self.summary_visible.is_some() {
@@ -181,9 +198,13 @@ impl ColumnMenu {
 
     fn choose_summary(&mut self, index: usize, visible: bool) -> Option<String> {
         let values = self.values.as_mut()?;
-        match (self.numbers, index) {
+        if self.mode == Mode::Sort {
+            return sort_command(self.column, index);
+        }
+        match (self.mode == Mode::Numbers, index) {
             (_, 0) => self.summary_visible = Some(!visible),
-            (true, 1) | (false, 4) => self.numbers = !self.numbers,
+            (true, 1) => self.mode = Mode::Text,
+            (false, 4) => self.mode = Mode::Numbers,
             (false, 1) => return values.frequency_command(self.column, |n| n > 1),
             (false, 5) => return values.frequency_command(self.column, |n| n == 1),
             (false, 2) if values.summary.as_ref()?.blank > 0 => {
@@ -250,18 +271,15 @@ impl ColumnMenu {
             0 => self.loading = true,
             1 => self.condition = Some(TextCondition::Contains),
             2 => self.condition = Some(TextCondition::Equal),
-            3..=6 => {
-                let suffix = ["text asc", "text desc", "num asc", "num desc"];
-                return Some(alloc::format!(
-                    ":sort {column} {}",
-                    suffix.get(index.checked_sub(3)?)?
-                ));
-            }
+            3..=6 => return sort_command(column, index.checked_sub(3)?),
             7 => return Some(alloc::format!(":filter {column} text empty")),
             8 => return Some(alloc::format!(":filter {column} clear")),
             9 => return Some(String::from(":clear")),
-            10 => self.checking = true,
-            11 => {
+            11 => self.checking = true,
+            10 | 12 => {
+                if index == 10 {
+                    self.mode = Mode::Sort;
+                }
                 self.summary_visible = Some(true);
                 self.loading = true;
             }
@@ -290,6 +308,41 @@ mod tests {
         let left = super::button_left(rect, metrics).unwrap();
         assert!(left > 46 && left < 78);
         assert!(92 - left > metrics.px(4));
+    }
+
+    #[test]
+    fn column_menu_sort_rates_do_not_need_a_value_list() {
+        let mut scan = RowQuery::readings(1);
+        for i in 0..10_001_u64 {
+            assert!(scan.push(i, &[Some(alloc::format!("{i}"))]));
+        }
+        assert!(scan.push(10_001, &[None]));
+        let result = scan.finish();
+        let stats = result.column_summary().unwrap();
+        assert_eq!(stats.readable, Some((10_001, 0)));
+        assert!(stats.frequencies.is_none());
+        let lines = crate::summary_menu::rows(Language::English, stats, true);
+        check_sort_choices(&lines);
+        assert!(result.into_values().unwrap().counts.values().is_empty());
+    }
+
+    fn check_sort_choices(lines: &[alloc::string::String]) {
+        let choices = [
+            ("↑   Text    100.0%", "text asc"),
+            ("↓   Text    100.0%", "text desc"),
+            ("↑   Number    100.0%", "num asc"),
+            ("↓   Number    100.0%", "num desc"),
+            ("↑   Date    0.0%", "date asc"),
+            ("↓   Date    0.0%", "date desc"),
+        ];
+        for (index, (label, suffix)) in choices.into_iter().enumerate() {
+            assert_eq!(lines[index], label);
+            assert_eq!(
+                super::sort_command(2, index),
+                Some(alloc::format!(":sort 2 {suffix}"))
+            );
+        }
+        assert!(super::sort_command(2, 6).is_none());
     }
 
     #[test]

@@ -210,6 +210,16 @@ impl RowQuery {
         query
     }
 
+    pub(crate) fn readings(column: usize) -> Self {
+        let mut query = Self::summary(column);
+        if let Some((_, values)) = &mut query.distinct
+            && let Some(stats) = &mut values.summary
+        {
+            stats.readable = Some((0, 0));
+        }
+        query
+    }
+
     pub(crate) fn numbers(column: usize) -> Self {
         let mut query = Self::summary(column);
         if let Some((_, values)) = &mut query.distinct

@@ -45,6 +45,14 @@ pub enum ColumnMenuWord {
     DuplicateRows,
     /// 空欄を除き一度だけ現れる値の行。
     Singletons,
+    /// 表示行で読み取れる割合を比べて並べ替える。
+    CompareSort,
+    /// 日付順。
+    Date,
+    /// 並べ替え時の読めない行の位置。
+    UnreadableLast,
+    /// 比率の分母。
+    Nonempty,
     /// 空欄。
     BlankRows,
     /// 欠落。
@@ -69,7 +77,7 @@ pub enum ColumnMenuWord {
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 35] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -91,6 +99,10 @@ impl ColumnMenuWord {
         Self::All,
         Self::DuplicateRows,
         Self::Singletons,
+        Self::CompareSort,
+        Self::Date,
+        Self::UnreadableLast,
+        Self::Nonempty,
         Self::BlankRows,
         Self::Missing,
         Self::Distinct,

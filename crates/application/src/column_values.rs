@@ -46,7 +46,7 @@ impl ColumnValues {
     pub(crate) fn visit_cell(&mut self, cell: Option<&str>) {
         if let Some(stats) = &mut self.summary {
             stats.visit(cell);
-            if stats.numeric.is_some() {
+            if stats.numeric.is_some() || stats.readable.is_some() {
                 return;
             }
         }

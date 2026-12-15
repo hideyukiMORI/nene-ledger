@@ -5400,6 +5400,48 @@ mod tests {
     }
 
     #[test]
+    fn column_menu_compare_sort_scans_only_visible_rows_and_waits_for_a_choice() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = b"group,date\nA,bad\nA,2024-02-29\nA,20230101\nB,2022-01-01\nA,\nA\nA,20\n";
+        let path = fixture("compare-sort", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 1 text = A");
+        palette_command(&mut viewer, ":hide 8");
+        let menu = CommandPalette::column_menu(2, viewer.preferences.language());
+        viewer.palette = Some(viewer.opened(menu, viewer.preferences.theme().palette()));
+        summary_move(&mut viewer, CursorStep::Bottom);
+        summary_move(&mut viewer, CursorStep::Up);
+        summary_move(&mut viewer, CursorStep::Up);
+        viewer.intent(Intent::Confirm, window());
+        finish_value_picker(&mut viewer);
+        numeric_scope(
+            &viewer,
+            true,
+            &[
+                (0, "100.0%"),
+                (2, "33.3%"),
+                (4, "66.7%"),
+                (6, "5"),
+                (7, "3"),
+            ],
+        );
+        assert_eq!(viewer.document.cursor_target().record(), 1);
+        for _ in 0..4_u8 {
+            summary_move(&mut viewer, CursorStep::Down);
+        }
+        viewer.intent(Intent::Confirm, window());
+        finish_value_picker(&mut viewer);
+        assert_eq!(viewer.document.cursor_target().record(), 3);
+        assert_eq!(viewer.document.export_counts(), Some((7, 5)));
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_check_menu_combines_filter_and_cancel_preserves_projection() {
         use nene_ledger_application::cursor_step::CursorStep;
         let path = fixture(
