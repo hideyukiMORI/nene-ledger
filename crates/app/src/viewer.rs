@@ -2869,9 +2869,11 @@ impl Session for Viewer {
     fn frame_measured(&self, view: WindowView, measure: &dyn Fn(&str) -> Option<u32>) -> Frame {
         // 検索と置換の欄が開いている間は、打っている問いに当たる見えているセルと字に印を付ける（GitHub Issue #189）。
         let found = self.found.as_ref();
-        let frame = self
-            .document
-            .frame_found(view, self.preferences.theme().palette(), found);
+        let frame = self.document.frame_found(
+            view,
+            self.preferences.theme().palette(),
+            (found, nene_ledger_store::encoding::first_unrepresentable),
+        );
         if let Some(prompt) = &self.startup {
             return prompt.frame(frame, view, self.preferences.theme().palette());
         }
@@ -3637,6 +3639,32 @@ mod tests {
             viewer.document.apply(Intent::Type(character), window());
         }
         viewer.document.apply(Intent::Confirm, window());
+    }
+
+    #[test]
+    fn pane_uses_saving_encoder_for_the_first_unrepresentable_character() {
+        for (encoding, input, code) in [
+            (TextEncoding::JisShift, "¥①😀", "U+2460"),
+            (TextEncoding::Windows1252, "€山", "U+5C71"),
+            (TextEncoding::ShiftJis, "①♥😀", "U+2665"),
+            (TextEncoding::EucJp, "¥♥😀", "U+2665"),
+        ] {
+            let path = fixture(&format!("pane-{encoding:?}"), b"id\n1\n");
+            let mut viewer =
+                normalization_viewer(&path, TextFormat::new(encoding, Dialect::rfc4180()));
+            finish_index(&mut viewer);
+            viewer.paste(input, window());
+            let frame = viewer.frame(window());
+            assert!(
+                frame.commands().iter().any(|command| {
+                    matches!(command, nene_ledger_core::draw_command::DrawCommand::Text { text, .. }
+                    if text.contains(code))
+                }),
+                "{encoding:?}: {frame:?}"
+            );
+            drop(viewer);
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

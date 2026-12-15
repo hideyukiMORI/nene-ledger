@@ -4165,3 +4165,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - Linux release で全1112064スカラーを1字ずつ store::encoding::encoded に渡し、成功時の長さを TextEncoding::encoded_length と比較。変更前は CP932・EUC-JP の U+00A5 と U+203E が2対1バイト（5C・7E）。変更後 JIS 7070、CP932 7521、EUC-JP 7520、Windows-1252 256件すべて一致。入力規則と詳細の幅は check_width に分け、¥‾1 は上限4を超える。
 - cargo test --locked --lib（application・core、encoded_lengths cell_rules detail_pane detail_painter shift_jis_roundtrip）6+13件、scan --test encoding encoded_lengths_match 1件、core・application clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。Xvfb の CP932 に ¥‾ を貼ると2文字・2バイト・4桁。Ctrl+S の往復注意1件、既定取消、Esc 後に原本 cmp 一致。
+
+## 483. #1378 詳細欄と保存時の符号化可否（JP-03・JP-04）
+
+- 詳細欄の簡易判定は基本面内の字や Windows-1252 で不正確だった。両 UI が呼ぶ Viewer の描画に store::encoding::first_unrepresentable を渡した。文字の表は増やさず、表なしの Document::frame 単独は従来どおり。
+- cargo test --locked --lib --bin nene-ledger（application・app、detail_pane detail_painter pane_counts_bytes pane_uses_saving）Linux と Windows GNU で各7+1件成功。JIS「¥①😀」→2460、Windows-1252「€山」→5C71、CP932「①♥😀」と EUC-JP「¥♥😀」→2665。テストの変数名重複を直して両クレート clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
+- Xvfb の CP932 へ「①♥😀」を貼ると保存前の詳細に ♥ U+2665、Ctrl+S で同じ字と2行2列を示し原本 cmp 一致。
