@@ -11,6 +11,7 @@ const MAX_TOTAL_BYTES: usize = 1_048_576;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ColumnValues {
+    pub transform: Option<alloc::boxed::Box<crate::transform_preview::TransformPreview>>,
     pub ranks: crate::quartile_values::QuartileValues,
     pub counts: ValueCounts,
     /// 通常の要約でだけ保持する上位の原文と件数。
@@ -24,6 +25,7 @@ pub(crate) struct ColumnValues {
 impl ColumnValues {
     pub(crate) fn new() -> Self {
         Self {
+            transform: None,
             ranks: crate::quartile_values::QuartileValues::empty(),
             counts: ValueCounts::empty(),
             ranked: Vec::new(),
@@ -53,6 +55,10 @@ impl ColumnValues {
     }
 
     pub(crate) fn visit_cell(&mut self, cell: Option<&str>) {
+        if let Some(preview) = &mut self.transform {
+            preview.visit(cell);
+            return;
+        }
         if let Some(stats) = &mut self.summary {
             stats.visit(cell, &mut self.ranks);
             if !stats.needs_frequencies() {

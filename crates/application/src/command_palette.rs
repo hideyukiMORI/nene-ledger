@@ -833,7 +833,33 @@ impl CommandPalette {
         ));
     }
 
+    /// 影響件数は表に反映せずパレット内に表示する。
+    pub fn show_transform(&mut self, preview: &crate::transform_preview::TransformPreview) {
+        let label = crate::column_menu::message(
+            self.language,
+            nene_ledger_core::column_menu_word::ColumnMenuWord::TransformPreview,
+        );
+        self.query_note(alloc::format!(
+            "{} / {}   {label}",
+            preview.changed,
+            preview.rows
+        ));
+        if let Some(example) = &preview.example {
+            self.preview.push(example.clone());
+        }
+    }
+
     fn preview_row_query(&mut self) {
+        if self.query.starts_with(":transform") {
+            self.preview.push(String::from(
+                crate::transform_preview::TransformPreview::HELP,
+            ));
+            return;
+        }
+        self.preview_table_command();
+    }
+
+    fn preview_table_command(&mut self) {
         if self.query.starts_with(":as") {
             self.preview.push(String::from(crate::column_menu::message(
                 self.language,

@@ -1,0 +1,115 @@
+//! 列変換を適用する前の影響調査。件数と最初の差だけを残す。
+
+use alloc::string::String;
+use nene_ledger_core::transform::Transform;
+
+/// 見出しを除く保存順で調べる。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransformPreview {
+    /// 確認した変換の規則。
+    pub rule: Transform,
+    /// 欠落セルを含む対象行数。
+    pub rows: u64,
+    /// 変換で値が変わる行数。
+    pub changed: u64,
+    /// 保存順で最初の差の前後を切り出した表示用の例。
+    pub example: Option<String>,
+}
+
+impl TransformPreview {
+    pub(crate) const HELP: &'static str = ":transform 2 upper   ·   lower   first   trim   compact";
+
+    pub(crate) fn parse(input: &str, width: usize) -> Option<(usize, Self)> {
+        let mut parts = input.split_ascii_whitespace();
+        (parts.next()? == ":transform").then_some(())?;
+        let column = parts.next()?.parse::<usize>().ok()?;
+        (1..=width).contains(&column).then_some(())?;
+        let rule = match parts.next()? {
+            "upper" => Transform::Upper,
+            "lower" => Transform::Lower,
+            "first" => Transform::UpperFirst,
+            "trim" => Transform::Trim,
+            "compact" => Transform::CompactSpaces,
+            _ => return None,
+        };
+        parts.next().is_none().then_some((
+            column,
+            Self {
+                rule,
+                rows: 0,
+                changed: 0,
+                example: None,
+            },
+        ))
+    }
+
+    pub(crate) fn visit(&mut self, cell: Option<&str>) {
+        self.rows = self.rows.saturating_add(1);
+        let Some(value) = cell else { return };
+        let Some(after) = self.rule.change(value) else {
+            return;
+        };
+        self.changed = self.changed.saturating_add(1);
+        self.example.get_or_insert_with(|| example(value, &after));
+    }
+}
+
+fn example(before: &str, after: &str) -> String {
+    let difference = before
+        .chars()
+        .zip(after.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let start = difference.saturating_sub(6);
+    let sample = |text: &str| {
+        let mut chars = text.chars().skip(start);
+        let mut part = String::new();
+        if start != 0 {
+            part.push('…');
+        }
+        part.extend(chars.by_ref().take(18));
+        if chars.next().is_some() {
+            part.push('…');
+        }
+        part
+    };
+    alloc::format!("{:?} → {:?}", sample(before), sample(after))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::row_query::RowQuery;
+
+    #[test]
+    fn transform_preview_rejects_unknown_and_combined_commands() {
+        for input in [
+            ":transform 0 trim",
+            ":transform 3 upper",
+            ":transform 1",
+            ":transform 2 up",
+            ":transform 1 first; sort 1",
+            ":transform 2 trim extra",
+        ] {
+            assert!(RowQuery::transform(input, 2).is_none());
+        }
+    }
+
+    #[test]
+    fn transform_preview_reads_one_column_and_keeps_bounded_example() {
+        let mut query = RowQuery::transform(":transform 2 trim", 2).unwrap();
+        assert_eq!(query.required_columns(), [1]);
+        assert!(query.push(0, &[]));
+        let long = alloc::format!("{} \n", "字".repeat(10000));
+        assert!(query.push(1, &[None, Some(long)]));
+        for pos in 2..10004 {
+            assert!(query.push(pos, &[None, Some(alloc::format!(" {pos}"))]));
+        }
+        let results = query.finish();
+        let preview = results.transform_preview().unwrap();
+        assert_eq!((preview.changed, preview.rows), (10003, 10004));
+        assert_eq!(
+            preview.example.as_deref(),
+            Some("\"…字字字字字字 \\n\" → \"…字字字字字字\"")
+        );
+    }
+}

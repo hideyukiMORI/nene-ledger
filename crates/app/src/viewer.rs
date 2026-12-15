@@ -1590,6 +1590,7 @@ impl Viewer {
         let width = self.document.widths().columns().len();
         let Some(query) = state
             .column_scan()
+            .or_else(|| RowQuery::transform(&input, width))
             .or_else(|| RowQuery::parse_with_cp932(&input, width, Some(&self.cp932)))
         else {
             state.query_note(RowQuery::syntax_hint(&input, width));
@@ -1676,6 +1677,11 @@ impl Viewer {
         };
         self.row_job = None;
         match result {
+            Ok(results) if results.transform_preview().is_some() => {
+                if let Some(preview) = results.transform_preview() {
+                    state.show_transform(preview);
+                }
+            }
             Ok(results) if state.loading_column().is_some() => {
                 state.show_values(results, &self.document);
             }
@@ -5488,6 +5494,32 @@ mod tests {
         check_frame_text(&viewer, "合計 660");
         assert!(viewer.document.projected());
         assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn transform_preview_includes_edits_and_hidden_rows_without_replacing_projection() {
+        let bytes = b"id,amount\nZ,1\na,2\nY,3\n";
+        let path = fixture("transform-preview", bytes);
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 2 num = 3");
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":transform 1 upper", window());
+        viewer.intent(Intent::Confirm, window());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while viewer.row_job.is_some() {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        let lines = viewer.palette.as_ref().unwrap().state().preview();
+        assert!(lines[0].starts_with("2 / 3 "), "{lines:?}");
+        assert_eq!(lines[1], r#""x" → "X""#);
+        viewer.intent(Intent::Cancel, window());
+        assert_eq!(viewer.document.export_counts(), Some((3, 1)));
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();

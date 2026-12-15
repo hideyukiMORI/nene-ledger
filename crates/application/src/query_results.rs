@@ -227,6 +227,12 @@ impl QueryResults {
         Some(view)
     }
 
+    /// 変換の確認用。表の表示順へ適用しない。
+    #[must_use]
+    pub fn transform_preview(&self) -> Option<&crate::transform_preview::TransformPreview> {
+        self.distinct.as_ref()?.transform.as_deref()
+    }
+
     /// 列の要約を指定した走査だけが返す。
     #[must_use]
     pub fn column_summary(&self) -> Option<&crate::column_summary::ColumnSummary> {

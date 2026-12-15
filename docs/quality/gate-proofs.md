@@ -3855,3 +3855,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - FR-003・011 / ADR 0005。Transform::change で値に変化のない場合は None。Trim は検査規則と同じ str::trim、CompactSpaces は半角スペースの連続だけを詰める。先頭だけの指定で後続は大小を保つ。画面・保存への接続前のため XFRM-01〜03 の状態は据え置き。
 - cargo test --locked --lib -p nene-ledger-core -- transform を Linux と Windows（--target x86_64-pc-windows-gnu）で各3件成功。空・先頭ゼロ・和文・ß の展開・トルコ語の İ・ギリシャ語の語末シグマ・改行・NBSP を検証。cargo clippy --locked -p nene-ledger-core --all-targets --no-deps、make conformance（791ファイル）成功。
+
+## 426. 列変換のプレビュー（GitHub #1264）
+
+- F1 :transform 2 upper 等。指定列のみを裏で走査。未保存の差分を重ね、見出しを除き非表示行を含む。表示順には適用しない。Claude CLI の /design はアクセス管理用のため権限変更せず通常相談。件数と前後の例を分け、最初の差を中心に各18文字まで、制御文字をエスケープ。適用機能は後続。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform_preview row_query wording。Linux と Windows（--target x86_64-pc-windows-gnu）各51件成功。絞り込みで隠れた2行だけが変化（編集 x を含む）、1万文字後の空白、10003件、対象外の指定を検証。初回の可視性混在と分岐の複雑度、分割位置の誤り、公開欄の説明不足を修正し再検証。同じ3パッケージで cargo clippy --locked --all-targets --no-deps、make conformance（792ファイル）、git diff --check 成功。
+- Xvfb 1024×640、5行の2列目 a〜e に upper で5 / 5 と a → A、Esc 後 trim で0 / 5 と例なし。元のCSVを cmp で照合。

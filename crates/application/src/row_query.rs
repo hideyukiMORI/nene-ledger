@@ -237,7 +237,9 @@ impl RowQuery {
     /// 無効な規則を黙って無視せず入力例を示す。
     #[must_use]
     pub fn syntax_hint(input: &str, width: usize) -> String {
-        let example = if input.starts_with(":where")
+        let example = if input.starts_with(":transform") {
+            crate::transform_preview::TransformPreview::HELP
+        } else if input.starts_with(":where")
             || input
                 .split(';')
                 .any(|part| part.trim_start().starts_with("where "))
@@ -316,6 +318,15 @@ impl RowQuery {
 
     pub(crate) fn accepts(&self, value: &str) -> bool {
         self.filter.matches(&|_| Some(value))
+    }
+
+    /// 変換の確認用。絞り込み・並べ替えには組み込まない。
+    #[must_use]
+    pub fn transform(input: &str, width: usize) -> Option<Self> {
+        let (column, preview) = crate::transform_preview::TransformPreview::parse(input, width)?;
+        let mut query = Self::distinct(column);
+        query.distinct.as_mut()?.1.transform = Some(alloc::boxed::Box::new(preview));
+        Some(query)
     }
 
     /// 列の値選択用。同じ走査で保存順の全データ行から候補を集める。
