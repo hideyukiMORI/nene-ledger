@@ -570,6 +570,7 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::Width => "Width exceeds {0} (full-width counts as 2)",
         ValidationWord::OutsideJis0201 => "Outside JIS X 0201 · U+{0}",
         ValidationWord::Pattern => "Does not match the pattern",
+        ValidationWord::NotListed => "Value is outside the allowed list",
         ValidationWord::HalfKana => "Contains half-width kana",
         ValidationWord::CheckKana => "Check for half-width kana",
         ValidationWord::Length => "Expected {0} ASCII digits",

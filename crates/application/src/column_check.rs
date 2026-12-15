@@ -16,7 +16,15 @@ pub(crate) struct ColumnCheck {
 
 impl ColumnCheck {
     pub(crate) fn parse(clause: &str) -> Option<Self> {
-        let mut parts = clause.strip_prefix("check ")?.split_ascii_whitespace();
+        let clause = clause.strip_prefix("check ")?;
+        let (clause, choices) = match clause.split_once(" one-of=") {
+            Some((head, items)) => (
+                head,
+                Some(alloc::sync::Arc::new(crate::column_values::choices(items)?)),
+            ),
+            None => (clause, None),
+        };
+        let mut parts = clause.split_ascii_whitespace();
         let column = parts.next()?.parse::<usize>().ok()?.checked_sub(1)?;
         let mut rules = CellRules {
             required: false,
@@ -24,24 +32,13 @@ impl ColumnCheck {
             no_outer_space: false,
             no_half_kana: false,
             characters: CharacterSet::Unrestricted,
+            choices,
             pattern: None,
             max_chars: None,
             max_width: None,
         };
-        let mut specified = false;
-        for arg in parts {
-            match arg {
-                "required" if !rules.required => rules.required = true,
-                "trim" if !rules.no_outer_space => rules.no_outer_space = true,
-                "jis0201" if rules.characters == CharacterSet::Unrestricted => {
-                    rules.characters = CharacterSet::Jis0201;
-                }
-                "no-half-kana" if !rules.no_half_kana => rules.no_half_kana = true,
-                value => set_value(&mut rules, value)?,
-            }
-            specified = true;
-        }
-        specified.then_some(Self { column, rules })
+        set_rules(&mut rules, parts)?;
+        Some(Self { column, rules })
     }
 
     pub(crate) fn filter(self) -> Filter {
@@ -90,6 +87,7 @@ impl ColumnCheck {
                     &[&alloc::format!("{:04X}", u32::from(ch))],
                 );
             }
+            Err(CellFault::NotListed) => ValidationWord::NotListed,
             Err(CellFault::Pattern) => ValidationWord::Pattern,
             Err(CellFault::HalfKana) => ValidationWord::HalfKana,
             Err(CellFault::Characters(n)) => return limit(ValidationWord::Characters, n),
@@ -98,6 +96,23 @@ impl ColumnCheck {
         };
         String::from(label(language, key))
     }
+}
+
+fn set_rules<'a>(rules: &mut CellRules, parts: impl Iterator<Item = &'a str>) -> Option<()> {
+    let mut specified = rules.choices.is_some();
+    for arg in parts {
+        match arg {
+            "required" if !rules.required => rules.required = true,
+            "trim" if !rules.no_outer_space => rules.no_outer_space = true,
+            "jis0201" if rules.characters == CharacterSet::Unrestricted => {
+                rules.characters = CharacterSet::Jis0201;
+            }
+            "no-half-kana" if !rules.no_half_kana => rules.no_half_kana = true,
+            value => set_value(rules, value)?,
+        }
+        specified = true;
+    }
+    specified.then_some(())
 }
 
 fn set_value(rules: &mut CellRules, value: &str) -> Option<()> {
@@ -169,6 +184,11 @@ mod tests {
             "1 max-width=1 max-width=2",
             "1 no-half-kana no-half-kana",
             "1 jis0201 jis0201",
+            "1 one-of=",
+            "1 one-of=a,,b",
+            "1 one-of=a,a",
+            "1 one-of=a,",
+            r#"1 one-of="abc"#,
             "1 regex=",
             "1 regex=(",
             "1 regex=x regex=y",

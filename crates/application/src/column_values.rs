@@ -155,6 +155,21 @@ impl ColumnValues {
     }
 }
 
+/// one-of= に続く1行を、表本体と同じ CSV 規則で区切る。
+pub(crate) fn choices(input: &str) -> Option<BTreeSet<String>> {
+    use nene_ledger_core::{dialect::Dialect, records::Records, row_shape::RowShape, value::value};
+    (input.len() <= MAX_TOTAL_BYTES && !input.contains(['\r', '\n'])).then_some(())?;
+    let dialect = Dialect::rfc4180();
+    let row = Records::new(input.as_bytes(), dialect).next()?;
+    (row.shape() == RowShape::Complete && row.fields().len() <= MAX_VALUES).then_some(())?;
+    let mut result = BTreeSet::new();
+    for &field in row.fields() {
+        let text = String::from_utf8(value(input.as_bytes(), field, &dialect)).ok()?;
+        (!text.is_empty() && text.len() <= MAX_BYTES && result.insert(text)).then_some(())?;
+    }
+    (!result.is_empty()).then_some(result)
+}
+
 pub(crate) fn decode(input: &str) -> Option<BTreeSet<String>> {
     let mut values = BTreeSet::new();
     let mut remaining = MAX_TOTAL_BYTES;
@@ -184,6 +199,21 @@ pub(crate) fn decode(input: &str) -> Option<BTreeSet<String>> {
 mod tests {
     use super::*;
     use crate::row_query::RowQuery;
+
+    #[test]
+    fn column_values_choice_limits_apply_after_unquoting() {
+        let encoded = alloc::format!("\"{}\"", "あ".repeat(MAX_BYTES / 3));
+        assert!(choices(&encoded).is_some());
+        assert!(choices(&"x".repeat(MAX_BYTES + 1)).is_none());
+        let exact = (0..MAX_VALUES)
+            .map(|n| alloc::format!("{n}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        assert_eq!(choices(&exact).unwrap().len(), MAX_VALUES);
+        assert!(choices(&alloc::format!("{exact},extra")).is_none());
+        assert!(choices("a\nb").is_none());
+        assert!(choices(&"x".repeat(MAX_TOTAL_BYTES + 1)).is_none());
+    }
 
     #[test]
     fn column_values_includes_blank_and_keeps_separators_literal() {

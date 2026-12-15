@@ -542,6 +542,7 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::Width => "全角2で{0}を超過",
         ValidationWord::OutsideJis0201 => "JIS X 0201 外 U+{0}",
         ValidationWord::Pattern => "正規表現に一致しません",
+        ValidationWord::NotListed => "選択肢にない値です",
         ValidationWord::HalfKana => "半角カナを含む",
         ValidationWord::CheckKana => "半角カナを検査",
         ValidationWord::Length => "半角数字{0}桁が必要",

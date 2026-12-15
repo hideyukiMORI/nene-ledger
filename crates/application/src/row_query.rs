@@ -243,6 +243,10 @@ impl RowQuery {
                 .any(|part| part.trim_start().starts_with("where "))
         {
             Self::WHERE_EXAMPLE
+        } else if input.starts_with(":check ") && input.contains(" one-of") {
+            ":check 1 required one-of=001,002,003"
+        } else if input.contains(" regex=") {
+            ":check 1 regex=^A[0-9]+$"
         } else if input.contains(" regex") {
             ":filter 1 text regex ^A[0-9]+$"
         } else if input.contains(" between") {

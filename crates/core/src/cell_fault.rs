@@ -23,4 +23,6 @@ pub enum CellFault {
     OutsideJis0201(char),
     /// 正規表現に一致しない。
     Pattern,
+    /// 選択肢にない値。
+    NotListed,
 }
