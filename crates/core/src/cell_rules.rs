@@ -3,7 +3,7 @@
 use crate::cell_fault::CellFault;
 use core::num::NonZeroUsize;
 
-/// 必須・半角数字の桁数・前後の空白を独立に指定する。
+/// 原文を変えず、指定した列の書式を検査する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CellRules {
     /// 欠落と空文字を許さない。
@@ -12,10 +12,16 @@ pub struct CellRules {
     pub digits: Option<NonZeroUsize>,
     /// 先頭と末尾に Unicode の空白を許さない。
     pub no_outer_space: bool,
+    /// Unicode スカラー値の個数の上限。
+    pub max_chars: Option<NonZeroUsize>,
+    /// Shift JIS の字幅での上限。符号化の可否は別の検査。
+    pub max_width: Option<NonZeroUsize>,
+    /// 半角のカタカナと濁点・半濁点を許さない。
+    pub no_half_kana: bool,
 }
 
 impl CellRules {
-    /// 欠落・空文字、前後空白、文字種、桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
+    /// 欠落・空文字、前後空白、半角カナ、文字数、字幅、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
     #[must_use]
     pub fn fault(self, cell: Option<&str>) -> Option<CellFault> {
         let Some(text) = cell else {
@@ -26,6 +32,20 @@ impl CellRules {
         }
         if self.no_outer_space && text.trim() != text {
             return Some(CellFault::OuterSpace);
+        }
+        if self.no_half_kana && text.chars().any(crate::word_class::half_kana) {
+            return Some(CellFault::HalfKana);
+        }
+        if let Some(limit) = self.max_chars
+            && text.chars().nth(limit.get()).is_some()
+        {
+            return Some(CellFault::Characters(limit.get()));
+        }
+        if let Some(limit) = self.max_width
+            && crate::text_encoding::TextEncoding::ShiftJis.encoded_length(text)
+                > u64::try_from(limit.get()).unwrap_or(u64::MAX)
+        {
+            return Some(CellFault::Width(limit.get()));
         }
         let digits = self.digits?;
         if !text.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -49,7 +69,49 @@ mod tests {
             required: true,
             digits: NonZeroUsize::new(3),
             no_outer_space: true,
+            max_chars: None,
+            max_width: None,
+            no_half_kana: false,
         }
+    }
+
+    #[test]
+    fn cell_rules_check_unicode_scalars_and_japanese_width_separately() {
+        let check = CellRules {
+            required: false,
+            digits: None,
+            no_outer_space: false,
+            max_chars: NonZeroUsize::new(3),
+            max_width: NonZeroUsize::new(4),
+            no_half_kana: false,
+        };
+        for text in ["東01", "東京", "ﾊﾟ1", "𠮷a", "e\u{301}", ""] {
+            assert_eq!(check.fault(Some(text)), None, "{text}");
+        }
+        assert_eq!(check.fault(None), None);
+        assert_eq!(check.fault(Some("0001")), Some(CellFault::Characters(3)));
+        assert_eq!(check.fault(Some("東京1")), Some(CellFault::Width(4)));
+        assert_eq!(check.fault(Some("ＡＢＣ")), Some(CellFault::Width(4)));
+        assert_eq!(
+            check.fault(Some("e\u{301}ab")),
+            Some(CellFault::Characters(3))
+        );
+    }
+
+    #[test]
+    fn cell_rules_half_kana_include_marks_but_keep_punctuation() {
+        let check = CellRules {
+            digits: None,
+            no_half_kana: true,
+            ..rules()
+        };
+        for text in ["ｦ", "AｶﾞB", "ｰ", "ﾞ", "ﾟ"] {
+            assert_eq!(check.fault(Some(text)), Some(CellFault::HalfKana));
+        }
+        for text in ["｡｢｣､･", "アイウ", "は\u{309a}", "ＡＢＣ"] {
+            assert_eq!(check.fault(Some(text)), None);
+        }
+        assert_eq!(check.fault(Some(" ｱ")), Some(CellFault::OuterSpace));
     }
 
     #[test]

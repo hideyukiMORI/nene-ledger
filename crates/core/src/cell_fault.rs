@@ -13,4 +13,10 @@ pub enum CellFault {
     NotDigits,
     /// 指定した文字数（半角数字の桁数）に合わない。
     Digits(usize),
+    /// 文字数の上限を超える。
+    Characters(usize),
+    /// 全角を2と数える長さの上限を超える。
+    Width(usize),
+    /// 半角カタカナを含む。
+    HalfKana,
 }

@@ -21,21 +21,21 @@ impl ColumnCheck {
             required: false,
             digits: None,
             no_outer_space: false,
+            no_half_kana: false,
+            max_chars: None,
+            max_width: None,
         };
+        let mut specified = false;
         for arg in parts {
             match arg {
                 "required" if !rules.required => rules.required = true,
                 "trim" if !rules.no_outer_space => rules.no_outer_space = true,
-                value if rules.digits.is_none() => {
-                    let n = value.strip_prefix("digits=")?;
-                    n.bytes().all(|b| b.is_ascii_digit()).then_some(())?;
-                    rules.digits = Some(n.parse::<NonZeroUsize>().ok()?);
-                }
-                _ => return None,
+                "no-half-kana" if !rules.no_half_kana => rules.no_half_kana = true,
+                value => set_limit(&mut rules, value)?,
             }
+            specified = true;
         }
-        (rules.required || rules.no_outer_space || rules.digits.is_some())
-            .then_some(Self { column, rules })
+        specified.then_some(Self { column, rules })
     }
 
     pub(crate) fn filter(self) -> Filter {
@@ -47,22 +47,39 @@ impl ColumnCheck {
     }
 
     pub(crate) fn reason(self, language: Language, cell: Option<&str>) -> String {
+        let limit = |key, n: usize| {
+            wording::fill(
+                language,
+                Word::Palette(PaletteWord::Validation(key)),
+                &[&alloc::format!("{n}")],
+            )
+        };
         let key = match self.rules.fault(cell) {
             None => ValidationWord::Corrected,
             Some(CellFault::Missing) => ValidationWord::Missing,
             Some(CellFault::Blank) => ValidationWord::Blank,
             Some(CellFault::OuterSpace) => ValidationWord::Space,
             Some(CellFault::NotDigits) => ValidationWord::Number,
-            Some(CellFault::Digits(n)) => {
-                return wording::fill(
-                    language,
-                    Word::Palette(PaletteWord::Validation(ValidationWord::Length)),
-                    &[&alloc::format!("{n}")],
-                );
-            }
+            Some(CellFault::HalfKana) => ValidationWord::HalfKana,
+            Some(CellFault::Characters(n)) => return limit(ValidationWord::Characters, n),
+            Some(CellFault::Width(n)) => return limit(ValidationWord::Width, n),
+            Some(CellFault::Digits(n)) => return limit(ValidationWord::Length, n),
         };
         String::from(label(language, key))
     }
+}
+
+fn set_limit(rules: &mut CellRules, value: &str) -> Option<()> {
+    let (name, digits) = value.split_once('=')?;
+    let limit = match name {
+        "digits" => &mut rules.digits,
+        "max-chars" => &mut rules.max_chars,
+        "max-width" => &mut rules.max_width,
+        _ => return None,
+    };
+    (limit.is_none() && digits.bytes().all(|b| b.is_ascii_digit())).then_some(())?;
+    *limit = Some(digits.parse::<NonZeroUsize>().ok()?);
+    Some(())
 }
 
 pub(crate) fn label(language: Language, key: ValidationWord) -> &'static str {
@@ -84,6 +101,12 @@ mod tests {
             "1 trim trim",
             "1 digits=3 digits=4",
             "1 required unknown",
+            "1 max-chars=0",
+            "1 max-width=-1",
+            "1 max-width=1 max-width=2",
+            "1 no-half-kana no-half-kana",
+            "1 max-chars=+1",
+            "1 max-width=９",
             "1 trim; check 2 required",
         ] {
             assert!(

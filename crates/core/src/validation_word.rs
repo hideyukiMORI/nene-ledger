@@ -23,6 +23,14 @@ pub enum ValidationWord {
     Number,
     /// 半角数字{0}桁が必要。
     Length,
+    /// 文字数の上限。
+    Characters,
+    /// 全角2の長さ上限。
+    Width,
+    /// 半角カナを含む。
+    HalfKana,
+    /// 半角カナの検査を開く。
+    CheckKana,
     /// 修正済み。
     Corrected,
     /// 前回の検査。
@@ -32,7 +40,7 @@ pub enum ValidationWord {
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 17] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -43,6 +51,10 @@ impl ValidationWord {
         Self::Space,
         Self::Number,
         Self::Length,
+        Self::Characters,
+        Self::Width,
+        Self::HalfKana,
+        Self::CheckKana,
         Self::Corrected,
         Self::Previous,
         Self::Hidden,
