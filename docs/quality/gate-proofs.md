@@ -3887,3 +3887,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - EditStep::Transform で規則のみを履歴に積み、既存の revision を進める。セル編集→規則→取り消し2回→やり直し2回、別編集でのやり直し破棄を検証。全行の変換前の値は保持しない。規則が残ったまま保存に成功すると旧原本の履歴を消去。規則を取り消して保存した場合は従来の編集履歴・やり直しを保持。適用の画面は後続。
 - cargo test --locked --lib -p nene-ledger-application -- transform_history edit_history undo_still_works_after_saving drops_the_history を Linux・Windows（--target x86_64-pc-windows-gnu）で各10件成功。初回は入力の確定操作不足で2件失敗しテストを修正。関数の行数と変数名を修正し cargo clippy --locked -p nene-ledger-application --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
+
+## 432. 表、詳細、セルの検査と列変換（GitHub #1276）
+
+- 表と詳細ペイン、検査の破線・違反一覧で CellEdits::shown_edit を共有。未読の原本には変換をかけず、表示用のタブ記号に置き換える前の原文を使う。タブと空白を含むセルが trim 後に表も詳細も abc となり、検査が修正済みになり、Undo で元の値と違反一覧が戻ることを確認。適用操作は後続。
+- cargo test --locked --lib -p nene-ledger-core -p nene-ledger-application -- transform_display column_check edited_cells detail_content detail_pane frame_painter cell_edits、Linux と Windows（--target x86_64-pc-windows-gnu）で各43件成功。同2パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。

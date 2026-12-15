@@ -94,6 +94,24 @@ impl CellEdits {
         )
     }
 
+    /// 表示に使う差分。規則で値が変わるときだけ呼び側の一時領域に置く。
+    /// 原本の未読部分は None で渡す。差分がないときは描画済みの文字列をそのまま使える。
+    pub fn shown_edit<'a>(
+        &'a self,
+        (row, column): (RowId, ColumnId),
+        source: Option<&str>,
+        scratch: &'a mut Option<CellValue>,
+    ) -> Option<&'a CellValue> {
+        let edit = self.get(row, column);
+        if !self.transforms.is_empty()
+            && let Some(value) = self.resolved(row, column, source)
+            && let Some(result) = self.transformed(row, column, value)
+        {
+            return Some(scratch.insert(CellValue::Text(result.into_owned())));
+        }
+        edit
+    }
+
     /// セルを書き換える。前の書き換えを返す（Undo の逆の操作に使う）。
     pub fn set(&mut self, row: RowId, column: ColumnId, value: CellValue) -> Option<CellValue> {
         self.cells.insert((row, column), value)

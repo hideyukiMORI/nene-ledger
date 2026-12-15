@@ -695,7 +695,8 @@ impl<'view> FramePainter<'view> {
         (row, style, source): (&ViewRow, RowStyle, usize),
         mark: CellMark,
     ) {
-        let edited = self.edited(style, row.row(), source);
+        let mut scratch = None;
+        let edited = self.edited(style, (row, source), &mut scratch);
         // 原本の行の書き換えたセルは、保存するまで左の端に帯を付ける（足した行は行の番号の色で分かる・GitHub Issue #323）。
         if edited.is_some() && matches!(row.row(), RowId::Source(_)) {
             self.edited_mark(rect);
@@ -785,7 +786,15 @@ impl<'view> FramePainter<'view> {
 
     /// 本体と見出しの行のセル（行 `row` の元の列 `source`）の書き換え。見出しの行の書き換えは、直した名前（EDIT-04・GitHub
     /// Issue #496）と、列の複製で写した名前（保存と同じに見せる・GitHub Issue #488）。列の番号の行は書き換えない。
-    fn edited(&self, style: RowStyle, row: RowId, source: usize) -> Option<&'view CellValue> {
+    fn edited<'a>(
+        &self,
+        style: RowStyle,
+        (row, source): (&ViewRow, usize),
+        scratch: &'a mut Option<CellValue>,
+    ) -> Option<&'a CellValue>
+    where
+        'view: 'a,
+    {
         match style {
             RowStyle::Body(_) | RowStyle::Header => {
                 let column = self
@@ -793,7 +802,12 @@ impl<'view> FramePainter<'view> {
                     .get(source)
                     .copied()
                     .unwrap_or(ColumnId::Source(source));
-                self.edits?.get(row, column)
+                let value = if self.row_is_cut(row) {
+                    None
+                } else {
+                    row.values().get(source)
+                };
+                self.edits?.shown_edit((row.row(), column), value, scratch)
             }
             RowStyle::Numbers => None,
         }
