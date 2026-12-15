@@ -3733,3 +3733,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - core の value_bytes が借用か変換かを決める。所有が必要な value はその結果を所有化し、一覧と出力は直接復号する。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- value:: records:: export_planning row_query visible_export column_summary save_visible` 各105件。Windows は起動用の変数未設定を直して実行。3パッケージの clippy、rustfmt、cargo build --locked -p nene-ledger、make conformance（780ファイル）、git diff --check 成功。Windows の入出力照合と実測は benchmarks §98。
+
+## 404. 行の複製を省く（#1220、BIG-15・SAVE-06）
+
+- ページ参照と一括読み取りの両方で、位置と切り詰めの有無を記録後にバイト列とセル位置を移す。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-scan -p nene-ledger -- scan_lookup record_page windowing row_query visible_export save_visible apply_sort` 各28件成功。両パッケージの clippy、rustfmt、cargo build --locked -p nene-ledger、make conformance（780ファイル）、git diff --check 成功。Windows での計測と照合は benchmarks §99。

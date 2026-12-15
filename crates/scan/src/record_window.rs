@@ -24,6 +24,12 @@ impl RecordWindow {
         &self.records
     }
 
+    /// 目印を読み終えた後、各行を番号順に引き渡す。
+    #[must_use]
+    pub fn into_records(self) -> Vec<WindowRecord> {
+        self.records
+    }
+
     /// 境目を探して見つけた最後のレコードの番号と始まり（次に読むときに目印の代わりに使える・
     /// `windowing::read_records_after`）。番号は境目を数えて決めたもので、読んだレコードの数からは数えない。無ければ `None`。
     #[must_use]
