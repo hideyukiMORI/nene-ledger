@@ -4072,3 +4072,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 参照先と9点の詳細は ADR 0015 末尾。JIS0201 / JIS0208 / SHIFTJIS の SHA-256 順に 3f26a4c8c083cb6303dcdfcac2b73e8119c1cc1a7da1736fc7435f6efbd037de / 1c571870457f19c97720631fa83ee491549a96ba1436da1296786a67d8632e87 / 52d6467329db0753c4a658591a3b2b2efdf9bef39ea11d6d1c0c4187917a2368。
 - 一時 Rust プローブで encoding_rs の SHIFT_JIS に 0〜255 は単バイト、それ以降65535までは上位から2バイトで入力。置換なしで1文字に復号した9796通りを Python で照合。旧表の7037通り全件が有効、現行の文字を符号化して同じバイトに戻る。残り2759通りは拡張2725・80・制御33。旧表と符号位置の差は9点。815C は両方 U+2015。
 - cargo test --locked --lib -p nene-ledger-store -- disputed_positions cp932_extensions Linux・Windows 各2件成功、clippy と make conformance 804件成功。製品の読み書きに変更なし。
+
+## 465. #1342 文字対応とバイト長（JP-01、FR-002、ADR 0015）
+
+- 対応例を §464 の旧 SHIFTJIS.TXT に固定。自動判別の変更なし。CP932 からの差分9点だけを共有し、拡張の除外は既存の ShiftJisExtension。Clippy の複雑度指摘を受けて逆引きと長さの試験を分離。
+- cargo test --locked --lib -p nene-ledger-core -- jis_shift shift_jis_extension Linux と Windows 各6件、clippy と make conformance 805件成功。
+- Linux release の一時プローブで単バイトと上位非0の2バイトを列挙。制御33点と拡張を除き、復号と差分変換で得た7037件の文字・幅と元バイトへの逆変換が全件一致。逆方向も Unicode の全スカラー（ASCII 制御を除く）を通し、差分変換→encoding_rs→拡張除外で同一の7037組のみ、余分な別名0件。

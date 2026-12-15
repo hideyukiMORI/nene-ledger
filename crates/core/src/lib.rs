@@ -94,6 +94,7 @@ pub mod glyph_metrics;
 pub mod header_guess;
 pub mod header_rows;
 pub mod help_command_word;
+pub mod jis_shift;
 pub mod json_layout;
 pub mod language;
 pub mod language_choice;
