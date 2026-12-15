@@ -37,6 +37,8 @@ pub enum NoticeTotalsWord {
     Quartile,
     /// 四分位点の保持上限（{0} 件）を超えた。
     QuartileLimit,
+    /// 最小から最大の等幅区間。
+    Histogram,
     /// 最小（{0}）から最大（{1}）。
     Range,
     /// 表記を読み替えて数にしたセルの数（{0}）。
@@ -49,7 +51,7 @@ pub enum NoticeTotalsWord {
 
 impl NoticeTotalsWord {
     /// 全部の語。
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Counting,
         Self::Stopped,
         Self::Failed,
@@ -67,6 +69,7 @@ impl NoticeTotalsWord {
         Self::Median,
         Self::Quartile,
         Self::QuartileLimit,
+        Self::Histogram,
         Self::Range,
         Self::Rewritten,
         Self::NotNumbers,

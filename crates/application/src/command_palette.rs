@@ -526,8 +526,31 @@ impl CommandPalette {
         Some(values.checked.contains(value))
     }
 
+    /// 数値要約の末尾は等幅の区間。件数と棒を同じ添字から得る。
+    pub(crate) fn histogram_bin(&self, index: usize) -> Option<(u64, u64)> {
+        let menu = self.menu_column.as_ref()?;
+        if menu.loading || menu.mode != crate::summary_menu::Mode::Numbers {
+            return None;
+        }
+        let stats = menu.values.as_ref()?.summary.as_ref()?;
+        let bins = stats.histogram?;
+        let (low, high) = stats.numeric?.extremes()?;
+        let size = if low.total_cmp(high).is_eq() {
+            1
+        } else {
+            bins.len()
+        };
+        let first = self.preview.len().checked_sub(size)?;
+        let offset = index.checked_sub(first)?;
+        let count = bins.get(..size)?.get(offset)?;
+        Some((*count, *bins.iter().max()?))
+    }
+
     /// 一覧の先頭3行は適用・取消・全選択。全選択の右に件数の対象を示す。
     pub(crate) fn column_aside(&self, index: usize) -> Option<String> {
+        if let Some((count, _)) = self.histogram_bin(index) {
+            return Some(crate::status_line::group_digits(count));
+        }
         let values = self
             .menu_column
             .as_ref()?
@@ -2102,6 +2125,57 @@ mod tests {
         assert!(palette.find_options().match_case());
         assert!(palette.items().is_empty());
         assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
+    }
+
+    fn histogram_palette(data: &[&str]) -> CommandPalette {
+        let mut state = CommandPalette::column_menu(1, Language::English);
+        let menu = state.menu_column.as_mut().unwrap();
+        menu.summary_visible = Some(true);
+        menu.mode = crate::summary_menu::Mode::Numbers;
+        let mut values = crate::column_values::ColumnValues::new();
+        let mut summary = crate::column_summary::ColumnSummary::empty();
+        summary.numeric = Some(crate::selection_stats::SelectionStats::empty());
+        values.summary = Some(alloc::boxed::Box::new(summary));
+        for text in data {
+            values.visit_cell(Some(text));
+        }
+        menu.values = Some(values.finish());
+        state.reset_query();
+        state
+    }
+
+    #[test]
+    fn histogram_bins_match_intervals_counts_and_peak() {
+        let state = histogram_palette(&["-4", "-2", "-2", "2", "3", "4", "bad", ""]);
+        let start = state.preview().len() - 4;
+        assert_eq!(state.histogram_bin(start - 1), None);
+        for (i, (label, count)) in [
+            ("[-4, -2)", 1),
+            ("[-2, 0)", 2),
+            ("[0, 2)", 0),
+            ("[2, 4]", 3),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(state.preview()[start + i], label);
+            assert_eq!(state.histogram_bin(start + i), Some((count, 3)));
+            assert_eq!(
+                state.column_aside(start + i),
+                Some(alloc::format!("{count}"))
+            );
+        }
+    }
+
+    #[test]
+    fn histogram_constant_has_one_bin_and_no_numbers_have_none() {
+        let state = histogram_palette(&["1", "1.0", "001", "bad"]);
+        let last = state.preview().len() - 1;
+        assert_eq!(state.preview()[last], "= 1");
+        assert_eq!(state.histogram_bin(last), Some((3, 3)));
+        assert_eq!(state.histogram_bin(last - 1), None);
+        let empty = histogram_palette(&["bad", ""]);
+        assert_eq!(empty.histogram_bin(empty.preview().len() - 1), None);
     }
 
     #[test]

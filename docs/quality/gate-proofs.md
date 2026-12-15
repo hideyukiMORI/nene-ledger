@@ -3675,3 +3675,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 最小・最大を中点で2度分け、内部の境界は右、最大は最後に含める。同値のみなら先頭に全件。数値なし、保持上限超過、境界が表せない場合は分布を出さない。四分位点の計算には影響しない。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- histogram quartile column_summary decimal_sum` 各25件成功。幅1〜257、正負と混在小数桁を整数の商と照合。Clippy の試験の入れ子超過を生成処理の分離で解消し、該当各1件再確認。3パッケージの clippy、rustfmt、git diff --check 成功。
 - benchmarks §94 に数値1048576件の分布計算と四分位点の時間。
+
+## 393. 数値要約のヒストグラム（#1198、STAT-02）
+
+- 等幅の4区間（全件同値なら1区間）ごとに、最大件数に対する棒の長さと右端の件数を表示。0件は背景のみ、正の件数は切り上げ。区間端は丸めず、長いラベルは領域内で切る。6言語の見出し・上限表示を更新。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- histogram quartile column_summary column_menu wording` 各39件。共通の試験処理に分布の検査を足すと比較候補の試験にも掛かったため数値要約だけに移動。全角数字に対する表記の注意1行を含めて検査位置を修正。Clippy の試験変数名の類似を解消。3パッケージの clippy、rustfmt、git diff --check、Linux ビルド成功。
+- X11 仮想画面で −4〜4 と空欄・非数値がある列を開き、数値要約の末尾で [−4,−2)、[−2,0)、[0,2)、[2,4] の順に3・2・0・3件、同じ最大幅2本と0件の背景を確認。

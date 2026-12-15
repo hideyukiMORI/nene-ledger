@@ -1195,11 +1195,38 @@ impl<'state> PalettePainter<'state> {
         }
     }
 
+    /// 最多の区間を基準とし、0件なら背景だけを描く。
+    fn histogram_bar(&mut self, row: PixelRect, left: u32, (count, max): (u64, u64)) -> u32 {
+        let span = (row.size().width() / 4).min(self.px(110));
+        let height = (row.size().height() / 3).max(1);
+        let top = row
+            .origin()
+            .y()
+            .saturating_add(row.size().height().saturating_sub(height) / 2);
+        let origin = PixelPoint::new(left, top);
+        self.fill(
+            PixelRect::new(origin, PixelSize::new(span, height)),
+            self.colors.border(),
+        );
+        if count > 0 && max > 0 {
+            let part = u64::from(span).saturating_mul(count).div_ceil(max);
+            let width = u32::try_from(part).unwrap_or(span).min(span);
+            self.fill(
+                PixelRect::new(origin, PixelSize::new(width, height)),
+                self.colors.cursor(),
+            );
+        }
+        left.saturating_add(span).saturating_add(self.px(9))
+    }
+
     /// 値の選択欄を図形で描き、チェック記号がないフォントでも判別できるようにする。
     fn choice_left(&mut self, item: PaletteItem, row: PixelRect, left: u32) -> u32 {
         let PaletteItem::Preview(index) = item else {
             return left;
         };
+        if let Some(bin) = self.palette.histogram_bin(index) {
+            return self.histogram_bar(row, left, bin);
+        }
         let Some(checked) = self.palette.column_checked(index) else {
             return left;
         };

@@ -5369,7 +5369,14 @@ mod tests {
         numeric_scope(
             &viewer,
             true,
-            &[(7, " 4"), (8, " 2"), (9, " 2"), (10, " 1"), (11, " 3")],
+            &[
+                (7, " 4"),
+                (8, " 2"),
+                (9, " 2"),
+                (10, " 1"),
+                (11, " 3"),
+                (14, "[1, 1.5)"),
+            ],
         );
         viewer.intent(Intent::Confirm, window());
         finish_value_picker(&mut viewer);
@@ -5383,6 +5390,7 @@ mod tests {
                 (9, " 1"),
                 (10, " -4"),
                 (11, " 3"),
+                (14, "[-4, -2.25)"),
             ],
         );
         summary_move(&mut viewer, CursorStep::Down);
