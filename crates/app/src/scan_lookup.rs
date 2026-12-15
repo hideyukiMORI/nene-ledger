@@ -54,9 +54,18 @@ impl<'a> ScanLookup<'a> {
         }
     }
 
-    /// 表示順の書き出し・検査・集計で離れた行を引くときだけ、原文と境界を最大16 MiB、512区間まで保持。
-    pub(crate) fn with_pages(mut self, projected: bool) -> Self {
-        if projected {
+    /// 表示順か、多数の区間に分かれた保存順で離れた行を引く場合だけ保持する。
+    pub(crate) fn for_order(
+        self,
+        rows: &nene_ledger_core::row_order::RowOrder,
+        projected: bool,
+    ) -> Self {
+        self.with_pages(projected || rows.runs().len() > 64)
+    }
+
+    /// 原文と境界を最大16 MiB、512区間まで保持。
+    fn with_pages(mut self, enabled: bool) -> Self {
+        if enabled {
             self.budget = 16 * 1024 * 1024;
         }
         self
@@ -91,6 +100,14 @@ impl<'a> ScanLookup<'a> {
         (first, count): (u64, usize),
         byte_limit: Option<usize>,
     ) -> Result<Vec<LocatedRecord>, ScanFailure> {
+        if count == 1 && (self.budget > 0 || !self.pages.is_empty()) {
+            if self.stopped.is_some_and(|stop| stop()) {
+                return Ok(Vec::new());
+            }
+            if let Some(found) = self.page_record(first)? {
+                return Ok(vec![found]);
+            }
+        }
         let best = self
             .known
             .into_iter()
@@ -148,14 +165,6 @@ impl RecordLookup for ScanLookup<'_> {
         count: usize,
         byte_limit: usize,
     ) -> Result<Vec<LocatedRecord>, ScanFailure> {
-        if count == 1 && (self.budget > 0 || !self.pages.is_empty()) {
-            if self.stopped.is_some_and(|stop| stop()) {
-                return Ok(Vec::new());
-            }
-            if let Some(found) = self.page_record(first)? {
-                return Ok(vec![found]);
-            }
-        }
         self.read_prefix((first, count), Some(byte_limit))
     }
 }
@@ -183,6 +192,34 @@ mod tests {
     }
 
     #[test]
+    fn scan_lookup_limits_saved_order_pages_to_fragmented_tables() {
+        use nene_ledger_core::{order_run::OrderRun, row_order::RowOrder};
+        let source = Source::from_bytes(&b"a\n".repeat(70));
+        let format = TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180());
+        let index = completed_index(&source, format);
+        for n in [63_u64, 64] {
+            let mut rows = RowOrder::whole();
+            rows.remove(0, n);
+            rows.restore(
+                0,
+                (0..n)
+                    .rev()
+                    .map(|first| OrderRun::Source {
+                        first,
+                        count: Some(1),
+                    })
+                    .collect(),
+            );
+            for projected in [false, true] {
+                let mut lookup =
+                    ScanLookup::new(&source, &index, format).for_order(&rows, projected);
+                assert_eq!(lookup.record(0).unwrap().unwrap().bytes(), b"a\n");
+                assert_eq!(!lookup.pages.is_empty(), projected || n == 64);
+            }
+        }
+    }
+
+    #[test]
     fn scan_lookup_pages_match_uncached_rows_across_marks_and_encodings() {
         for encoding in [
             TextEncoding::Utf8,
@@ -201,6 +238,11 @@ mod tests {
             let mut plain = ScanLookup::new(&source, &index, format);
             let mut cached = ScanLookup::new(&source, &index, format).with_pages(true);
             for row in [1024, 0, 1023, 2048, 2051, 2050, 2047, 1024, 1, 2052] {
+                assert_eq!(
+                    cached.record(row).unwrap(),
+                    plain.record(row).unwrap(),
+                    "{encoding:?} {row}"
+                );
                 assert_eq!(
                     cached.records_prefix(row, 1, 1).unwrap(),
                     plain.records_prefix(row, 1, 1).unwrap(),
@@ -233,6 +275,7 @@ mod tests {
         );
         assert_eq!(lookup.pages.values().flatten().count(), 1);
         stop.set(true);
+        assert!(lookup.record(1024).unwrap().is_none());
         assert!(lookup.records_prefix(1024, 1, 1).unwrap().is_empty());
         let mut tiny = ScanLookup::new(&source, &index, format);
         tiny.budget = 1;
