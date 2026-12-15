@@ -3403,3 +3403,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - `cargo test --locked -p nene-ledger-application -p nene-ledger -- visible_export export_stage export_command export_target exporting::tests encoding_inspection_` と追加の visible_export 2 件、Windows GNU ターゲット実行（projected_export も含む、24+6件）成功。非表示の変換不能文字を除いた Shift_JIS、再検査の元位置、同順位、未保存編集、見出しのみ、同一先拒否、10万行の取消、通常保存を確認。行の境界は §343。
 - X11 仮想画面で `:filter 1 text = 001` → F1 Export → Right → End → Enter → Enter。既定名に見出しと 001,A / 001,B の2件のみ。初回の別名指定は Ctrl+A が効かずパスが連結され失敗。出力先で全選択を扱い、切れていた範囲を説明の先頭に移動。再試行で 2 / 5 と表示順を読み取れ、Ctrl+A → 別名入力で同じ内容を確認。末尾の形式は幅により省略。
 - application の visible_export_target、export_target_stage、previous_query_is_selected 計3件、Windows でも visible_export_target 成功。上書き許可を新しい名前に引き継がない。対象3パッケージの clippy --all-targets --no-deps、rustfmt、git diff --check 成功。抑制追加なし。
+
+## 345. 列の要約の集計（GitHub #1109）
+
+- `cargo test --locked -p nene-ledger-application -- column_summary column_values` 8件成功。001 と 1、空文字と欠落、2種類5行の重複、Unicode スカラー数、種類上限超過後の長さと件数を検証。種類・重複は空欄と欠落を除外し、頻度が確定できないときは None。従来の一覧は上限で中断。
+- core / application / app の clippy --all-targets --no-deps、rustfmt と git diff --check 成功。抑制追加なし。合成400万行の時刻と最大常駐量、状態破棄は benchmarks §78。

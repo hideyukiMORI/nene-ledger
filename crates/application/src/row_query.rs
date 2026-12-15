@@ -142,19 +142,33 @@ impl RowQuery {
         }
     }
 
+    /// 値の一覧と同じ頻度を使い、上限を超えても件数・文字数の走査を続ける。
+    #[must_use]
+    pub fn summary(column: usize) -> Self {
+        let mut query = Self::distinct(column);
+        if let Some((_, values)) = &mut query.distinct {
+            values.summary = Some(alloc::boxed::Box::default());
+        }
+        query
+    }
+
     /// 値の一覧が上限を超え、候補を破棄した。残りの行を読まず条件入力へ戻せる。
     #[must_use]
     pub fn values_limited(&self) -> bool {
         self.distinct
             .as_ref()
-            .is_some_and(|(_, values)| values.overflow)
+            .is_some_and(|(_, values)| values.overflow && values.summary.is_none())
     }
 
     /// 位置を最後の鍵にして同値の順を保つ。上限を超えたら結果全体を破棄する。
     #[must_use]
     pub fn push(&mut self, position: u64, row: &[Option<String>]) -> bool {
         if let Some((column, values)) = &mut self.distinct {
-            if let Some(value) = row.get(*column).and_then(Option::as_deref) {
+            let cell = row.get(*column).and_then(Option::as_deref);
+            if let Some(stats) = &mut values.summary {
+                stats.visit(cell);
+            }
+            if let Some(value) = cell {
                 values.add(value);
             }
             return true;
@@ -202,7 +216,14 @@ impl RowQuery {
             self.input,
             self.rows.into_iter().map(|entry| entry.position).collect(),
             self.unreadable,
-            self.distinct.map(|(_, values)| values),
+            self.distinct.map(|(_, mut values)| {
+                if !values.overflow
+                    && let Some(stats) = &mut values.summary
+                {
+                    stats.finish(&values.counts);
+                }
+                values
+            }),
         )
     }
 }

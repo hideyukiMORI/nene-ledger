@@ -12,6 +12,7 @@ const MAX_TOTAL_BYTES: usize = 1_048_576;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ColumnValues {
     pub counts: ValueCounts,
+    pub summary: Option<alloc::boxed::Box<crate::column_summary::ColumnSummary>>,
     pub checked: BTreeSet<String>,
     pub visible: Vec<String>,
     pub overflow: bool,
@@ -21,6 +22,7 @@ impl ColumnValues {
     pub(crate) fn new() -> Self {
         Self {
             counts: ValueCounts::default(),
+            summary: None,
             checked: BTreeSet::new(),
             visible: Vec::new(),
             overflow: false,
