@@ -24,6 +24,9 @@ pub struct RowQuery {
     filter: Filter,
     sort: Option<SortSpec>,
     rows: BTreeSet<RunEntry>,
+    /// 並べ替えがなければ空の鍵を持たず、保存順のまま結果に渡す。
+    positions: Vec<u64>,
+    out_of_order: bool,
     remaining: usize,
     unreadable: u64,
 }
@@ -160,6 +163,8 @@ impl RowQuery {
             filter,
             sort: SortSpec::new(columns),
             rows: BTreeSet::new(),
+            positions: Vec::new(),
+            out_of_order: false,
             remaining: 128 * 1024 * 1024,
             unreadable: 0,
         })
@@ -181,6 +186,8 @@ impl RowQuery {
             filter: Filter::All(Vec::new()),
             sort: None,
             rows: BTreeSet::new(),
+            positions: Vec::new(),
+            out_of_order: false,
             remaining: 0,
             unreadable: 0,
         }
@@ -220,30 +227,31 @@ impl RowQuery {
         if !self.filter.matches(&|id| cell(row, id)) {
             return true;
         }
+        let Some(sort) = &self.sort else {
+            return self.push_position(position);
+        };
         let mut key = Vec::new();
-        if let Some(sort) = &self.sort {
-            let cells: Vec<_> = sort
-                .columns()
-                .iter()
-                .map(|spec| cell(row, spec.column))
-                .collect();
-            // 自然順は数字 1 字に最大 6 バイト。鍵と作業域を確保する前に余裕を調べる。
-            let scratch = cells.iter().fold(4096_usize, |total, value| {
-                total.saturating_add(value.map_or(0, str::len).saturating_mul(32))
-            });
-            if scratch > self.remaining {
-                return false;
-            }
-            if sort
-                .columns()
-                .iter()
-                .zip(&cells)
-                .any(|(spec, value)| spec.comparison.key(*value).is_unreadable())
-            {
-                self.unreadable = self.unreadable.saturating_add(1);
-            }
-            sort.encode(&cells, &mut key);
+        let cells: Vec<_> = sort
+            .columns()
+            .iter()
+            .map(|spec| cell(row, spec.column))
+            .collect();
+        // 自然順は数字 1 字に最大 6 バイト。鍵と作業域を確保する前に余裕を調べる。
+        let scratch = cells.iter().fold(4096_usize, |total, value| {
+            total.saturating_add(value.map_or(0, str::len).saturating_mul(32))
+        });
+        if scratch > self.remaining {
+            return false;
         }
+        if sort
+            .columns()
+            .iter()
+            .zip(&cells)
+            .any(|(spec, value)| spec.comparison.key(*value).is_unreadable())
+        {
+            self.unreadable = self.unreadable.saturating_add(1);
+        }
+        sort.encode(&cells, &mut key);
         let cost = key.capacity().saturating_add(128);
         let Some(left) = self.remaining.checked_sub(cost) else {
             return false;
@@ -253,14 +261,45 @@ impl RowQuery {
         true
     }
 
+    fn push_position(&mut self, position: u64) -> bool {
+        let size = core::mem::size_of::<u64>();
+        let Some(left) = self.remaining.checked_sub(size) else {
+            return false;
+        };
+        if self.positions.len() == self.positions.capacity() {
+            let extra = self.positions.len().max(4).min(self.remaining / size);
+            if self.positions.try_reserve_exact(extra).is_err() {
+                return false;
+            }
+        }
+        self.out_of_order |= self.positions.last().is_some_and(|&last| last >= position);
+        self.positions.push(position);
+        self.remaining = left;
+        true
+    }
+
+    fn into_positions(mut self) -> Vec<u64> {
+        if self.sort.is_some() {
+            return self.rows.into_iter().map(|entry| entry.position).collect();
+        }
+        // visit_rows は保存順。別の順で渡された場合も空の鍵の集合と同じ順・重複除去にする。
+        if self.out_of_order {
+            self.positions.sort_unstable();
+            self.positions.dedup();
+        }
+        self.positions
+    }
+
     /// 一覧の行と、並べ替えの鍵を読めなかった行数。
     #[must_use]
-    pub fn finish(self) -> QueryResults {
+    pub fn finish(mut self) -> QueryResults {
+        let distinct = self.distinct.take();
+        let unreadable = self.unreadable;
         QueryResults::new(
-            self.input,
-            self.rows.into_iter().map(|entry| entry.position).collect(),
-            self.unreadable,
-            self.distinct.map(|(_, mut values)| {
+            core::mem::take(&mut self.input),
+            self.into_positions(),
+            unreadable,
+            distinct.map(|(_, mut values)| {
                 if !values.overflow
                     && let Some(stats) = &mut values.summary
                 {
@@ -283,7 +322,7 @@ mod tests {
             let values: Vec<_> = row.iter().map(|value| value.map(String::from)).collect();
             assert!(query.push(line, &values));
         }
-        query.rows.iter().map(|entry| entry.position).collect()
+        query.into_positions()
     }
 
     #[test]
@@ -478,5 +517,33 @@ mod tests {
         assert!(
             RowQuery::parse(&alloc::format!(":{clauses}sort 1;filter 2 text filled"), 2).is_none()
         );
+    }
+
+    #[test]
+    fn row_query_filter_only_budgets_positions_and_preserves_set_order() {
+        let mut query = RowQuery::parse(":filter 1 text filled", 1).unwrap();
+        query.remaining = 40;
+        let row = [Some(String::from("001"))];
+        for position in [10, 5, 2, 5, 3] {
+            assert!(query.push(position, &row));
+        }
+        assert!(query.push(11, &[None]));
+        assert!(!query.push(12, &row));
+        assert!(query.rows.is_empty());
+        assert_eq!(query.remaining, 0);
+        assert_eq!(query.into_positions(), vec![2, 3, 5, 10]);
+    }
+
+    #[test]
+    fn row_query_filter_only_passes_the_old_limit() {
+        let mut query = RowQuery::parse(":filter 1 text filled", 1).unwrap();
+        let row = [Some(String::from("001"))];
+        for line in 1..=1_048_577 {
+            assert!(query.push(line, &row));
+        }
+        let first = query.positions.as_ptr();
+        let positions = query.into_positions();
+        assert_eq!(positions.as_ptr(), first);
+        assert_eq!(positions.last(), Some(&1_048_577));
     }
 }
