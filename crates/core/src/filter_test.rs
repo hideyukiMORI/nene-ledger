@@ -26,6 +26,10 @@ pub enum FilterTest {
     Empty,
     /// 空でないセル。
     NotEmpty,
+    /// 空でなく、指定の比較方法で読める。
+    Readable,
+    /// 空でなく、指定の比較方法で読めない。
+    Unreadable,
     /// 探す問いに当たる（含む・セル全体の一致・正規表現）。比較の方法は見ない。
     Find(FindQuery),
 }

@@ -3539,3 +3539,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 空欄・欠落を除く種類数から重複種類数を引き、頻度1の原文を既存の集合条件へ渡す。0件と集計上限超過時は条件を作らない。重複の抽出と同じく比較列は一つ。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_menu column_summary column_values wording で Linux 34件と追加の column_summary_singletons 1件、--target x86_64-pc-windows-gnu で Windows 35件成功。初回に文字数の表示位置を固定した試験が失敗し、新しい並びで文字数と上位を確認。表示範囲で3件、全体で一度だけの2件から別列の条件を適用した1件、手動非表示維持とファイル不変を検査。
 - cargo build --locked -p nene-ledger、Xvfb 1024×640。英語の列の要約で9行中6件、選ぶと 1・bad・002〜005 が残り、001 の2件と空欄が除外された。語の列挙と ALL の集合比較、cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check と git diff --check 成功。
+
+## 369. 数値の読み取り率と数・日付の抽出（#1150、KEEP-08、FILT-02、RS-004）
+
+- 数値の割合は空欄・欠落を除いた母数で上位頻度と同じ丸め。母数なしと0%・100%を区別。列の要約で読み取れた行・読めない行を選ぶと既存の列条件を差し替える。num と date の readable / unreadable はどちらも空欄・欠落に当たらない。判定は比較の鍵を共有。2024年と2023年の2月29日、全角数字、先頭ゼロ、誤った条件を試験。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_summary row_query filter_condition column_menu と --target x86_64-pc-windows-gnu の Windows 実行で各50件成功。試験の入れ子を減らして column_summary_numbers_pick を再確認。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、rustfmt --check と git diff --check 成功。
+- cargo build --locked -p nene-ledger、Xvfb 1024×640。9件、空欄1、欠落0で 7 / 8 87.5% と表示、Non-numeric 1 を選択すると bad の1行。元ファイル不変は上記のアプリ試験で照合。

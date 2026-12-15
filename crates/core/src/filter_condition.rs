@@ -64,7 +64,9 @@ impl FilterCondition {
             FilterTest::Invalid(_)
             | FilterTest::TextIn(_)
             | FilterTest::Empty
-            | FilterTest::NotEmpty => false,
+            | FilterTest::NotEmpty
+            | FilterTest::Readable
+            | FilterTest::Unreadable => false,
             FilterTest::Find(query) => query.is_broken(),
         }
     }
@@ -103,6 +105,11 @@ impl FilterCondition {
                     && self
                         .against(cell, high)
                         .is_some_and(|order| order != Ordering::Greater)
+            }
+            FilterTest::Readable | FilterTest::Unreadable => {
+                cell.is_some_and(|text| !text.is_empty())
+                    && self.comparison.key(cell).is_unreadable()
+                        == matches!(self.test, FilterTest::Unreadable)
             }
             FilterTest::Empty => cell.is_none_or(str::is_empty),
             FilterTest::NotEmpty => cell.is_some_and(|text| !text.is_empty()),
