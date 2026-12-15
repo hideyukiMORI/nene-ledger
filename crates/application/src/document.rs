@@ -4929,8 +4929,15 @@ impl Document {
                 (0..count).filter_map(move |offset| {
                     // 追加位置は選択元の右なので、元の列位置/同一性は変わらない。
                     let source = first.saturating_add(offset);
-                    let value = shown.overlaid_cell(row, source, shown.source_cell(source, cells));
-                    shown.pasted_cell((row, at.saturating_add(offset)), "", value)
+                    let value = shown
+                        .edits
+                        .effective(
+                            row,
+                            shown.column_id(source),
+                            Some(shown.source_cell(source, cells)),
+                        )
+                        .unwrap_or_default();
+                    shown.pasted_cell((row, at.saturating_add(offset)), "", &value)
                 })
             })
             .collect();
@@ -4979,11 +4986,11 @@ impl Document {
             .rows()
             .iter()
             .filter_map(|row| {
-                let value = match self.edits.get(row.row(), self.column_id(column)) {
-                    Some(CellValue::Text(text)) => text.clone(),
-                    Some(CellValue::Absent) => return None,
-                    None => String::from(row.cells().get(column)?),
-                };
+                let value = self.edits.effective(
+                    row.row(),
+                    self.column_id(column),
+                    row.values().get(column),
+                )?;
                 let parts = splitter.split(&value);
                 Some(format!("{value} → {}", parts.join(" ｜ ")))
             })
@@ -5010,12 +5017,19 @@ impl Document {
             .zip(first_line..)
             .map(|(cells, line)| {
                 let row = self.shown_row(line).unwrap_or(RowId::Source(line));
-                let value = self.overlaid_cell(row, column, self.source_cell(column, cells));
+                let value = self
+                    .edits
+                    .effective(
+                        row,
+                        self.column_id(column),
+                        Some(self.source_cell(column, cells)),
+                    )
+                    .unwrap_or_default();
                 match header {
                     Some(header) if header.contains(line) => Vec::from([String::from(value)]),
                     // 見出しより前の行（前書き）は表の値でないので、分けない。
                     Some(header) if line < header.first() => Vec::new(),
-                    Some(_) | None => splitter.split(value),
+                    Some(_) | None => splitter.split(&value),
                 }
             })
             .collect();
@@ -5072,7 +5086,7 @@ impl Document {
             .zip(first_line..)
             .map(|(cells, line)| {
                 let present = self.present_cells(line, cells, first..=last);
-                let texts = present.into_iter();
+                let texts = present.iter().map(Option::as_deref);
                 let value = match header {
                     Some(header) if header.contains(line) => joined(
                         texts.filter(|name| name.is_some_and(|name| !name.is_empty())),
@@ -5326,7 +5340,15 @@ impl Document {
         let mut tally = FormulaTally::zero();
         let mut lines = Vec::with_capacity(limit.min(self.view.rows().len()));
         for row in self.view.rows() {
-            let cells = |index| self.seen_cell(row, formula_column_index(index, skip));
+            let input = |column| self.seen_cell(row, column);
+            let changed = self.formula_changes(&formula, skip, (row.row(), input));
+            let cells = |index| {
+                let column = formula_column_index(index, skip);
+                changed
+                    .get(&column)
+                    .map(String::as_str)
+                    .or_else(|| input(column))
+            };
             let outcome = formula.evaluate_with(&cells);
             tally.note(&outcome);
             if lines.len() < limit {
@@ -5384,7 +5406,7 @@ impl Document {
         match self.edits.get(row.row(), self.column_id(column)) {
             Some(CellValue::Text(text)) => Some(text.as_str()),
             Some(CellValue::Absent) => None,
-            None => row.cells().get(column),
+            None => row.values().get(column),
         }
     }
 
@@ -5660,17 +5682,47 @@ impl Document {
         let row = self.shown_row(line).unwrap_or(RowId::Source(line));
         let mut made: Vec<Option<String>> = vec![None; plans.len()];
         for (target, formula) in plans.evaluation() {
-            let outcome = formula.evaluate_with(&|column| {
-                column.checked_sub(width).map_or_else(
-                    || Some(self.formula_input(row, column, cells)),
-                    |index| made.get(index).and_then(Option::as_deref),
-                )
+            let input = |column| (column < width).then(|| self.formula_input(row, column, cells));
+            let changed = self.formula_changes(formula, None, (row, input));
+            let existing = |column| {
+                changed
+                    .get(&column)
+                    .map(String::as_str)
+                    .or_else(|| input(column))
+            };
+            let outcome = formula.evaluate_with(&|column| match column.checked_sub(width) {
+                None => existing(column),
+                Some(index) => made.get(index).and_then(Option::as_deref),
             });
             if let Some(slot) = made.get_mut(target) {
                 *slot = outcome.into_text();
             }
         }
         made
+    }
+
+    /// 式の参照中だけ、値が変わった列の文字列を保持する。
+    fn formula_changes<'a, F: Fn(usize) -> Option<&'a str>>(
+        &self,
+        formula: &Formula,
+        skip: Option<usize>,
+        (row, input): (RowId, F),
+    ) -> alloc::collections::BTreeMap<usize, String> {
+        let mut changed = alloc::collections::BTreeMap::new();
+        if self.edits.transformed_columns().next().is_none() {
+            return changed;
+        }
+        for index in formula.columns() {
+            let column = formula_column_index(index, skip);
+            let id = self.column_id(column);
+            if self.edits.has_transform(row, id)
+                && let Some(value) = input(column)
+                && let Some(result) = self.edits.transformed(row, id, value)
+            {
+                changed.insert(column, result.into_owned());
+            }
+        }
+        changed
     }
 
     /// 式から見た既存列の値。列の並べ替えと編集を反映し、欠けたセルは空として読む。
@@ -5697,9 +5749,14 @@ impl Document {
         tally: &mut FormulaTally,
     ) -> Option<String> {
         let row = self.shown_row(line).unwrap_or(RowId::Source(line));
+        let input = |column| Some(self.formula_input(row, column, cells));
+        let changed = self.formula_changes(formula, skip, (row, input));
         let outcome = formula.evaluate_with(&|index| {
             let column = formula_column_index(index, skip);
-            Some(self.formula_input(row, column, cells))
+            changed
+                .get(&column)
+                .map(String::as_str)
+                .or_else(|| input(column))
         });
         tally.note(&outcome);
         outcome.into_text()
@@ -5752,7 +5809,7 @@ impl Document {
         line: u64,
         cells: &'cell CellRow,
         columns: core::ops::RangeInclusive<usize>,
-    ) -> Vec<Option<&'cell str>> {
+    ) -> Vec<Option<alloc::borrow::Cow<'cell, str>>> {
         let row = self.shown_row(line).unwrap_or(RowId::Source(line));
         let width = if self.columns.is_whole() {
             cells.len()
@@ -5760,10 +5817,12 @@ impl Document {
             self.arranged_columns(cells).len()
         };
         columns
-            .map(|column| match self.edits.get(row, self.column_id(column)) {
-                Some(CellValue::Text(text)) => Some(text.as_str()),
-                Some(CellValue::Absent) => None,
-                None => (column < width).then(|| self.source_cell(column, cells)),
+            .map(|column| {
+                self.edits.effective(
+                    row,
+                    self.column_id(column),
+                    (column < width).then(|| self.source_cell(column, cells)),
+                )
             })
             .collect()
     }
@@ -9031,7 +9090,10 @@ impl Document {
                 (0..cells.len().max(width))
                     .map(|column| {
                         let cell = cells.get(column).map_or("", String::as_str);
-                        String::from(self.overlaid_cell(row, column, cell))
+                        self.edits
+                            .effective(row, self.column_id(column), Some(cell))
+                            .unwrap_or_default()
+                            .into_owned()
                     })
                     .collect()
             })
@@ -16432,6 +16494,62 @@ mod tests {
         document.report(JobReport::Finished(IndexSummary::new(5, None)));
         document.apply(moving(CursorStep::Right), normal());
         (document, rows)
+    }
+
+    #[test]
+    fn transform_inputs_reach_formula_preview_and_written_values() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let (mut doc, rows) = sales();
+        let column = ColumnId::Source(1);
+        doc.edits
+            .set(RowId::Source(1), column, CellValue::Text("\t 12 \t".into()));
+        doc.edits.push_transform(ColumnTransform {
+            column,
+            header: Some(HeaderRows::single(0)),
+            rule: Transform::Trim,
+        });
+        let formula = "[単価]*[数量]";
+        let preview = doc
+            .formula_preview((formula, FormulaPlace::Right), 6, (0, 0))
+            .0;
+        assert!(
+            preview.iter().any(|line| line == "12 ｜ 3 → 36"),
+            "{preview:?}"
+        );
+        let (first, _) = doc.formula_column_request().unwrap();
+        doc.formula_column(first, (&rows, &[]), formula);
+        assert_eq!(written_in(&doc, 2, 5)[1], Some("36"));
+    }
+
+    #[test]
+    fn transform_inputs_reach_duplicate_split_and_join() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let dataset = || {
+            let (mut doc, rows) = people();
+            doc.apply(moving(CursorStep::Right), normal());
+            let column = ColumnId::Source(1);
+            doc.edits
+                .set(RowId::Source(1), column, CellValue::Text("a b".into()));
+            doc.edits.push_transform(ColumnTransform {
+                column,
+                header: Some(HeaderRows::single(0)),
+                rule: Transform::Upper,
+            });
+            (doc, rows)
+        };
+        let (mut split, rows) = dataset();
+        let splitter = Splitter::parse(SplitKind::Literal, " ").unwrap();
+        assert_eq!(split.split_preview(&splitter, 1), ["A B → A ｜ B"]);
+        split.split_column(0, (&rows, &[]), &splitter);
+        assert_eq!(written_in(&split, 2, 4)[1], Some("A"));
+        let (mut duplicate, _) = dataset();
+        duplicate.duplicate_columns(0, (&rows, &[]));
+        assert_eq!(written_in(&duplicate, 2, 4)[1], Some("A B"));
+        let (mut join, _) = dataset();
+        join.apply(Intent::SelectColumns, normal());
+        extend(&mut join, CursorStep::Right);
+        join.join_columns(0, (&rows, &[]), "-");
+        assert_eq!(written_in(&join, 3, 4)[1], Some("A B-東京"));
     }
 
     #[test]
