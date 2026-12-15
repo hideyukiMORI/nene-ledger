@@ -3941,3 +3941,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - :transform 2 replace old,new と regex x([0-9]+),ID-$1。入力は CSV 1行2項目で4096バイト以内。大小・幅を区別、空検索は拒否、空一致は対象外。/design は同意管理の案内のみ。通常の助言から超過件数を表示して列全体の確定を拒否する案を採用し、後から変更して超過した場合の当該規則のスキップを6言語で明示。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform wording は Linux と Windows GNU 各44件成功。引用符・カンマ・空への置換、混在時の全件拒否、後方参照と文字列置換を重ねて保存し見出し・欠落・大文字が不変。Clippy の文書と数値型指摘で MiB の表記を直し先頭3項目の二重解析を解消後、Linux の transform_preview transform_replace 6件を再実行、同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（794ファイル）、git diff --check 成功。
 - cargo build --locked -p nene-ledger、Xvfb 1024×640 で F1 → regex 入力 → Enter、2/5 と最初の差・上限案内を確認。確定、Undo、Redo、保存後 x12 → ID-12、x0007 → ID-0007、X24 と x と欠落は不変。cmp 一致。
+
+## 442. 重複候補を保存順で抽出（#1296、XFRM-09）
+
+- :duplicates first 1 2 / last はキー1〜32列を指定。組ごとに保存位置最小・最大の1件を残し、他の位置を抽出。照合は各列の長さと UTF-8 バイト、欠落は空欄と区別。保持キーを既存の128 MiB 予算から容量+128バイトずつ見積もり、結果位置と合計。last は以前の位置が後から出るため単調増加を前提とする圧縮を避け、既存の位置整列を利用。
+- cargo test --locked --lib -p nene-ledger-application -- row_query は Linux と Windows GNU 各30件成功。列の切れ目、欠落と空、入力列順、同じ組3件、不正指定、予算150バイトの打ち切り。Clippy の認知複雑度と桁区切り指摘を受け通常句の解析を分け Linux の同範囲再実行、cargo clippy --locked -p nene-ledger-application --all-targets --no-deps と make conformance（795ファイル）成功。削除の対象とする接続は次段。

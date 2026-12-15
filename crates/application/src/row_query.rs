@@ -20,6 +20,7 @@ use nene_ledger_core::sort_spec::SortSpec;
 /// 結果の各行には表の行番号だけを残す。
 #[derive(Debug)]
 pub struct RowQuery {
+    duplicates: Option<alloc::boxed::Box<crate::duplicate_rows::DuplicateRows>>,
     distinct: Option<(usize, crate::column_values::ColumnValues)>,
     input: String,
     filter: Filter,
@@ -276,6 +277,17 @@ impl RowQuery {
         width: usize,
         encoder: Option<&crate::cp932::Cp932>,
     ) -> Option<Self> {
+        if input.starts_with(":duplicates ") {
+            let rows = crate::duplicate_rows::DuplicateRows::parse(input, width)?;
+            return Some(Self {
+                duplicates: Some(alloc::boxed::Box::new(rows)),
+                ..Self::empty(input)
+            });
+        }
+        Self::clauses(input, width, encoder)
+    }
+
+    fn clauses(input: &str, width: usize, encoder: Option<&crate::cp932::Cp932>) -> Option<Self> {
         let mut columns = Vec::new();
         let mut conditions = Vec::new();
         let mut alternatives = Vec::new();
@@ -301,19 +313,29 @@ impl RowQuery {
         let checks = expression.take_checks();
         let filter = assemble(conditions, alternatives, expression)?;
         Some(Self {
-            distinct: None,
             checks,
-            input: String::from(input),
             filter,
             sort: SortSpec::new(columns),
+            ..Self::empty(input)
+        })
+    }
+
+    fn empty(input: &str) -> Self {
+        Self {
+            duplicates: None,
+            distinct: None,
+            input: String::from(input),
+            filter: Filter::All(Vec::new()),
+            sort: None,
             rows: BTreeSet::new(),
             positions: Vec::new(),
             ordered_limit: None,
             matches: None,
             out_of_order: false,
+            checks: Vec::new(),
             remaining: 128 * 1024 * 1024,
             unreadable: 0,
-        })
+        }
     }
 
     pub(crate) fn accepts(&self, value: &str) -> bool {
@@ -337,17 +359,8 @@ impl RowQuery {
                 column.saturating_sub(1),
                 crate::column_values::ColumnValues::new(),
             )),
-            input: String::new(),
-            filter: Filter::All(Vec::new()),
-            sort: None,
-            rows: BTreeSet::new(),
-            positions: Vec::new(),
-            ordered_limit: None,
-            matches: None,
-            out_of_order: false,
-            checks: Vec::new(),
             remaining: 0,
-            unreadable: 0,
+            ..Self::empty("")
         }
     }
 
@@ -409,6 +422,9 @@ impl RowQuery {
         if let Some((index, _)) = &self.distinct {
             return alloc::vec![*index];
         }
+        if let Some(rows) = &self.duplicates {
+            return rows.columns().to_vec();
+        }
         let mut ids = self.filter.columns();
         if let Some(sort) = &self.sort {
             ids.extend(sort.columns().iter().map(|key| key.column));
@@ -432,6 +448,13 @@ impl RowQuery {
             let cell = row.get(*column).and_then(Option::as_deref);
             values.visit_cell(cell);
             return true;
+        }
+        if let Some(rows) = &mut self.duplicates {
+            return match rows.visit(position, row, &mut self.remaining) {
+                Ok(Some(extra)) => self.push_position(extra),
+                Ok(None) => true,
+                Err(()) => false,
+            };
         }
         if !self.filter.matches(&|id| cell(row, id)) {
             return true;
@@ -467,7 +490,11 @@ impl RowQuery {
     /// 保存順で1行ずつ渡す走査に限り、密な一致をビット列で保持できるようにする。
     /// 行数は見出しと追加行を含む。並べ替えや列の要約には適用しない。
     pub fn use_save_order(&mut self, records: u64) {
-        if self.sort.is_none() && self.distinct.is_none() && self.positions.is_empty() {
+        if self.sort.is_none()
+            && self.distinct.is_none()
+            && self.duplicates.is_none()
+            && self.positions.is_empty()
+        {
             self.ordered_limit = Some(records);
         }
     }
@@ -560,6 +587,43 @@ mod tests {
             assert!(query.push(line, &values));
         }
         query.into_positions()
+    }
+
+    #[test]
+    fn row_query_duplicates_exact_tuple_in_save_order() {
+        let rows: &[&[Option<&str>]] = &[
+            &[Some("ab"), Some("c")],
+            &[Some("a"), Some("bc")],
+            &[Some("a"), None],
+            &[Some("a"), Some("")],
+            &[Some("a"), Some("bc")],
+            &[Some("ab"), Some("c")],
+            &[Some("a"), Some("bc")],
+        ];
+        assert_eq!(records(":duplicates first 1 2", rows), [4, 5, 6]);
+        assert_eq!(records(":duplicates last 2 1", rows), [0, 1, 4]);
+        assert_eq!(records(":duplicates last 1", rows), [0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn row_query_duplicates_refuses_bad_keys_and_over_budget() {
+        for input in [
+            "first",
+            "last 0",
+            "last 3",
+            "last 2 2",
+            "all 1",
+            "first 1; sort 2 num",
+        ] {
+            assert!(RowQuery::parse(&alloc::format!(":duplicates {input}"), 2).is_none());
+        }
+        let mut query = RowQuery::parse(":duplicates last 3 1", 3).unwrap();
+        assert_eq!(query.required_columns(), [0, 2]);
+        query.use_save_order(100_000);
+        assert!(query.ordered_limit.is_none());
+        query.remaining = 150;
+        assert!(query.push(0, &[]));
+        assert!(!query.push(1, &[]));
     }
 
     #[test]
