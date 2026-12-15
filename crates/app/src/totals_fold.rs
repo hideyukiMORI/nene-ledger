@@ -123,9 +123,9 @@ impl RecordFold for TotalsFold {
             });
             if let Some(text) =
                 self.edits
-                    .resolved(RowId::Source(number), ColumnId::Source(column), source)
+                    .effective(RowId::Source(number), ColumnId::Source(column), source)
             {
-                self.stats.add(text);
+                self.stats.add(&text);
             }
         }
     }
@@ -166,6 +166,37 @@ mod tests {
             (stats.cells(), stats.sum().unwrap().to_plain()),
             (2, String::from("5"))
         );
+    }
+
+    #[test]
+    fn transform_totals_fold_counts_trimmed_cells_once() {
+        use nene_ledger_core::{
+            cell_value::CellValue, column_transform::ColumnTransform, transform::Transform,
+        };
+        let source = Source::from_bytes(b"id,val\n1,  \n2,3\n3,4\n");
+        let format = guess_format(&source).unwrap().format();
+        let from = IndexedSource::new(source, SparseIndex::empty(), format);
+        let mut edits = CellEdits::empty();
+        let column = ColumnId::Source(1);
+        edits.set(RowId::Source(2), column, CellValue::Text("　".into()));
+        edits.push_transform(ColumnTransform {
+            column,
+            header: Some(HeaderRows::single(0)),
+            rule: Transform::Trim,
+        });
+        let mut fold = TotalsFold::new(
+            vec![RowBand::new(1..=3, core::iter::once(1..=1).collect())],
+            Some(HeaderRows::single(0)),
+            format,
+        )
+        .with_edits(edits);
+        let flow = fold_range(&from, RecordRange::new(0, 4).chunks(2), &mut fold, |_| {
+            ControlFlow::Continue(())
+        })
+        .unwrap();
+        assert_eq!(flow, ControlFlow::Continue(()));
+        let stats = fold.stats().unwrap();
+        assert_eq!((stats.empties(), stats.cells(), stats.numbers()), (2, 1, 1));
     }
 
     #[test]

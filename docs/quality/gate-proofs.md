@@ -3892,3 +3892,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 表と詳細ペイン、検査の破線・違反一覧で CellEdits::shown_edit を共有。未読の原本には変換をかけず、表示用のタブ記号に置き換える前の原文を使う。タブと空白を含むセルが trim 後に表も詳細も abc となり、検査が修正済みになり、Undo で元の値と違反一覧が戻ることを確認。適用操作は後続。
 - cargo test --locked --lib -p nene-ledger-core -p nene-ledger-application -- transform_display column_check edited_cells detail_content detail_pane frame_painter cell_edits、Linux と Windows（--target x86_64-pc-windows-gnu）で各43件成功。同2パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
+
+## 433. コピーと選択集計に列変換を反映（GitHub #1278）
+
+- CellEdits::effective を TSV と HTML の上限付きコピー、画面と再読込、背景の選択集計で使用。編集した全角空白と原本の半角空白を trim した後は空欄2件・非空1件・数1件。初回の期待値で cells に空欄を含めて失敗し、定義を確認して修正。HTML の値属性と TSV、Undo 後の空白も検証。適用 UI は後続。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-application -p nene-ledger -- transform_copy totals copy clipboard_html tsv を Linux と Windows（--target x86_64-pc-windows-gnu）で各65件成功。同2パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。

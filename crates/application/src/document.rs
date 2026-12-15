@@ -8700,7 +8700,9 @@ impl Document {
             let line = self.line_of(body_row);
             let row = self.shown_row(line).unwrap_or(RowId::Source(line));
             let source = self.source_cell(table, cells);
-            self.overlaid_cell(row, table, source)
+            self.edits
+                .effective(row, self.column_id(table), Some(source))
+                .unwrap_or_default()
         };
         let text = tsv_cells(body, columns, MAX_COPY_BYTES, cell)?;
         if matches!(self.frame, FrameDrag::Dropping(_)) {
@@ -8896,9 +8898,9 @@ impl Document {
             let columns = self.source_columns(band.columns());
             for value in columns.into_iter().flatten().filter_map(|column| {
                 self.edits
-                    .resolved(id, self.column_id(column), cell(&row, column))
+                    .effective(id, self.column_id(column), cell(&row, column))
             }) {
-                stats.add(value);
+                stats.add(&value);
             }
         }
         stats.finish();
@@ -17807,6 +17809,41 @@ mod tests {
         document.apply(Intent::Edit(EditTarget::Cell), normal());
         assert_eq!(document.editor(), None);
         assert_eq!(edited(&document, 1, 0), None);
+    }
+
+    #[test]
+    fn transform_copy_and_totals_follow_undo() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut doc = indexed_editable();
+        let rows = table(&[&["  ", "0"], &["  <a>  ", "1"]]);
+        doc.show(0, rows.clone());
+        extend(&mut doc, CursorStep::Down);
+        doc.history.record_transform(
+            ColumnTransform {
+                column: ColumnId::Source(0),
+                header: None,
+                rule: Transform::Trim,
+            },
+            &mut doc.edits,
+        );
+        let copied = copy_from(&mut doc, &rows).unwrap();
+        assert_eq!(copied.as_str(), "\r\n<a>\r\n");
+        assert!(copied.html().unwrap().contains("x:str=\"&lt;a&gt;\""));
+        doc.refresh_totals();
+        let SelectionTotals::Counted(stats) = doc.totals else {
+            panic!()
+        };
+        assert_eq!(stats.empties(), 1);
+        doc.apply(Intent::Undo, normal());
+        doc.refresh_totals();
+        let SelectionTotals::Counted(restored) = doc.totals else {
+            panic!()
+        };
+        assert_eq!(restored.empties(), 0);
+        assert_eq!(
+            copy_from(&mut doc, &rows).unwrap().as_str(),
+            "  \r\n  <a>  \r\n"
+        );
     }
 
     #[test]
