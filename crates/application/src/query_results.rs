@@ -265,6 +265,29 @@ impl QueryResults {
         {
             return None;
         }
+        self.checked_positions(records, header)?;
+        Some(&self.positions)
+    }
+
+    /// 条件に一致したうち手動で隠した行を除く。重複は非表示の分も検査する。
+    pub(crate) fn filtered_rows(
+        &self,
+        records: u64,
+        header: Option<HeaderRows>,
+    ) -> Option<Vec<bool>> {
+        if self.natural.is_some()
+            || self.len() == 0
+            || self.len() >= crate::body_mapping::body_count(records, header)
+            || !self
+                .clauses()
+                .any(|part| part.starts_with("filter ") || part.starts_with("any "))
+        {
+            return None;
+        }
+        self.checked_positions(records, header)
+    }
+
+    fn checked_positions(&self, records: u64, header: Option<HeaderRows>) -> Option<Vec<bool>> {
         let mut seen = alloc::vec![false;usize::try_from(records).ok()?];
         for &position in self.positions.iter() {
             let already = seen.get_mut(usize::try_from(position).ok()?)?;
@@ -273,7 +296,12 @@ impl QueryResults {
             }
             *already = true;
         }
-        Some(&self.positions)
+        if self.hidden.count() > 0 {
+            for (position, selected) in (0_u64..).zip(&mut seen) {
+                *selected &= self.hidden.visible(position).is_some();
+            }
+        }
+        Some(seen)
     }
 
     pub(crate) fn direction(&self, column: usize) -> Option<bool> {

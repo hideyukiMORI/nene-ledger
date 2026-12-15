@@ -3640,3 +3640,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - F1 に入力すると6言語で反映・Ctrl+Z・Ctrl+S を予告。/design は権限管理のみ。Claude の通常相談を参考にした。§383 の条件を満たす場合だけ1手の未保存の変更にする。README の並べ替えの比較説明の重複も解消。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- apply_sort row_query_edits wording と --target x86_64-pc-windows-gnu で各16件成功。通常の Ctrl+S は元順。適用の取消、絞り込み中の拒否、適用・Undo・Redo・保存を検査。関数の長さを直して cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
 - cargo build --locked -p nene-ledger、Xvfb 1024×640。第2列を数の降順にして :apply-sort。先頭コードは002、Ctrl+Z で001、Ctrl+Y で002。Ctrl+S 前は原本、後は002、001、003、004の順で cmp 成功。同値と先頭ゼロを保持、読めない値は末尾。10万行の別名保存時間は benchmarks §91–92。
+
+## 387. 絞り込んだ本文の一括削除（#1186、FILT-03）
+
+- 確認時の版と投影を照合。条件がない場合、0件、本文全体、重複、見出し混入、範囲外、本文10万行超を拒否。手動非表示は対象外。残る行の識別子を保存順に戻して表示条件を解除し、行の差分を一手で記録。ファイルへの書き込みなし。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-application -- filtered_deletion apply_sorted_rows moving_rows undo_row deleting_across row_change row_order query_results` 各19件成功。合成本文10万行で交互5万行を除き末尾位置と Undo を確認。本文100001行では拒否。複数見出しの位置変更、手動非表示の追加行とその編集、Undo/Redo の正味件数、同数の別投影を検査。
+- 初回は索引完了済みの5行に再度完了を通知した試験が失敗。最初から指定件数で文書を作るように修正。Clippy の試験の複雑度超過は版の照合を分離し、見出しと表示状態を組で比較。最後の組への変更後は当該1件を両環境で再確認。application・core の clippy、rustfmt、git diff --check 成功。
