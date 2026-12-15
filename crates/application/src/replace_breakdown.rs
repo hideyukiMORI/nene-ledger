@@ -242,7 +242,7 @@ fn digits(number: usize) -> String {
     group_digits(u64::try_from(number).unwrap_or(u64::MAX))
 }
 
-/// 幅を超えたら残りは読まない。幅が収まる零幅文字列は従来どおり残す。
+/// 幅を超えたら残りは読まない。零幅文字列も抜粋ごとに先頭 1024 文字までに制限する。
 fn clipped_to_checked<F: FnMut() -> bool>(
     value: &str,
     columns: u32,
@@ -265,7 +265,7 @@ fn clipped_to_checked<F: FnMut() -> bool>(
         if cut.is_none() && width > columns.saturating_sub(1) {
             cut = Some(flat.len());
         }
-        if width > columns {
+        if width > columns || index >= 1024 {
             flat.truncate(cut.unwrap_or(flat.len()));
             flat.push('…');
             return ControlFlow::Continue(flat);
@@ -372,6 +372,15 @@ mod tests {
             ControlFlow::Continue(String::from("漢漢漢…"))
         );
         assert_eq!(calls, 2);
+        let marks = "\u{301}".repeat(1024);
+        assert_eq!(
+            clipped_to_checked(&marks, 7, &mut || false),
+            ControlFlow::Continue(marks.clone())
+        );
+        assert_eq!(
+            clipped_to_checked(&marks.repeat(8), 7, &mut || false),
+            ControlFlow::Continue(alloc::format!("{marks}…"))
+        );
         let mut checks = 0_usize;
         assert_eq!(
             clipped_to_checked(&"\u{301}".repeat(8192), 7, &mut || {
