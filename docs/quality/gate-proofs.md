@@ -3698,3 +3698,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - F1 の `:as 2 num` で数、date で年が先の日付、text で既定の文字列に戻す。`:as 2` は現在の設定を表示。入力した sort・filter・any の比較方法省略時だけ補い、既存の表示と明示指定を維持。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_view row_query column_menu wording` 各50件。初回は編集のないCtrl+Sの開始を待つ試験が失敗し、書き込みが始まらないことと別名保存後の両ファイルの一致を確認する形に変更。試験の複雑度指摘を解消。3パッケージの clippy、rustfmt、git diff --check、Linux ビルド成功。
 - X11 仮想画面で `:filter 2 = 2` が 2 の1件、数の指定直後も1件、再実行で 2 と 02 の2件。設定の照会は num、原本のバイトは cmp 一致。
+
+## 397. 日付の読めた件数と範囲（#1206、KEEP-08）
+
+- 既存の日付の読み取りと同じ年先頭の規則。日付専用の走査では元の文字列を保持せず、件数と最初・最後の日時を保持。空欄と欠落は通常の要約と同じ扱い。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- date_summary date_reading column_summary column_menu row_query_readability` 各31件。うるう日の午前0時・日本語表記・23時59分59秒、不正日・24時、空欄・欠落、日付なし10002件（10001種類と4097バイトの値）で値の一覧を保持していないことを確認。3パッケージの clippy、rustfmt、make conformance（779ファイル）、git diff --check 成功。
