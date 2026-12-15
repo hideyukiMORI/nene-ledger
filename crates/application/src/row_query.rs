@@ -27,7 +27,7 @@ pub struct RowQuery {
     rows: BTreeSet<RunEntry>,
     /// 並べ替えがなければ空の鍵を持たず、保存順のまま結果に渡す。
     positions: Vec<u64>,
-    check: Option<crate::column_check::ColumnCheck>,
+    checks: Vec<crate::column_check::ColumnCheck>,
     ordered_limit: Option<u64>,
     matches: Option<MatchingRows>,
     out_of_order: bool,
@@ -261,7 +261,7 @@ impl RowQuery {
         alloc::format!("⚠  1…{width}   {example}")
     }
 
-    /// 例: `:sort 2 num desc; filter 1 text = Tokyo`。filter と check は全て、any は一つ以上を満たす。
+    /// 例: `:sort 2 num desc; filter 1 text = Tokyo`。filter は全て、check は1列以上の違反、any は一つ以上を満たす。
     #[must_use]
     pub fn parse(input: &str, width: usize) -> Option<Self> {
         let mut columns = Vec::new();
@@ -286,11 +286,11 @@ impl RowQuery {
                 name => expression.define(name, condition)?,
             }
         }
-        let check = expression.take_check();
+        let checks = expression.take_checks();
         let filter = assemble(conditions, alternatives, expression)?;
         Some(Self {
             distinct: None,
-            check,
+            checks,
             input: String::from(input),
             filter,
             sort: SortSpec::new(columns),
@@ -324,7 +324,7 @@ impl RowQuery {
             ordered_limit: None,
             matches: None,
             out_of_order: false,
-            check: None,
+            checks: Vec::new(),
             remaining: 0,
             unreadable: 0,
         }
@@ -511,9 +511,9 @@ impl RowQuery {
     /// 一覧の行と、並べ替えの鍵を読めなかった行数。
     #[must_use]
     pub fn finish(mut self) -> QueryResults {
-        let check = self.check.take();
+        let checks = core::mem::take(&mut self.checks);
         if let Some(rows) = self.matches.take() {
-            return QueryResults::matches(self.input, rows).with_check(check);
+            return QueryResults::matches(self.input, rows).with_checks(checks);
         }
         let distinct = self.distinct.take();
         let unreadable = self.unreadable;
@@ -523,7 +523,7 @@ impl RowQuery {
             unreadable,
             distinct.map(|(_, values)| values.finish()),
         )
-        .with_check(check)
+        .with_checks(checks)
     }
 }
 

@@ -9493,6 +9493,38 @@ impl Document {
         }
     }
 
+    fn check_result(
+        &self,
+        view: &crate::query_results::QueryResults,
+        first: usize,
+    ) -> (
+        usize,
+        Option<Result<(), nene_ledger_core::cell_fault::CellFault>>,
+    ) {
+        let cursor = self.selection.cursor();
+        let Some(row) = self.view_row(cursor.body()) else {
+            return (first, None);
+        };
+        let selected = self.source_column(cursor.column());
+        let cut = self.cuts.iter().any(|cut| cut.record() == row.line());
+        let mut failure = None;
+        let mut missing = false;
+        for rule in view.checks() {
+            let edited = self.edits.get(row.row(), self.column_id(rule.column));
+            match rule.current(row, edited, cut) {
+                Some(Err(reason)) if rule.column == selected => {
+                    return (selected, Some(Err(reason)));
+                }
+                Some(Err(reason)) => {
+                    failure.get_or_insert((rule.column, Some(Err(reason))));
+                }
+                Some(Ok(())) => {}
+                None => missing = true,
+            }
+        }
+        failure.unwrap_or((first, (!missing).then_some(Ok(()))))
+    }
+
     fn check_status(
         &self,
         view: &crate::query_results::QueryResults,
@@ -9504,12 +9536,8 @@ impl Document {
         let cursor = self.selection.cursor();
         let mut result = String::new();
         if let Some(line) = view.original(cursor.body()) {
-            let position = cursor_status(self.language, line, check.column);
-            let current = self.view_row(cursor.body()).and_then(|row| {
-                let edited = self.edits.get(row.row(), self.column_id(check.column));
-                let cut = self.cuts.iter().any(|cut| cut.record() == row.line());
-                check.current(row, edited, cut)
-            });
+            let (column, current) = self.check_result(view, check.column);
+            let position = cursor_status(self.language, line, column);
             result = format!("{position} · ");
             if let Some(value) = current {
                 let reason = crate::column_check::ColumnCheck::reason(self.language, value);
