@@ -196,6 +196,7 @@ pub mod theme_choice;
 pub mod theme_derivation;
 pub mod theme_seed;
 pub mod top_groups;
+pub mod transform;
 pub mod unclosed_quote;
 pub mod validation_word;
 pub mod value;

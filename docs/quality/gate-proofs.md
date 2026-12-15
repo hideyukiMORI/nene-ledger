@@ -3850,3 +3850,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - :calc more を確定すると範囲集計と同じ対象を数え直す。表示中・再読込・背景処理とも同じ集計器を使い、数値は一度だけ読む。通常は追加の値を保持しない。背景処理は同じ RangeJob 内で選択順位を確定し、終了前後の取消を確認。上限を超えた結果を概算に替えない。
 - 初回の入れ子・可視性・複雑さ・文書の指摘を修正。未保存の変更を試験に加えた際に全行の期待値が旧値3.5のままで失敗。編集後の1・6・8・9に合わせ7に修正。cargo test --locked --lib --bin nene-ledger（core、scan、application、app、calculation totals selection_stats selection_accumulator range_job wording）は Linux・Windows GNU 各53件成功。Linux scan --test folding -- job_ の完了・中止3件、4パッケージ clippy、make conformance（790ファイル）成功。
 - calculation_more_tracks_visible_and_all_rows_and_their_edits で編集後の表示行は中央値5・2種類、全行は7・5種類。selection_accumulator_median_and_distinct_have_independent_limits は10,001種類で中央値5000を維持、1,048,577個の同値で種類数1を維持。X11 で360、1000、300、text、空欄から中央値360と4種類、非数1を表示し Ctrl+C と貼り戻しで4を確認。原本 cmp 一致。
+
+## 425. 列変換の作用と影響判定（GitHub #1262）
+
+- FR-003・011 / ADR 0005。Transform::change で値に変化のない場合は None。Trim は検査規則と同じ str::trim、CompactSpaces は半角スペースの連続だけを詰める。先頭だけの指定で後続は大小を保つ。画面・保存への接続前のため XFRM-01〜03 の状態は据え置き。
+- cargo test --locked --lib -p nene-ledger-core -- transform を Linux と Windows（--target x86_64-pc-windows-gnu）で各3件成功。空・先頭ゼロ・和文・ß の展開・トルコ語の İ・ギリシャ語の語末シグマ・改行・NBSP を検証。cargo clippy --locked -p nene-ledger-core --all-targets --no-deps、make conformance（791ファイル）成功。
