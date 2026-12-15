@@ -3493,3 +3493,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - `cargo test --locked -p nene-ledger-application -p nene-ledger -- column_check row_query export_planning encoding_snapshot column_summary value_picker` と Windows GNU ターゲットで各57件成功。OR、NOT、検査、複数キーを合成した列位置、要約・値選択の参照列、列移動・追加行・追加列・編集・欠落のある表で対象セル1つだけを復号したことを検査。書き出しと文字コード検査は対象列の指定なし。
 - [計測 §83](benchmarks.md) の同じ実ファイルで3条件を各3回。引数の数、変数名、試験の整数型の指摘を直し、対象2パッケージの cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。
+
+## 361. 鍵を作るときに読めない行を数える（#1134、2026-12-15）
+
+- `cargo test --locked -p nene-ledger-core -p nene-ledger-application -- row_query sort_spec sort_key comparison::` で29件成功。7行中5行が読めない鍵を含む例で両方のキーが欠落しても1回だけ数え、後続のキーと元の順を保つことを確認。両パッケージの cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。
+- [計測 §84](benchmarks.md) で30万行の数・日付・複合キーを同じ入力で比較。3条件の結果ハッシュが各回一致。

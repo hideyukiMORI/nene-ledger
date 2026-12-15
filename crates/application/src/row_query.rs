@@ -265,15 +265,9 @@ impl RowQuery {
         if scratch > self.remaining {
             return false;
         }
-        if sort
-            .columns()
-            .iter()
-            .zip(&cells)
-            .any(|(spec, value)| spec.comparison.key(*value).is_unreadable())
-        {
+        if sort.encode(&cells, &mut key) {
             self.unreadable = self.unreadable.saturating_add(1);
         }
-        sort.encode(&cells, &mut key);
         let cost = key.capacity().saturating_add(128);
         let Some(left) = self.remaining.checked_sub(cost) else {
             return false;
@@ -579,5 +573,28 @@ mod tests {
         assert_eq!(query.required_columns(), vec![0, 2, 4, 7]);
         assert_eq!(RowQuery::summary(3).required_columns(), vec![2]);
         assert_eq!(RowQuery::distinct(2).required_columns(), vec![1]);
+    }
+
+    #[test]
+    fn row_query_counts_unreadable_rows_once_and_sorts_by_later_keys() {
+        let mut query = RowQuery::parse(":sort 1 num; sort 2 date desc", 2).unwrap();
+        for (position, (amount, day)) in (0..).zip([
+            ("bad", "bad"),
+            ("bad", "2026-02-01"),
+            ("1", "bad"),
+            ("1", "2026-01-01"),
+            ("bad", "2026-03-01"),
+            ("1", "2026-01-01"),
+        ]) {
+            assert!(query.push(
+                position,
+                &[Some(String::from(amount)), Some(String::from(day))]
+            ));
+        }
+        assert!(query.push(6, &[]));
+        let result = query.finish();
+        assert_eq!(result.unreadable(), 5);
+        let order: Vec<_> = (0..7).map(|i| result.original(i).unwrap()).collect();
+        assert_eq!(order, vec![3, 5, 2, 4, 1, 0, 6]);
     }
 }
