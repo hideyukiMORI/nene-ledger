@@ -88,6 +88,9 @@ const fn check(word: FailureCheckWord) -> &'static str {
 /// OS の画面（ファイルを選ぶ画面）に渡す語と、まだファイルの無い表の名前。
 pub(crate) const fn desktop(word: DesktopWord) -> &'static str {
     match word {
+        DesktopWord::ChecksSaveTitle => "將檢查規則另存為新檔案",
+        DesktopWord::ChecksOpenTitle => "開啟檢查規則",
+        DesktopWord::FilterChecks => "檢查規則",
         DesktopWord::OpenTitle => "開啟 — NeNe Ledger",
         DesktopWord::SaveAsTitle => "另存新檔 — NeNe Ledger",
         DesktopWord::ExportTitle => "匯出至 — NeNe Ledger",

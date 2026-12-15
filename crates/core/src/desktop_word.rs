@@ -25,11 +25,17 @@ pub enum DesktopWord {
     FormulaImportTitle,
     /// ファイルの種類: 式のファイル（テキスト）。
     FilterFormulas,
+    /// 規則を新しいファイルに保存。
+    ChecksSaveTitle,
+    /// 検査規則を読み込む。
+    ChecksOpenTitle,
+    /// 検査規則。
+    FilterChecks,
 }
 
 impl DesktopWord {
     /// 全部の語。
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 14] = [
         Self::OpenTitle,
         Self::SaveAsTitle,
         Self::ExportTitle,
@@ -41,5 +47,8 @@ impl DesktopWord {
         Self::FormulaExportTitle,
         Self::FormulaImportTitle,
         Self::FilterFormulas,
+        Self::ChecksSaveTitle,
+        Self::ChecksOpenTitle,
+        Self::FilterChecks,
     ];
 }

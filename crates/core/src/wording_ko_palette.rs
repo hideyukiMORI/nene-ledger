@@ -525,6 +525,15 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Review => "적용 전 · Enter 검사 · Esc 취소",
+        ValidationWord::Saved => "검사 규칙 저장됨",
+        ValidationWord::Exists => "기존 파일을 옮기거나 이름을 바꾸세요",
+        ValidationWord::NoRules => "먼저 :check 를 실행하세요",
+        ValidationWord::BadFile => "잘못된 규칙 또는 열 번호",
+        ValidationWord::BadVersion => "지원하지 않는 규칙 파일",
+        ValidationWord::FileLimit => "규칙 파일 한도는 1 MiB입니다",
+        ValidationWord::ReadFailed => "검사 규칙을 읽을 수 없습니다",
+        ValidationWord::WriteFailed => "검사 규칙을 저장할 수 없습니다",
         ValidationWord::Check => "열 검사",
         ValidationWord::Required => "필수",
         ValidationWord::Digits => "반각 숫자 3자리",

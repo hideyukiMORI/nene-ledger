@@ -590,6 +590,15 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Review => "Vista previa · Enter para comprobar · Esc para cancelar",
+        ValidationWord::Saved => "Reglas guardadas",
+        ValidationWord::Exists => "Mueve o renombra el archivo existente",
+        ValidationWord::NoRules => "Ejecuta :check primero",
+        ValidationWord::BadFile => "Regla o número de columna no válido",
+        ValidationWord::BadVersion => "Archivo de reglas no compatible",
+        ValidationWord::FileLimit => "El límite es 1 MiB",
+        ValidationWord::ReadFailed => "No se pueden leer las reglas",
+        ValidationWord::WriteFailed => "No se pueden guardar las reglas",
         ValidationWord::Check => "Validar columna",
         ValidationWord::Required => "Obligatorio",
         ValidationWord::Digits => "3 dígitos ASCII",

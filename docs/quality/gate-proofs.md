@@ -3795,3 +3795,10 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - ADR 0008 に形式と移行規則を明記。共有用の field 行から検査欄を組み、既存 RowQuery で全体を検証。制御文字、別操作や列の重複を拒否。画面検討で /design は権限管理のみと判明し、通常の助言から未適用・上書き拒否の明示を後続要件にした。
 - 初回の公開列挙子の説明不足、Clippy の Errors 節・テストの型推論を修正。cargo test --locked -p nene-ledger-application -p nene-ledger -- check_file column_check wording row_query filter_condition query_results column_menu filter_expression command_palette で Linux・Windows GNU 各117件成功。check_file_limits は32/33列と1 MiB 境界、round_trip は BOM・CRLF・末尾改行なし・引用・空白を確認。application の cargo clippy --all-targets --no-deps と make conformance（784ファイル）成功。
+
+## 416. 検査規則の新規保存と読み込み（#1244、VALD-02、FR-027）
+
+- :save-checks は有効な検査を同期済みの一時ファイルに書き、新しい名前だけをハードリンクで作る。対応しない媒体は保存失敗になり、作業中の中断や一時名の削除失敗では一時名が残り得る。:open-checks は版・サイズ・規則と列を検証し編集欄へ。Enter まで表に適用しない。Windows は OS の選択画面、X11 は同じフォルダの 元の名前.checks.txt。6言語。
+- store 試作の3件は通ったが CNF-015 が書き込みを拒否。試作を撤去し ADR 0046 の式ファイルと同様、OS アダプターが小さなテキストだけを扱い、意味は共通の check_file が担当。規約・依存・抑制追加なし。Clippy の文書・エラー処理・長さ・OS 分岐とテストの PathBuf 参照を修正。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- check_file column_check wording command_palette で Linux・Windows GNU 各83件成功。check_files の3件で同時作成の一方だけ成功、ハードリンク先保護、上限・不正 UTF-8・版違い・規則違反を確認。両対象の変更パッケージで cargo clippy --all-targets --no-deps、make conformance（787ファイル）成功。
+- X11 仮想画面で保存、同名拒否、:clear、再読込、Enter を確認。同名の案内を移動・改名に直して再確認。Windows 実機の試験では既存ツールのコンボ欄指定と UI Automation の Edit・ComboBox 検索は保存画面に合わず、一時スクリプトで対象 PID 配下の Pane（Edit 1001）に WM_SETTEXT。開く画面は既存コンボ指定が成功。両 OS で A の2行から num・date だけを保存、解除後に4行のまま読込み、確定で B を含む違反3行。規則ファイルは両 OS 同一、CSV は元のまま（cmp）。

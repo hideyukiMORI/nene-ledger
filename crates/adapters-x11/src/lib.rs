@@ -4,6 +4,7 @@
 
 pub mod adapter_failure;
 pub mod appearance;
+pub mod check_text;
 mod config_directory;
 pub mod display_language;
 pub mod formula_file;
