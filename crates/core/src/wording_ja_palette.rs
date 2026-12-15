@@ -529,6 +529,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Unchecked => "未判定",
+        ValidationWord::NoCheckRow => "検査結果の行を選んでください",
         ValidationWord::Review => "未適用 · Enter で検査 · Esc で取消",
         ValidationWord::Saved => "検査規則を保存しました",
         ValidationWord::Exists => "同名あり。既存ファイルを移すか改名してください",

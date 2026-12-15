@@ -557,6 +557,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Unchecked => "Not checked yet",
+        ValidationWord::NoCheckRow => "Select a row in the check results",
         ValidationWord::Review => "Review first · Enter to check · Esc to cancel",
         ValidationWord::Saved => "Checks saved",
         ValidationWord::Exists => "File exists. Move or rename it first",

@@ -3807,3 +3807,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - §416 で判明した dialog:name の失敗に対応。従来のコンボ欄がない場合に対象ダイアログ内の FileNameControlHost → Edit 1001 を確認し、指定 PID に限って WM_SETTEXT。PowerShell 5.1 用 UTF-8 BOM 維持。
 - 4089715 の Windows 実行ファイルと変更後の tools/winui.ps1 をテスト専用の場所に置き、powershell.exe -NoProfile -File 経由で §416 と同じ5行 CSV の保存・読込を実施。「規則を新しいファイルに保存」「検査規則を読み込む」を確認。規則・原本とも cmp 一致、保存・未適用・適用の3画面の比較用切り出しは §416 と compare -metric AE で差0。git diff --check 成功。
+
+## 418. 検査結果のセル一覧と移動（#1248、VALD-03、FR-027）
+
+- 検査の抽出行・修正と再検査（§413）に F1 :faults を追加。状態欄と同じ判定で各列の先頭の違反・未判定を表示。矢印と Enter で移動、判定が変わっていたら更新だけ。/design は許可管理のみで通常相談の未判定を区別する案を採用。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_check wording command_palette は Linux・Windows GNU 各79件成功。column_check_faults_reveal_the_chosen_column_and_refresh_after_edits で2件目へ移動、修正、Undo、原本不変。column_check_faults_keep_unread_fields_separate_and_reject_stale_jumps で途中行・古い候補・修正済み。初回は検査列への自動移動を考慮せず開始列を誤認、左へ移動して初期位置を確認する試験に修正。作業場所が画像フォルダのままだった Windows コマンドはリポジトリで実施。Clippy の must_use と試験の複雑さを修正、同3パッケージ clippy、make conformance 成功。
+- X11 仮想画面で元2行目の1列目と2列目に数値・日付の理由、下キーで候補選択、確定で2列目の選択枠を確認。CSV は cmp 一致。

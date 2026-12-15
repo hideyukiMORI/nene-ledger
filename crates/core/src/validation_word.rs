@@ -65,10 +65,14 @@ pub enum ValidationWord {
     ReadFailed,
     /// 規則を保存できません。
     WriteFailed,
+    /// 未判定。
+    Unchecked,
+    /// 検査結果の行を選んでください。
+    NoCheckRow,
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -100,5 +104,7 @@ impl ValidationWord {
         Self::FileLimit,
         Self::ReadFailed,
         Self::WriteFailed,
+        Self::Unchecked,
+        Self::NoCheckRow,
     ];
 }

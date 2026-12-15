@@ -1786,6 +1786,26 @@ impl Viewer {
         true
     }
 
+    fn fault_command(&mut self, view: WindowView) -> bool {
+        let Some(state) = self.palette.as_ref().map(OpenPalette::state) else {
+            return false;
+        };
+        if state.query() != ":faults" {
+            return false;
+        }
+        if let Some(effect) = self
+            .document
+            .focus_fault(state.selected(), state.preview(), view)
+        {
+            self.close_palette();
+            self.effect(effect);
+            self.refresh_totals();
+        } else {
+            self.sync_preview();
+        }
+        true
+    }
+
     fn check_file_command(&mut self) -> bool {
         let Some(open) = self.palette.as_mut() else {
             return false;
@@ -1834,6 +1854,7 @@ impl Viewer {
         {
             if self.row_job.is_none()
                 && !self.choose_column_view()
+                && !self.fault_command(view)
                 && !self.check_file_command()
                 && !self.save_visible(view)
                 && !self.counted_insert(view)
@@ -2122,6 +2143,10 @@ impl Viewer {
         let Some(open) = self.palette.as_mut() else {
             return;
         };
+        if open.state().querying() && open.state().query() == ":faults" {
+            open.state_mut().set_preview(self.document.fault_lines());
+            return;
+        }
         let PaletteMode::Columns { task } = open.state().mode() else {
             return;
         };
@@ -5706,6 +5731,43 @@ mod tests {
         query_table(&mut viewer, copied.as_str());
         assert_eq!(viewer.document.export_counts(), Some((4, 2)));
         assert!(!viewer.document.column_query(":recheck").contains("filter"));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn check_both_reasons(viewer: &Viewer) {
+        let items = viewer.palette.as_ref().unwrap().state().preview();
+        assert_eq!(items.len(), 2);
+        assert!(items[0].contains("数値"));
+        assert!(items[1].contains("日付"));
+    }
+
+    #[test]
+    fn column_check_faults_reveal_the_chosen_column_and_refresh_after_edits() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = b"price,day,group\nbad,bad,x\n7,2025-02-29,x\n6,2020/3/4,x\n";
+        let path = fixture("check-faults", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        assert_eq!(viewer.document.fault_lines().len(), 1);
+        query_table(&mut viewer, ":check 1 num; check 2 date");
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":faults", window());
+        check_both_reasons(&viewer);
+        summary_move(&mut viewer, CursorStep::Down);
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.palette.is_none());
+        assert_eq!(viewer.document.selection().cursor().column(), 1);
+        viewer.commit_text("2024-02-29", window());
+        viewer.intent(Intent::Confirm, window());
+        summary_move(&mut viewer, CursorStep::Up);
+        assert_eq!(viewer.document.fault_lines().len(), 1);
+        palette_command(&mut viewer, ":faults");
+        assert_eq!(viewer.document.selection().cursor().column(), 0);
+        viewer.intent(Intent::Undo, window());
+        assert_eq!(viewer.document.fault_lines().len(), 2);
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();

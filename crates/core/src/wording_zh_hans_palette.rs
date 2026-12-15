@@ -495,6 +495,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Unchecked => "尚未检查",
+        ValidationWord::NoCheckRow => "请选择检查结果中的一行",
         ValidationWord::Review => "尚未应用 · Enter 检查 · Esc 取消",
         ValidationWord::Saved => "检查规则已保存",
         ValidationWord::Exists => "请先移动现有文件或将其重命名",
