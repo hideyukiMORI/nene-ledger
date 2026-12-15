@@ -238,10 +238,7 @@ fn prepare_file(path: &Path) -> Result<Option<(Start, Source)>, OpenFailure> {
 /// 原本の無い新しい表（1 行 × 3 列・ADR 0028）を窓に出す。
 fn show_blank(theme: Option<ThemeState>, startup: bool) -> ExitCode {
     let summary = opening::blank_summary();
-    let document = nene_ledger_application::document::Document::blank(
-        opening::blank_title(startup_language()),
-        summary,
-    );
+    let document = nene_ledger_application::document::Document::blank(startup_language(), summary);
     let start = Start {
         document,
         format: summary.format(),

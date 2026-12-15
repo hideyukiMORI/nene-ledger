@@ -3215,7 +3215,7 @@ mod tests {
         .unwrap();
         let reader = Reader::new((source, None, None), format.format(), Arc::new(Quiet));
         Viewer::new(
-            Document::blank(String::from("new"), format),
+            Document::blank(nene_ledger_core::language::Language::English, format),
             Workers::new(job, Box::new(Quiet)),
             reader,
             Preferences::load(None).0,

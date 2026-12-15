@@ -4183,3 +4183,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 初案の4 KiB延長は誤読する位置が変わるため見送り。初案のテストで既存範囲に不正バイトを入れて UTF-8 維持を期待していた箇所も訂正。画面と --dump は先頭の行を読む前に判別を共有するため、初回の判別で条件付きで末尾も調べる。ADR 0015・FEATURES 更新。
 - cargo test --locked --lib --bin nene-ledger（core・app、encoding_guess opening::tests）最終版は Linux・Windows GNU 各14+16件。保存済み指定の優先、末尾由来の通知、末尾の NUL、先頭と末尾の間の復号失敗、絵文字、切り詰めを検査。文書コメントとテストの複雑度を直し、両クレート clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
 - benchmarks 第109節に試作と最終版。Linux debug 製品と Python で境界152件と離れた末尾12件の値が一致、原本不変。
+
+## 486. #1384 無題の言語切替（LANG-03）
+
+- 日本語リテラルと set_language での再描画を調査。言語選択のタグ列は言語を戻せるよう共通のまま。Xvfb の --new で英語起動→F1 lang 日本語プレビュー→Esc→再度開いて確定。変更前は画面が日本語でも Untitled のまま。変更後の xprop _NET_WM_NAME は Untitled → 無題 → Untitled → 無題。画面もプレビューで無題。再試験時にスクリプトの一時パス変数が抜けたため設定して再実行した。
+- 無題の生成を Document に移し、保存後は言語を変えてもファイル名を維持。未確定の入力には未保存印がないため、テストで入力確定後に韓国語の画面と窓の印を照合した。
+- cargo test --locked --lib --bin nene-ledger（application・app、untitled blank_table saving_as_takes startup_）Linux 10+4件、Windows GNU 10+5件、両クレート clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
