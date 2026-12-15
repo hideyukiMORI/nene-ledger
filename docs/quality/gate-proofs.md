@@ -3913,3 +3913,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - F1 :transform 2 upper。非表示行を含み見出しを除く。Enter で影響件数と最初の例、再度 Enter で適用。Esc、0件、読取専用、確認後の編集では適用しない。今後の編集にも作用し、適用したまま保存すると履歴を破棄。6言語で表示。Claude CLI /design はアクセス設定のみのため権限変更なしで通常相談し、警告と操作の行を分離。
 - cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform_ wording saved_roundtrip を Linux と Windows（--target x86_64-pc-windows-gnu）で各36件。テスト追加後 -- transform_case_and_spaces で各1件（upper・first・lower・compact・trim の実ファイル確認）。保存前は原本不変、Undo・Redo 後の保存も BOM、混在改行、引用と末尾改行なしを維持。初回の関数長・テスト複雑度と英語文言の置換ミスを修正。同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。
 - cargo build --locked -p nene-ledger を両 OS 向けに実行。Xvfb 1024×640 で a〜e の 5 / 5、適用→Ctrl+Z・Ctrl+Y・Ctrl+S 後の CSV が期待値と cmp 一致。Windows の日本語画面（winui.ps1、1100×660）で 3 / 5、straße → STRASSE、後続入力と保存時の案内、適用後に変わった3セルだけが緑の印。未保存で元 CSV は cmp 一致。XFRM-01・02 を確認済み（第1段階85 / 124）。XFRM-03 は見えない文字の除去が残る。
+
+## 437. 印を出す文字の個別除去（GitHub #1286）
+
+- F1 :transform 2 remove U+200B。表で印に置き換える文字（cell_display::mark_of）のみ、16進4桁で1種類ずつ指定。無効・可視・複数指定は拒否。実ファイルで2か所のゼロ幅空白を除き、ファイルの BOM、見出しにある同じ字、絵文字の結合子・NBSP・セル内の U+FEFF・タブを維持。XFRM-03 を確認済みに更新（86 / 124）。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform_ cell_display が Linux・Windows（--target x86_64-pc-windows-gnu）各33件成功。同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（793ファイル）、git diff --check 成功。

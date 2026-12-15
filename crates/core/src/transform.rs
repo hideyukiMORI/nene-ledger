@@ -16,6 +16,8 @@ pub enum Transform {
     Trim,
     /// 連続した半角スペースだけを一つにする。
     CompactSpaces,
+    /// 指定した1文字だけをすべて除く。
+    Remove(char),
 }
 
 impl Transform {
@@ -33,6 +35,12 @@ impl Transform {
                 text.into()
             }
             Self::Trim => value.trim().into(),
+            Self::Remove(target) => {
+                if !value.contains(target) {
+                    return None;
+                }
+                value.replace(target, "").into()
+            }
             Self::CompactSpaces => {
                 if !value.contains("  ") {
                     return None;

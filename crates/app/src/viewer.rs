@@ -5581,6 +5581,29 @@ mod tests {
     }
 
     #[test]
+    fn transform_remove_one_invisible_keeps_bom_header_joiner_and_other_spaces() {
+        let bytes =
+            "\u{feff}id,h\u{200b}\r\n1,a\u{200b}b\u{200b}\r\n2,👩\u{200d}💻\u{a0}\u{feff}\t";
+        let path = fixture("transform-remove", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        preview_transform(&mut viewer, ":transform 2 remove U+200B");
+        let lines = viewer.palette.as_ref().unwrap().state().preview();
+        assert!(lines[0].starts_with("1 / 2 "), "{lines:?}");
+        assert!(lines[1].contains("\\u{200b}"));
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            bytes.replace("a\u{200b}b\u{200b}", "ab")
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn transform_case_and_spaces_save_only_explicit_changes() {
         for (rule, expected) in [
             ("upper", "ABC  D"),
