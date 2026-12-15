@@ -539,6 +539,8 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::ReplaceLimit => "superan 1 MiB · No se puede aplicar",
+        ColumnMenuWord::ReplaceSkipped => "Al editar después se omiten resultados de más de 1 MiB",
         ColumnMenuWord::UnreadDates => "Fechas no interpretadas sin cambios",
         ColumnMenuWord::TransformEffect => {
             "Afecta a ediciones futuras · Guardar borra el historial"

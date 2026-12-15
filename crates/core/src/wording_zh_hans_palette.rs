@@ -447,6 +447,8 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::ReplaceLimit => "超过 1 MiB，无法应用",
+        ColumnMenuWord::ReplaceSkipped => "后续编辑中替换结果超过 1 MiB 的单元格将跳过此规则",
         ColumnMenuWord::UnreadDates => "未识别的日期保持原样",
         ColumnMenuWord::TransformEffect => "也影响后续输入 · 保存时清除撤销历史",
         ColumnMenuWord::TransformConfirm => "Enter 应用于整列 · Esc 取消",

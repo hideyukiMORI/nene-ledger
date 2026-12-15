@@ -871,6 +871,22 @@ impl CommandPalette {
             self.preview
                 .push(alloc::format!("{read}  ·  {}  {kept}", preview.unreadable));
         }
+        if matches!(
+            preview.rule,
+            nene_ledger_core::transform::Transform::Replace(_)
+        ) {
+            if preview.unreadable > 0 {
+                let limit =
+                    crate::column_menu::message(self.language, ColumnMenuWord::ReplaceLimit);
+                self.preview
+                    .push(alloc::format!("{}  {limit}", preview.unreadable));
+                return;
+            }
+            self.preview.push(String::from(crate::column_menu::message(
+                self.language,
+                ColumnMenuWord::ReplaceSkipped,
+            )));
+        }
         if let Some(example) = &preview.example {
             self.preview.push(example.clone());
         }
@@ -919,6 +935,10 @@ impl CommandPalette {
                 ":transform 2 date dmy iso   ·   ymd  mdy  dmy",
             ));
             self.preview.push(String::from("iso  slash  compact  jp"));
+            self.preview
+                .push(String::from(":transform 2 replace old,new"));
+            self.preview
+                .push(String::from(":transform 2 regex ([0-9]+),ID-$1"));
             return;
         }
         self.preview_table_command();

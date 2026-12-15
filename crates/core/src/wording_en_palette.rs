@@ -507,6 +507,8 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::ReplaceLimit => "over 1 MiB · Cannot apply",
+        ColumnMenuWord::ReplaceSkipped => "Later edits with results over 1 MiB skip this rule",
         ColumnMenuWord::UnreadDates => "Unreadable dates kept as is",
         ColumnMenuWord::TransformEffect => "Also affects future edits · Saving clears undo history",
         ColumnMenuWord::TransformConfirm => "Enter to apply to column · Esc to cancel",
