@@ -165,7 +165,7 @@ impl CellEdits {
     /// 列の移動や挿入で、末尾より右の原本列が表の途中に現れることがある。
     fn past_split_end(&self, row: RowId, column: ColumnId) -> bool {
         matches!((row, column), (RowId::Added(_), ColumnId::Source(index))
-            if index >= self.added_width(row, usize::MAX))
+            if index >= self.added_width(row, index.saturating_add(1)))
     }
 
     /// 行 `row` のセルを 1 つでも書き換えているか。
@@ -203,16 +203,25 @@ impl CellEdits {
             })
     }
 
-    /// 足した行のセル数。末尾に「セルが無い」を明示した行は、その差分の長さで切る。
+    /// 足した行のセル数。分割の境界より先に書いても、その右に表の幅までセルを補わない。
     /// 通常の挿入行は表の幅を使う。元の行を分割した短い行へ、後から空セルを補わない。
     #[must_use]
     pub fn added_width(&self, row: RowId, table_width: usize) -> usize {
         let width = self.edited_width(row);
-        if width > 0 && self.get(row, ColumnId::Source(width - 1)) == Some(&CellValue::Absent) {
-            self.kept_width(row, width)
-        } else {
-            table_width.max(width)
+        if width == 0 {
+            return table_width;
         }
+        let kept = self.kept_width(row, width);
+        if kept < width || width >= table_width {
+            return kept;
+        }
+        // 分割時の末尾の印が途中に残っている場合は、最後に書いた列で終える。
+        let split = self
+            .cells
+            .range((row, ColumnId::Source(0))..(row, ColumnId::Source(width)))
+            .rev()
+            .any(|(_, value)| *value == CellValue::Absent);
+        if split { width } else { table_width }
     }
 
     /// 書き換えが 1 つも無いか。

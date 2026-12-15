@@ -22488,6 +22488,44 @@ mod tests {
     }
 
     #[test]
+    fn raw_record_split_extensions_keep_the_rest_missing() {
+        check_split_extension(false);
+        check_split_extension(true);
+    }
+
+    fn check_split_extension(paste: bool) {
+        let source = b"a,b,c,d,e\n1,2,3,4,5\n";
+        let mut document = opened_with(&table(&[
+            &["a", "b", "c", "d", "e"],
+            &["1", "2", "3", "4", "5"],
+        ]));
+        document.report(JobReport::Finished(IndexSummary::new(2, None)));
+        document.edit_record(1, "1,2,3,4,5");
+        replace_record_field(&mut document, "1,2\nx");
+        document.apply(Intent::Confirm, normal());
+        document.show(
+            0,
+            table(&[&["a", "b", "c", "d", "e"], &["1", "2", "3", "4", "5"], &[]]),
+        );
+        document.selection = Selection::at(CellPosition::new(1, 2));
+        if paste {
+            let PasteRequest::Read { first_line, .. } = document.paste("z") else {
+                panic!("read")
+            };
+            document.paste_rows(first_line, (&[CellRow::empty()], &[]), normal());
+        } else {
+            typed(&mut document, "z");
+            document.apply(Intent::Confirm, normal());
+        }
+        let expected = b"a,b,c,d,e\n1,2\nx,,z\n";
+        assert_eq!(raw_saved(&document, source), expected, "{paste}");
+        document.apply(Intent::Undo, normal());
+        assert_eq!(raw_saved(&document, source), b"a,b,c,d,e\n1,2\nx\n");
+        document.apply(Intent::Redo, normal());
+        assert_eq!(raw_saved(&document, source), expected);
+    }
+
+    #[test]
     fn raw_record_split_preserves_implicit_missing_before_an_inserted_column() {
         let mut document = split_short_row_with_right_column();
         for column in [1, 2] {

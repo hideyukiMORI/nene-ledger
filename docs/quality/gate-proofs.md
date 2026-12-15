@@ -4140,3 +4140,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 第4列を挿入した短い分割行で raw_record_split_preserves_implicit_missing_before_an_inserted_column が第3列に Value("") を返して失敗。明示した末尾より右の原本列も、表示用に並べた空欄で埋めない。値を持つ追加列や明示編集はそのまま。式の見本にも resolved を使用。
 - cargo test --locked --lib（application、core）の raw_record record_columns cell_edits added_row find_scope projected_join projected_duplicate column_transform は54+5件、見本の入力もそろえた後 raw_record_split formula_preview は application 8件成功。両クレートの clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
+
+## 478. #1368 短い追加行の延長（KEEP-05・ADR 0024 決定4/5・0038）
+
+- 5列の表で1列に分割した x の第3列に z を書くと x,,z,, を保存した。末尾の欠落の印が途中に移っても最後の値で切る。通常の追加行は表幅のまま。表示で1列を問う場合はその位置までを下限に渡し、未編集の行は走査しない。
+- raw_record_split_extensions_keep_the_rest_missing は手入力と貼付けの各回で x,,z → Undo で x → Redo で x,,z。split_added_row_extends_only_to_the_last_new_value で通常保存と出力も一致。cargo test --locked --lib（application・core、raw_record record_columns cell_edits added_row save_planning export_planning）106+3件。試験の入れ子を関数に分け、表示側の幅の引数を調整後も同じ109件成功。両クレート clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。

@@ -1054,6 +1054,23 @@ mod tests {
     }
 
     fn short_added_output(columns: &ColumnOrder, extra: Option<(ColumnId, CellValue)>) -> Vec<u8> {
+        short_output_with_width(columns, extra, 3)
+    }
+
+    #[test]
+    fn split_added_row_extends_only_to_the_last_new_value() {
+        let extra = Some((ColumnId::Source(3), text("z")));
+        assert_eq!(
+            short_output_with_width(&ColumnOrder::whole(), extra, 5),
+            b"a,b,c\nnew,,,z\n"
+        );
+    }
+
+    fn short_output_with_width(
+        columns: &ColumnOrder,
+        extra: Option<(ColumnId, CellValue)>,
+        width: usize,
+    ) -> Vec<u8> {
         let input = b"a,b,c\n";
         let mut rows = RowOrder::whole();
         let added = rows.insert(1, 1)[0];
@@ -1067,7 +1084,7 @@ mod tests {
         let changes = TableChanges::new(
             (&rows, columns),
             &edits,
-            AddedRowShape::new(columns.len(3), LineEnding::Lf),
+            AddedRowShape::new(columns.len(width), LineEnding::Lf),
         );
         let plan = save_plan(
             changes,
