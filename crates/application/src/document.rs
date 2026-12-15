@@ -1100,6 +1100,18 @@ impl Document {
     /// 見出しが無いか、どの行にも値が無ければ `None`。
     #[must_use]
     pub fn column_name(&self, column: usize) -> Option<String> {
+        self.joined_column_name(column, ViewRow::cells)
+    }
+
+    /// 途中までしか読めない見出しは名前の一致判定に使わない。
+    pub(crate) fn checked_column_name(&self, column: usize) -> Option<String> {
+        if self.header.iter().any(|row| self.header_is_cut(row.row())) {
+            return None;
+        }
+        self.joined_column_name(column, ViewRow::values)
+    }
+
+    fn joined_column_name(&self, column: usize, cells: fn(&ViewRow) -> &CellRow) -> Option<String> {
         // 書き換えた見出しのセル（列の複製で写した名前・GitHub Issue #488）は、書き換えた値（表の見出しと同じ）。
         let names: Vec<String> = self
             .header
@@ -1109,7 +1121,7 @@ impl Document {
                 match self.edits.get(row.row(), self.column_id(column)) {
                     Some(CellValue::Text(name)) => Some(name.clone()),
                     Some(CellValue::Absent) => None,
-                    None => row.cells().get(column).map(String::from),
+                    None => cells(row).get(column).map(String::from),
                 }
             })
             .filter(|name| !name.is_empty())
@@ -11944,6 +11956,24 @@ mod tests {
     fn second_column_x(document: &Document) -> u32 {
         let (_, cell) = text_at(&document.frame(normal(), palette()), "n");
         cell.origin().x() + cell.size().width() / 2
+    }
+
+    #[test]
+    fn column_check_header_raw_multirow_and_cut() {
+        let (mut doc, _) = two_header_rows();
+        let query = crate::row_query::RowQuery::parse(r#":check 2 name="n / 円""#, 2).unwrap();
+        assert!(query.header_mismatch(&doc).is_none());
+        doc.mark_header_cuts(&[CutRecord::new(2, None)]);
+        assert!(query.header_mismatch(&doc).is_some());
+        let data = table(&[&["A\nB"], &["x"]]);
+        let raw = closed(Document::open(
+            String::from("t"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            data,
+        ));
+        assert_eq!(raw.checked_column_name(0).as_deref(), Some("A\nB"));
+        assert_ne!(raw.column_name(0), raw.checked_column_name(0));
     }
 
     #[test]

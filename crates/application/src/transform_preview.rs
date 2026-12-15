@@ -128,6 +128,11 @@ fn invisible(input: &str) -> Option<char> {
 }
 
 fn example(before: &str, after: &str) -> String {
+    let (first, second) = difference_samples(before, after);
+    alloc::format!("{first:?} → {second:?}")
+}
+
+pub(crate) fn difference_samples(before: &str, after: &str) -> (String, String) {
     let difference = before
         .chars()
         .zip(after.chars())
@@ -146,7 +151,7 @@ fn example(before: &str, after: &str) -> String {
         }
         part
     };
-    alloc::format!("{:?} → {:?}", sample(before), sample(after))
+    (sample(before), sample(after))
 }
 
 #[cfg(test)]

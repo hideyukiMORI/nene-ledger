@@ -530,6 +530,49 @@ impl CommandPalette {
             .then(|| alloc::format!(":check {input}"))
     }
 
+    /// 行の調査を組み立て、対象の見出しを先に確認する。
+    pub fn prepare_query(
+        &mut self,
+        input: &str,
+        doc: &crate::document::Document,
+        cp932: &crate::cp932::Cp932,
+    ) -> Option<crate::row_query::RowQuery> {
+        use crate::row_query::RowQuery;
+        let width = doc.widths().columns().len();
+        let Some(query) = self
+            .column_scan()
+            .or_else(|| RowQuery::transform(input, width))
+            .or_else(|| RowQuery::parse_with_cp932(input, width, Some(cp932)))
+        else {
+            self.query_note(RowQuery::syntax_hint(input, width));
+            return None;
+        };
+        (!self.reject_header_mismatch(&query, doc)).then_some(query)
+    }
+
+    /// 見出しの違いは行の抽出前に示し、現在の結果を維持する。
+    fn reject_header_mismatch(
+        &mut self,
+        query: &crate::row_query::RowQuery,
+        doc: &crate::document::Document,
+    ) -> bool {
+        use nene_ledger_core::{
+            palette_word::PaletteWord, validation_word::ValidationWord, word::Word, wording,
+        };
+        let Some((column, expected, actual)) = query.header_mismatch(doc) else {
+            return false;
+        };
+        let label = wording::fill(
+            self.language,
+            Word::Palette(PaletteWord::Validation(ValidationWord::HeaderExpected)),
+            &[&alloc::format!("{column}")],
+        );
+        let current = crate::column_check::label(self.language, ValidationWord::HeaderActual);
+        self.query_note(alloc::format!("⚠  {label}  {expected:?}"));
+        self.preview.push(alloc::format!("{current}  {actual:?}"));
+        true
+    }
+
     /// 一覧の更新時に古い行への移動先も捨てる。
     pub fn query_note(&mut self, note: String) {
         self.transform = None;

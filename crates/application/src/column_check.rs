@@ -11,21 +11,34 @@ use nene_ledger_core::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ColumnCheck {
     pub column: usize,
+    pub name: Option<String>,
     pub rules: CellRules,
 }
 
 impl ColumnCheck {
     pub(crate) fn parse(clause: &str, cp932: Option<&crate::cp932::Cp932>) -> Option<Self> {
         let clause = clause.strip_prefix("check ")?;
-        let (clause, choices) = match clause.split_once(" one-of=") {
+        let mut input = clause.split_ascii_whitespace();
+        let number = input.next()?;
+        let column = number.parse::<usize>().ok()?.checked_sub(1)?;
+        let tail = clause
+            .trim_ascii_start()
+            .strip_prefix(number)?
+            .trim_ascii_start();
+        let (name, rest) = match tail.strip_prefix("name=") {
+            Some(text) => {
+                let (expected, rules) = parse_name(text)?;
+                (Some(expected), rules)
+            }
+            None => (None, clause.trim_ascii_start().strip_prefix(number)?),
+        };
+        let (args, choices) = match rest.split_once(" one-of=") {
             Some((head, items)) => (
                 head,
                 Some(alloc::sync::Arc::new(crate::column_values::choices(items)?)),
             ),
-            None => (clause, None),
+            None => (rest, None),
         };
-        let mut parts = clause.split_ascii_whitespace();
-        let column = parts.next()?.parse::<usize>().ok()?.checked_sub(1)?;
         let mut rules = CellRules {
             required: false,
             digits: None,
@@ -39,8 +52,17 @@ impl ColumnCheck {
             max_chars: None,
             max_width: None,
         };
-        set_rules(&mut rules, parts, cp932)?;
-        Some(Self { column, rules })
+        set_rules(
+            &mut rules,
+            args.split_ascii_whitespace(),
+            cp932,
+            name.is_some(),
+        )?;
+        Some(Self {
+            column,
+            name,
+            rules,
+        })
     }
 
     pub(crate) fn filter(self) -> Filter {
@@ -108,12 +130,37 @@ impl ColumnCheck {
     }
 }
 
+fn parse_name(text: &str) -> Option<(String, &str)> {
+    let (name, rest) = if let Some(mut part) = text.strip_prefix('"') {
+        let mut label = String::new();
+        loop {
+            let (head, tail) = part.split_once('"')?;
+            label.push_str(head);
+            let Some(next) = tail.strip_prefix('"') else {
+                break (label, tail);
+            };
+            label.push('"');
+            part = next;
+        }
+    } else {
+        let label = text.split_ascii_whitespace().next()?;
+        (!label.contains('"')).then_some(())?;
+        (String::from(label), text.strip_prefix(label)?)
+    };
+    (!name.is_empty()
+        && name.len() <= 4096
+        && !name.chars().any(char::is_control)
+        && (rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_whitespace())))
+    .then_some((name, rest))
+}
+
 fn set_rules<'a>(
     rules: &mut CellRules,
     parts: impl Iterator<Item = &'a str>,
     cp932: Option<&crate::cp932::Cp932>,
+    named: bool,
 ) -> Option<()> {
-    let mut specified = rules.choices.is_some();
+    let mut specified = named || rules.choices.is_some();
     for arg in parts {
         match arg {
             "num" | "date" if rules.reading == Comparison::Text => {

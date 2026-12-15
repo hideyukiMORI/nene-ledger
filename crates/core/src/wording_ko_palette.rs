@@ -534,6 +534,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::HeaderExpected => "열 {0}의 예상 머리글",
+        ValidationWord::HeaderActual => "현재 머리글",
         ValidationWord::OutsideCp932 => "CP932로 표시할 수 없음 · U+{0}",
         ValidationWord::Emoji => "이모지가 포함되어 있습니다",
         ValidationWord::Unchecked => "미확인",

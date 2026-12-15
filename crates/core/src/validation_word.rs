@@ -73,10 +73,14 @@ pub enum ValidationWord {
     Emoji,
     /// CP932 で表せません U+{0}。
     OutsideCp932,
+    /// 列 {0} で必要な見出し。
+    HeaderExpected,
+    /// 現在の見出し。
+    HeaderActual,
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 37] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -112,5 +116,7 @@ impl ValidationWord {
         Self::NoCheckRow,
         Self::Emoji,
         Self::OutsideCp932,
+        Self::HeaderExpected,
+        Self::HeaderActual,
     ];
 }

@@ -538,6 +538,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::HeaderExpected => "列 {0} で必要な見出し",
+        ValidationWord::HeaderActual => "現在の見出し",
         ValidationWord::OutsideCp932 => "CP932 で表せません U+{0}",
         ValidationWord::Emoji => "絵文字を含みます",
         ValidationWord::Unchecked => "未判定",
