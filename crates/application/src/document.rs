@@ -1,7 +1,7 @@
 //! 開いたファイルの画面の状態。
 
 use alloc::boxed::Box;
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeSet;
 use alloc::format;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -149,6 +149,7 @@ use nene_ledger_core::column_id::ColumnId;
 use nene_ledger_core::column_order::ColumnOrder;
 use nene_ledger_core::column_split::{Splitter, joined};
 use nene_ledger_core::column_widths::{ColumnWidths, MAX_RESIZED_COLUMNS, MIN_COLUMN_COLUMNS};
+use nene_ledger_core::comparison::Comparison;
 use nene_ledger_core::display_width::display_columns;
 use nene_ledger_core::draw_command::DrawCommand;
 use nene_ledger_core::find_query::FindQuery;
@@ -224,8 +225,7 @@ pub struct Document {
     /// 指が乗っている、見た目の変わる所（つまみ・タイトルバーの「≡ 操作」・GitHub Issue #448）。
     hovered: Option<HoverTarget>,
     index: JobState,
-    /// 利用者がドラッグで変えた幅（列の同一性 → 半角の字数・Issue #64・GitHub Issue #701）。
-    custom: BTreeMap<ColumnId, u32>,
+    column_views: crate::column_views::ColumnViews,
     /// 指が見出しの列の境目の上にあるか（カーソルの形）。
     grip: bool,
     /// 選んだ範囲の枠のドラッグの段（掴めば範囲の値を動かす・EDIT-17・GitHub Issue #498）。
@@ -396,7 +396,7 @@ impl Document {
             hold: None,
             hovered: None,
             index: JobState::Waiting,
-            custom: BTreeMap::new(),
+            column_views: crate::column_views::ColumnViews::empty(),
             grip: false,
             frame: FrameDrag::Idle,
             field_clip: crate::field_clipboard::FieldClipboard::empty(),
@@ -872,7 +872,7 @@ impl Document {
         self.rows = RowOrder::whole();
         self.formula
             .saved(&self.columns, self.widths.columns().len());
-        self.keep_saved_widths();
+        self.keep_saved_column_views();
         self.columns = ColumnOrder::whole();
         self.baseline = (self.rows.runs().to_vec(), self.columns.runs().to_vec());
         self.editor = None;
@@ -1152,6 +1152,38 @@ impl Document {
     fn table_ids(&self) -> Vec<ColumnId> {
         self.columns
             .columns(self.columns.len(self.logical_source_width()))
+    }
+
+    /// 1始まりの列番号と明示した見方を受け付ける。既定の文字列に戻すと設定を外す。
+    pub fn set_column_view(&mut self, input: &str) -> bool {
+        let Some((index, method)) =
+            crate::row_query::column_view(input, self.widths.columns().len())
+        else {
+            return false;
+        };
+        let id = self.column_id(index);
+        if method == Comparison::Text {
+            self.column_views.comparisons.remove(&id);
+        } else {
+            self.column_views.comparisons.insert(id, method);
+        }
+        true
+    }
+
+    /// 表の列（0始まり）の既定の比較方法。表示の並びや列幅とは独立。
+    #[must_use]
+    pub fn column_view(&self, index: usize) -> Comparison {
+        self.column_views
+            .comparisons
+            .get(&self.column_id(index))
+            .copied()
+            .unwrap_or(Comparison::Text)
+    }
+
+    /// 照合を始める時点で省略した比較方法を確定し、再実行でも同じ条件を使える形にする。
+    #[must_use]
+    pub fn resolve_row_query(&self, input: &str) -> String {
+        crate::row_query::resolve_methods(input, |index| self.column_view(index))
     }
 
     /// 表の `column` 列目の同一性（書き換えの差分を引く鍵）。
@@ -6445,7 +6477,7 @@ impl Document {
                 self.order.clear();
                 self.totals_cache.invalidate();
             }
-            Intent::ResetWidths => self.custom.clear(),
+            Intent::ResetWidths => self.column_views.widths.clear(),
             Intent::FreezeColumns => {
                 self.freeze_columns(self.selection.cursor().column().saturating_add(1), window);
             }
@@ -7093,19 +7125,19 @@ impl Document {
 
     /// 列IDに付いた手動幅を、配置に渡す現在の位置へ写す。削除中の列は表示しない。
     fn positioned_widths(&self) -> impl Iterator<Item = (usize, u32)> + '_ {
-        self.custom.iter().filter_map(|(&column, &chars)| {
-            self.columns
-                .position_of(column)
-                .map(|position| (position, chars))
-        })
+        self.column_views
+            .widths
+            .iter()
+            .filter_map(|(&column, &chars)| {
+                self.columns
+                    .position_of(column)
+                    .map(|position| (position, chars))
+            })
     }
 
-    /// 保存成功で列IDを振り直す直前に、残った列の手動幅とドラッグ中の同一性を引き継ぐ。
-    fn keep_saved_widths(&mut self) {
-        self.custom = self
-            .positioned_widths()
-            .map(|(position, chars)| (ColumnId::Source(position), chars))
-            .collect();
+    /// 保存成功で列IDを振り直す直前に、残った列の見方・手動幅とドラッグ中の同一性を引き継ぐ。
+    fn keep_saved_column_views(&mut self) {
+        self.column_views.saved(&self.columns);
         if let Some(PointerHold::ColumnWidth {
             column,
             press,
@@ -7142,7 +7174,7 @@ impl Document {
             column,
             press: pointer_of(at),
             start,
-            original: self.custom.get(&column).copied(),
+            original: self.column_views.widths.get(&column).copied(),
         });
     }
 
@@ -7163,7 +7195,8 @@ impl Document {
             i64::from(MIN_COLUMN_COLUMNS),
             i64::from(MAX_RESIZED_COLUMNS),
         );
-        self.custom
+        self.column_views
+            .widths
             .insert(column, u32::try_from(chars).unwrap_or(MIN_COLUMN_COLUMNS));
     }
 
@@ -8135,8 +8168,8 @@ impl Document {
         {
             self.hold = None;
             match original {
-                Some(chars) => self.custom.insert(column, chars),
-                None => self.custom.remove(&column),
+                Some(chars) => self.column_views.widths.insert(column, chars),
+                None => self.column_views.widths.remove(&column),
             };
             return Some(DocumentEffect::Stay);
         }
@@ -10559,6 +10592,7 @@ mod tests {
     use crate::index_summary::IndexSummary;
     use crate::scroll::Scroll;
     use crate::selection_mode::SelectionMode;
+    use alloc::collections::BTreeMap;
     use core::ops::ControlFlow;
     use nene_ledger_core::char_advances::SUBPIXELS;
     use nene_ledger_core::chrome_button::ChromeButton;
@@ -14776,11 +14810,65 @@ mod tests {
     }
 
     #[test]
+    fn column_view_follows_insert_delete_undo_move_and_save() {
+        let mut doc = three();
+        assert!(doc.set_column_view(":as 1 num"));
+        assert!(!doc.has_unsaved());
+        doc.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
+        assert!(doc.set_column_view(":as 1 date"));
+        doc.apply(Intent::RemoveColumns, normal());
+        assert_eq!(doc.resolve_row_query(":sort 1"), ":sort 1 num");
+        doc.apply(Intent::Undo, normal());
+        assert_eq!(
+            doc.resolve_row_query(":sort 1; sort 2"),
+            ":sort 1 date; sort 2 num"
+        );
+        doc.move_columns_in_file(0..=0, 4, normal());
+        doc.saved(CellEdits::empty());
+        assert_eq!(
+            doc.resolve_row_query(":sort 1; sort 4"),
+            ":sort 1 num; sort 4 date"
+        );
+        assert!(doc.set_column_view(":as 4 text"));
+        assert_eq!(doc.resolve_row_query(":sort 4 desc"), ":sort 4 text desc");
+        assert!(!doc.has_unsaved());
+    }
+
+    #[test]
+    fn column_view_rejects_invalid_settings_and_respects_explicit_methods() {
+        let mut doc = three();
+        for invalid in [
+            ":as 0 num",
+            ":as 4 num",
+            ":as 1",
+            ":as 2 bad",
+            ":as 1 num desc",
+            ":as 2 len",
+        ] {
+            assert!(!doc.set_column_view(invalid));
+        }
+        assert!(doc.set_column_view(":as 2 num"));
+        let command = ":sort 2 desc; filter 2 >= 3; any 1 =  x ; any 2 text = 001";
+        let resolved = doc.resolve_row_query(command);
+        assert_eq!(
+            resolved,
+            ":sort 2 num desc; filter 2 num >= 3; any 1 text =  x ; any 2 text = 001"
+        );
+        assert!(crate::row_query::RowQuery::parse(&resolved, 3).is_some());
+        assert_eq!(doc.resolve_row_query(&resolved), resolved);
+        assert_eq!(
+            doc.resolve_row_query(":check 1 required"),
+            ":check 1 required"
+        );
+        assert!(!doc.has_unsaved());
+    }
+
+    #[test]
     fn manual_column_width_of_added_column_survives_delete_and_save() {
         let mut document = three();
         document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
         widen_column(&mut document, 0);
-        let width = document.custom[&ColumnId::Added(0)];
+        let width = document.column_views.widths[&ColumnId::Added(0)];
         document.apply(Intent::RemoveColumns, normal());
         assert_eq!(document.positioned_widths().count(), 0);
         document.apply(Intent::Undo, normal());
@@ -14791,13 +14879,18 @@ mod tests {
         document.move_columns_in_file(0..=0, 4, normal());
         document.saved(CellEdits::empty());
         assert_eq!(
-            document.custom,
+            document.column_views.widths,
             BTreeMap::from([(ColumnId::Source(3), width)])
         );
         document.select(CellPosition::new(0, 0), SelectionMode::Collapse);
         document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
         assert_eq!(document.columns.column_at(0), Some(ColumnId::Added(0)));
-        assert!(!document.custom.contains_key(&ColumnId::Added(0)));
+        assert!(
+            !document
+                .column_views
+                .widths
+                .contains_key(&ColumnId::Added(0))
+        );
         assert_eq!(
             document.positioned_widths().collect::<Vec<_>>(),
             [(4, width)]
@@ -14812,10 +14905,10 @@ mod tests {
                 widen_column(&mut document, column);
             }
         }
-        let original = document.custom.clone();
+        let original = document.column_views.widths.clone();
         document.move_columns_in_file(0..=1, 3, normal());
         assert_eq!(header_texts(&document), ["c", "a", "b"]);
-        assert_eq!(document.custom, original);
+        assert_eq!(document.column_views.widths, original);
         let mut positions: Vec<(usize, u32)> = document.positioned_widths().collect();
         positions.sort_unstable();
         assert_eq!(
@@ -14828,15 +14921,17 @@ mod tests {
         );
         document.apply(Intent::Undo, normal());
         document.apply(Intent::Redo, normal());
-        assert_eq!(document.custom, original);
+        assert_eq!(document.column_views.widths, original);
         document.order = vec![2, 0, 1];
         document.start_resize(PixelPoint::new(0, 0), 0);
         document.resize_to(document.hold.unwrap(), PointerPoint::new(40, 0), normal());
-        assert!(document.custom[&ColumnId::Source(1)] > original[&ColumnId::Source(1)]);
+        assert!(
+            document.column_views.widths[&ColumnId::Source(1)] > original[&ColumnId::Source(1)]
+        );
         document.apply(Intent::Cancel, normal());
-        assert_eq!(document.custom, original);
+        assert_eq!(document.column_views.widths, original);
         document.apply(Intent::ResetWidths, normal());
-        assert!(document.custom.is_empty());
+        assert!(document.column_views.widths.is_empty());
     }
 
     #[test]
@@ -14844,15 +14939,15 @@ mod tests {
         let mut document = three();
         document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
         widen_column(&mut document, 0);
-        let original = document.custom[&ColumnId::Added(0)];
+        let original = document.column_views.widths[&ColumnId::Added(0)];
         document.start_resize(PixelPoint::new(0, 0), 0);
         document.resize_to(document.hold.unwrap(), PointerPoint::new(40, 0), normal());
         document.saved(CellEdits::empty());
         document.resize_to(document.hold.unwrap(), PointerPoint::new(80, 0), normal());
-        assert!(document.custom[&ColumnId::Source(0)] > original);
+        assert!(document.column_views.widths[&ColumnId::Source(0)] > original);
         document.apply(Intent::Cancel, normal());
         assert_eq!(
-            document.custom,
+            document.column_views.widths,
             BTreeMap::from([(ColumnId::Source(0), original)])
         );
     }
@@ -14862,17 +14957,22 @@ mod tests {
         let mut document = three();
         document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
         widen_column(&mut document, 0);
-        let custom = document.custom.clone();
+        let custom = document.column_views.widths.clone();
         document.save_failed(SaveProblem::Cancelled);
-        assert_eq!(document.custom, custom);
+        assert_eq!(document.column_views.widths, custom);
         document.save_failed(SaveProblem::Locked);
-        assert_eq!(document.custom, custom);
+        assert_eq!(document.column_views.widths, custom);
         document.apply(Intent::RemoveColumns, normal());
-        assert_eq!(document.custom, custom);
+        assert_eq!(document.column_views.widths, custom);
         document.saved(CellEdits::empty());
-        assert!(document.custom.is_empty());
+        assert!(document.column_views.widths.is_empty());
         document.apply(Intent::InsertColumns(ColumnPlace::Left), normal());
-        assert!(!document.custom.contains_key(&ColumnId::Added(0)));
+        assert!(
+            !document
+                .column_views
+                .widths
+                .contains_key(&ColumnId::Added(0))
+        );
     }
 
     #[test]

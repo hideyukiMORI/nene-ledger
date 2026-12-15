@@ -42,6 +42,65 @@ fn method(word: &str) -> Option<Comparison> {
     }
 }
 
+pub(crate) fn column_view(input: &str, width: usize) -> Option<(usize, Comparison)> {
+    let (column, style) = input.strip_prefix(":as ")?.split_once(' ')?;
+    let (ColumnId::Source(index), comparison) = query_column(column, Some(style), width)? else {
+        return None;
+    };
+    matches!(
+        comparison,
+        Comparison::Text | Comparison::Number | Comparison::Date(_)
+    )
+    .then_some((index, comparison))
+}
+
+pub(crate) fn resolve_methods(input: &str, view: impl Fn(usize) -> Comparison) -> String {
+    let Some(body) = input.strip_prefix(':') else {
+        return String::from(input);
+    };
+    let mut result = String::from(":");
+    for (pos, part) in body.split(';').enumerate() {
+        if pos > 0 {
+            result.push(';');
+        }
+        let clause = part.trim_start();
+        let Some((prefix, tail, index)) = omitted_method(clause) else {
+            result.push_str(part);
+            continue;
+        };
+        result.push_str(part.strip_suffix(clause).unwrap_or(""));
+        result.push_str(prefix);
+        result.push_str(match view(index) {
+            Comparison::Text => " text",
+            Comparison::Number => " num",
+            Comparison::Date(_) => " date",
+            Comparison::Length => " len",
+            Comparison::Natural => " natural",
+        });
+        result.push_str(tail);
+    }
+    result
+}
+
+fn omitted_method(clause: &str) -> Option<(&str, &str, usize)> {
+    let (operation, args) = clause.split_once(' ')?;
+    if !matches!(operation, "sort" | "filter" | "any") {
+        return None;
+    }
+    let number = args.split(' ').next()?;
+    let index = number.parse::<usize>().ok()?.checked_sub(1)?;
+    let tail = args.strip_prefix(number)?;
+    if tail
+        .strip_prefix(' ')
+        .and_then(|s| s.split(' ').next())
+        .and_then(method)
+        .is_some()
+    {
+        return None;
+    }
+    Some((clause.strip_suffix(tail)?, tail, index))
+}
+
 fn condition(input: &str) -> Option<FilterTest> {
     let (op, value) = input.split_once(' ').unwrap_or((input, ""));
     match op {

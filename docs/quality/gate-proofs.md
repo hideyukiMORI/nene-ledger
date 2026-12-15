@@ -3687,3 +3687,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - Decimal.total_cmp は scale が同じなら符号付きの仮数をそのまま比較。桁が異なるときは既存の商・余りによる比較。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- decimal sort_key selection_stats histogram quartile column_summary row_query_sort` 各50件。仮数7種の全組と桁6種で294組、既存の固定乱数と境界を照合。試験の入れ子を減らして当該各1件再実行。3パッケージの clippy、rustfmt、git diff --check 成功。
 - benchmarks §95 で1048576件の四分位点とヒストグラムを比較。
+
+## 395. 列ごとの見方を保持（#1202、KEEP-08）
+
+- 手動幅と比較方法を列IDで保持し、保存成功後に残る列を共通処理で付け替える。文字列が既定。sort・filter・any の方法の省略だけを展開。明示指定と値の空白は維持し、変更履歴や保存値に加えない。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_view row_query column_menu manual_column_width resized_width column_move` 各48件。初回各43件後、初期化が61行になる指摘を受けて手動幅と見方を ColumnViews にまとめ、幅・列移動の対象を拡大。追加、削除、Undo、移動、保存、文字列へ戻す、無効な指定、複数条件の展開を確認。内部型で重複した可視性指定を修正。3パッケージの clippy、rustfmt、make conformance（778ファイル）、git diff --check 成功。
