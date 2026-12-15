@@ -85,6 +85,13 @@ fn positive_filter(column: ColumnId, comparison: Comparison, arg: &str) -> Optio
         let values = crate::column_values::decode(arg.strip_prefix("in")?)?;
         return Some(wrap(FilterTest::TextIn(values)));
     }
+    if matches!(comparison, Comparison::Number | Comparison::Date(_)) {
+        match arg {
+            "readable" => return Some(wrap(FilterTest::Readable)),
+            "unreadable" => return Some(wrap(FilterTest::Unreadable)),
+            _ => {}
+        }
+    }
     Some(wrap(condition(arg)?))
 }
 
@@ -337,6 +344,35 @@ mod tests {
             assert!(query.push(line, &values));
         }
         query.into_positions()
+    }
+
+    #[test]
+    fn row_query_readability_excludes_missing_and_empty_even_for_bad_values() {
+        let rows: &[&[Option<&str>]] = &[
+            &[],
+            &[None],
+            &[Some("")],
+            &[Some("３")],
+            &[Some("001")],
+            &[Some("bad")],
+            &[Some("2024-02-29")],
+            &[Some("2023-02-29")],
+        ];
+        assert_eq!(records(":filter 1 num readable", rows), vec![3, 4]);
+        assert_eq!(records(":filter 1 num unreadable", rows), vec![5, 6, 7]);
+        assert_eq!(records(":filter 1 date readable", rows), vec![6]);
+        assert_eq!(records(":filter 1 date unreadable", rows), vec![3, 4, 5, 7]);
+        assert_eq!(
+            records(":filter 1 num unreadable; filter 1 date readable", rows),
+            vec![6]
+        );
+        for bad in [
+            ":filter 1 text unreadable",
+            ":filter 1 len readable",
+            ":filter 1 num readable 1",
+        ] {
+            assert!(RowQuery::parse(bad, 1).is_none());
+        }
     }
 
     #[test]

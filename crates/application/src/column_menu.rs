@@ -193,6 +193,17 @@ impl ColumnMenu {
                 return values
                     .ranked_command(self.column, i.checked_sub(crate::summary_menu::TOP_START)?);
             }
+            (true, 2 | 4) => {
+                let stats = values.summary.as_ref()?.numeric?;
+                let test = if index == 2 && stats.not_numbers() > 0 {
+                    "unreadable"
+                } else if index == 4 && stats.numbers() > 0 {
+                    "readable"
+                } else {
+                    return None;
+                };
+                return Some(alloc::format!(":filter {} num {test}", self.column));
+            }
             (true, _) => return None,
         }
         self.loading = true;

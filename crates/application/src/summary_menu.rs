@@ -74,17 +74,24 @@ pub(crate) fn append_top(
         group_digits(nonempty)
     ));
     for (value, count) in ranked {
-        let amount = u128::from(*count) * 1000 + u128::from(nonempty / 2);
-        let tenths = amount / u128::from(nonempty);
-        let share = if tenths == 0 {
-            String::from("<0.1%")
-        } else if tenths == 1000 && *count < nonempty {
-            String::from(">99.9%")
-        } else {
-            format!("{}.{}%", tenths / 10, tenths % 10)
-        };
+        let share = percentage(*count, nonempty);
         let text = visible_text(value);
         items.push(format!("{}  {share}   ›  {text}", group_digits(*count)));
+    }
+}
+
+fn percentage(count: u64, total: u64) -> String {
+    if total == 0 {
+        return String::from("—");
+    }
+    let amount = u128::from(count) * 1000 + u128::from(total / 2);
+    let tenths = amount / u128::from(total);
+    if tenths == 0 && count > 0 {
+        String::from("<0.1%")
+    } else if tenths == 1000 && count < total {
+        String::from(">99.9%")
+    } else {
+        format!("{}.{}%", tenths / 10, tenths % 10)
     }
 }
 
@@ -110,10 +117,17 @@ fn numeric_rows(
     };
     let total =
         |key, args: &[&str]| wording::fill(language, Word::Notice(NoticeWord::Totals(key)), args);
+    let marker = |n| if n > 0 { "   ›" } else { "" };
+    let read = numbers.numbers();
+    let failed = numbers.not_numbers();
     let mut items = alloc::vec![
         heading,
         format!("‹   {}", label(language)),
-        total(Totals::NotNumbers, &[&group_digits(numbers.not_numbers())]),
+        format!(
+            "{}{}",
+            total(Totals::NotNumbers, &[&group_digits(failed)]),
+            marker(failed)
+        ),
         format!(
             "{} {} · {} {}",
             message(language, MenuWord::BlankRows),
@@ -121,7 +135,13 @@ fn numeric_rows(
             message(language, MenuWord::Missing),
             group_digits(stats.missing)
         ),
-        total(Totals::Numbers, &[&group_digits(numbers.numbers())]),
+        format!(
+            "{} / {}  {}{}",
+            total(Totals::Numbers, &[&group_digits(read)]),
+            group_digits(numbers.cells()),
+            percentage(read, numbers.cells()),
+            marker(read)
+        ),
     ];
     let Some((low, high)) = numbers.extremes() else {
         items.push(total(Totals::NoNumbers, &[]));
@@ -218,9 +238,9 @@ mod tests {
             Some(""),
         ]);
         for text in [
-            "数でない 1",
+            "数でない 1   ›",
             "空欄 1 · 欠落 1",
-            "数値 3",
+            "数値 3 / 4  75.0%   ›",
             "合計 0",
             "平均 0",
             "最小  -4",
@@ -229,7 +249,10 @@ mod tests {
         ] {
             assert!(items.iter().any(|item| item == text), "{text} {items:?}");
         }
+        assert_eq!(numeric(&[None, Some("")])[4], "数値 0 / 0  —");
+        assert_eq!(numeric(&[Some("1")])[4], "数値 1 / 1  100.0%   ›");
         let empty = numeric(&[None, Some("a")]);
+        assert_eq!(empty[4], "数値 0 / 1  0.0%");
         assert!(empty.iter().any(|item| item == "数値なし"));
         assert!(!empty.iter().any(|item| item.starts_with("合計")));
     }

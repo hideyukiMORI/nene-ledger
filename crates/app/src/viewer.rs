@@ -5218,6 +5218,31 @@ mod tests {
     }
 
     #[test]
+    fn column_summary_numbers_pick_only_nonempty_rows_by_readability() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = "key,amount\na,001\nb,３\nc,-4\nd,bad\ne,\nf\n";
+        let path = fixture("summary-readable", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        for (steps, expected) in [(2_u8, 1), (4_u8, 3)] {
+            start_summary(&mut viewer, 2);
+            finish_value_picker(&mut viewer);
+            for count in [4, steps] {
+                (0..count).for_each(|_| summary_move(&mut viewer, CursorStep::Down));
+                viewer.intent(Intent::Confirm, window());
+                finish_value_picker(&mut viewer);
+            }
+            assert_eq!(viewer.document.export_counts(), Some((6, expected)));
+            assert!(!viewer.document.has_unsaved());
+            palette_command(&mut viewer, ":clear");
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_summary_numbers_switch_scopes_without_changing_cells() {
         use nene_ledger_application::cursor_step::CursorStep;
         let bytes = "Name,Value\na,001\nb,３\nc,-4\nd,bad\ne,\nf\n";
