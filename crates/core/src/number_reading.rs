@@ -2,7 +2,7 @@
 //!
 //! 集計・数の比較・計算列で共有する読み方で、セルの値は変えない（KEEP-01・FR-003）。
 
-use alloc::string::String;
+use alloc::borrow::Cow;
 
 use crate::decimal::Decimal;
 
@@ -63,22 +63,27 @@ pub fn is_plain_number(text: &str) -> bool {
 const IDEOGRAPHIC_SPACE: char = '\u{3000}';
 
 /// 全角の数字・符号・小数点・桁区切り・括弧と、マイナス記号（U+2212）を半角にした写し。
-fn half_width(text: &str) -> String {
-    text.chars()
-        .map(|character| match character {
-            '\u{FF10}'..='\u{FF19}'
-            | '\u{FF08}'
-            | '\u{FF09}'
-            | '\u{FF0B}'
-            | '\u{FF0C}'
-            | '\u{FF0D}'
-            | '\u{FF0E}'
-            | '\u{FF25}'
-            | '\u{FF45}' => char::from_u32(u32::from(character) - 0xFEE0).unwrap_or(character),
-            '\u{2212}' => '-',
-            other => other,
-        })
-        .collect()
+fn half_width(text: &str) -> Cow<'_, str> {
+    if text.is_ascii() {
+        return Cow::Borrowed(text);
+    }
+    Cow::Owned(
+        text.chars()
+            .map(|character| match character {
+                '\u{FF10}'..='\u{FF19}'
+                | '\u{FF08}'
+                | '\u{FF09}'
+                | '\u{FF0B}'
+                | '\u{FF0C}'
+                | '\u{FF0D}'
+                | '\u{FF0E}'
+                | '\u{FF25}'
+                | '\u{FF45}' => char::from_u32(u32::from(character) - 0xFEE0).unwrap_or(character),
+                '\u{2212}' => '-',
+                other => other,
+            })
+            .collect(),
+    )
 }
 
 /// 頭の通貨記号と印（どちらが先でもよい）・終わりの `円` を外した数の部分と、印があったか。
@@ -167,15 +172,15 @@ fn plain_number(text: &str) -> Option<Decimal> {
 }
 
 /// 整数の部分から桁区切りのカンマを外す。カンマがあれば、頭が 1〜3 桁・後ろが 3 桁ずつのときだけ読む。
-fn ungrouped(whole: &str) -> Option<String> {
+fn ungrouped(whole: &str) -> Option<Cow<'_, str>> {
     if !whole.contains(',') {
-        return Some(String::from(whole));
+        return Some(Cow::Borrowed(whole));
     }
     let mut groups = whole.split(',');
     let head = groups.next()?;
     let head_fits = (1..=3).contains(&head.len());
     let rest_fit = groups.clone().all(|group| group.len() == 3);
-    (head_fits && rest_fit).then(|| whole.replace(',', ""))
+    (head_fits && rest_fit).then(|| Cow::Owned(whole.replace(',', "")))
 }
 
 /// 仮数 `mantissa`・小数の桁 `scale` に、指数 `exponent`（`+3`・`-2`・`3`）を掛けた数。
@@ -206,6 +211,15 @@ fn scaled(mantissa: i128, scale: u32, exponent: &str) -> Option<Decimal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_numbers_borrow_both_parts_of_the_input() {
+        assert!(matches!(half_width("-001.5e2"), Cow::Borrowed("-001.5e2")));
+        assert!(matches!(ungrouped("001"), Some(Cow::Borrowed("001"))));
+        assert_eq!(half_width("−１，２３４"), "-1,234");
+        assert_eq!(ungrouped("1,234").as_deref(), Some("1234"));
+        assert_eq!(ungrouped("12,34"), None);
+    }
 
     #[test]
     fn plain_half_width_numbers_are_read() {

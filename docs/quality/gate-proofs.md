@@ -4115,3 +4115,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - row_query_distinguishes_moved_absence_from_inserted_blanks で第2列を先頭に移した短い追加行が [Some(""), Some("x")] になることを再現。try_added_cells の変換関数に値の有無を渡し、欠落に列変換を掛けない。質問・検査へは [None, Some("x")]、通常挿入は空文字2つ、出力は ;x と ;。
 - cargo test --locked --lib -p nene-ledger-application -- record_columns save_planning export_planning column_summary row_query で既存113件成功。追加試験の出力だけ3列固定の試験関数で余分な区切りが出たので、同じ2列の TableChanges を write_export に渡して当該試験成功。製品側は同じ。application clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
+
+## 473. #1358 数の読み取り（KEEP-01・BIG-11）
+
+- 半角化とカンマ除去の前に必要性を確かめて借用。cargo test --locked --lib -p nene-ledger-core -- number_reading decimal comparison 33件、core clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
+- Windows の同一入力で変更前後14回の集計結果を照合。benchmarks §103。計測用の viewer 試験は取り外した。
