@@ -960,6 +960,30 @@ mod tests {
         apply(input, &plan)
     }
 
+    #[test]
+    fn visible_copy_order_preserves_original_field_bytes_and_mixed_endings() {
+        let (mut doc, _) = narrow_document();
+        let input = b"\"001\",\"a,b\"\r\n\"002\",z\n";
+        doc.project(Some(crate::query_results::QueryResults::new(
+            String::from(":sort 1 text desc"),
+            vec![1, 0],
+            0,
+            None,
+        )));
+        let order = doc.visible_copy_order().unwrap();
+        assert_eq!(
+            saved_with(input, (&order, doc.changes().edits(), shape())),
+            b"\"002\",z\n\"001\",\"a,b\"\r\n"
+        );
+        doc.change_row_visibility(":hide 2");
+        let subset = doc.visible_copy_order().unwrap();
+        assert_eq!(
+            saved_with(input, (&subset, doc.changes().edits(), shape())),
+            b"\"001\",\"a,b\"\r\n"
+        );
+        assert_eq!(document_output(&doc, input), input);
+    }
+
     fn duplicate_wide_output(insert: bool, (before, after): (&str, &str)) {
         use crate::{cell_row::CellRow, column_place::ColumnPlace, intent::Intent};
         let input = b"a,b\r\nx,y,\"hidden\",\r\n";

@@ -484,6 +484,35 @@ impl Document {
         ))
     }
 
+    /// 元の形式を保つ別ファイル用の並び。表示中の見出しと本文を取り、通常保存の順序には触れない。
+    #[must_use]
+    pub fn visible_copy_order(&self) -> Option<RowOrder> {
+        let source = self.records()?;
+        let total = self.rows.len(source);
+        let view = self.export_view()?;
+        if view.records() == 0 || view.records() > MAX_COPY_ROWS {
+            return None;
+        }
+        let mut positions = Vec::with_capacity(usize::try_from(view.lines()).ok()?);
+        for line in 0..view.lines() {
+            let original = view.original(line)?;
+            if original >= total {
+                return None;
+            }
+            positions.push(original);
+        }
+        let runs = self.sorted_runs(&positions)?;
+        positions.sort_unstable();
+        positions.dedup();
+        if u64::try_from(positions.len()).ok()? != view.lines() {
+            return None;
+        }
+        let mut order = self.rows.clone();
+        order.remove(0, total);
+        order.restore(0, runs);
+        Some(order)
+    }
+
     /// 連続した選択範囲の書き出し。列全体なら見出しを含め、本文の矩形なら選んだセルだけ。
     /// 索引の完成までは最後の行が確定しないので対象にしない。
     #[must_use]
@@ -10965,6 +10994,55 @@ mod tests {
             0,
             None,
         )));
+    }
+
+    #[test]
+    fn visible_copy_order_keeps_headers_added_rows_and_edits_without_changing_document() {
+        let (mut doc, _) = two_header_rows();
+        let extra = doc.rows.insert(4, 1)[0];
+        doc.edits.set(
+            extra,
+            ColumnId::Source(0),
+            CellValue::Text(String::from("x")),
+        );
+        project_for_sort(
+            &mut doc,
+            ":filter 1 text filled; sort 1 text desc",
+            vec![5, 4, 3],
+        );
+        assert!(doc.change_row_visibility(":hide 4").is_some());
+        let before = doc.clone();
+        let order = doc.visible_copy_order().unwrap();
+        assert_eq!(order.len(5), 4);
+        assert_eq!(
+            (0..4).filter_map(|i| order.row_at(i)).collect::<Vec<_>>(),
+            vec![RowId::Source(1), RowId::Source(2), RowId::Source(4), extra]
+        );
+        assert_eq!(doc.rows, before.rows);
+        assert_eq!(doc.projection, before.projection);
+        assert_eq!(doc.content_revision(), before.content_revision());
+        assert_eq!(
+            doc.edits.get(order.row_at(3).unwrap(), ColumnId::Source(0)),
+            Some(&CellValue::Text(String::from("x")))
+        );
+    }
+
+    #[test]
+    fn visible_copy_order_checks_range_duplicates_and_shown_count() {
+        let (mut doc, _) = with_two_headers(100_003);
+        assert!(doc.visible_copy_order().is_none());
+        for positions in [
+            vec![],
+            vec![0, 0],
+            vec![1],
+            vec![100_003],
+            (0..1).chain(3..100_003).collect(),
+        ] {
+            project_for_sort(&mut doc, ":filter 1 text filled", positions);
+            assert!(doc.visible_copy_order().is_none());
+        }
+        project_for_sort(&mut doc, ":filter 1 text filled", (3..100_003).collect());
+        assert_eq!(doc.visible_copy_order().unwrap().len(100_003), 100_002);
     }
 
     #[test]
