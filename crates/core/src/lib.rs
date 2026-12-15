@@ -20,6 +20,7 @@ pub mod cell_rules;
 pub mod cell_value;
 pub mod cell_writing;
 pub mod char_advances;
+pub mod character_set;
 pub mod chrome_button;
 pub mod chrome_hit;
 pub mod close_word;

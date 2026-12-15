@@ -1,6 +1,7 @@
 //! 型推測や書き換えを伴わない列の検査（FR-027）。
 
 use crate::cell_fault::CellFault;
+use crate::character_set::CharacterSet;
 use core::num::NonZeroUsize;
 
 /// 原文を変えず、指定した列の書式を検査する。
@@ -18,10 +19,12 @@ pub struct CellRules {
     pub max_width: Option<NonZeroUsize>,
     /// 半角のカタカナと濁点・半濁点を許さない。
     pub no_half_kana: bool,
+    /// 許可する文字の集合。
+    pub characters: CharacterSet,
 }
 
 impl CellRules {
-    /// 欠落・空文字、前後空白、半角カナ、文字数、字幅、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
+    /// 欠落・空文字、前後空白、半角カナ、文字集合、文字数、字幅、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
     #[must_use]
     pub fn fault(self, cell: Option<&str>) -> Option<CellFault> {
         let Some(text) = cell else {
@@ -35,6 +38,11 @@ impl CellRules {
         }
         if self.no_half_kana && text.chars().any(crate::word_class::half_kana) {
             return Some(CellFault::HalfKana);
+        }
+        if self.characters == CharacterSet::Jis0201
+            && let Some(ch) = text.chars().find(|&ch| !jis0201(ch))
+        {
+            return Some(CellFault::OutsideJis0201(ch));
         }
         if let Some(limit) = self.max_chars
             && text.chars().nth(limit.get()).is_some()
@@ -56,6 +64,11 @@ impl CellRules {
     }
 }
 
+// Unicode JIS0201.TXT の図形文字と空白。逆斜線・チルダを円記号・上線に読み替えない。
+fn jis0201(ch: char) -> bool {
+    matches!(ch,' '..='[' | ']'..='}' | '¥' | '‾' | '\u{FF61}'..='\u{FF9F}')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,7 +85,30 @@ mod tests {
             max_chars: None,
             max_width: None,
             no_half_kana: false,
+            characters: CharacterSet::Unrestricted,
         }
+    }
+
+    #[test]
+    fn cell_rules_jis0201_keeps_roman_kana_and_space_distinct() {
+        let rule = CellRules {
+            characters: CharacterSet::Jis0201,
+            required: false,
+            digits: None,
+            ..rules()
+        };
+        for value in ["", "A ¥‾[]}", "｡｢｣､･ｦｰﾊﾟﾞﾟ"] {
+            assert_eq!(rule.fault(Some(value)), None);
+        }
+        for ch in [
+            '\\', '~', '\t', '\n', '\u{7f}', '\u{80}', '\u{ff60}', '\u{ffa0}', 'ア', '。', '😀',
+        ] {
+            assert_eq!(
+                rule.fault(Some(&alloc::format!("a{ch}字"))),
+                Some(CellFault::OutsideJis0201(ch))
+            );
+        }
+        assert_eq!(('\0'..=char::MAX).filter(|&ch| jis0201(ch)).count(), 158);
     }
 
     #[test]
@@ -84,6 +120,7 @@ mod tests {
             max_chars: NonZeroUsize::new(3),
             max_width: NonZeroUsize::new(4),
             no_half_kana: false,
+            characters: CharacterSet::Unrestricted,
         };
         for text in ["東01", "東京", "ﾊﾟ1", "𠮷a", "e\u{301}", ""] {
             assert_eq!(check.fault(Some(text)), None, "{text}");

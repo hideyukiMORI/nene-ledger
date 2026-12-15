@@ -506,6 +506,7 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::Number => "含非半角数字",
         ValidationWord::Characters => "超过 {0} 个字符",
         ValidationWord::Width => "宽度超过 {0}（全角计 2）",
+        ValidationWord::OutsideJis0201 => "超出 JIS X 0201 范围 U+{0}",
         ValidationWord::HalfKana => "包含半角片假名",
         ValidationWord::CheckKana => "检查半角片假名",
         ValidationWord::Length => "需要{0}位半角数字",

@@ -3759,3 +3759,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 補助欄の幅に収まらなければ6言語の短い単位を使い、さらに狭ければ行列の位置を省略。異常行と表せない字の警告を優先。編集中に操作案内がペインの半分を超えると Enter と Esc に短縮。
 - §407 と同じ cargo test --locked で初回 Linux 58件。関数の長さと型の複雑度を直し、通常表示を十分な幅で確認する試験と狭い表示の試験を分け、Linux と Windows GNU 各60件。3パッケージの clippy、rustfmt、cargo build --locked -p nene-ledger、make conformance（782ファイル）、git diff --check 成功。Xvfb で1024×640は従来の案内、470×530は編集中 4 ch · 8 B · W 5、取消後 3 ch · 7 B · W 4。入力を cmp で照合。
+
+## 409. JIS X 0201 の図形文字と空白（#1230、VALD-07）
+
+- `:check 1 jis0201` は [Unicode の旧対応表](https://www.unicode.org/Public/MAPPINGS/OBSOLETE/EASTASIA/JIS/JIS0201.TXT) の158文字を採用。表の SHA-256 は 3f26a4c8c083cb6303dcdfcac2b73e8119c1cc1a7da1736fc7435f6efbd037de。ローカルの glibc JIS_X0201 はカナの対応が異なる（0xB1 をアへ写す）。ここでは半角のｱとする。全 Unicode スカラー値を実装の関数に通し、対応表の第2列と集合差が空であることを Python で確認。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition` 各66件。違反3行から修正後2行、U+30A2・005C・1F600 の理由と原本不変。初回 Linux 66件後に真偽値の数の指摘を受け文字集合を列挙型に整理。両 OS 試験後に代入の文末を調整。3パッケージの clippy、rustfmt、make conformance（783ファイル）、git diff --check 成功。

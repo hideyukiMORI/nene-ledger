@@ -5652,6 +5652,31 @@ mod tests {
     }
 
     #[test]
+    fn column_check_jis0201_rechecks_the_original_characters() {
+        let bytes = "name,id\n¥‾,1\nﾊﾟ,2\nア,3\nA\\,4\n😀,5\n,6\n";
+        let path = fixture("check-jis", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":check 1 jis0201");
+        assert_eq!(viewer.document.export_counts(), Some((6, 3)));
+        check_frame_text(&viewer, "JIS X 0201 外 U+30A2");
+        viewer.intent(Intent::Type('ｱ'), window());
+        viewer.intent(Intent::Confirm, window());
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((6, 2)));
+        check_frame_text(&viewer, "JIS X 0201 外 U+005C");
+        summary_move(
+            &mut viewer,
+            nene_ledger_application::cursor_step::CursorStep::Down,
+        );
+        check_frame_text(&viewer, "JIS X 0201 外 U+1F600");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_check_length_and_kana_share_recheck_without_rewriting() {
         let bytes = "name,id\nﾊﾟ,1\n東京A,2\n0001,3\n東01,4\n,5\n";
         let path = fixture("check-width", bytes.as_bytes());

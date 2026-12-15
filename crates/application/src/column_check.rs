@@ -2,9 +2,10 @@
 use alloc::string::String;
 use core::num::NonZeroUsize;
 use nene_ledger_core::{
-    cell_fault::CellFault, cell_rules::CellRules, column_id::ColumnId, comparison::Comparison,
-    filter::Filter, filter_condition::FilterCondition, filter_test::FilterTest, language::Language,
-    palette_word::PaletteWord, validation_word::ValidationWord, word::Word, wording,
+    cell_fault::CellFault, cell_rules::CellRules, character_set::CharacterSet, column_id::ColumnId,
+    comparison::Comparison, filter::Filter, filter_condition::FilterCondition,
+    filter_test::FilterTest, language::Language, palette_word::PaletteWord,
+    validation_word::ValidationWord, word::Word, wording,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +23,7 @@ impl ColumnCheck {
             digits: None,
             no_outer_space: false,
             no_half_kana: false,
+            characters: CharacterSet::Unrestricted,
             max_chars: None,
             max_width: None,
         };
@@ -30,6 +32,9 @@ impl ColumnCheck {
             match arg {
                 "required" if !rules.required => rules.required = true,
                 "trim" if !rules.no_outer_space => rules.no_outer_space = true,
+                "jis0201" if rules.characters == CharacterSet::Unrestricted => {
+                    rules.characters = CharacterSet::Jis0201;
+                }
                 "no-half-kana" if !rules.no_half_kana => rules.no_half_kana = true,
                 value => set_limit(&mut rules, value)?,
             }
@@ -77,6 +82,13 @@ impl ColumnCheck {
             Err(CellFault::Blank) => ValidationWord::Blank,
             Err(CellFault::OuterSpace) => ValidationWord::Space,
             Err(CellFault::NotDigits) => ValidationWord::Number,
+            Err(CellFault::OutsideJis0201(ch)) => {
+                return wording::fill(
+                    language,
+                    Word::Palette(PaletteWord::Validation(ValidationWord::OutsideJis0201)),
+                    &[&alloc::format!("{:04X}", u32::from(ch))],
+                );
+            }
             Err(CellFault::HalfKana) => ValidationWord::HalfKana,
             Err(CellFault::Characters(n)) => return limit(ValidationWord::Characters, n),
             Err(CellFault::Width(n)) => return limit(ValidationWord::Width, n),
@@ -146,6 +158,7 @@ mod tests {
             "1 max-width=-1",
             "1 max-width=1 max-width=2",
             "1 no-half-kana no-half-kana",
+            "1 jis0201 jis0201",
             "1 max-chars=+1",
             "1 max-width=９",
             "1 trim; check 2 required",
