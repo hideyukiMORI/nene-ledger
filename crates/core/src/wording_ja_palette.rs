@@ -191,6 +191,7 @@ const fn find(word: PaletteFindWord) -> &'static str {
 /// 欄の下の案内と、候補の所に出す 1 行。
 const fn hint(word: PaletteHintWord) -> &'static str {
     match word {
+        PaletteHintWord::Print => "印刷",
         PaletteHintWord::TryTheme => "Enter で決める · Esc で戻す · 試し中: {0}",
         PaletteHintWord::TryReopen => "Enter で開き直す · Esc で戻す · 試し中: {0}",
         PaletteHintWord::ExportTurn => "Enter か ← → で値を替える · 今のファイルは変えません",

@@ -183,6 +183,7 @@ const fn find(word: PaletteFindWord) -> &'static str {
 /// 欄の下の案内と、候補の所に出す 1 行。
 const fn hint(word: PaletteHintWord) -> &'static str {
     match word {
+        PaletteHintWord::Print => "打印",
         PaletteHintWord::TryTheme => "Enter 确定 · Esc 还原 · 预览：{0}",
         PaletteHintWord::TryReopen => "Enter 重新打开 · Esc 还原 · 预览：{0}",
         PaletteHintWord::ExportTurn => "Enter 或 ← → 更改值 · 不会改动当前文件",

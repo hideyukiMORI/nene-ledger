@@ -4100,3 +4100,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - §467 から追跡。reading_hints_lead_to_reopening_before_inspection で英語・簡体字・繁体字の3言語は EncodingIssues が先頭と再現。通知の語に相当する ReadingAspect::Encoding.noun と一致する時にだけ ChooseEncoding も名前の頭と同順位とした。日本語と空欄時の最近使った操作は従来通り。
 - 検査を履歴に入れた状態で6言語の文字コード・判別・検査名の先頭候補を確認。cargo test --locked --lib -p nene-ledger-application -- palette_search status_line::tests::encoding は18件成功。試験の失敗一覧を直接比較に直し入れ子の制限に適合、同じ18件、application clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
+
+## 470. #1352 重複の入口と予定の案内（LANG-01・FR-034・ADR 0011）
+
+- 重複の削除・dedup・remove duplicates などは query_prefix で :duplicates と空白を補い、抽出条件の入力で待つ。単数の duplicate や duplicate row / column は従来の複製の候補に残す。印刷の予定は印刷名などとの一致だけに絞り、fingerprint のような語に出さない。文言表に Print を追加。
+- cargo test --locked --lib（application・core、palette_search row_query_alias wording::tests duplicate）29+8件、同2クレートの clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。cargo build --locked -p nene-ledger、Xvfb 英語の F1 で encoding → Enter は読み直し10件（§469）、dedup → Enter は first / last と件数の確認案内で停止、print は英語の予定表示。
