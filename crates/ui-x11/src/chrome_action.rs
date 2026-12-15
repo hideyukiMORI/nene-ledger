@@ -19,6 +19,8 @@ pub(crate) enum ChromeAction {
     ToggleMaximize,
     /// 最小化する（`WM_CHANGE_STATE`）。
     Minimize,
+    /// WM の窓メニューをキーボードから開く。
+    Menu,
     /// 閉じる。
     Close,
 }
@@ -33,6 +35,7 @@ pub(crate) fn window_key(
         return None;
     }
     match keysym {
+        0x20 => Some(ChromeAction::Menu),             // Space
         0xffc1 => Some(ChromeAction::Close),          // F4
         0xffc6 => Some(ChromeAction::Minimize),       // F9
         0xffc7 => Some(ChromeAction::ToggleMaximize), // F10
@@ -100,6 +103,8 @@ mod tests {
     fn window_keys_require_only_alt() {
         use x11rb::protocol::xproto::KeyButMask as Mask;
         let alt = Mask::MOD1;
+        assert_eq!(window_key(0x20, alt), Some(ChromeAction::Menu));
+        assert_eq!(window_key(0x20, alt | Mask::CONTROL), None);
         assert_eq!(window_key(0xffc1, alt), Some(ChromeAction::Close));
         assert_eq!(
             window_key(0xffc6, alt | Mask::LOCK),

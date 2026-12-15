@@ -15,6 +15,8 @@ pub(crate) struct WindowAtoms {
     wake: Atom,
     motif_wm_hints: Atom,
     net_wm_moveresize: Atom,
+    supported: Atom,
+    window_menu: Atom,
     net_wm_state: Atom,
     fullscreen: Atom,
     net_wm_state_maximized_vert: Atom,
@@ -41,6 +43,8 @@ impl WindowAtoms {
             utf8_string: atom(b"UTF8_STRING")?,
             wake: atom(b"_NENE_LEDGER_WAKE")?,
             motif_wm_hints: atom(b"_MOTIF_WM_HINTS")?,
+            supported: atom(b"_NET_SUPPORTED")?,
+            window_menu: atom(b"_GTK_SHOW_WINDOW_MENU")?,
             net_wm_moveresize: atom(b"_NET_WM_MOVERESIZE")?,
             fullscreen: atom(b"_NET_WM_STATE_FULLSCREEN")?,
             net_wm_state: atom(b"_NET_WM_STATE")?,
@@ -57,6 +61,11 @@ impl WindowAtoms {
             ],
             incr: atom(b"INCR")?,
         })
+    }
+
+    /// 対応一覧と窓メニュー要求。
+    pub(crate) fn menu_atoms(self) -> (Atom, Atom) {
+        (self.supported, self.window_menu)
     }
 
     /// `WM_PROTOCOLS`。
