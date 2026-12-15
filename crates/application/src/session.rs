@@ -21,6 +21,9 @@ pub type TextMeasure<'a> = &'a dyn Fn(&str) -> Option<u32>;
 pub trait Session {
     /// 未処理の全画面切り替え要求を一度だけ取り出す。
     fn take_fullscreen_toggle(&mut self) -> bool;
+
+    /// 操作の一覧とその入力欄を使う間、上端から出した帯を残す。
+    fn palette_open(&self) -> bool;
     /// 表の操作に文字キーを直接使う間は IME を通さない。
     fn vim_normal(&self) -> bool;
     /// 今の窓 `view` の画面。

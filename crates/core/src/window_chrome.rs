@@ -43,6 +43,11 @@ impl WindowChrome {
             .saturating_mul(7)
             .div_ceil(4)
             .min(size.height());
+        let title_height = if placement == WindowPlacement::Fullscreen {
+            0
+        } else {
+            title_height
+        };
         Self {
             size,
             title_height,
@@ -54,6 +59,21 @@ impl WindowChrome {
                 .min(size.width() / 3),
             placement,
             scale: metrics.scale(),
+        }
+    }
+
+    /// 全画面では上端で帯を出し、帯を離れると隠す。メニュー操作中は表示を保つ。
+    #[must_use]
+    pub fn pointer_placement(self, y: Option<u32>, menu_open: bool) -> WindowPlacement {
+        if !self.placement.is_fullscreen() {
+            return self.placement;
+        }
+        if y == Some(0) || y.is_some_and(|row| row < self.title_height) {
+            WindowPlacement::FullscreenOverlay
+        } else if menu_open && self.placement != WindowPlacement::Fullscreen {
+            WindowPlacement::FullscreenMenu
+        } else {
+            WindowPlacement::Fullscreen
         }
     }
 
@@ -74,7 +94,10 @@ impl WindowChrome {
     pub fn border(self) -> u32 {
         match self.placement {
             WindowPlacement::Normal => self.scale.px(BORDER_LINE),
-            WindowPlacement::Maximized => 0,
+            WindowPlacement::Maximized
+            | WindowPlacement::Fullscreen
+            | WindowPlacement::FullscreenOverlay
+            | WindowPlacement::FullscreenMenu => 0,
         }
     }
 
@@ -127,6 +150,9 @@ impl WindowChrome {
     /// 中身（表と状態の行）を置く所。タイトルバーの下で、左右と下の縁の線の内側。
     #[must_use]
     pub fn client(self) -> PixelRect {
+        if self.placement.is_fullscreen() {
+            return PixelRect::new(PixelPoint::new(0, 0), self.size);
+        }
         let border = self.border();
         PixelRect::new(
             PixelPoint::new(border, self.title_height),
@@ -183,7 +209,10 @@ impl WindowChrome {
     fn edge(self, point: PixelPoint) -> Option<ResizeEdge> {
         match self.placement {
             WindowPlacement::Normal => {}
-            WindowPlacement::Maximized => return None,
+            WindowPlacement::Maximized
+            | WindowPlacement::Fullscreen
+            | WindowPlacement::FullscreenOverlay
+            | WindowPlacement::FullscreenMenu => return None,
         }
         let (width, height) = (self.size.width(), self.size.height());
         let (edge, corner) = (self.scale.px(RESIZE_EDGE), self.scale.px(RESIZE_CORNER));
@@ -226,6 +255,42 @@ mod tests {
 
     fn hit(chrome: WindowChrome, x: u32, y: u32) -> ChromeHit {
         chrome.hit(PixelPoint::new(x, y))
+    }
+
+    #[test]
+    fn fullscreen_overlay_keeps_the_grid_in_place_and_tracks_the_pointer() {
+        use WindowPlacement::{Fullscreen, FullscreenOverlay};
+        let hidden = chrome(Fullscreen);
+        let shown = chrome(FullscreenOverlay);
+        assert_eq!(
+            hidden.client(),
+            PixelRect::new(PixelPoint::new(0, 0), hidden.size())
+        );
+        assert_eq!(shown.client(), hidden.client());
+        assert_eq!(hidden.menu().size().height(), 0);
+        assert_eq!(hit(hidden, 799, 0), ChromeHit::Client);
+        assert_eq!(hit(shown, 799, 0), ChromeHit::Button(ChromeButton::Close));
+        assert_eq!(hidden.pointer_placement(Some(1), false), Fullscreen);
+        assert_eq!(hidden.pointer_placement(Some(0), false), FullscreenOverlay);
+        assert_eq!(shown.pointer_placement(Some(27), false), FullscreenOverlay);
+        assert_eq!(shown.pointer_placement(Some(28), false), Fullscreen);
+    }
+
+    #[test]
+    fn closing_the_menu_hides_the_overlay_only_outside_the_bar() {
+        use WindowPlacement::{Fullscreen, FullscreenOverlay};
+        let shown = chrome(FullscreenOverlay);
+        let held = shown.pointer_placement(None, true);
+        assert_eq!(held, WindowPlacement::FullscreenMenu);
+        assert_eq!(held.with_palette(true), held);
+        assert_eq!(held.with_palette(false), Fullscreen);
+        assert_eq!(
+            chrome(held)
+                .pointer_placement(Some(5), true)
+                .with_palette(false),
+            FullscreenOverlay
+        );
+        assert_eq!(shown.pointer_placement(None, false), Fullscreen);
     }
 
     #[test]

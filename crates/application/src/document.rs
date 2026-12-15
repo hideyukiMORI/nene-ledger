@@ -9480,13 +9480,15 @@ impl Document {
             .into_iter()
             .map(|command| command.offset(dx, dy))
             .collect();
-        commands.extend(
-            ChromePainter::new(view, palette)
-                .in_language(self.language)
-                .with_menu_hovered(self.hovered == Some(HoverTarget::Menu))
-                .title_bar(&self.window_name()),
-        );
-        commands.extend(ChromePainter::new(view, palette).border());
+        if view.chrome().title_bar().size().height() != 0 {
+            commands.extend(
+                ChromePainter::new(view, palette)
+                    .in_language(self.language)
+                    .with_menu_hovered(self.hovered == Some(HoverTarget::Menu))
+                    .title_bar(&self.window_name()),
+            );
+            commands.extend(ChromePainter::new(view, palette).border());
+        }
         if self.closing == CloseState::Asking {
             // 尋ねる画面は窓の真ん中に、表の上に重ねる（位置は窓の左上が原点・押した位置と同じ）。
             commands.extend(
@@ -9512,7 +9514,7 @@ impl Document {
         check: CheckEncoding,
     ) -> Vec<DrawCommand> {
         let size = view.chrome().client().size();
-        let (metrics, content) = (view.metrics(), view.content_metrics());
+        let content = view.content_metrics();
         let bands = ClientBands::split(size.height(), view, self.detail, self.detail_lines);
         let table_height = bands.table();
         let status_height = bands.status();
@@ -9537,7 +9539,7 @@ impl Document {
             PixelPoint::new(0, status_top),
             PixelSize::new(size.width(), status_height),
         );
-        commands.extend(self.status_commands(band, metrics, palette));
+        commands.extend(self.status_commands(band, view, palette));
         commands
     }
 
@@ -9964,9 +9966,10 @@ impl Document {
     fn status_commands(
         &self,
         band: PixelRect,
-        metrics: GlyphMetrics,
+        view: WindowView,
         palette: Palette,
     ) -> Vec<DrawCommand> {
+        let metrics = view.metrics();
         let (status_top, status_height) = (band.origin().y(), band.size().height());
         let width = band.size().width();
         let spare = status_height.saturating_sub(metrics.line_height());
@@ -9983,15 +9986,17 @@ impl Document {
         let mut commands = status_background(band, metrics, palette);
         switch.paint(&mut commands, palette, (self.vim.enabled, baseline_y));
         let mut start = switch.end();
+        let mut append = |label, gap| {
+            let bounds = (start, hint_left);
+            let line = (band, baseline_y, metrics);
+            start = status_item(&mut commands, bounds, line, label)
+                .saturating_add(metrics.half_width().saturating_mul(gap));
+        };
+        if view.chrome().placement().is_fullscreen() && self.has_unsaved() {
+            append((String::from("●"), palette.text()), 1);
+        }
         if self.vim.enabled {
-            let label = self.mode_label(palette);
-            start = status_item(
-                &mut commands,
-                (start, hint_left),
-                (band, baseline_y, metrics),
-                label,
-            )
-            .saturating_add(metrics.half_width().saturating_mul(2));
+            append(self.mode_label(palette), 2);
         }
         let left_width = hint_left
             .saturating_sub(start)
@@ -10014,20 +10019,24 @@ impl Document {
         );
         commands.push(DrawCommand::Text {
             baseline: PixelPoint::new(hint_left, baseline_y),
-            // 範囲に列の数が違う行があれば、集計は注意の色（GitHub Issue #329）。
-            // 操作の一覧の案内は、見落とされないよう本文の字の色（押せる・GitHub Issue #422）。
-            color: if right.starts_with(ragged_totals(self.language)) {
-                palette.danger()
-            } else if right == self.palette_hint() {
-                palette.text()
-            } else {
-                palette.gutter_text()
-            },
+            color: self.right_status_color(&right, palette),
             text: right,
             clip: hint_clip,
             role: TextRole::Chrome,
         });
         commands
+    }
+
+    fn right_status_color(&self, right: &str, palette: Palette) -> nene_ledger_core::color::Color {
+        // 範囲に列の数が違う行があれば、集計は注意の色（GitHub Issue #329）。
+        // 操作の一覧の案内は、見落とされないよう本文の字の色（押せる・GitHub Issue #422）。
+        if right.starts_with(ragged_totals(self.language)) {
+            palette.danger()
+        } else if right == self.palette_hint() {
+            palette.text()
+        } else {
+            palette.gutter_text()
+        }
     }
 
     fn mode_label(&self, palette: Palette) -> (String, nene_ledger_core::color::Color) {
@@ -11194,6 +11203,28 @@ mod tests {
         assert_eq!(number.origin().y(), 28);
         let (_, cell) = text_at(&frame, "a");
         assert_eq!(cell.origin().y(), 28 + 25);
+    }
+
+    #[test]
+    fn fullscreen_preserves_headers_and_marks_unsaved_edits_below_the_grid() {
+        let hidden = view(800, 600, WindowPlacement::Fullscreen);
+        let shown = view(800, 600, WindowPlacement::FullscreenOverlay);
+        let mut table = editable();
+        let clean = table.frame(hidden, palette());
+        assert!(!clean.commands().iter().any(
+            |c| matches!(c, DrawCommand::Text { text, .. } if text == "●" || text == "≡ 操作")
+        ));
+        typed(&mut table, "13");
+        table.apply(Intent::Confirm, hidden);
+        let frame = table.frame(hidden, palette());
+        let overlay = table.frame(shown, palette());
+        assert_eq!(text_at(&frame, "1").1.origin().y(), 0);
+        assert_eq!(text_at(&frame, "13"), text_at(&overlay, "13"));
+        let mark = text_at(&frame, "●");
+        assert!(mark.0.y() > 550);
+        assert_eq!(mark, text_at(&overlay, "●"));
+        text_at(&overlay, "● e.csv — NeNe Ledger");
+        text_at(&overlay, "≡ 操作");
     }
 
     #[test]

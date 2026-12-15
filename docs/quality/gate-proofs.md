@@ -4205,3 +4205,10 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - #1386 の候補と 47c5f36 の tools/wack.ps1 の一致を照合。既存の Store 版の登録を確認し、Ledger と appcert が起動していないことを確認し、設定を退避してハッシュを照合。管理者 PowerShell で wack.ps1 -Package に MSIX を指定。appcert reset と test が終了し終了コード 0。XML の REPORT 属性 OVERALL_RESULT は WARNING。TEST ごとの RESULT は PASS 22、WARNING 1、FAIL 1。[項目別記録](../store/README.md)。XML はローカルに保存し SHA-256 は `1d15e8e278a8a7495c8eac88c44e472ce5ac3b6cac97c4d750eb98dbd5440a08`。
 - 追加報告 dNX を前版と候補の exe 内で大文字小文字を区別せず検索。前版は0、候補は ASCII 2箇所、UTF-16LE は両方0。Rust ソースにも該当名なし。Python struct で PE を読み、ファイル位置 0x54937c と 0x54a06c はいずれも .pdata（先頭 0x536600）の12バイト単位のエントリの先頭から8バイト目（0起点）。値 0x584e64 と 0x586e64 は .xdata の範囲 [0x551000, 0x5910e0) にある。[Microsoft の x64 例外処理仕様](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170)に照らして例外情報への相対アドレスと判断。検査器が照合した位置自体は XML にない。
 - 検査後の SHA-256 は第487節の MSIX と同一。設定の退避先と diff -qr 一致。Get-AppxPackage で 1.3.99.0、署名種別 Store、状態 Ok を再確認。登録変更、提出なし。検証記録のみで製品変更なし。
+
+## 489. 全画面で表を上端まで広げる（GitHub #1394・WIN-10・FR-025・ARC-011・QLT-013）
+
+- `cargo test --locked --offline -j1 -p nene-ledger-core -p nene-ledger-application --lib -- window_chrome:: fullscreen_preserves title_bar status_band --test-threads=1` で core 11件、application 7件成功。帯を出しても表の原点は変わらず、未保存の印を状態の行に残す。初回はメニューを閉じても次に指を動かすまで帯が残った。帯の外で一覧を操作している状態を区別し、`closing_the_menu_hides_the_overlay_only_outside_the_bar` を追加した。
+- Windows の debug 版で 120 DPI と左の負座標の 144 DPI、各通常・最大化から F11 を往復。全画面は各画面の 3840×2160、復帰後の GetWindowRect・IsZoomed・GetDpiForWindow は4例とも元と一致。各倍率で窓にマウスとキーのメッセージを送り、PrintWindow で上端の帯、操作の一覧から Esc で列見出しが戻ること、先頭データ行の2列目を押して同じセルが選ばれることを確認。
+- X11 の debug 版を Xvfb 1440×900 と JWM で起動。通常・最大化からの F11 往復、wmctrl による全画面解除で元の配置に戻る。上端から一覧に移り Esc で閉じた直後の画面が全画面に入った直後と画素単位で一致。先頭データ行の2列目を押して編集し、状態の行の「●」と復帰後の題名の「●」、編集値と選択位置を画像で確認。
+- `make conformance`、`make lint`、`make lint-windows` 成功。分割表示との組み合わせは #881 で確認する。

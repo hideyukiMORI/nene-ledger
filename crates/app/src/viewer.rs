@@ -2839,6 +2839,10 @@ impl Viewer {
 }
 
 impl Session for Viewer {
+    fn palette_open(&self) -> bool {
+        self.palette.is_some()
+    }
+
     fn take_fullscreen_toggle(&mut self) -> bool {
         core::mem::take(&mut self.fullscreen_requested)
     }

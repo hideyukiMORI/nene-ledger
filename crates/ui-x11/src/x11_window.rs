@@ -451,6 +451,9 @@ impl X11Window {
             )?
             .reply()?;
         let states: Vec<u32> = reply.value32().into_iter().flatten().collect();
+        if states.contains(&self.atoms.fullscreen()) {
+            return Ok(WindowPlacement::Fullscreen);
+        }
         let maximized = states.contains(&self.atoms.maximized_vert())
             && states.contains(&self.atoms.maximized_horz());
         Ok(if maximized {

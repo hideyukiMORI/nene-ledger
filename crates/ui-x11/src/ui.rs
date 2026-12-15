@@ -118,6 +118,10 @@ impl Ui {
 
     /// 描き直す。拡大が変わっていたら中身の字を測り直す（段階は application が決める・ADR 0020）。
     fn redraw<S: Session>(&self, session: &mut S, screen: &mut Screen) -> Result<(), UiFailure> {
+        let previous = screen.viewport();
+        screen.set_viewport(
+            previous.placed(previous.placement().with_palette(session.palette_open())),
+        );
         let zoom = session.zoom();
         let language = session.display_language();
         let switched = language != screen.font().0;
@@ -182,8 +186,7 @@ impl Ui {
             return Ok(Step::Redraw);
         }
         if self.window.is_state_change(event) {
-            screen.set_viewport(screen.viewport().placed(self.window.placement()?));
-            return Ok(Step::Redraw);
+            return self.placement_changed(session, screen);
         }
         if let Event::KeyPress(key) = event
             && let Some(action) = self.window.window_key(key.detail, key.state)
@@ -193,7 +196,9 @@ impl Ui {
         if let Some(step) = input_event(session, event, screen)? {
             return Ok(step);
         }
+        let changed = update_title(session, event, screen);
         let client = client_pointer_event(session, event, screen);
+        let client = if changed { Some(Step::Redraw) } else { client };
         if let Some(step) = self.pointer_event(event, screen, session.pointer_shape())? {
             return Ok(merged(client, step));
         }
@@ -219,6 +224,24 @@ impl Ui {
                 Step::Wait
             },
         )
+    }
+
+    fn placement_changed<S: Session>(
+        &self,
+        session: &mut S,
+        screen: &mut Screen,
+    ) -> Result<Step, UiFailure> {
+        let viewport = screen.viewport();
+        let placement = self.window.placement()?;
+        // ほかの属性だけ変わったときは、一時表示中の帯を保つ。
+        if placement.is_fullscreen() && viewport.placement().is_fullscreen() {
+            return Ok(Step::Wait);
+        }
+        screen.set_viewport(viewport.placed(placement));
+        if placement.is_fullscreen() != viewport.placement().is_fullscreen() {
+            session.resized(screen.view());
+        }
+        Ok(Step::Redraw)
     }
 
     /// 落とされたファイルと、求めた貼り付けの答え。どちらのイベントでもなければ `None`。
@@ -452,6 +475,15 @@ impl Ui {
         } else {
             return Ok(None);
         };
+        if viewport.placement().is_fullscreen() {
+            if action == ChromeAction::ToggleMaximize {
+                self.window.toggle_fullscreen()?;
+                return Ok(Some(Step::Redraw));
+            }
+            if action == ChromeAction::Move {
+                return Ok(Some(Step::Wait));
+            }
+        }
         self.perform(action, at).map(Some)
     }
 
@@ -532,6 +564,30 @@ fn spot_below(cell: PixelRect) -> Option<(i16, i16)> {
         i16::try_from(cell.origin().x()).ok()?,
         i16::try_from(bottom).ok()?,
     ))
+}
+
+/// 表のドラッグ中は帯で選択先を覆わない。描画と当たり判定で同じ配置を使う。
+fn update_title<S: Session>(session: &S, event: &Event, screen: &mut Screen) -> bool {
+    let viewport = screen.viewport();
+    if !viewport.placement().is_fullscreen() || screen.holding() {
+        return false;
+    }
+    let y = if let Event::MotionNotify(motion) = event {
+        u32::try_from(motion.event_y).ok()
+    } else if let Event::LeaveNotify(_) = event {
+        None
+    } else {
+        return false;
+    };
+    let next = screen
+        .view()
+        .chrome()
+        .pointer_placement(y, session.palette_open());
+    if next == viewport.placement() {
+        return false;
+    }
+    screen.set_viewport(viewport.placed(next));
+    true
 }
 
 /// 中身へ渡す指の動き。中身の上で押したまま動かせばドラッグ、離せば終わり。押していなければ指が乗った所を知らせる。
