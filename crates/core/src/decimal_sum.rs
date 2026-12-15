@@ -2,8 +2,8 @@
 
 use crate::decimal::Decimal;
 
-/// 小数点以下の最大の桁数（10^37 の 2 倍が i128 に収まる）。これより細かい数を足すと桁あふれとする。
-const MAX_SCALE: u32 = 37;
+/// 小数点以下の最大の桁数（10^38 が i128 に収まる）。これより細かい数を足すと桁あふれとする。
+const MAX_SCALE: u32 = 38;
 
 /// 10 進の数の合計。整数部と小数部を別に足す（`|小数部| < 10^scale`）。
 ///
@@ -27,7 +27,7 @@ impl DecimalSum {
         overflowed: false,
     };
 
-    /// `number` を足す。整数部が i128 を越えるか、小数点以下が 37 桁を越えれば、以後は桁あふれ。
+    /// `number` を足す。整数部が i128 を越えるか、小数点以下が 38 桁を越えれば、以後は桁あふれ。
     pub fn add(&mut self, number: Decimal) {
         if self.overflowed {
             return;
@@ -52,9 +52,17 @@ impl DecimalSum {
         }
         let fraction = fraction.checked_mul(10_i128.checked_pow(self.scale - scale)?)?;
         let unit = 10_i128.checked_pow(self.scale)?;
-        let sum = self.fraction.checked_add(fraction)?;
-        self.whole = self.whole.checked_add(whole)?.checked_add(sum / unit)?;
-        self.fraction = sum % unit;
+        // 小数部はそれぞれ絶対値が unit 未満。同符号で足しきれない場合だけ
+        // 先に整数部へ ±1 を送り、逆符号にした残りを足す（#1124）。
+        let (carry, remainder) = if let Some(sum) = self.fraction.checked_add(fraction) {
+            (sum / unit, sum % unit)
+        } else {
+            let sign = fraction.signum();
+            let rest = fraction.checked_sub(sign.checked_mul(unit)?)?;
+            (sign, self.fraction.checked_add(rest)?)
+        };
+        self.whole = self.whole.checked_add(whole)?.checked_add(carry)?;
+        self.fraction = remainder;
         Some(())
     }
 
@@ -65,7 +73,17 @@ impl DecimalSum {
             return None;
         }
         let unit = 10_i128.checked_pow(self.scale)?;
-        let mantissa = self.whole.checked_mul(unit)?.checked_add(self.fraction)?;
+        // 2 − 0.9 のような逆符号の組は整数部分だけの桁合わせであふれ得る。
+        let sign = self.whole.signum();
+        let (whole, fraction) = if sign != 0 && self.fraction.signum() == -sign {
+            (
+                self.whole.checked_sub(sign)?,
+                self.fraction.checked_add(sign.checked_mul(unit)?)?,
+            )
+        } else {
+            (self.whole, self.fraction)
+        };
+        let mantissa = whole.checked_mul(unit)?.checked_add(fraction)?;
         Some(Decimal::new(mantissa, self.scale))
     }
 }
@@ -130,6 +148,30 @@ mod tests {
         let largest = number(i128::MAX, 0);
         assert_eq!(sum_of(&[largest, number(1, 0)]), None);
         assert_eq!(sum_of(&[largest, number(1, 0), number(-1, 0)]), None);
-        assert_eq!(sum_of(&[number(1, 38)]), None);
+        assert_eq!(sum_of(&[number(1, 39)]), None);
+    }
+
+    #[test]
+    fn last_decimal_place_carries_in_both_directions() {
+        let unit = 10_i128.pow(38);
+        let tiny = number(1, 38);
+        assert_eq!(sum_of(&[tiny]), Some(tiny));
+        for sign in [-1_i128, 1] {
+            let almost = number(sign * (unit - 1), 38);
+            let undo = number(-sign, 0);
+            assert_eq!(sum_of(&[almost, almost]), None);
+            for order in [
+                [almost, almost, undo],
+                [almost, undo, almost],
+                [undo, almost, almost],
+            ] {
+                assert_eq!(sum_of(&order), Some(number(sign * (unit - 2), 38)));
+            }
+            let offset = number(-sign * (unit - 1), 38);
+            assert_eq!(
+                sum_of(&[number(2 * sign, 0), offset]),
+                Some(number(sign * (unit + 1), 38))
+            );
+        }
     }
 }
