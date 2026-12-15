@@ -189,6 +189,7 @@ pub mod structure_check;
 pub mod structure_counts;
 mod structure_state;
 pub mod structure_wording;
+mod summary_menu;
 pub mod table_changes;
 pub mod table_extent;
 pub mod table_view;

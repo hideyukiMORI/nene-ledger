@@ -478,6 +478,7 @@ impl CommandPalette {
             anchor: None,
             loading: false,
             values: None,
+            summary_visible: None,
         }));
         menu.reset_query();
         menu
@@ -500,7 +501,7 @@ impl CommandPalette {
         self.menu_column
             .as_ref()
             .and_then(|menu| menu.values.as_ref())
-            .is_some_and(|values| !values.overflow)
+            .is_some_and(|values| !values.overflow && values.summary.is_none())
     }
 
     pub(crate) fn column_checked(&self, index: usize) -> Option<bool> {
@@ -509,7 +510,7 @@ impl CommandPalette {
             .as_ref()?
             .values
             .as_ref()
-            .filter(|v| !v.overflow)?;
+            .filter(|v| !v.overflow && v.summary.is_none())?;
         if index == 2 {
             return Some(values.all());
         }
@@ -524,7 +525,7 @@ impl CommandPalette {
             .as_ref()?
             .values
             .as_ref()
-            .filter(|v| !v.overflow)?;
+            .filter(|v| !v.overflow && v.summary.is_none())?;
         if index == 2 {
             return Some(String::from(crate::column_menu::count_scope(self.language)));
         }
@@ -545,6 +546,24 @@ impl CommandPalette {
         Some(self.menu_column.as_ref()?.prompt(self.language))
     }
 
+    /// 列要約で表示行を数えるか。通常の値一覧は None。
+    #[must_use]
+    pub fn summary_visible(&self) -> Option<bool> {
+        self.menu_column.as_ref()?.summary_visible
+    }
+
+    /// 見出しから要求された走査。候補と要約で上限に達したときの扱いが異なる。
+    #[must_use]
+    pub fn column_scan(&self) -> Option<crate::row_query::RowQuery> {
+        use crate::row_query::RowQuery;
+        let column = self.loading_column()?;
+        Some(if self.summary_visible().is_some() {
+            RowQuery::summary(column)
+        } else {
+            RowQuery::distinct(column)
+        })
+    }
+
     /// 候補を走査中の列（1 始まり）。
     #[must_use]
     pub fn loading_column(&self) -> Option<usize> {
@@ -560,15 +579,18 @@ impl CommandPalette {
         results: crate::query_results::QueryResults,
         document: &crate::document::Document,
     ) {
-        if let Some(menu) = self.menu_column.as_mut() {
-            menu.loading = false;
-            menu.values = results.into_values().map(|mut values| {
-                values.checked = document.checked_values(menu.column, values.counts.values());
-                values
-            });
-            self.selected = 2;
-            self.reset_query();
+        let Some(menu) = self.menu_column.as_mut() else {
+            return;
+        };
+        menu.loading = false;
+        menu.values = results.into_values();
+        if let Some(values) = menu.values.as_mut()
+            && values.summary.is_none()
+        {
+            values.checked = document.checked_values(menu.column, values.counts.values());
         }
+        self.selected = if menu.summary_visible.is_some() { 0 } else { 2 };
+        self.reset_query();
     }
 
     fn reset_query(&mut self) {
@@ -1478,6 +1500,9 @@ impl CommandPalette {
     /// 尋ねていればやめ、候補を頭から選び直す。長い文字列でも候補を探し直すのは 1 回だけ（1 字ごとに探し直すと、字の数の
     /// 2 乗の手間になり窓が止まった・GitHub Issue #207）。
     pub fn insert_text(&mut self, text: &str) -> PaletteOutcome {
+        if self.summary_visible().is_some() {
+            return PaletteOutcome::Stay;
+        }
         self.preedit = None;
         if matches!(
             self.mode,
@@ -1674,7 +1699,12 @@ impl CommandPalette {
             let Some(menu) = self.menu_column.as_mut() else {
                 return PaletteOutcome::Stay;
             };
-            if index == 1 && menu.values.as_ref().is_some_and(|v| !v.overflow) {
+            if index == 1
+                && menu
+                    .values
+                    .as_ref()
+                    .is_some_and(|v| !v.overflow && v.summary.is_none())
+            {
                 return PaletteOutcome::Close;
             }
             if let Some(input) = menu.choose(index, &self.query) {

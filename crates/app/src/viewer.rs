@@ -1520,8 +1520,7 @@ impl Viewer {
         }
         let width = self.document.widths().columns().len();
         let Some(query) = state
-            .loading_column()
-            .map(RowQuery::distinct)
+            .column_scan()
             .or_else(|| RowQuery::parse(&input, width))
         else {
             state.query_note(format!(
@@ -1539,14 +1538,19 @@ impl Viewer {
         }
         let target = EncodingTarget::new(WriteKind::Export, self.reader.format().encoding());
         let header = self.document.file_header();
-        let job =
-            EncodingSnapshot::capture(&self.reader, self.document.changes(), (target, language))
-                .and_then(|snapshot| {
-                    EncodingCheckJob::spawn(
-                        move |control| snapshot.query(query, header, control),
-                        self.reader.wakeup(),
-                    )
-                });
+        let scope = state
+            .summary_visible()
+            .filter(|visible| *visible)
+            .and_then(|_| self.document.export_view());
+        let changes = self.document.changes().with_export_view(scope.as_ref());
+        let job = EncodingSnapshot::capture(&self.reader, changes, (target, language)).and_then(
+            |snapshot| {
+                EncodingCheckJob::spawn(
+                    move |control| snapshot.query(query, header, control),
+                    self.reader.wakeup(),
+                )
+            },
+        );
         match job {
             Ok(job) => {
                 self.query_revision = self.document.content_revision();
@@ -5055,6 +5059,82 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    fn summary_move(viewer: &mut Viewer, step: nene_ledger_application::cursor_step::CursorStep) {
+        viewer.intent(
+            Intent::Move {
+                step,
+                mode: SelectionMode::Collapse,
+            },
+            window(),
+        );
+    }
+
+    fn start_summary(viewer: &mut Viewer, column: usize) {
+        let menu = CommandPalette::column_menu(column, viewer.preferences.language());
+        viewer.palette = Some(viewer.opened(menu, viewer.preferences.theme().palette()));
+        summary_move(
+            viewer,
+            nene_ledger_application::cursor_step::CursorStep::Bottom,
+        );
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.row_job.is_some());
+    }
+
+    #[test]
+    fn column_summary_switches_scope_counts_edits_and_cancels_cleanly() {
+        let path = fixture("summary-scope", b"code,city\n001,A\nx,A\n3,B\nx,A\n");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 2 text = A");
+        palette_command(&mut viewer, ":hide 5");
+        start_summary(&mut viewer, 1);
+        finish_value_picker(&mut viewer);
+        let menu = viewer.palette.as_ref().unwrap().state();
+        assert_eq!(menu.summary_visible(), Some(true));
+        assert!(menu.preview().first().unwrap().ends_with('2'));
+        assert!(menu.preview().get(1).unwrap().contains('2'));
+        viewer.intent(Intent::Confirm, window());
+        finish_value_picker(&mut viewer);
+        let all_rows = viewer.palette.as_ref().unwrap().state();
+        assert_eq!(all_rows.summary_visible(), Some(false));
+        assert!(all_rows.preview().first().unwrap().ends_with('4'));
+        assert!(all_rows.preview().get(1).unwrap().contains('3'));
+        viewer.intent(Intent::Cancel, window());
+        start_summary(&mut viewer, 2);
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.palette.is_none() && viewer.row_job.is_none());
+        assert_eq!(viewer.document.export_counts(), Some((4, 2)));
+        assert!(viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn column_summary_filters_repeats_or_blanks_and_restores_all() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = b"row,code\na,001\nb,001\nc,1\nd,\ne\n";
+        let path = fixture("summary-filter", bytes);
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        for (steps, count) in [(1_u8, 2), (2_u8, 1)] {
+            start_summary(&mut viewer, 2);
+            finish_value_picker(&mut viewer);
+            let menu = viewer.palette.as_ref().unwrap().state();
+            assert!(menu.preview().get(3).unwrap().ends_with('1'));
+            for _ in 0..steps {
+                summary_move(&mut viewer, CursorStep::Down);
+            }
+            viewer.intent(Intent::Confirm, window());
+            finish_value_picker(&mut viewer);
+            assert!(viewer.palette.is_none());
+            assert_eq!(viewer.document.export_counts(), Some((5, count)));
+            palette_command(&mut viewer, ":clear");
+            assert!(!viewer.document.projected());
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
     fn start_value_picker(viewer: &mut Viewer) {
         let menu = CommandPalette::column_menu(1, viewer.preferences.language());
         viewer.palette = Some(viewer.opened(menu, viewer.preferences.theme().palette()));

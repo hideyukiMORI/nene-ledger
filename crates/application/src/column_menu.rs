@@ -84,6 +84,7 @@ fn choices(language: Language, value: &str) -> Vec<String> {
             String::from(empty),
             String::from(clear_column),
             String::from(clear),
+            alloc::format!("{}   ›", crate::summary_menu::label(language)),
         ];
     }
     alloc::vec![
@@ -113,6 +114,7 @@ pub(crate) struct ColumnMenu {
     pub condition: Option<TextCondition>,
     pub anchor: Option<nene_ledger_core::pixel_point::PixelPoint>,
     pub loading: bool,
+    pub summary_visible: Option<bool>,
     pub values: Option<crate::column_values::ColumnValues>,
 }
 
@@ -213,6 +215,9 @@ fn words(language: Language) -> [&'static str; 10] {
 impl ColumnMenu {
     pub(crate) fn prompt(&self, language: Language) -> &'static str {
         let [_, search, _, _, _, _, _, _, _, limit] = words(language);
+        if self.summary_visible.is_some() {
+            return crate::summary_menu::label(language);
+        }
         match &self.values {
             Some(values) if values.overflow => limit,
             Some(_) => search,
@@ -223,6 +228,11 @@ impl ColumnMenu {
     pub(crate) fn rows(&mut self, language: Language, query: &str) -> Vec<String> {
         if self.loading {
             return alloc::vec![String::from("…  Esc")];
+        }
+        if let Some(visible) = self.summary_visible
+            && let Some(stats) = self.values.as_ref().and_then(|v| v.summary.as_deref())
+        {
+            return crate::summary_menu::rows(language, *stats, visible);
         }
         if let Some(condition) = self.condition {
             let label = condition_label(condition, language);
@@ -265,6 +275,22 @@ impl ColumnMenu {
         if self.loading {
             return None;
         }
+        if let Some(visible) = self.summary_visible {
+            let values = self.values.as_mut()?;
+            match index {
+                0 => {
+                    self.summary_visible = Some(!visible);
+                    self.loading = true;
+                    self.values = None;
+                }
+                1 => return values.repeated_command(self.column),
+                2 if values.summary.as_ref()?.blank > 0 => {
+                    return Some(alloc::format!(":filter {} text in +", self.column));
+                }
+                _ => {}
+            }
+            return None;
+        }
         if let Some(values) = self.values.as_mut().filter(|v| !v.overflow) {
             if index == 0 {
                 return Some(values.command(self.column));
@@ -299,6 +325,10 @@ impl ColumnMenu {
             7 => return Some(alloc::format!(":filter {column} text empty")),
             8 => return Some(alloc::format!(":filter {column} clear")),
             9 => return Some(String::from(":clear")),
+            10 => {
+                self.summary_visible = Some(true);
+                self.loading = true;
+            }
             _ => return None,
         }
         None
