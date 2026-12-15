@@ -718,8 +718,26 @@ impl CommandPalette {
         )
     }
 
+    /// 元の形式で写す表示行の件数が範囲外のとき。
+    pub fn visible_copy_unavailable(&mut self) {
+        use nene_ledger_core::{
+            column_menu_word::ColumnMenuWord, palette_word::PaletteWord, word::Word, wording,
+        };
+        let limit = crate::status_line::group_digits(crate::document::MAX_COPY_ROWS);
+        self.query_note(wording::fill(
+            self.language,
+            Word::Palette(PaletteWord::ColumnMenu(ColumnMenuWord::SaveVisibleLimit)),
+            &[&limit],
+        ));
+    }
+
     fn preview_row_query(&mut self) {
-        if self.query.starts_with(":delete-filtered") {
+        if self.query.starts_with(":save-visible") {
+            self.preview.push(String::from(crate::column_menu::message(
+                self.language,
+                nene_ledger_core::column_menu_word::ColumnMenuWord::SaveVisible,
+            )));
+        } else if self.query.starts_with(":delete-filtered") {
             self.preview.push(self.deletion_preview());
         } else if self.query.starts_with(":apply-sort") {
             self.preview.push(String::from(crate::column_menu::message(

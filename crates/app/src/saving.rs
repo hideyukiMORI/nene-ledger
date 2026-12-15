@@ -187,7 +187,7 @@ pub(crate) fn source_unchanged(reader: &Reader) -> Result<Option<FileStamp>, Sav
 /// 裏で、計画を作りながら `target` へ書く仕事を始める（`expected` は保存先の書く前の様子）。計画は記憶に持たず、
 /// 一時ファイルに直に書く（GitHub Issue #130・列を足し消しした巨大な表でも記憶が増えず、画面も止まらない）。
 /// 差分（行と列の並び・セルの書き換え）と索引は写して裏へ渡す。表せない字は、書く前に書き換えた値で確かめる（SAVE-04）。
-fn spawn_saving(
+pub(crate) fn spawn_saving(
     changes: TableChanges<'_>,
     reader: &Reader,
     (target, expected, confirmed): (&Path, SaveTarget, bool),

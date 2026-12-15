@@ -469,6 +469,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::DeleteFiltered => "删除筛选行 · 按 Enter 查看行数",
         ColumnMenuWord::DeleteCount => "删除可见的 {0} 行？输入 {0} 后按 Enter · Esc 取消",
         ColumnMenuWord::DeleteLimit => "请先筛选部分行（最多 {0} 行数据）",
+        ColumnMenuWord::SaveVisible => "以原格式另存表头和可见行",
+        ColumnMenuWord::SaveVisibleLimit => "请先筛选、排序或隐藏行 · 需 1 至 {0} 行可见数据",
         ColumnMenuWord::ApplySort => "应用显示顺序 · Ctrl+Z 撤销 · Ctrl+S 保存",
         ColumnMenuWord::ApplySortLimit => "请先对所有行排序（最多 {0} 行数据）",
         ColumnMenuWord::CompareSort => "比较排序方式",
