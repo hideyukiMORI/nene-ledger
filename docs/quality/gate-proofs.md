@@ -3472,3 +3472,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 読み取り修正だけでは 2e-38 の合計が None。DecimalSum の小数部上限が37で単独の 1e-38 でもあふれていた。小数部同士の加算があふれるとき整数部に先に ±1 を移し、合成時は逆符号の整数部と小数部を相殺してから桁合わせする。最終結果は従来どおり最も細かい桁で i128 に収まる場合のみ。
 - 上記の絞り込みを `number_reading selection_stats row_query formula_number formula_parser comparison:: filter_condition decimal_sum decimal:: sort_key` にして48件成功。既存の上限試験は第39位で拒否し、第38位は正負の繰り上がり、打消し、順序、真の桁あふれを追加。clippy の変数名、複雑度、分岐の指摘を直し2パッケージの `cargo clippy --locked --all-targets --no-deps`、rustfmt --check、git diff --check 成功。
 - 一時の照合器で DecimalSum を直接呼び、最初は仮数と桁を渡すだけの型、次に製品の Decimal も直接使用。`rustc --edition 2024 -C overflow-checks=on`。Python Random(774) で小数桁を [36,37,38,38,38] から選び、±1、±(10^桁−1)、絶対値10^桁未満の乱数の仮数を1〜6件、±2以内の整数、±1以内の6桁小数を混在。24,000組を混ぜて正逆で加算。Python の任意精度整数で桁をそろえた期待値と48,000通り一致（うち表現範囲外11,564）。整数部自体の途中の桁あふれは従来どおり。
+
+## 357. 合計が桁あふれした組の最小と最大（#1126、2026-12-15）
+
+- `cargo test --locked -p nene-ledger-application -- totals_keep_extremes`。2 と 1e-38 の選択で修正前は件数2、合計は桁あふれ、範囲なし。比較時に桁をそろえて i128 の範囲を超え、両端を捨てていた。集計と状態欄を Decimal::total_cmp に統一。
+- 同パッケージの `-- selection_stats status_line::tests::totals totals_fold` で11件成功。正負の両順で合計の桁あふれと範囲を併記。5 と 5.0 では範囲を省略。cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。文言生成までの試験で窓の幅による省略は対象外。
