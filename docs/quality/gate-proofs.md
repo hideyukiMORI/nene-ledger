@@ -3551,3 +3551,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 列の見出しで「読み取り率を見て並べ替え」を選んだときだけ、対象を表示行に限って背景で判定。空欄と欠落を除いた母数を明記し、初期選択は文字順。比較方法を自動で変えない。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_summary row_query column_menu column_check_menu wording は Linux と --target x86_64-pc-windows-gnu の Windows で各56件。7件から別列の条件と手動非表示で5件、母数3、数33.3%・日付66.7%、確定前後の位置と原文不変を確認。追加で Linux の column_menu_sort_rates は10001種類で値一覧を保持せず、昇降6通りの文と条件を照合。use の順序・試験の複雑度を直して再実行。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、語と ALL の照合、rustfmt --check、git diff --check 成功。
 - cargo build --locked -p nene-ledger、Xvfb 1024×640。5件のうち空欄1、数25%、日付50%。日付昇順で 20230101、2024-02-29、bad、空欄、2023-02-29。後ろの3件は保存順。
+
+## 371. 絞り込みの正規表現と範囲（#1154、FILT-02、ADR 0031・0040）
+
+- text regex は標準検索の正規表現。長さ0は当たりに含めない。between は両端を含み、日付だけの上限は午前0時。壊れた式・範囲や逆転した上下限は NOT・any 内でも走査前に拒否。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_query filter_condition find_query::tests::regex と --target x86_64-pc-windows-gnu の Windows 実行で各34件。全角数字、大小文字、区切り記号、長さ・数・日付、前の条件と未保存の編集の維持を確認。cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
+- cargo build --locked -p nene-ledger、Xvfb 1024×640。F1 で :filter 1 text regex ^a[0-9]+$; filter 2 num between 1..3; sort 2 num desc と入力。5行中 a2 と Ａ０１ の順。続けて :filter 1 text not regex [ は警告と入力例を表示し2行を維持。

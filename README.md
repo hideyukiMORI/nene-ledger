@@ -73,8 +73,6 @@ For multiple sort keys and additional comparisons, open the command palette with
 | `:filter 1 text contains Tokyo` | Rows containing Tokyo in column 1 |
 | `:filter 2 num >= 100; sort 3 date desc; sort 1 natural` | At least 100 in column 2, newest date first, then a2 before a10 |
 | `:filter 1 text filled; filter 2 num <= 20` | Both conditions must hold |
-| `:filter 2 num unreadable` | Non-empty values that cannot be read as numbers. Use `readable` for the numeric values |
-| `:filter 3 date readable` | Non-empty values that can be read as dates. Use `unreadable` for invalid dates |
 
 In the development build, combine alternatives with `any` and negate an individual test with `not`.
 
@@ -83,6 +81,13 @@ In the development build, combine alternatives with `any` and negate an individu
 | `:any 1 text = Tokyo; any 1 text = Osaka; filter 2 num >= 100` | Tokyo or Osaka, with a value of at least 100 in column 2 |
 | `:any 1 text = Tokyo; any 2 num >= 100` | Tokyo in column 1 or at least 100 in column 2 |
 | `:filter 1 text not contains Tokyo` | Exclude rows containing Tokyo in column 1 |
+| `:filter 2 num unreadable` | Non-empty values that cannot be read as numbers. Use `readable` for the numeric values |
+| `:filter 3 date readable` | Non-empty values that can be read as dates. Use `unreadable` for invalid dates |
+| `:filter 1 text regex ^A[0-9]+$` | Match a code using the standard Find rules for case and character width |
+| `:filter 2 num between 10..20` | Keep values from 10 through 20 inclusive |
+| `:filter 3 date between 2024-02-01..2024-02-29` | Include both endpoints. A date without a time means midnight |
+
+A regular expression needs a non-empty match, just as in Find. Write `\x3b` for a literal semicolon in a pattern. For `between`, separate two non-empty bounds with `..`. When the bounds contain this separator, use separate `>=` and `<=` conditions. Invalid patterns and reversed bounds leave the previous result in place.
 
 All `filter` and `check` clauses must hold. All `any` clauses form one group. If present, at least one must match. A row appears once even when several alternatives match. A heading filter adds a required condition and leaves the group in place. An unreadable number or missing cell fails a numeric comparison, so `num not >= 100` includes those rows too. Press Esc to clear the query.
 

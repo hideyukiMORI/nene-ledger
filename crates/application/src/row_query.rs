@@ -85,6 +85,23 @@ fn positive_filter(column: ColumnId, comparison: Comparison, arg: &str) -> Optio
         let values = crate::column_values::decode(arg.strip_prefix("in")?)?;
         return Some(wrap(FilterTest::TextIn(values)));
     }
+    if let Some(pattern) = arg.strip_prefix("regex ") {
+        (comparison == Comparison::Text && !pattern.is_empty()).then_some(())?;
+        let options = FindOptions::standard().toggled_regex();
+        return Some(wrap(FilterTest::Find(FindQuery::new(pattern, options))));
+    }
+    if let Some(bounds) = arg.strip_prefix("between ") {
+        let (low, high) = bounds.split_once("..")?;
+        if low.is_empty() || high.is_empty() || high.starts_with('.') || high.contains("..") {
+            return None;
+        }
+        let range = FilterCondition {
+            column,
+            comparison,
+            test: FilterTest::Between(String::from(low), String::from(high)),
+        };
+        return (!range.is_reversed()).then_some(Filter::Condition(range));
+    }
     if matches!(comparison, Comparison::Number | Comparison::Date(_)) {
         match arg {
             "readable" => return Some(wrap(FilterTest::Readable)),
@@ -124,7 +141,11 @@ impl RowQuery {
     /// 無効な規則を黙って無視せず入力例を示す。
     #[must_use]
     pub fn syntax_hint(input: &str, width: usize) -> String {
-        let example = if input.starts_with(":any") || input.contains(" not ") {
+        let example = if input.contains(" regex") {
+            ":filter 1 text regex ^A[0-9]+$"
+        } else if input.contains(" between") {
+            ":filter 1 num between 10..20"
+        } else if input.starts_with(":any") || input.contains(" not ") {
             Self::ANY_EXAMPLE
         } else if input.starts_with(":check") || input == ":recheck" {
             ":check 1 required digits=3 trim"
@@ -354,6 +375,60 @@ mod tests {
             assert!(query.push(line, &values));
         }
         query.into_positions()
+    }
+
+    #[test]
+    fn row_query_regex_and_between_share_find_and_comparison_rules() {
+        let rows: &[&[Option<&str>]] = &[
+            &[Some("Ａ０１"), Some("1.00")],
+            &[Some("a2"), Some("３")],
+            &[Some("a;3"), Some("2")],
+            &[Some("A4"), Some("4")],
+            &[Some(""), Some("1")],
+            &[None, Some("2")],
+        ];
+        assert_eq!(
+            records(
+                ":filter 1 text regex ^A[0-9]+$; filter 2 num between 1..3",
+                rows
+            ),
+            vec![0, 1]
+        );
+        assert_eq!(
+            records(r":any 1 text regex a\x3b3; any 2 num between 3..3", rows),
+            vec![1, 2]
+        );
+        assert_eq!(
+            records(
+                ":filter 1 text not regex ^a; filter 2 num not between 2..3",
+                rows
+            ),
+            vec![4]
+        );
+        assert!(records(":filter 1 text regex ^$", rows).is_empty());
+        assert_eq!(records(":filter 1 len between 2..2", rows), vec![1, 3]);
+        let dates: &[&[Option<&str>]] = &[&[Some("2024/2/29")], &[Some("2024-03-01 01:00")]];
+        assert_eq!(
+            records(":filter 1 date between 2024-02-28..2024-03-01", dates),
+            vec![0]
+        );
+    }
+
+    #[test]
+    fn row_query_malformed_regex_or_range_cannot_invert_into_all_rows() {
+        for input in [
+            ":filter 1 text regex ",
+            ":filter 1 num regex .",
+            ":filter 1 text not regex [",
+            ":any 1 text regex (; any 1 text filled",
+            ":filter 1 num not between 4..1",
+            ":any 1 date between 2023-02-29..2024-01-01",
+            ":filter 1 text between a..",
+            ":filter 1 num between 1...5",
+            ":filter 1 num between 1..2..3",
+        ] {
+            assert!(RowQuery::parse(input, 1).is_none(), "{input}");
+        }
     }
 
     #[test]
