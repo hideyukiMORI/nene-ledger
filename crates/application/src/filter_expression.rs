@@ -51,6 +51,10 @@ impl<'a> FilterExpression<'a> {
         Some(true)
     }
 
+    pub(crate) const fn check_slot(&self) -> Option<usize> {
+        self.check_slot
+    }
+
     pub(crate) fn take_checks(&mut self) -> Vec<crate::column_check::ColumnCheck> {
         core::mem::take(&mut self.checks)
     }

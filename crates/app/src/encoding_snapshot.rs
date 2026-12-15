@@ -96,8 +96,33 @@ impl EncodingSnapshot {
         header: Option<nene_ledger_core::header_rows::HeaderRows>,
         control: &EncodingCheckControl,
     ) -> Result<nene_ledger_application::query_results::QueryResults, EncodingCheckFailure> {
-        use nene_ledger_application::export_planning::visit_rows;
         self.check_source()?;
+        let unique = query.unique_columns();
+        if !unique.is_empty() {
+            self.query_pass(&mut query, header, (control, &unique, true))?;
+            self.check_source()?;
+            if !query.finish_unique() {
+                return Err(EncodingCheckFailure::Read(String::from("⚠ unique")));
+            }
+        }
+        if self.export_view.is_none() {
+            query.use_save_order(self.rows.len(self.index.records()));
+        }
+        let columns = query.required_columns();
+        self.query_pass(&mut query, header, (control, &columns, false))?;
+        let results = query.finish();
+        self.check_source()?;
+        Ok(results)
+    }
+
+    fn query_pass(
+        &self,
+        query: &mut nene_ledger_application::row_query::RowQuery,
+        header: Option<nene_ledger_core::header_rows::HeaderRows>,
+        (control, columns, first_pass): (&EncodingCheckControl, &[usize], bool),
+    ) -> Result<(), EncodingCheckFailure> {
+        use nene_ledger_application::export_planning::visit_rows;
+
         let stopped = || control.stopped();
         let mut lookup = self.lookup(&stopped);
         let decode = |bytes: &[u8]| {
@@ -105,20 +130,26 @@ impl EncodingSnapshot {
             decode_into(self.format.encoding(), bytes, &mut text);
             text
         };
-        if self.export_view.is_none() {
-            query.use_save_order(self.rows.len(self.index.records()));
-        }
+
         let mut full = false;
         let outcome = visit_rows(
             self.changes(),
             (&mut lookup, self.format.dialect(), decode),
-            &query.required_columns(),
+            columns,
             |position, cells| {
                 if control.stopped() {
                     return false;
                 }
                 control.examined();
-                if !header.is_some_and(|h| h.contains(position)) && !query.push(position, cells) {
+                if header.is_some_and(|h| h.contains(position)) {
+                    return true;
+                }
+                let ok = if first_pass {
+                    query.observe_unique(cells)
+                } else {
+                    query.push(position, cells)
+                };
+                if !ok {
                     full = true;
                     return false;
                 }
@@ -138,9 +169,7 @@ impl EncodingSnapshot {
         {
             outcome.map_err(|failure| inspection_failure(&failure, self.language))?;
         }
-        let results = query.finish();
-        self.check_source()?;
-        Ok(results)
+        Ok(())
     }
 
     pub(crate) fn inspect(

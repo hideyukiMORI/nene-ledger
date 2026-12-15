@@ -1408,8 +1408,16 @@ impl Document {
             .is_some_and(|view| view.stale_duplicates(self.content_revision()))
     }
 
+    pub(crate) fn stale_unique_checks(&self) -> bool {
+        self.projection.as_ref().is_some_and(|view| {
+            view.checks()
+                .iter()
+                .any(|check| view.stale_unique(self.content_revision(), check))
+        })
+    }
+
     fn deletion_mask(&self, view: &crate::query_results::QueryResults) -> Option<Vec<bool>> {
-        if self.stale_duplicates() {
+        if self.stale_duplicates() || self.stale_unique_checks() {
             return None;
         }
         let records = self.rows.len(self.records()?);
@@ -9688,6 +9696,13 @@ impl Document {
         rule: &crate::column_check::ColumnCheck,
         cut: bool,
     ) -> Option<Result<(), nene_ledger_core::cell_fault::CellFault>> {
+        if self
+            .projection
+            .as_ref()
+            .is_some_and(|view| view.stale_unique(self.content_revision(), rule))
+        {
+            return None;
+        }
         let mut scratch = None;
         let source = if cut {
             None
@@ -10210,7 +10225,11 @@ impl Document {
             .with_cut(self.live_cut())
             .with_drop(drop)
             .with_order(&self.order)
-            .with_projection(self.projection.as_ref(), self.hovered)
+            .with_projection(
+                self.projection.as_ref(),
+                self.content_revision(),
+                self.hovered,
+            )
             .with_column_ids(&ids)
             .with_edits(&self.edits)
             .with_editing(editing.as_ref())

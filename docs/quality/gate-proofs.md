@@ -3978,3 +3978,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - RepeatedValues に空欄・欠落を除く非加工の文字列を保持。初出だけ UTF-8 バイト数+128を見積もり、保持できない場合は挿入前に拒否。CellRules の判定と6言語の理由を追加。走査とコマンドの接続は次段。
 - cargo test --locked --lib -p nene-ledger-core -p nene-ledger-application -- repeated_values cell_rules column_check wording、Linux / Windows GNU 各22件成功。大小・幅・先頭ゼロ・必須との組合せ、131バイトでの拒否を確認。CNF-001 の指摘で derive Default を外し empty に限定。Linux の対象2件再実行、同2パッケージの cargo clippy --locked --all-targets --no-deps と make conformance（798ファイル）成功。
+
+## 449. unique を保存・共有・再検査（#1310、VALD-02）
+
+- :check 1 name=id required unique。空欄と欠落は required だけで検査。指定列を全データ行で先行集計、絞り込み前に出現数2以上の値を特定し初出を含めて抽出。進捗は両走査の合計。編集後は当該規則の判定を保留し、絞り込み併用時も古い結果での削除を拒否。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_check check_file row_query duplicates encoding_snapshot transform_preview は Linux と Windows GNU 各84件成功。古い候補の削除防止を追加後 column_check_unique filtered_deletion duplicates 各12件、同3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（798ファイル）、git diff --check 成功。
+- cargo build --locked -p nene-ledger。Xvfb 1024×640、§443 の生成法で乱数種1310、2列目は番号と3列目の文字列をカンマで結び引用。:check 2 name=key unique; filter 1 num >= 23000 による違反印と64253行の確認表示を検査用 CSV で確認。件数再入力後に保存、Python Counter で全体のキーを数えて対象を除いた35747行と cmp 一致（SHA-256 a6b0ab2e7be70d085d905823f841ce1917ac5f14286ebdbc531ea7bb3a40874c）。
