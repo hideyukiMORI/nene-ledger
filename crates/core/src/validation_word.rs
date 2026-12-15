@@ -81,10 +81,12 @@ pub enum ValidationWord {
     Duplicate,
     /// 規則に記載の確認日。
     Verified,
+    /// 同梱規則。
+    Preset,
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -124,5 +126,6 @@ impl ValidationWord {
         Self::HeaderActual,
         Self::Duplicate,
         Self::Verified,
+        Self::Preset,
     ];
 }

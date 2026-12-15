@@ -509,6 +509,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Preset => "内置规则",
         ValidationWord::Verified => "文件标注的核对日期",
         ValidationWord::Duplicate => "值重复",
         ValidationWord::HeaderExpected => "第 {0} 列应有的表头",

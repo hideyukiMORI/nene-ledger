@@ -117,7 +117,7 @@ fn notify(
     state.query_note(note);
 }
 
-fn show_origin(state: &mut CommandPalette, language: Language, origin: CheckSource) {
+fn show_origin(state: &mut CommandPalette, language: Language, origin: &CheckSource) {
     use nene_ledger_core::{palette_word::PaletteWord, word::Word, wording};
     let label = wording::text(
         language,
@@ -125,8 +125,91 @@ fn show_origin(state: &mut CommandPalette, language: Language, origin: CheckSour
     );
     let mut lines = state.preview().to_vec();
     lines.push(format!("{label}  {}", origin.verified));
-    lines.push(origin.url);
+    // 末尾のページ番号も確認できるよう、長い URL を複数行へ送る。
+    let mut rest = origin.url.as_str();
+    while let Some((line, tail)) = rest.split_at_checked(38) {
+        lines.push(String::from(line));
+        rest = tail;
+    }
+    if !rest.is_empty() {
+        lines.push(String::from(rest));
+    }
     state.set_preview(lines);
+}
+
+fn preset_name(file: &str) -> Option<&str> {
+    let stem = file.strip_suffix(".checks.txt")?;
+    (matches!(stem.len(), 1..=64)
+        && stem
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'))
+    .then_some(stem)
+}
+
+fn presets() -> std::io::Result<std::collections::BTreeMap<String, std::path::PathBuf>> {
+    let mut files = std::collections::BTreeMap::new();
+    for (index, entry) in check_text::presets()?.enumerate() {
+        if index >= 128 {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        let item = entry?;
+        let file = item.file_name();
+        if let Some(name) = file.to_str().and_then(preset_name)
+            && item.file_type()?.is_file()
+        {
+            files.insert(String::from(name), item.path());
+        }
+    }
+    Ok(files)
+}
+
+fn preset(state: &mut CommandPalette, language: Language) -> Option<std::path::PathBuf> {
+    use nene_ledger_core::{palette_word::PaletteWord, word::Word, wording};
+    let label = wording::text(
+        language,
+        Word::Palette(PaletteWord::Validation(ValidationWord::Preset)),
+    );
+    let prefix = format!("{label} · ");
+    let selected = state
+        .preview()
+        .get(state.selected())
+        .and_then(|line| line.strip_prefix(&prefix));
+    let Ok(mut files) = presets() else {
+        notify(state, language, ValidationWord::ReadFailed, None);
+        return None;
+    };
+    if let Some(name) = selected {
+        let path = files.remove(name);
+        if path.is_none() {
+            notify(state, language, ValidationWord::ReadFailed, None);
+        }
+        return path;
+    }
+    if files.is_empty() {
+        notify(state, language, ValidationWord::ReadFailed, None);
+    } else {
+        state.query_note(String::new());
+        state.set_preview(files.keys().map(|name| format!("{prefix}{name}")).collect());
+    }
+    None
+}
+
+fn choose_path(
+    state: &mut CommandPalette,
+    current: Option<&Path>,
+    language: Language,
+    save: bool,
+) -> Option<std::path::PathBuf> {
+    if state.query() == ":preset" {
+        return preset(state, language);
+    }
+    #[cfg(windows)]
+    return choose(current, language, save);
+    #[cfg(not(windows))]
+    {
+        let _: bool = save;
+        Some(nene_ledger_store::locating::folder_of(current).join(default_name(current, language)))
+    }
 }
 
 pub(crate) fn handle(
@@ -137,7 +220,7 @@ pub(crate) fn handle(
 ) -> bool {
     let save = match state.query() {
         ":save-checks" => true,
-        ":open-checks" => false,
+        ":open-checks" | ":preset" => false,
         _ => return false,
     };
     let width = doc.widths().columns().len();
@@ -150,11 +233,7 @@ pub(crate) fn handle(
     } else {
         None
     };
-    #[cfg(not(windows))]
-    let path =
-        nene_ledger_store::locating::folder_of(current).join(default_name(current, language));
-    #[cfg(windows)]
-    let Some(path) = choose(current, language, save) else {
+    let Some(path) = choose_path(state, current, language, save) else {
         return true;
     };
     let mut source = None;
@@ -174,7 +253,7 @@ pub(crate) fn handle(
         Some(&path),
     );
     if let Some(origin) = source {
-        show_origin(state, language, origin);
+        show_origin(state, language, &origin);
     }
     true
 }
@@ -185,6 +264,20 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
     const EDITOR: &str = ":checks 1 required; check 2 one-of=東京,大阪";
+
+    #[test]
+    fn preset_names_exclude_paths_and_other_extensions() {
+        assert_eq!(preset_name("a-12.checks.txt"), Some("a-12"));
+        for other in [
+            "README.md",
+            ".checks.txt",
+            "../a.checks.txt",
+            "B.checks.txt",
+            "a.checks.txt.bak",
+        ] {
+            assert_eq!(preset_name(other), None);
+        }
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let root =
@@ -207,7 +300,7 @@ mod tests {
             ValidationWord::Review,
             Some(&path),
         );
-        show_origin(&mut state, Language::Japanese, source.unwrap());
+        show_origin(&mut state, Language::Japanese, &source.unwrap());
         assert_eq!(state.query(), ":checks 1 required");
         assert!(state.preview()[0].contains("Enter"));
         assert!(state.preview()[1].contains("2026-12-15"));

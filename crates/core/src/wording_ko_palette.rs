@@ -539,6 +539,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Preset => "제공된 규칙",
         ValidationWord::Verified => "파일에 기재된 확인일",
         ValidationWord::Duplicate => "중복된 값",
         ValidationWord::HeaderExpected => "열 {0}의 예상 머리글",
