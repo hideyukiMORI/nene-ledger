@@ -38,6 +38,7 @@ pub(crate) struct WindowState<'session> {
     saved_ime: Option<windows::Win32::UI::Input::Ime::HIMC>,
     size: PixelSize,
     placement: WindowPlacement,
+    native_placement: WindowPlacement,
     hovered: Option<ChromeButton>,
     pressed: Option<ChromeButton>,
     holding: bool,
@@ -94,6 +95,7 @@ impl<'session> WindowState<'session> {
             saved_ime: None,
             size,
             placement: WindowPlacement::Normal,
+            native_placement: WindowPlacement::Normal,
             hovered: None,
             pressed: None,
             holding: false,
@@ -130,10 +132,39 @@ impl<'session> WindowState<'session> {
         WindowChrome::new(self.size, self.metrics.0, self.placement).hit(PixelPoint::new(x, y))
     }
 
+    /// 全画面の間は `WM_SIZE` の通常・最大化と表示上の配置を分ける。
+    pub(crate) fn fullscreen(&self) -> bool {
+        self.placement.is_fullscreen()
+    }
+
+    /// 窓を置き直した結果を反映する。大きさが同じでも表の上端は変わる。
+    pub(crate) fn set_fullscreen(&mut self, active: bool) {
+        self.placement = if active {
+            WindowPlacement::Fullscreen
+        } else {
+            self.native_placement
+        };
+        self.hovered = None;
+        self.pressed = None;
+        let view = self.view();
+        self.session.resized(view);
+        self.invalidate();
+    }
+
+    /// 全画面の復元ボタンとタイトルのダブルクリックは F11 と同じ経路を使う。
+    pub(crate) fn restore_fullscreen(&mut self) {
+        self.intent(Intent::Root(
+            nene_ledger_application::root_command::RootCommand::ToggleFullscreen,
+        ));
+    }
+
     /// 窓の大きさと置き方が変わった（`WM_SIZE`）。
     pub(crate) fn resized(&mut self, size: PixelSize, placement: WindowPlacement) {
         self.size = size;
-        self.placement = placement;
+        self.native_placement = placement;
+        if !self.fullscreen() {
+            self.placement = placement;
+        }
         if let Some(pen) = &self.pen
             && pen.resize(size).is_err()
         {
@@ -289,6 +320,16 @@ impl<'session> WindowState<'session> {
             .ok()
             .zip(u32::try_from(y).ok())
             .map(|(x, y)| PixelPoint::new(x, y));
+        if self.fullscreen() {
+            let next = self
+                .view()
+                .chrome()
+                .pointer_placement(at.map(PixelPoint::y), self.session.palette_open());
+            if next != self.placement {
+                self.placement = next;
+                self.invalidate();
+            }
+        }
         self.hovered_at(at);
     }
 
@@ -344,6 +385,7 @@ impl<'session> WindowState<'session> {
 
     /// 描く（`WM_PAINT`）。拡大か画面の倍率が変わっていれば字を測り直す。道具が無ければ作り、描けなければ捨てて次に任せる。
     pub(crate) fn paint(&mut self) {
+        self.placement = self.placement.with_palette(self.session.palette_open());
         crate::ime::route_keys(self.window, self.session.vim_normal(), &mut self.saved_ime);
         if self.size.width() == 0 || self.size.height() == 0 {
             return;

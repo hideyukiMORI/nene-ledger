@@ -197,6 +197,7 @@ impl Ui {
                     Some(saved) => saved.leave(self.window),
                     None => crate::fullscreen::Fullscreen::enter(self.window),
                 };
+                cell.borrow_mut().set_fullscreen(fullscreen.is_some());
             }
         }
         // SAFETY: 窓はもう壊れているが、念のため結び目を外す（cell はこの後で落ちる）。
@@ -645,13 +646,25 @@ fn chrome_message(
             None
         }
         WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK => {
+            if state.fullscreen()
+                && u32::try_from(wparam.0).ok() == Some(crate::hit_code::HTCAPTION)
+            {
+                if message == WM_NCLBUTTONDBLCLK {
+                    state.restore_fullscreen();
+                }
+                return Some(LRESULT(0));
+            }
             let pressed = button?;
             state.press_button(pressed);
             Some(LRESULT(0))
         }
         WM_NCLBUTTONUP => {
             let released = state.release_button(button)?;
-            perform(window, released);
+            if state.fullscreen() && released == ChromeButton::Maximize {
+                state.restore_fullscreen();
+            } else {
+                perform(window, released);
+            }
             Some(LRESULT(0))
         }
         _ => None,

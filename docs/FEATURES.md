@@ -362,7 +362,7 @@
 | WIN-07 | X11 の移動・リサイズ・最大化をウィンドウマネージャーに頼む（`_NET_WM_MOVERESIZE`・`_NET_WM_STATE`・装飾を外す `_MOTIF_WM_HINTS`） | 1 | 確認済み | FR-025 | 無 | ADR 0013・Issue #27・WSLg で施主確認（gate-proofs 第 17 節）。他のウィンドウマネージャーはまだ |
 | WIN-08 | システムメニュー（Alt+Space・タイトルバーの右クリック）とキーボードでの最小化 / 最大化 / 閉じる | 1 | 確認済み | FR-025 | 無 | ADR 0013。#1334・1336・1338 Windows 実機の対象窓へのメッセージ、Xvfb と Metacity の窓メニューと操作（§461〜463）。X11 のメニューは対応 WM のみ。WSLg では拡張なし |
 | WIN-09 | 倍率の変更（Per-Monitor v2）でタイトルバー・ボタン・縁の当たり判定が崩れない | 1 | 確認済み | FR-025 | 無 | ADR 0013・固定の画素は倍率の 1 つの経路（`GlyphMetrics::px`）で掛け、`WM_DPICHANGED` で測り直して置き直す（Issue #58）。125% と 150% の画面とその間の移動を施主の実機で確かめた（gate-proofs 第 45 節）。150% の配置はテスト |
-| WIN-10 | 全画面（F11） | 2 | 確認済み | FR-025 | 一部 | ADR 0013・GitHub #1079・gate-proofs 第 339 節（Windows 2画面・X11 の通常と最大化、fullscreen_preserves_pending_edit_and_selection_from_key_and_palette） |
+| WIN-10 | 全画面（F11） | 2 | 確認済み | FR-025 | 一部 | ADR 0013・GitHub #1079・gate-proofs 第 339 節（Windows 2画面・X11 の通常と最大化、fullscreen_preserves_pending_edit_and_selection_from_key_and_palette）・GitHub #1394・gate-proofs 第 489 節（上端での一時表示・未保存の印） |
 | WIN-11 | タイトルバーのボタンをスクリーンリーダーが読める（UI Automation） | 2 | 未着手 | FR-025 | 無 | ADR 0013・A11Y-04 |
 
 ## 26. 表示言語（LANG）

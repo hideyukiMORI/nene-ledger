@@ -160,7 +160,10 @@ impl ChromePainter {
                     color: self.palette.border(),
                 })
                 .collect(),
-            WindowPlacement::Maximized => Vec::new(),
+            WindowPlacement::Maximized
+            | WindowPlacement::Fullscreen
+            | WindowPlacement::FullscreenOverlay
+            | WindowPlacement::FullscreenMenu => Vec::new(),
         }
     }
 
@@ -188,7 +191,10 @@ impl ChromePainter {
             ChromeButton::Minimize => icon.minimize(),
             ChromeButton::Maximize => match self.chrome.placement() {
                 WindowPlacement::Normal => icon.maximize(),
-                WindowPlacement::Maximized => icon.restore(),
+                WindowPlacement::Maximized
+                | WindowPlacement::Fullscreen
+                | WindowPlacement::FullscreenOverlay
+                | WindowPlacement::FullscreenMenu => icon.restore(),
             },
             ChromeButton::Close => icon.close(),
         };
