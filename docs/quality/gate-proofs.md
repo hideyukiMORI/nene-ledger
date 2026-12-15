@@ -4120,3 +4120,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 半角化とカンマ除去の前に必要性を確かめて借用。cargo test --locked --lib -p nene-ledger-core -- number_reading decimal comparison 33件、core clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
 - Windows の同一入力で変更前後14回の集計結果を照合。benchmarks §103。計測用の viewer 試験は取り外した。
+
+## 474. #1360 行配列の再利用（BIG-11・KEEP-05・QLT-014）
+
+- cargo test --locked --lib -p nene-ledger-application -- export_planning column_summary row_query は63件、application clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。短い行、途中の欠落、列移動、選択出力と中止を含む。
+- Windows の同じ30万行で6組、ばらつきを調べるためさらに20組。benchmarks §104。試験用の計測部分は取り外した。
