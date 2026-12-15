@@ -32,7 +32,9 @@ Not yet: column statistics, validation against rules, isolating broken rows, and
 
 Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issues).
 
-## Unreleased changes on main
+## Changes in the 1.4.0 candidate
+
+[Release notes in Japanese](docs/release/1.4.0.md). These changes are pending publication.
 
 - **Filter by value and count.** Open a column heading’s arrow and choose **Select values**. Counts include all data rows, even hidden and filtered rows, and reflect unsaved edits. Blank fields count separately from missing cells, which do not appear in the list. Use ↑ and ↓ to move and Enter to toggle a choice. Choose **Apply** to keep any checked value together with filters on other columns. **Select all** applies to the current search results. Press Esc to cancel. If the list exceeds 10,000 values, 4,096 UTF-8 bytes per value or 1 MiB of distinct text, use a typed condition instead.
 - **Formula availability.** Creating a formula column and importing formulas require a completed index and at most 100,000 total rows including headers and preamble. Clear sorting, filters and manual hides first. Ledger checks before opening the formula field or reading a formula file.

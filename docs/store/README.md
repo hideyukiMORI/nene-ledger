@@ -334,3 +334,32 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 ### 1.3.0 の公開確認（2026-12-15・GitHub Issue #1068）
 
 01:15 JST に Microsoft Store の日本・米国の公開カタログで NeNe Ledger（9NWL80964HVB）の 1.3.99.0 x64 を確認した。両言語の説明（制限を含む）と短い説明が提出原稿と一致した。認定完了・配信開始の正確な時刻は未確認。WACK は第326節の WARNING のまま。端末への更新と起動は別途確認が必要。[検証記録 第328節](../quality/gate-proofs.md)。
+
+## 1.4.0 更新候補と6言語の掲載準備（2026-12-15、GitHub Issue #1386）
+
+**未提出**。機能は `5e7d965` まで。[変更点](../release/1.4.0.md)と[検証記録 第487節](../quality/gate-proofs.md)を参照。公開版は 1.3.0。バージョン以外の Identity、Application、対象 OS と runFullTrust は従来どおり。
+
+| 検査したファイル | SHA-256 |
+|---|---|
+| `out/msix/NeNeLedger_1.4.99.0_x64.msix` | `c5ed7cd84de0dc1cb8792523c8bcab50e5ae3d35102958f5fc097e1527ecfb75` |
+| `dist/nene-ledger-1.4.0-windows-x86_64.zip` | `54bae8830e156f509c99e9f244fca1ec86e8453ef69b46428cc30658129016f0` |
+| 両方の `nene-ledger.exe` | `0533b4ef175d3d2adaabede1d5b2faeae6ab3651904c916e51de542ed7d5d3ef` |
+
+### 掲載原稿と Windows の実画面
+
+パッケージが宣言する6言語のうち、既存の日本語・英語を更新し、4言語を追加する候補。Partner Center は未変更。追加の4言語は母語話者の校閲前。ストア説明欄には現在の制限も含める。画像の説明は各原稿の末尾に番号順に置いた。
+
+| 言語 | 原稿 | 画像 01〜04 | 設定 |
+|---|---|---|---|
+| ja-JP | [日本語](listing-ja.md) | [4枚](screenshots/1.4.0/ja/) | ja |
+| en-US | [English](listing-en.md) | [4枚](screenshots/1.4.0/en/) | en |
+| zh-CN | [简体中文](listing-zh-hans.md) | [4枚](screenshots/1.4.0/zh-hans/) | zh-hans |
+| zh-TW | [繁體中文](listing-zh-hant.md) | [4枚](screenshots/1.4.0/zh-hant/) | zh-hant |
+| ko-KR | [한국어](listing-ko.md) | [4枚](screenshots/1.4.0/ko/) | ko |
+| es-ES | [Español](listing-es.md) | [4枚](screenshots/1.4.0/es/) | es |
+
+1. [Microsoft の MSIX 掲載手順](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/add-and-edit-store-listing-info)に従い、アプリ概要の言語の追加・削除で対象を確認。各言語で予約済みの製品名、説明、短い説明、新機能、機能、検索語を確認する。
+2. [画像の要件](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images)に沿って各言語のデスクトップ欄にその言語の PNG と説明を順に設定。前回の画像を差し替える場合は重複や他言語の混在を確認する。掲載言語の追加に合わせて販売地域や価格を変える必要はない。
+3. 提出前に MSIX の SHA-256 を照合し、管理者の PowerShell で `tools/wack.ps1 -Package <MSIXのパス>` を実行する。総合判定と各項目を確認する。1.3.0 の検査結果はこの版に適用しない。別環境での登録起動、署名済み更新は未確認。公開タグの作成、提出は別途判断する。
+
+撮影条件は 1366×768、neutral-light、110%、詳細4行。架空の商品表は[日本語](screenshots/products.csv)・[英語](screenshots/en/products.csv)と、追加言語は画像と同じ場所の products.csv。01 は起動直後、02 は F1 で `:hide 3-4` を実行し数量列の見出しを選択、03 は `:calc`、04 は Esc 後に `:transform 6 date ymd compact` のプレビュー。未適用のまま取り消して閉じた。

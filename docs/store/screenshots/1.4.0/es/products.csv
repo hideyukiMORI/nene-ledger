@@ -1,0 +1,14 @@
+Código,Artículo,Categoría,Cantidad,Precio,Envío,Notas
+000001,Cuaderno A5,Papelería,3,120,2026-12-04,"Datos ficticios.
+Se conservan los ceros iniciales, los saltos de línea y las comas."
+000002,Rotulador,Papelería,6,140,2026-12-05,Pedir de nuevo
+000003,Clips,Papelería,9,160,2026-12-06,Revisado
+000004,Sobres,Papelería,12,180,2026-12-07,Pedir de nuevo
+000005,Papel A4,Papelería,15,200,2026-12-08,Pedir de nuevo
+000006,Notas,Papelería,18,220,2026-12-09,Revisado
+000007,Etiquetas,Papelería,21,240,2026-12-10,Pedir de nuevo
+000008,Tinta azul,Papelería,24,260,2026-12-11,Pedir de nuevo
+000009,Carpeta,Papelería,27,280,2026-12-12,Revisado
+000010,Cuaderno B5,Papelería,30,300,2026-12-13,Pedir de nuevo
+000011,Cinta,Papelería,33,320,2026-12-14,Pedir de nuevo
+000012,Bloc,Papelería,36,340,2026-12-15,Revisado
