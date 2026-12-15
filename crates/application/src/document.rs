@@ -6897,7 +6897,11 @@ impl Document {
         let Some(pane) = self.pane_rect(window) else {
             return;
         };
-        let (total, room) = body_extent(pane, window.content_metrics(), self.detail_content());
+        let (total, room) = body_extent(
+            pane,
+            window.content_metrics(),
+            self.detail_content(&mut None),
+        );
         let most = total.saturating_sub(room);
         let first = self.detail_offset();
         let moved = match scroll {
@@ -9358,7 +9362,7 @@ impl Document {
     }
 
     /// カーソルのセルの、詳細ペインに出す中身。
-    fn detail_content(&self) -> DetailContent<'_> {
+    fn detail_content<'a>(&'a self, scratch: &'a mut Option<CellValue>) -> DetailContent<'a> {
         let cursor = self.selection.cursor();
         if let Some(editor) = self.editor.as_ref().filter(|_| self.renaming().is_none()) {
             // 編集中は欄の確定した字（確定前の文字列は入力中の側にだけ出す）。見出しの名前を直している間は、カーソルの
@@ -9388,7 +9392,15 @@ impl Document {
             .find(|cut| cut.record() == row.line())
             .copied();
         let column = self.source_column(cursor.column());
-        match self.edits.get(row.row(), self.column_id(column)) {
+        let original = if cut.is_none() {
+            row.values().get(column)
+        } else {
+            None
+        };
+        match self
+            .edits
+            .shown_edit((row.row(), self.column_id(column)), original, scratch)
+        {
             Some(CellValue::Text(value)) => return DetailContent::Value(value),
             Some(CellValue::Absent) => return DetailContent::Missing,
             None => {}
@@ -9509,7 +9521,7 @@ impl Document {
             Some((text, caret)) => painter
                 .with_caret(Some(*caret))
                 .paint(place, DetailContent::Value(text)),
-            None => painter.paint(place, self.detail_content()),
+            None => painter.paint(place, self.detail_content(&mut None)),
         }
     }
 
@@ -9554,7 +9566,17 @@ impl Document {
         rule: &crate::column_check::ColumnCheck,
         cut: bool,
     ) -> Option<Result<(), nene_ledger_core::cell_fault::CellFault>> {
-        let edited = self.edits.get(row.row(), self.column_id(rule.column));
+        let mut scratch = None;
+        let source = if cut {
+            None
+        } else {
+            row.values().get(rule.column)
+        };
+        let edited = self.edits.shown_edit(
+            (row.row(), self.column_id(rule.column)),
+            source,
+            &mut scratch,
+        );
         rule.current(row, edited, cut)
     }
 
@@ -12357,16 +12379,53 @@ mod tests {
         )));
         document.apply(moving(CursorStep::Right), normal());
         assert!(matches!(
-            document.detail_content(),
+            document.detail_content(&mut None),
             DetailContent::Cut { value: "", .. }
         ));
         document.mark_cut(Vec::new());
-        assert_eq!(document.detail_content(), DetailContent::Missing);
+        assert_eq!(document.detail_content(&mut None), DetailContent::Missing);
         let complete_frame = document.frame(normal(), palette());
         assert!(
             all_texts(&complete_frame)
                 .iter()
                 .any(|text| text.contains("列の数が違う"))
+        );
+    }
+
+    #[test]
+    fn transform_display_uses_raw_cells_for_table_detail_and_checks() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut doc = indexed_editable();
+        let check = crate::column_check::ColumnCheck::parse("check 1 trim", None).unwrap();
+        let view = crate::query_results::QueryResults::new(
+            String::from(":check 1 trim"),
+            vec![0],
+            0,
+            None,
+        )
+        .with_checks(vec![check]);
+        doc.project(Some(view));
+        doc.show(0, table(&[&["\t abc  ", "b"]]));
+        let before = doc.fault_lines();
+        let step = ColumnTransform {
+            column: ColumnId::Source(0),
+            header: None,
+            rule: Transform::Trim,
+        };
+        doc.history.record_transform(step, &mut doc.edits);
+        assert_eq!(doc.detail_content(&mut None), DetailContent::Value("abc"));
+        assert!(doc.fault_lines()[0].contains("修正済"));
+        assert!(
+            doc.frame(normal(), palette())
+                .commands()
+                .iter()
+                .any(|command| matches!(command,DrawCommand::Text{text,..} if text=="abc"))
+        );
+        doc.apply(Intent::Undo, normal());
+        assert_eq!(doc.fault_lines(), before);
+        assert_eq!(
+            doc.detail_content(&mut None),
+            DetailContent::Value("\t abc  ")
         );
     }
 
@@ -13598,7 +13657,11 @@ mod tests {
         assert_eq!(first_line(&document), "line 4");
         assert_eq!(document.view.first_body(), top);
         document.apply(Intent::Scroll(Scroll::Down { rows: 1_000 }), window);
-        let (total, room) = body_extent(pane, window.content_metrics(), document.detail_content());
+        let (total, room) = body_extent(
+            pane,
+            window.content_metrics(),
+            document.detail_content(&mut None),
+        );
         assert_eq!(document.detail_offset(), total - room);
         let bottom = document.frame(window, palette());
         assert!(all_texts(&bottom).contains(&"line 30"));
@@ -19482,7 +19545,10 @@ mod tests {
         typed(&mut document, "氏名");
         assert_eq!(field_text(&document), Some("氏名"));
         // 詳細ペインは、カーソルのセルのまま（見出しの欄の字を出さない）。
-        assert_eq!(document.detail_content(), DetailContent::Value("a"));
+        assert_eq!(
+            document.detail_content(&mut None),
+            DetailContent::Value("a")
+        );
         document.apply(Intent::Confirm, normal());
         assert_eq!(document.editor(), None);
         assert_eq!(document.selection().cursor(), cursor);
@@ -21310,7 +21376,10 @@ mod tests {
         if held.view_row(body).is_none() || whole.view_row(body).is_none() {
             return;
         }
-        assert_eq!(held.detail_content(), whole.detail_content());
+        assert_eq!(
+            held.detail_content(&mut None),
+            whole.detail_content(&mut None)
+        );
         assert_eq!(
             held.replaced_at_cursor(query, "#"),
             whole.replaced_at_cursor(query, "#")
@@ -22008,20 +22077,23 @@ mod tests {
     fn raw_record_split_added_empty_column_is_present_after_rereading() {
         let mut document = split_short_row_with_right_column();
         document.selection = Selection::at(CellPosition::new(1, 3));
-        assert_eq!(document.detail_content(), DetailContent::Value(""));
+        assert_eq!(document.detail_content(&mut None), DetailContent::Value(""));
         typed(&mut document, "new");
         document.apply(Intent::Confirm, normal());
         document.selection = Selection::at(CellPosition::new(1, 3));
-        assert_eq!(document.detail_content(), DetailContent::Value("new"));
+        assert_eq!(
+            document.detail_content(&mut None),
+            DetailContent::Value("new")
+        );
         document.apply(Intent::Undo, normal());
-        assert_eq!(document.detail_content(), DetailContent::Value(""));
+        assert_eq!(document.detail_content(&mut None), DetailContent::Value(""));
         document.apply(Intent::Undo, normal());
         reread_short_split(&mut document);
         assert_eq!(document.view_row(1).unwrap().cells().len(), 1);
         document.apply(Intent::Redo, normal());
         reread_short_split(&mut document);
         document.selection = Selection::at(CellPosition::new(1, 3));
-        assert_eq!(document.detail_content(), DetailContent::Value(""));
+        assert_eq!(document.detail_content(&mut None), DetailContent::Value(""));
     }
 
     #[test]
@@ -22032,11 +22104,14 @@ mod tests {
         reread_short_split(&mut document);
         assert_eq!(document.view_row(1).unwrap().cells().len(), 2);
         document.selection = Selection::at(CellPosition::new(1, 0));
-        assert_eq!(document.detail_content(), DetailContent::Value(""));
+        assert_eq!(document.detail_content(&mut None), DetailContent::Value(""));
         document.selection = Selection::at(CellPosition::new(1, 1));
-        assert_eq!(document.detail_content(), DetailContent::Value("x"));
+        assert_eq!(
+            document.detail_content(&mut None),
+            DetailContent::Value("x")
+        );
         document.selection = Selection::at(CellPosition::new(1, 2));
-        assert_eq!(document.detail_content(), DetailContent::Missing);
+        assert_eq!(document.detail_content(&mut None), DetailContent::Missing);
         // 表示用の原本へ編集値を焼き込まない。
         assert_eq!(document.view_row(1).unwrap().values().get(1), Some(""));
     }
