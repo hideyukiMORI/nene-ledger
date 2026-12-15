@@ -899,7 +899,7 @@ pub const fn ragged_totals(language: Language) -> &'static str {
     )
 }
 
-/// 数えた集計の文言（件数 · 合計 · 平均 · 記号や指数を読んだ数 · 数でない）。数が 1 つも無ければ合計と平均を出さない。
+/// 数えた集計の文言（件数 · 合計 · 平均 · 表記を読み替えた数 · 数でない）。数が 1 つも無ければ合計と平均を出さない。
 pub(crate) fn stats_status(
     language: Language,
     stats: SelectionStats,
@@ -1144,7 +1144,7 @@ mod tests {
             )
             .as_deref(),
             Some(
-                "件数 4 · 合計 1,516 · 平均 379 · 範囲 1〜1,500 · 記号や指数を数として読んだ 2 · 数でない 0"
+                "件数 4 · 合計 1,516 · 平均 379 · 範囲 1〜1,500 · 表記を読み替えた 2 · 数でない 0"
             )
         );
         assert_eq!(

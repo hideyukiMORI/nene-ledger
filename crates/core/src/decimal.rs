@@ -104,16 +104,18 @@ impl Decimal {
         if self.scale <= AVERAGE_SCALE {
             return self.average_widened(count);
         }
-        let (numerator, divisor) = {
-            let extra = 10_i128.checked_pow(self.scale.saturating_sub(AVERAGE_SCALE))?;
-            (self.mantissa, i128::from(count).checked_mul(extra)?)
+        // 残す桁の次の1桁だけで四捨五入できる。個数と10の冪で順に0方向へ
+        // 切り捨ててもこの桁は変わらない。仮数の2倍や個数との積を作らない（#1137）。
+        let shift = self.scale.checked_sub(AVERAGE_SCALE)?.checked_sub(1)?;
+        let quotient = self.mantissa.checked_div(i128::from(count))?;
+        // 10^39 以上なら i128 のどの仮数もこの桁までで0。
+        let digit = 10_i128.checked_pow(shift).map_or(0, |unit| quotient / unit);
+        let adjustment = if (digit % 10).unsigned_abs() >= 5 {
+            digit.signum()
+        } else {
+            0
         };
-        let doubled = numerator
-            .checked_abs()?
-            .checked_mul(2)?
-            .checked_add(divisor)?;
-        let rounded = doubled.checked_div(divisor.checked_mul(2)?)?;
-        let mantissa = if numerator < 0 { -rounded } else { rounded };
+        let mantissa = (digit / 10).checked_add(adjustment)?;
         Some(Self {
             mantissa,
             scale: AVERAGE_SCALE,
@@ -289,6 +291,22 @@ mod tests {
         // 小数点以下が 6 桁より多い値は 6 桁に丸める。
         assert_eq!(number(12_345_678, 7).average(1), Some(number(1_234_568, 6)));
         assert_eq!(number(1, 0).average(0), None);
+    }
+
+    #[test]
+    fn averages_keep_the_rounding_digit_even_at_scale_38() {
+        let unit = 10_i128.pow(38);
+        assert_eq!(number(1 - unit, 38).average(3), Some(number(-333_333, 6)));
+        assert_eq!(
+            number(i128::MIN, 38).average(1),
+            Some(number(-1_701_412, 6))
+        );
+        assert_eq!(number(i128::MAX, 38).average(u64::MAX), Some(number(0, 6)));
+        let half = 15 * 10_i128.pow(31);
+        for sign in [-1_i128, 1] {
+            assert_eq!(number(sign * half, 38).average(3), Some(number(sign, 6)));
+            assert_eq!(number(sign * (half - 1), 38).average(3), Some(number(0, 6)));
+        }
     }
 
     #[test]

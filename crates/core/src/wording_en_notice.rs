@@ -423,7 +423,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Overflow => "overflow",
         NoticeTotalsWord::Average => "Average {0}",
         NoticeTotalsWord::Range => "Range {0} to {1}",
-        NoticeTotalsWord::Rewritten => "With symbols or exponents {0}",
+        NoticeTotalsWord::Rewritten => "Nonstandard number formats {0}",
         NoticeTotalsWord::NotNumbers => "Non-numeric {0}",
         NoticeTotalsWord::Empties => "Empty {0}",
     }

@@ -443,7 +443,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Overflow => "desbordamiento",
         NoticeTotalsWord::Average => "Promedio: {0}",
         NoticeTotalsWord::Range => "Mín. a máx.: {0} a {1}",
-        NoticeTotalsWord::Rewritten => "Leídas con símbolos o exponentes: {0}",
+        NoticeTotalsWord::Rewritten => "Formatos numéricos no estándar {0}",
         NoticeTotalsWord::NotNumbers => "No numéricas: {0}",
         NoticeTotalsWord::Empties => "Vacías: {0}",
     }

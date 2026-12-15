@@ -529,6 +529,9 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Distinct => "Distinct",
         ColumnMenuWord::Repeated => "Repeated values",
         ColumnMenuWord::Length => "Length",
+        ColumnMenuWord::AsNumbers => "View as numbers",
+        ColumnMenuWord::Minimum => "Minimum",
+        ColumnMenuWord::Maximum => "Maximum",
         ColumnMenuWord::SummaryLimit => "Value limit exceeded",
     }
 }

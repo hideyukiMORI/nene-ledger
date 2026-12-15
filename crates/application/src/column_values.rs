@@ -28,6 +28,18 @@ impl ColumnValues {
             overflow: false,
         }
     }
+    pub(crate) fn visit_cell(&mut self, cell: Option<&str>) {
+        if let Some(stats) = &mut self.summary {
+            stats.visit(cell);
+            if stats.numeric.is_some() {
+                return;
+            }
+        }
+        if let Some(value) = cell {
+            self.add(value);
+        }
+    }
+
     pub(crate) fn add(&mut self, value: &str) {
         if !self.overflow
             && (value.len() > MAX_BYTES || !self.counts.add(value, MAX_VALUES, MAX_TOTAL_BYTES))

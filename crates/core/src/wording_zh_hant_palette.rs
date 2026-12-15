@@ -467,6 +467,9 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Distinct => "不同值",
         ColumnMenuWord::Repeated => "重複值",
         ColumnMenuWord::Length => "字元數",
+        ColumnMenuWord::AsNumbers => "以數字檢視",
+        ColumnMenuWord::Minimum => "最小值",
+        ColumnMenuWord::Maximum => "最大值",
         ColumnMenuWord::SummaryLimit => "超過統計上限",
     }
 }

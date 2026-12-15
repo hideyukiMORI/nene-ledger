@@ -397,7 +397,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Overflow => "桁あふれ",
         NoticeTotalsWord::Average => "平均 {0}",
         NoticeTotalsWord::Range => "範囲 {0}〜{1}",
-        NoticeTotalsWord::Rewritten => "記号や指数を数として読んだ {0}",
+        NoticeTotalsWord::Rewritten => "表記を読み替えた {0}",
         NoticeTotalsWord::NotNumbers => "数でない {0}",
         NoticeTotalsWord::Empties => "空 {0}",
     }

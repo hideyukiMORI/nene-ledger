@@ -4,6 +4,8 @@ use crate::value_counts::ValueCounts;
 /// データ行の確定した要約。頻度の上限を超えると種類と重複だけを未確定とする。
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ColumnSummary {
+    /// 数として見ると選んだときだけ集計する。文字の長さ・頻度とは別の走査。
+    pub numeric: Option<crate::selection_stats::SelectionStats>,
     /// 見出しを除く対象行数。
     pub rows: u64,
     /// 存在する長さゼロの値。
@@ -19,10 +21,11 @@ pub struct ColumnSummary {
 impl ColumnSummary {
     pub(crate) fn visit(&mut self, cell: Option<&str>) {
         self.rows = self.rows.saturating_add(1);
-        match cell {
-            None => self.missing = self.missing.saturating_add(1),
-            Some("") => self.blank = self.blank.saturating_add(1),
-            Some(text) => {
+        match (cell, &mut self.numeric) {
+            (None, _) => self.missing = self.missing.saturating_add(1),
+            (Some(""), _) => self.blank = self.blank.saturating_add(1),
+            (Some(text), Some(stats)) => stats.add(text),
+            (Some(text), None) => {
                 let size = text.chars().count();
                 let (low, high) = self.lengths.unwrap_or((size, size));
                 self.lengths = Some((low.min(size), high.max(size)));
@@ -31,6 +34,9 @@ impl ColumnSummary {
     }
 
     pub(crate) fn finish(&mut self, counts: &ValueCounts) {
+        if self.numeric.is_some() {
+            return;
+        }
         let mut kinds = 0_usize;
         let mut repeated = 0_usize;
         let mut rows = 0_u64;

@@ -329,7 +329,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Overflow => "溢出",
         NoticeTotalsWord::Average => "平均值 {0}",
         NoticeTotalsWord::Range => "范围 {0}～{1}",
-        NoticeTotalsWord::Rewritten => "含符号或指数 {0}",
+        NoticeTotalsWord::Rewritten => "按其他格式读取 {0}",
         NoticeTotalsWord::NotNumbers => "非数值 {0}",
         NoticeTotalsWord::Empties => "空值 {0}",
     }

@@ -501,6 +501,9 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Distinct => "種類",
         ColumnMenuWord::Repeated => "重複の種類",
         ColumnMenuWord::Length => "文字数",
+        ColumnMenuWord::AsNumbers => "数として見る",
+        ColumnMenuWord::Minimum => "最小",
+        ColumnMenuWord::Maximum => "最大",
         ColumnMenuWord::SummaryLimit => "種類の集計上限",
     }
 }

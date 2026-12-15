@@ -55,11 +55,17 @@ pub enum ColumnMenuWord {
     Length,
     /// 種類の集計上限。
     SummaryLimit,
+    /// 数として見る。
+    AsNumbers,
+    /// 最小。
+    Minimum,
+    /// 最大。
+    Maximum,
 }
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 29] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -86,5 +92,8 @@ impl ColumnMenuWord {
         Self::Repeated,
         Self::Length,
         Self::SummaryLimit,
+        Self::AsNumbers,
+        Self::Minimum,
+        Self::Maximum,
     ];
 }

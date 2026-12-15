@@ -401,7 +401,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Overflow => "자릿수 초과",
         NoticeTotalsWord::Average => "평균 {0}",
         NoticeTotalsWord::Range => "범위 {0}~{1}",
-        NoticeTotalsWord::Rewritten => "기호·지수로 해석 {0}",
+        NoticeTotalsWord::Rewritten => "다른 표기로 읽은 수 {0}",
         NoticeTotalsWord::NotNumbers => "숫자 아님 {0}",
         NoticeTotalsWord::Empties => "빈 셀 {0}",
     }
