@@ -601,6 +601,7 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::Number => "Carácter distinto de 0–9",
         ValidationWord::Characters => "Más de {0} caracteres",
         ValidationWord::Width => "Ancho superior a {0} (ancho completo = 2)",
+        ValidationWord::OutsideJis0201 => "Fuera de JIS X 0201 · U+{0}",
         ValidationWord::HalfKana => "Contiene kana de ancho medio",
         ValidationWord::CheckKana => "Comprobar kana de ancho medio",
         ValidationWord::Length => "Se requieren {0} dígitos ASCII",
