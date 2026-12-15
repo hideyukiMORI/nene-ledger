@@ -23,7 +23,7 @@ pub(crate) struct ColumnValues {
 impl ColumnValues {
     pub(crate) fn new() -> Self {
         Self {
-            counts: ValueCounts::default(),
+            counts: ValueCounts::empty(),
             ranked: Vec::new(),
             summary: None,
             checked: BTreeSet::new(),
@@ -60,7 +60,7 @@ impl ColumnValues {
             && (value.len() > MAX_BYTES || !self.counts.add(value, MAX_VALUES, MAX_TOTAL_BYTES))
         {
             self.overflow = true;
-            self.counts = ValueCounts::default();
+            self.counts = ValueCounts::empty();
         }
     }
 

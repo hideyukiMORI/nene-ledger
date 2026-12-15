@@ -226,7 +226,9 @@ impl RowQuery {
     pub fn summary(column: usize) -> Self {
         let mut query = Self::distinct(column);
         if let Some((_, values)) = &mut query.distinct {
-            values.summary = Some(alloc::boxed::Box::default());
+            values.summary = Some(alloc::boxed::Box::new(
+                crate::column_summary::ColumnSummary::empty(),
+            ));
         }
         query
     }
