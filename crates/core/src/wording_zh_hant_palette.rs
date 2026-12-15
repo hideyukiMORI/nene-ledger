@@ -467,6 +467,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::DeleteFiltered => "刪除篩選列 · 按 Enter 查看列數",
         ColumnMenuWord::DeleteCount => "刪除可見的 {0} 列？輸入 {0} 後按 Enter · Esc 取消",
         ColumnMenuWord::DeleteLimit => "請先篩選部分列（最多 {0} 列資料）",
+        ColumnMenuWord::SaveVisible => "以原格式另存標題和可見列",
+        ColumnMenuWord::SaveVisibleLimit => "請先篩選、排序或隱藏列 · 需 1 至 {0} 列可見資料",
         ColumnMenuWord::ApplySort => "套用顯示順序 · Ctrl+Z 復原 · Ctrl+S 儲存",
         ColumnMenuWord::ApplySortLimit => "請先排序所有列（最多 {0} 列資料）",
         ColumnMenuWord::CompareSort => "比較排序方式",

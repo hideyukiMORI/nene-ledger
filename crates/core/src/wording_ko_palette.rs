@@ -498,6 +498,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::DeleteFiltered => "필터링된 행 삭제 · Enter로 개수 확인",
         ColumnMenuWord::DeleteCount => "표시된 {0}행 삭제 · {0} 입력 후 Enter · Esc 취소",
         ColumnMenuWord::DeleteLimit => "일부 행만 필터링하세요 (데이터 {0}행까지)",
+        ColumnMenuWord::SaveVisible => "헤더와 표시된 행을 원래 형식으로 별도 저장",
+        ColumnMenuWord::SaveVisibleLimit => "필터, 정렬 또는 숨기기 후 표시된 데이터 1~{0}행 필요",
         ColumnMenuWord::ApplySort => "표시 순서 적용 · Ctrl+Z 실행 취소 · Ctrl+S 저장",
         ColumnMenuWord::ApplySortLimit => "전체 행을 정렬하세요 (데이터 {0}행까지)",
         ColumnMenuWord::CompareSort => "정렬 방식 비교",

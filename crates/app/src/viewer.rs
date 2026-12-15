@@ -548,14 +548,18 @@ impl Viewer {
             .as_ref()
             .filter(|_| format.scope() == ExportScope::Selection)
             .map(|range| (self.document.content_revision(), range.clone()));
-        let started = start_exporting(
-            self.document
-                .changes()
-                .with_export_view(projection.as_ref()),
-            &self.reader,
-            &destination,
-            (format.encoding(), format.shape()),
-        );
+        let started = if format.preserves_source() {
+            crate::exporting::start_visible_copy(&self.document, &self.reader, &destination)
+        } else {
+            start_exporting(
+                self.document
+                    .changes()
+                    .with_export_view(projection.as_ref()),
+                &self.reader,
+                &destination,
+                (format.encoding(), format.shape()),
+            )
+        };
         match started {
             Ok(job) => {
                 self.saving = Some(job);
@@ -1732,6 +1736,28 @@ impl Viewer {
         true
     }
 
+    fn save_visible(&mut self, view: WindowView) -> bool {
+        let Some(open) = self.palette.as_mut() else {
+            return false;
+        };
+        if open.state().query() != ":save-visible" {
+            return false;
+        }
+        let format = self
+            .document
+            .export_counts()
+            .and_then(|counts| ExportFormat::visible_copy(self.reader.format(), counts));
+        if self.saving.is_none()
+            && self.document.outside().is_none()
+            && let Some(format) = format
+        {
+            self.choose_export_target(format, view);
+        } else {
+            open.state_mut().visible_copy_unavailable();
+        }
+        true
+    }
+
     fn query_intent(&mut self, intent: Intent, view: WindowView) -> bool {
         if self
             .palette
@@ -1744,7 +1770,11 @@ impl Viewer {
         if matches!(intent, Intent::Confirm | Intent::FillSelection)
             && self.palette.as_ref().is_some_and(|o| o.state().querying())
         {
-            if self.row_job.is_none() && !self.counted_insert(view) && !self.vim_command(view) {
+            if self.row_job.is_none()
+                && !self.save_visible(view)
+                && !self.counted_insert(view)
+                && !self.vim_command(view)
+            {
                 self.start_row_query(false);
             }
             return true;
@@ -5918,6 +5948,130 @@ mod tests {
         drop(viewer);
         std::fs::remove_file(path).unwrap();
         std::fs::remove_file(target).unwrap();
+    }
+
+    #[test]
+    fn visible_copy_keeps_header_quotes_bom_endings_and_unsaved_edits() {
+        let bytes = b"\xef\xbb\xbfcode,amount\r\n001,3\r\n002,5\n\"003\",4\n004,1\r\n";
+        let path = fixture("copy-visible", bytes);
+        let target = path.with_extension("copy");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":sort 2 num desc; filter 2 num >= 3");
+        palette_command(&mut viewer, ":hide 3");
+        let format = ExportFormat::visible_copy(
+            viewer.reader.format(),
+            viewer.document.export_counts().unwrap(),
+        )
+        .unwrap();
+        viewer.start_exporting(&path, format, window());
+        assert!(viewer.saving.is_none());
+        viewer.start_exporting(&target, format, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"\xef\xbb\xbfcode,amount\r\n\"003\",4\nx,3\r\n"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert_eq!(viewer.reader.path(), Some(path.as_path()));
+        assert_eq!(viewer.document.export_counts(), Some((4, 2)));
+        assert!(viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(target).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn visible_copy_cancel_and_changed_target_leave_files_untouched() {
+        let bytes = format!("id,amount\n{}", "1,2\n".repeat(100_000));
+        let path = fixture("copy-cancel", bytes.as_bytes());
+        let target = path.with_extension("copy");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        palette_command(&mut viewer, ":hide 2");
+        let format = ExportFormat::visible_copy(
+            viewer.reader.format(),
+            viewer.document.export_counts().unwrap(),
+        )
+        .unwrap();
+        viewer.start_exporting(&target, format, window());
+        viewer.intent(Intent::Cancel, window());
+        finish_memory_save(&mut viewer);
+        assert!(!target.exists());
+        let destination = WriteDestination::new(&target).unwrap();
+        std::fs::write(&target, b"external").unwrap();
+        viewer.start_export_request(destination, format, window());
+        if viewer.saving.is_some() {
+            finish_memory_save(&mut viewer);
+        }
+        assert_eq!(std::fs::read(&target).unwrap(), b"external");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(target).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn visible_copy_euc_requires_confirmation_and_preserves_original_history() {
+        let bytes = b"id,name\r\n1,keep\r\n2,hide\r\n";
+        let path = fixture("visible-euc", bytes);
+        let target = path.with_extension("copy");
+        let mut viewer = normalization_viewer(
+            &path,
+            TextFormat::new(TextEncoding::EucJp, Dialect::rfc4180()),
+        );
+        finish_index(&mut viewer);
+        rename_first_header(&mut viewer, "¥‾−");
+        palette_command(&mut viewer, ":hide 3");
+        let format = ExportFormat::visible_copy(
+            viewer.reader.format(),
+            viewer.document.export_counts().unwrap(),
+        )
+        .unwrap();
+        for proceed in [false, true] {
+            viewer.start_exporting(&target, format, window());
+            finish_memory_save(&mut viewer);
+            assert!(viewer.pending_export.is_some());
+            assert!(!target.exists());
+            settle_euc_test_warning(&mut viewer, proceed);
+        }
+        let result = std::fs::read(&target).unwrap();
+        assert_eq!(
+            nene_ledger_scan::decoding::decode(TextEncoding::EucJp, &result).text(),
+            "\\~－,name\r\n1,keep\r\n"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert_eq!(viewer.document.column_name(0).as_deref(), Some("¥‾−"));
+        viewer.intent(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(target).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn visible_copy_requires_nonempty_projection() {
+        let path = fixture("copy-no-view", b"id,amount\n001,3\n002,5\n");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":save-visible", window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(
+            viewer
+                .palette
+                .as_ref()
+                .unwrap()
+                .state()
+                .preview()
+                .first()
+                .unwrap()
+                .contains("100,000")
+        );
+        assert!(ExportFormat::visible_copy(viewer.reader.format(), (1, 0)).is_none());
+        assert!(ExportFormat::visible_copy(viewer.reader.format(), (100_001, 100_001)).is_none());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

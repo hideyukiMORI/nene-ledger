@@ -501,6 +501,10 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::DeleteFiltered => "抽出行の削除 · Enter で件数を確認",
         ColumnMenuWord::DeleteCount => "表示中の {0} 行を削除 · {0} を入力して Enter · Esc で中止",
         ColumnMenuWord::DeleteLimit => "一部の行に絞り込んでください（本文 {0} 行まで）",
+        ColumnMenuWord::SaveVisible => "見出しと表示行を元の形式で別ファイルに保存",
+        ColumnMenuWord::SaveVisibleLimit => {
+            "絞り込み・並べ替え・非表示後の本文 1～{0} 行が必要です"
+        }
         ColumnMenuWord::ApplySort => "表示順を保存順に反映 · Ctrl+Z で戻す · Ctrl+S で保存",
         ColumnMenuWord::ApplySortLimit => "全行の並べ替えが必要です（本文 {0} 行まで）",
         ColumnMenuWord::CompareSort => "読み取り率を見て並べ替え",

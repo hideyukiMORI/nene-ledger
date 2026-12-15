@@ -51,6 +51,7 @@ pub struct ExportFormat {
     /// 表示条件があるときの全件数と表示件数（見出しを除く）。
     counts: Option<(u64, u64)>,
     scope: ExportScope,
+    preserve: bool,
     selection: Option<(u64, usize, bool)>,
 }
 
@@ -77,14 +78,38 @@ impl ExportFormat {
             policy: QuotePolicy::AsNeeded,
             counts: None,
             scope: ExportScope::All,
+            preserve: false,
             selection: None,
         }
+    }
+
+    /// 元の形式を保つ別ファイル出力。通常保存と同じ読み方で、形式選択の段は通らない。
+    #[must_use]
+    pub fn visible_copy(format: TextFormat, counts: (u64, u64)) -> Option<Self> {
+        if counts.1 == 0 || counts.1 > counts.0 || counts.1 > crate::document::MAX_COPY_ROWS {
+            return None;
+        }
+        Some(Self {
+            encoding: format.encoding(),
+            delimiter: format.dialect().delimiter().byte(),
+            scope: ExportScope::Visible,
+            preserve: true,
+            counts: Some(counts),
+            ..Self::starting(format, None)
+        })
+    }
+
+    /// 再符号化せず通常保存の計画を使うか。
+    #[must_use]
+    pub const fn preserves_source(self) -> bool {
+        self.preserve
     }
 
     /// 表示順を選べるときは保存順・表示順の本文の件数を持つ。初期値は全件。
     #[must_use]
     pub fn with_counts(mut self, counts: Option<(u64, u64)>) -> Self {
         self.counts = counts;
+        self.preserve = false;
         self.scope = ExportScope::All;
         self
     }
@@ -94,6 +119,7 @@ impl ExportFormat {
     pub fn with_selection(mut self, view: Option<&crate::export_view::ExportView>) -> Self {
         self.selection =
             view.and_then(|v| Some((v.lines(), v.selected_width()?, v.lines() > v.records())));
+        self.preserve = false;
         self.scope = ExportScope::All;
         self
     }
@@ -148,6 +174,9 @@ impl ExportFormat {
     /// 面 `aspect` の値を、選べる集合の次（`forward` でなければ前）に替えた形式。端からは反対の端へ回る。
     #[must_use]
     pub fn turned(self, aspect: ExportAspect, forward: bool) -> Self {
+        if self.preserve {
+            return self;
+        }
         match aspect {
             ExportAspect::Rows => Self {
                 scope: self.next_scope(forward),
@@ -233,6 +262,11 @@ impl ExportFormat {
     /// 言語 `language` で、形式の全部の面を並べた文言。
     #[must_use]
     pub fn describe_in(&self, language: Language) -> String {
+        if self.preserve
+            && let Some(rows) = self.rows_label(language)
+        {
+            return alloc::format!("{rows} · {}", encoding_name(self.encoding));
+        }
         let description = wording::fill(
             language,
             Word::Palette(PaletteWord::Export(PaletteExportWord::Describe)),

@@ -3663,3 +3663,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 既存の表示行書き出しと同じ座標から、見出しを含む別ファイル用の RowOrder を取得。保存順や表示条件は変更しない。完了索引と表示条件が必要。表示本文0行、10万行超、重複、範囲外を拒否。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- visible_copy_order row_order apply_sorted_rows save_planning projected_export selected_export visible_export` 各72件成功。見出し2行・手動非表示・編集した追加行・表示順と版を検査。引用符・カンマ・先頭ゼロ・混在改行を含む2行の逆順、手動非表示後1行、通常保存2行をバイト照合。100001件の試験に範囲外の位置が含まれていたため全件有効に直し両OS各1件再確認。3パッケージの clippy、rustfmt、git diff --check 成功。
+
+## 391. 表示行を元形式で別ファイルに保存（#1194、FILT-03）
+
+- F1 の `:save-visible` で見出しと表示本文1〜10万行を別ファイルに保存。別ファイル専用の原本照合と保存先の印、通常保存の文字コード検査・計画・一時ファイルを共用。表示と未保存の編集を維持。README と FEATURES 更新。機能表225個の番号重複なし、取り下げを除きフェーズ1は124件中77件確認済み。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- visible_copy visible_export selected_export exporting:: export_format wording` 各36件。その後追加した visible_copy_euc 各1件も成功。BOM、混在改行、引用符、未保存編集、手動非表示、同一原本の拒否、途中中止と選択後に保存先が出現する競合を検査。EUC-JP の往復注意は既定取消なら作らず、明示続行で出力後も手元は編集を保持しUndo可能。3パッケージの clippy、rustfmt、git diff --check、Linux ビルド成功。
+- X11 仮想画面で4行から2行を選び、保存先の2/4とUTF-8、出力後も元の題名と表示行を確認。原本と別ファイルを各期待バイトと cmp で照合。Windows のネイティブダイアログは未操作。

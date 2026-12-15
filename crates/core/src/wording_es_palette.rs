@@ -563,6 +563,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
             "¿Borrar {0} filas visibles? Teclea {0} + Intro · Esc cancela"
         }
         ColumnMenuWord::DeleteLimit => "Filtra parte de las filas (máximo {0} de datos)",
+        ColumnMenuWord::SaveVisible => "Copiar cabeceras y filas visibles en el formato original",
+        ColumnMenuWord::SaveVisibleLimit => "Filtra, ordena u oculta filas · 1–{0} filas visibles",
         ColumnMenuWord::ApplySort => "Aplicar orden · Ctrl+Z deshacer · Ctrl+S guardar",
         ColumnMenuWord::ApplySortLimit => "Ordena todas las filas (máximo {0} de datos)",
         ColumnMenuWord::CompareSort => "Comparar opciones de orden",

@@ -529,6 +529,10 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::DeleteFiltered => "Delete filtered rows · Enter to review count",
         ColumnMenuWord::DeleteCount => "Delete {0} visible rows? Type {0} + Enter · Esc cancels",
         ColumnMenuWord::DeleteLimit => "Filter to a subset first (up to {0} data rows)",
+        ColumnMenuWord::SaveVisible => "Copy headers and visible rows in the original format",
+        ColumnMenuWord::SaveVisibleLimit => {
+            "Filter, sort or hide rows first · 1–{0} visible data rows"
+        }
         ColumnMenuWord::ApplySort => "Use display order · Ctrl+Z undo · Ctrl+S save",
         ColumnMenuWord::ApplySortLimit => "Sort all rows first (up to {0} data rows)",
         ColumnMenuWord::CompareSort => "Compare sort options",

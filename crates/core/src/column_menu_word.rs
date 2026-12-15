@@ -57,6 +57,10 @@ pub enum ColumnMenuWord {
     DeleteCount,
     /// 条件や件数が対象外。
     DeleteLimit,
+    /// 見出しと表示行を元形式で別ファイルに残す。
+    SaveVisible,
+    /// 表示条件と対象件数。
+    SaveVisibleLimit,
     /// 日付順。
     Date,
     /// 並べ替え時の読めない行の位置。
@@ -87,7 +91,7 @@ pub enum ColumnMenuWord {
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 42] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -115,6 +119,8 @@ impl ColumnMenuWord {
         Self::DeleteFiltered,
         Self::DeleteCount,
         Self::DeleteLimit,
+        Self::SaveVisible,
+        Self::SaveVisibleLimit,
         Self::Date,
         Self::UnreadableLast,
         Self::Nonempty,

@@ -37,18 +37,10 @@ pub(crate) fn start_exporting(
     destination: &WriteDestination,
     (encoding, shape): (TextEncoding, ExportShape),
 ) -> Result<SaveJob, SavingFailure> {
+    let bytes = export_bytes(reader, destination)?;
     let target = destination.path();
-    if same_file(reader.path(), target) {
-        return Err(SavingFailure::Save(SaveFailure::SameAsSource));
-    }
     let expected = destination.expected();
     let confirmed = destination.roundtrip_confirmed();
-    let source = reader.source_copy().map_err(OpenFailure::from)?;
-    // 書いている間に原本が外から変われば、置き換えの直前に止める（名前を付けて保存と同じ・GitHub Issue #126）。
-    let bytes = match (source_unchanged(reader)?, reader.path()) {
-        (Some(opened), Some(path)) => ScanBytes::guarded(source, path.to_path_buf(), opened),
-        (None, _) | (Some(_), None) => ScanBytes::new(source),
-    };
     let view = changes.export_view().cloned();
     let (rows, columns, edits, added) = (
         changes.order().clone(),
@@ -79,6 +71,47 @@ pub(crate) fn start_exporting(
         reader.wakeup(),
     )
     .map_err(SavingFailure::Save)
+}
+
+fn export_bytes(
+    reader: &Reader,
+    destination: &WriteDestination,
+) -> Result<ScanBytes, SavingFailure> {
+    let target = destination.path();
+    if same_file(reader.path(), target) {
+        return Err(SavingFailure::Save(SaveFailure::SameAsSource));
+    }
+    let source = reader.source_copy().map_err(OpenFailure::from)?;
+    // 書いている間に原本が外から変われば、置き換えの直前に止める（名前を付けて保存と同じ・GitHub Issue #126）。
+    let bytes = match (source_unchanged(reader)?, reader.path()) {
+        (Some(opened), Some(path)) => ScanBytes::guarded(source, path.to_path_buf(), opened),
+        (None, _) | (Some(_), None) => ScanBytes::new(source),
+    };
+    Ok(bytes)
+}
+
+/// 書き出し先の照合は変換出力と共用し、内容は通常保存と同じ手順で生成する。
+pub(crate) fn start_visible_copy(
+    document: &nene_ledger_application::document::Document,
+    reader: &Reader,
+    destination: &WriteDestination,
+) -> Result<SaveJob, SavingFailure> {
+    let bytes = export_bytes(reader, destination)?;
+    let rows = document
+        .visible_copy_order()
+        .ok_or(SavingFailure::Save(SaveFailure::Cancelled))?;
+    let changes = document.changes();
+    let projected = TableChanges::new((&rows, changes.columns()), changes.edits(), changes.shape());
+    crate::saving::spawn_saving(
+        projected,
+        reader,
+        (
+            destination.path(),
+            destination.expected(),
+            destination.roundtrip_confirmed(),
+        ),
+        bytes,
+    )
 }
 
 /// 裏の仕事が読む、原本と索引と読み方の写し。
