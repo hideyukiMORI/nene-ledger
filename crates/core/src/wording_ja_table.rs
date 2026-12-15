@@ -130,6 +130,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::BytesIn => "{0} で {1} バイト",
         TableDetailWord::Unrepresentable => "{0} で表せない字「{1}」U+{2} あり",
         TableDetailWord::CheckWidth => "全角2換算 {0} 桁",
+        TableDetailWord::CompactCounts => "{0}字 {1}B {2}桁",
         TableDetailWord::JsonPretty => "JSON（整形して表示）",
     }
 }

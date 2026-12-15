@@ -122,6 +122,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::BytesIn => "按 {0} 计 {1} 字节",
         TableDetailWord::Unrepresentable => "含有 {0} 无法表示的字符“{1}”U+{2}",
         TableDetailWord::CheckWidth => "全角按 2 计，共 {0} 格",
+        TableDetailWord::CompactCounts => "{0}字 {1}B {2}格",
         TableDetailWord::JsonPretty => "JSON（格式化显示）",
     }
 }

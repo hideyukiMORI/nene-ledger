@@ -33,13 +33,15 @@ pub enum TableDetailWord {
     Unrepresentable,
     /// 全角を2とする検査用の桁数（{0}）。
     CheckWidth,
+    /// 短い文字数（{0}）・バイト数（{1}）・全角2換算（{2}）。
+    CompactCounts,
     /// JSON を整形して見せている印。
     JsonPretty,
 }
 
 impl TableDetailWord {
     /// 全部の語。
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::CloseHint,
         Self::EditingHint,
         Self::OriginalRow,
@@ -55,6 +57,7 @@ impl TableDetailWord {
         Self::BytesIn,
         Self::Unrepresentable,
         Self::CheckWidth,
+        Self::CompactCounts,
         Self::JsonPretty,
     ];
 }

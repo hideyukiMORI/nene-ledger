@@ -136,6 +136,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
         TableDetailWord::BytesIn => "Bytes in {0}: {1}",
         TableDetailWord::Unrepresentable => "Contains “{1}” U+{2}, which {0} can't represent",
         TableDetailWord::CheckWidth => "Width {0}",
+        TableDetailWord::CompactCounts => "{0} ch · {1} B · W {2}",
         TableDetailWord::JsonPretty => "JSON (shown formatted)",
     }
 }

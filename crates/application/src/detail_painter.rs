@@ -176,29 +176,12 @@ impl DetailPainter {
         let name_width = estimate.saturating_add(estimate / 2).min(half);
         let line = height.saturating_sub(self.metrics.px(GRID_LINE));
         self.text_in(area(name_left, top, half, line), name, self.palette.text());
-        // ペインで直している間は、閉じ方の代わりに直し方を強調の色で（見ているときと見分ける・GitHub Issue #458）。
-        // 閉じ方（開閉の案内）か、直している間の直し方（GitHub Issue #458）。
-        let (hint, hint_color) = if self.caret.is_some() {
-            (TableDetailWord::EditingHint, self.palette.cursor())
-        } else {
-            (TableDetailWord::CloseHint, self.palette.gutter_text())
-        };
-        let hint = detail(self.language, hint, &[]);
-        let hint = hint.as_str();
-        let hint_width = self.columns_width(hint);
-        let hint_left = (left.saturating_add(width))
-            .saturating_sub(self.metrics.px(RIGHT_PADDING))
-            .saturating_sub(hint_width);
-        self.text_in(
-            area(hint_left, top, hint_width, line),
-            String::from(hint),
-            hint_color,
-        );
+        let hint_left = self.header_hint(top, line);
         // 列の名前の後ろは全角 2 つ分空ける。
         let aux_left = name_left
             .saturating_add(name_width)
             .saturating_add(self.metrics.half_width().saturating_mul(4));
-        let aux = aux_text(self.language, place, content, (&column, self.encoding));
+
         let aux_color = if place
             .record_preview()
             .is_some_and(crate::record_preview::RecordPreview::differs)
@@ -210,7 +193,43 @@ impl DetailPainter {
         let aux_width = hint_left
             .saturating_sub(aux_left)
             .saturating_sub(self.metrics.half_width());
+        let aux = aux_text(
+            self.language,
+            place,
+            content,
+            (&column, self.encoding, &|text| {
+                self.advances.width(text) <= aux_width
+            }),
+        );
         self.text_in(area(aux_left, top, aux_width, line), aux, aux_color);
+    }
+
+    fn header_hint(&mut self, top: u32, line: u32) -> u32 {
+        let left = self.pane.origin().x();
+        let width = self.pane.size().width();
+        // ペインで直している間は、閉じ方の代わりに直し方を強調の色で（見ているときと見分ける・GitHub Issue #458）。
+        // 閉じ方（開閉の案内）か、直している間の直し方（GitHub Issue #458）。
+        let (hint, hint_color) = if self.caret.is_some() {
+            (TableDetailWord::EditingHint, self.palette.cursor())
+        } else {
+            (TableDetailWord::CloseHint, self.palette.gutter_text())
+        };
+        let hint = detail(self.language, hint, &[]);
+        let hint = if self.caret.is_some() && self.columns_width(&hint) > width / 2 {
+            "Enter · Esc"
+        } else {
+            hint.as_str()
+        };
+        let hint_width = self.columns_width(hint);
+        let hint_left = (left.saturating_add(width))
+            .saturating_sub(self.metrics.px(RIGHT_PADDING))
+            .saturating_sub(hint_width);
+        self.text_in(
+            area(hint_left, top, hint_width, line),
+            String::from(hint),
+            hint_color,
+        );
+        hint_left
     }
 
     /// 本文。値を折り返して、`scroll` 行目からペインの高さに入る行の数まで（`ClientBands::body_lines`）。下に続きが
@@ -675,13 +694,15 @@ fn text_columns(pane: PixelRect, metrics: GlyphMetrics) -> u32 {
     text_width(pane, metrics) / metrics.half_width().max(1)
 }
 
+type HeaderSpace<'a> = (&'a str, TextEncoding, &'a dyn Fn(&str) -> bool);
+
 /// 見出しの行の補助の情報。行（と見出しがあれば列）の番号、値があれば文字数とファイルの文字コード `encoding` での
 /// バイト数（Issue #59）。全角の空きで区切る。文は言語 `language` で。`column` は列の番号の文（「3 列目」）。
 fn aux_text(
     language: Language,
     place: DetailPlace<'_>,
     content: DetailContent<'_>,
-    (column, encoding): (&str, TextEncoding),
+    (column, encoding, fits): HeaderSpace<'_>,
 ) -> String {
     if let Some(preview) = place.record_preview() {
         return preview.text(language);
@@ -710,9 +731,14 @@ fn aux_text(
         None => row,
     };
     match content {
-        DetailContent::Value(value) => {
-            format!("{position}　{}", value_text(language, value, encoding))
-        }
+        DetailContent::Value(value) => value_text(
+            language,
+            value,
+            encoding,
+            (&format!("{position}　"), &|text| {
+                place.shape().is_some() || fits(text)
+            }),
+        ),
         // 切り詰めた行の値は先頭の部分だけなので、文字数とバイト数の代わりに切り詰めたことと全体の大きさを出す（GitHub Issue #36）。
         DetailContent::Cut { cut, .. } => format!("{position}　{}", cut.describe(language)),
         DetailContent::OutOfView | DetailContent::Missing => position,
@@ -726,9 +752,14 @@ fn aux_text(
 
 /// 左端 `left`・上端 `top`・幅 `width`・高さ `height` の矩形。
 /// 値 `value` の補助の情報（文字数・文字コード `encoding` でのバイト数か表せない字・JSON の印・表の印の凡例）。
-fn value_text(language: Language, value: &str, encoding: TextEncoding) -> String {
+fn value_text(
+    language: Language,
+    value: &str,
+    encoding: TextEncoding,
+    (prefix, fits): (&str, &dyn Fn(&str) -> bool),
+) -> String {
     let characters = group_digits(u64::try_from(value.chars().count()).unwrap_or(u64::MAX));
-    let characters = detail(language, TableDetailWord::Characters, &[&characters]);
+    let character_label = detail(language, TableDetailWord::Characters, &[&characters]);
     // 整形して見せている JSON には印を添える（数は元の値のもの・VIEW-07）。
     let json = if pretty_json(value).is_some() {
         format!("　{}", detail(language, TableDetailWord::JsonPretty, &[]))
@@ -744,9 +775,11 @@ fn value_text(language: Language, value: &str, encoding: TextEncoding) -> String
     };
     let name = byte_encoding_name(encoding);
     // 必ず表せない字があれば、バイト数の代わりにそう言う（保存で止まる・GitHub Issue #395）。
-    let bytes = encoding.surely_unrepresentable(value).map_or_else(
+    let issue = encoding.surely_unrepresentable(value);
+    let mut length = String::new();
+    let bytes = issue.map_or_else(
         || {
-            let length = group_digits(encoding.encoded_length(value));
+            length = group_digits(encoding.encoded_length(value));
             detail(language, TableDetailWord::BytesIn, &[name, &length])
         },
         |character| {
@@ -765,7 +798,24 @@ fn value_text(language: Language, value: &str, encoding: TextEncoding) -> String
     // JP-04。検査と同じ桁数を最後に置き、窓が狭くても文字コードの警告を優先する。
     let width = group_digits(TextEncoding::ShiftJis.encoded_length(value));
     let check = detail(language, TableDetailWord::CheckWidth, &[&width]);
-    format!("{characters}　{bytes}{json}{marks}　{check}")
+    let full = format!("{prefix}{character_label}　{bytes}{json}{marks}　{check}");
+    if fits(&full) {
+        return full;
+    }
+    if issue.is_some() {
+        return bytes;
+    }
+    let short = detail(
+        language,
+        TableDetailWord::CompactCounts,
+        &[&characters, &length, &width],
+    );
+    let named = format!("{prefix}{short}{json}{marks}");
+    if fits(&named) {
+        named
+    } else {
+        format!("{short}{json}{marks}")
+    }
 }
 
 fn area(left: u32, top: u32, width: u32, height: u32) -> PixelRect {
@@ -806,7 +856,7 @@ mod tests {
                 language,
                 place,
                 DetailContent::Value("あ\tb"),
-                (column, TextEncoding::Utf8),
+                (column, TextEncoding::Utf8, &|_| true),
             )
         };
         assert_eq!(
@@ -817,16 +867,47 @@ mod tests {
             aux(Language::English, "Column 3"),
             "Row 1,200 (columns: 4 · header: 3 · delete them with Ctrl+Shift+P “extra cell”)　Column 3　Characters: 3　Bytes in UTF-8: 5　→ tab 1　Width 4"
         );
+    }
+
+    #[test]
+    fn compact_pane_keeps_the_warning_or_all_three_counts() {
+        let brief =
+            |value, encoding| value_text(Language::Japanese, value, encoding, ("行　", &|_| false));
+        assert_eq!(brief("Aｱ山", TextEncoding::Utf8), "3字 7B 4桁");
+        assert_eq!(brief("", TextEncoding::Utf8), "0字 0B 0桁");
         assert_eq!(
-            value_text(Language::Japanese, "{\"a\":1}", TextEncoding::Utf8),
+            brief("😀", TextEncoding::ShiftJis),
+            "Shift_JIS で表せない字「😀」U+1F600 あり"
+        );
+    }
+
+    #[test]
+    fn detail_painter_full_counts_keep_json_and_encoding_warnings() {
+        assert_eq!(
+            value_text(
+                Language::Japanese,
+                "{\"a\":1}",
+                TextEncoding::Utf8,
+                ("", &|_| true)
+            ),
             "7 文字　UTF-8 で 7 バイト　JSON（整形して表示）　全角2換算 7 桁"
         );
         assert_eq!(
-            value_text(Language::Japanese, "😀", TextEncoding::ShiftJis),
+            value_text(
+                Language::Japanese,
+                "😀",
+                TextEncoding::ShiftJis,
+                ("", &|_| true)
+            ),
             "1 文字　Shift_JIS で表せない字「😀」U+1F600 あり　全角2換算 2 桁"
         );
         assert_eq!(
-            value_text(Language::Korean, "😀", TextEncoding::ShiftJis),
+            value_text(
+                Language::Korean,
+                "😀",
+                TextEncoding::ShiftJis,
+                ("", &|_| true)
+            ),
             "1자　Shift_JIS 인코딩으로 나타낼 수 없는 문자 ‘😀’ U+1F600 있음　전각 2칸 기준 2칸"
         );
     }

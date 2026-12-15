@@ -150,6 +150,7 @@ const fn detail(word: TableDetailWord) -> &'static str {
             "Contiene «{1}» U+{2}, que no se puede representar en {0}"
         }
         TableDetailWord::CheckWidth => "Ancho {0}",
+        TableDetailWord::CompactCounts => "{0} car. · {1} B · An. {2}",
         TableDetailWord::JsonPretty => "JSON (con formato)",
     }
 }
