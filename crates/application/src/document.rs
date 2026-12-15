@@ -467,6 +467,14 @@ impl Document {
         TableChanges::new((&self.rows, &self.columns), &self.edits, shape)
     }
 
+    /// 書き出し対象の選択用。全行・表示行とも見出しを含めない。
+    #[must_use]
+    pub fn export_counts(&self) -> Option<(u64, u64)> {
+        let shown = self.projection.as_ref()?.len();
+        let all = body_count(self.rows.len(self.records()?), self.file_header());
+        Some((all, shown))
+    }
+
     /// 行の表示条件があるときだけ、表示順の書き出しに使う範囲を得る。
     #[must_use]
     pub fn export_view(&self) -> Option<crate::export_view::ExportView> {

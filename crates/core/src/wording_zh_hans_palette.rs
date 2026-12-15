@@ -275,6 +275,9 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Delimiter => "分隔符",
         PaletteExportWord::LineBreak => "换行符",
         PaletteExportWord::Quotes => "引号",
+        PaletteExportWord::Rows => "行",
+        PaletteExportWord::AllRows => "全部 · 保存顺序",
+        PaletteExportWord::VisibleRows => "可见行 · 显示顺序",
         PaletteExportWord::Write => "以此格式导出…",
     }
 }

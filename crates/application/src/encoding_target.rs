@@ -3,18 +3,36 @@
 use crate::write_kind::WriteKind;
 use nene_ledger_core::text_encoding::TextEncoding;
 
-/// 保存は現在表に残る編集、書き出しは現在表の全セル。
+/// 保存は現在表に残る編集、書き出しは選んだ行の全セル。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EncodingTarget {
     kind: WriteKind,
     encoding: TextEncoding,
+    visible: bool,
 }
 
 impl EncodingTarget {
     /// 調べる操作と文字コードだけを覚える。
     #[must_use]
     pub const fn new(kind: WriteKind, encoding: TextEncoding) -> Self {
-        Self { kind, encoding }
+        Self {
+            kind,
+            encoding,
+            visible: false,
+        }
+    }
+
+    /// 表示順で書き出した列の検査には同じ表示範囲を使う。
+    #[must_use]
+    pub fn for_visible_rows(mut self, visible: bool) -> Self {
+        self.visible = visible && self.kind == WriteKind::Export;
+        self
+    }
+
+    /// 表示対象の行だけを検査するか。
+    #[must_use]
+    pub const fn visible_only(self) -> bool {
+        self.visible
     }
 
     /// 元の操作。これ自体は実行の許可を与えない。

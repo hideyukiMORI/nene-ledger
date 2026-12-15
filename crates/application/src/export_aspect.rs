@@ -17,15 +17,18 @@ pub enum ExportAspect {
     LineBreak,
     /// 引用符の付け方。
     Quotes,
+    /// 対象と順序（行の表示条件があるとき）。
+    Rows,
 }
 
 impl ExportAspect {
     /// 全部の面（段に並べる順）。
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Encoding,
         Self::Delimiter,
         Self::LineBreak,
         Self::Quotes,
+        Self::Rows,
     ];
 
     /// 言語 `language` での面の名前。
@@ -36,6 +39,7 @@ impl ExportAspect {
             Self::Delimiter => PaletteExportWord::Delimiter,
             Self::LineBreak => PaletteExportWord::LineBreak,
             Self::Quotes => PaletteExportWord::Quotes,
+            Self::Rows => PaletteExportWord::Rows,
         };
         wording::text(language, Word::Palette(PaletteWord::Export(word)))
     }

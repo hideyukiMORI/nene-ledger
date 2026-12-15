@@ -223,6 +223,10 @@ impl CommandPalette {
 
     /// 全部選んだ探す欄は、字と Backspace と条件の切り替えのほかで選びを外す（GitHub Issue #287）。
     fn keep_selection_for(&mut self, intent: Intent) {
+        if intent == Intent::SelectAll && matches!(self.mode, PaletteMode::SaveAs { .. }) {
+            self.whole_selected = !self.query.is_empty();
+            return;
+        }
         if !matches!(
             intent,
             Intent::Type(_) | Intent::Erase | Intent::FindToggle(_)
@@ -636,7 +640,7 @@ impl CommandPalette {
                 PaletteItem::RoundtripDecision(true),
                 PaletteItem::InspectEncoding,
             ],
-            PaletteMode::Export { .. } => ExportLine::ALL.map(PaletteItem::Export).to_vec(),
+            PaletteMode::Export { format } => ExportLine::items(format.offers_rows()),
             PaletteMode::VimHelp => {
                 crate::vim_help::items(self.language, &self.query, self.lesson.as_ref())
             }
@@ -2740,6 +2744,35 @@ mod tests {
     }
 
     /// 書き出す先の欄は、上書きを尋ねても打ち直しても形式を持ち続ける（ADR 0036 の決定 2）。
+    #[test]
+    fn visible_export_target_select_all_replaces_the_name_and_drops_overwrite_permission() {
+        let text = nene_ledger_core::text_format::TextFormat::new(
+            nene_ledger_core::text_encoding::TextEncoding::Utf8,
+            nene_ledger_core::dialect::Dialect::rfc4180(),
+        );
+        let format = ExportFormat::starting(text, None)
+            .with_counts(Some((12_345, 2)))
+            .turned(crate::export_aspect::ExportAspect::Rows, true);
+        assert!(
+            format
+                .describe_in(Language::English)
+                .starts_with("2 / 12,345")
+        );
+        let mut menu = CommandPalette::open_export_to(String::from("previous.csv"), format);
+        menu.ask_overwrite();
+        menu.handle(Intent::SelectAll, 0);
+        assert!(menu.whole_selected());
+        menu.insert_text("output.csv");
+        assert_eq!(menu.query(), "output.csv");
+        assert_eq!(
+            menu.handle(Intent::Confirm, 0),
+            PaletteOutcome::SaveAs {
+                overwrite: false,
+                export: Some(format)
+            }
+        );
+    }
+
     #[test]
     fn the_export_target_stage_keeps_the_format() {
         let tab = ExportFormat::starting(

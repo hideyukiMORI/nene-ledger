@@ -39,6 +39,7 @@ pub(crate) struct EncodingSnapshot {
     path: Option<PathBuf>,
     opened: Option<FileStamp>,
     rows: RowOrder,
+    export_view: Option<nene_ledger_application::export_view::ExportView>,
     columns: ColumnOrder,
     edits: CellEdits,
     shape: AddedRowShape,
@@ -66,6 +67,7 @@ impl EncodingSnapshot {
             path: reader.path().map(std::path::Path::to_path_buf),
             opened: reader.opened(),
             rows: changes.order().clone(),
+            export_view: changes.export_view().cloned(),
             columns: changes.columns().clone(),
             edits: changes.edits().clone(),
             shape: changes.shape(),
@@ -177,6 +179,7 @@ impl EncodingSnapshot {
 
     fn changes(&self) -> TableChanges<'_> {
         TableChanges::new((&self.rows, &self.columns), &self.edits, self.shape)
+            .with_export_view(self.export_view.as_ref())
     }
 
     fn inspect_edits(

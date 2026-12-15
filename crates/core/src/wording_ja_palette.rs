@@ -291,6 +291,9 @@ const fn export(word: PaletteExportWord) -> &'static str {
         PaletteExportWord::Delimiter => "区切り",
         PaletteExportWord::LineBreak => "改行",
         PaletteExportWord::Quotes => "引用符",
+        PaletteExportWord::Rows => "対象",
+        PaletteExportWord::AllRows => "全行・保存順",
+        PaletteExportWord::VisibleRows => "表示行・表示順",
         PaletteExportWord::Write => "この形式で書き出す…",
     }
 }
