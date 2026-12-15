@@ -2,6 +2,7 @@
 
 use crate::cell_fault::CellFault;
 use crate::character_set::CharacterSet;
+use crate::comparison::Comparison;
 use core::num::NonZeroUsize;
 
 /// 原文を変えず、指定した列の書式を検査する。
@@ -21,6 +22,8 @@ pub struct CellRules {
     pub no_half_kana: bool,
     /// 許可する文字の集合。
     pub characters: CharacterSet,
+    /// 数値や日付を明示された場合だけ、同じ方法で読めることを確かめる。
+    pub reading: Comparison,
     /// 空欄以外で許す値。表記を変えず照合する。
     pub choices: Option<alloc::sync::Arc<alloc::collections::BTreeSet<alloc::string::String>>>,
     /// 空でないセルが満たす検索式。抽出と画面で同じ式を使う。
@@ -28,7 +31,19 @@ pub struct CellRules {
 }
 
 impl CellRules {
-    /// 欠落・空文字、前後空白、半角カナ、文字集合、文字数、字幅、選択肢、式、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
+    fn reading_fault(&self, text: &str) -> Option<CellFault> {
+        let reason = match self.reading {
+            Comparison::Number => CellFault::UnreadableNumber,
+            Comparison::Date(_) => CellFault::UnreadableDate,
+            Comparison::Text | Comparison::Length | Comparison::Natural => return None,
+        };
+        self.reading
+            .key(Some(text))
+            .is_unreadable()
+            .then_some(reason)
+    }
+
+    /// 欠落・空文字、前後空白、半角カナ、文字集合、文字数、字幅、見方、選択肢、式、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
     #[must_use]
     pub fn fault(&self, cell: Option<&str>) -> Option<CellFault> {
         let Some(text) = cell else {
@@ -58,6 +73,9 @@ impl CellRules {
                 > u64::try_from(limit.get()).unwrap_or(u64::MAX)
         {
             return Some(CellFault::Width(limit.get()));
+        }
+        if let Some(reason) = self.reading_fault(text) {
+            return Some(reason);
         }
         if self
             .choices
@@ -104,6 +122,7 @@ mod tests {
             max_width: None,
             no_half_kana: false,
             characters: CharacterSet::Unrestricted,
+            reading: Comparison::Text,
             choices: None,
             pattern: None,
         }
@@ -141,6 +160,7 @@ mod tests {
             max_width: NonZeroUsize::new(4),
             no_half_kana: false,
             characters: CharacterSet::Unrestricted,
+            reading: Comparison::Text,
             choices: None,
             pattern: None,
         };

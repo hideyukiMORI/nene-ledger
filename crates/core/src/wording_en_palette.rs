@@ -571,6 +571,8 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::OutsideJis0201 => "Outside JIS X 0201 · U+{0}",
         ValidationWord::Pattern => "Does not match the pattern",
         ValidationWord::NotListed => "Value is outside the allowed list",
+        ValidationWord::UnreadableNumber => "Invalid number",
+        ValidationWord::UnreadableDate => "Invalid date",
         ValidationWord::HalfKana => "Contains half-width kana",
         ValidationWord::CheckKana => "Check for half-width kana",
         ValidationWord::Length => "Expected {0} ASCII digits",

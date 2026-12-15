@@ -539,6 +539,8 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::OutsideJis0201 => "JIS X 0201 범위 밖 U+{0}",
         ValidationWord::Pattern => "정규식과 일치하지 않음",
         ValidationWord::NotListed => "목록에 없는 값",
+        ValidationWord::UnreadableNumber => "숫자로 읽을 수 없음",
+        ValidationWord::UnreadableDate => "날짜로 읽을 수 없음",
         ValidationWord::HalfKana => "반각 가타카나 포함",
         ValidationWord::CheckKana => "반각 가타카나 검사",
         ValidationWord::Length => "반각 숫자 {0}자리 필요",

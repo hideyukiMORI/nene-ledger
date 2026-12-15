@@ -5677,6 +5677,39 @@ mod tests {
     }
 
     #[test]
+    fn column_check_readings_follow_comparison_and_keep_leading_zeros() {
+        let bytes = b"amount,day\n001,2024/2/29\n-0.25,2025-02-29\nbad,20260301\n,\n";
+        let path = fixture("check-typed", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        for (column, method, position, reason) in [
+            (1_usize, "num", 3, "数値として読めません"),
+            (2_usize, "date", 2, "日付として読めません"),
+        ] {
+            query_table(
+                &mut viewer,
+                &format!(":filter {column} {method} unreadable"),
+            );
+            assert_eq!(viewer.document.export_counts(), Some((4, 1)));
+            assert_eq!(viewer.document.cursor_target().record(), position);
+            query_table(&mut viewer, &format!(":check {column} {method}"));
+            assert_eq!(viewer.document.cursor_target().record(), position);
+            check_frame_text(&viewer, reason);
+            query_table(&mut viewer, &format!(":check {column} required {method}"));
+            assert_eq!(viewer.document.export_counts(), Some((4, 2)));
+        }
+        viewer.intent(Intent::Type('2'), window());
+        viewer.commit_text("024-02-29", window());
+        viewer.intent(Intent::Confirm, window());
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((4, 1)));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_check_pattern_keeps_empty_optional_and_checks_edits() {
         let bytes = "id,tag\nA12,x\na13,x\nB99,x\n,A\nA12X,y\n";
         let path = fixture("check-pattern", bytes.as_bytes());

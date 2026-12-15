@@ -3774,3 +3774,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - `:check 1 required one-of=001,X,"A,B",Blue Sky`。CSV の既存規則で読み、空白や文字幅を保つ。空欄・欠落は required で判定。列挙は最後に置く。6言語の理由と one-of・regex の入力例を追加。
 - Linux と Windows GNU の `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition query_results column_values` 各76件。試験データの引用を修正し Linux 75件後に解析の複雑度を下げ、上限試験を追加。8行中3行違反→修正後2行→必須で3行、原本不変。1万件、4096バイト、全体1 MiB の制限、重複と空要素、閉じない引用を確認。3パッケージの clippy、rustfmt、cargo build、make conformance（783ファイル）、git diff --check 成功。
+
+## 412. 数値と日付の書式検査（#1236、VALD-02・03）
+
+- `:check 1 num` と `:check 2 required date`。比較の読み方は絞り込みと共有。数値・日付を重複指定したら拒否。判定の理由を6言語で追加。
+- Linux と Windows GNU の `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- cell_rules column_check wording row_query filter_condition query_results comparison:: date_reading number_reading` 各87件。比較の unreadable と行位置を照合。001・負の小数・閏日・不正日・空欄、修正と再検査、原本不変。clippy が指摘した試験の列番号に usize を明示し column_check_readings を両 OS 再実行。3パッケージの clippy、rustfmt、make conformance（783ファイル）、git diff --check 成功。
