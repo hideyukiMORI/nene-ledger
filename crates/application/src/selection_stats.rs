@@ -266,4 +266,12 @@ mod tests {
         assert_eq!(stats.cells(), 6);
         assert_eq!(SelectionStats::empty().extremes(), None);
     }
+
+    #[test]
+    fn leading_integer_zeros_count_like_the_exponent_in_a_sum() {
+        let tiny = alloc::format!("0.{}1", "0".repeat(37));
+        let figures = stats(&[&[&tiny], &["1e-38"]], 0..=0);
+        assert_eq!(figures.numbers(), 2);
+        assert_eq!(figures.sum(), Some(Decimal::new(2, 38)));
+    }
 }

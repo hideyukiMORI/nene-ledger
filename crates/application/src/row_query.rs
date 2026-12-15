@@ -391,4 +391,18 @@ mod tests {
         assert_eq!(result.body(99), Some(1));
         assert_eq!(result.original(101), None);
     }
+
+    #[test]
+    fn leading_integer_zeros_keep_text_distinct_and_numeric_ties_stable() {
+        let tiny = alloc::format!("0.{}1", "0".repeat(37));
+        let rows: &[&[Option<&str>]] = &[
+            &[Some("bad")],
+            &[Some(&tiny)],
+            &[Some("1e-38")],
+            &[Some("0")],
+        ];
+        assert_eq!(records(":sort 1 num", rows), vec![3, 1, 2, 0]);
+        assert_eq!(records(":filter 1 num = 1e-38", rows), vec![1, 2]);
+        assert_eq!(records(":filter 1 text = 1e-38", rows), vec![2]);
+    }
 }

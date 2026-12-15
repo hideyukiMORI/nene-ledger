@@ -1,12 +1,12 @@
 //! セルの値を数として読む規則（正本・Issue #42・GitHub Issue #41）。
 //!
-//! 選んだ範囲の集計（件数・合計・平均）だけが使う読み方で、セルの値は変えない（KEEP-01・FR-003）。
+//! 集計・数の比較・計算列で共有する読み方で、セルの値は変えない（KEEP-01・FR-003）。
 
 use alloc::string::String;
 
 use crate::decimal::Decimal;
 
-/// 仮数の桁数の上限（`i128` に収める）。
+/// 仮数の桁数の上限（整数部の頭の 0 を除く。小数部は桁位置を保つためすべて数える）。
 const MAX_DIGITS: usize = 38;
 
 /// 指数の絶対値の上限（仮数の桁数の上限と同じ。超えれば数として読まない）。
@@ -140,17 +140,21 @@ fn plain_number(text: &str) -> Option<Decimal> {
         None => (text, None),
     };
     let (whole, fraction) = significand.split_once('.').unwrap_or((significand, ""));
-    let whole = ungrouped(whole)?;
+    let integer = ungrouped(whole)?;
+    if integer.is_empty() && fraction.is_empty() {
+        return None;
+    }
+    // 区切りと数字の有無を確かめてから整数部の頭の 0 だけを除く（#774）。
+    let whole_digits = integer.trim_start_matches('0');
     let digits_only = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
-    if (whole.is_empty() && fraction.is_empty())
-        || !digits_only(&whole)
+    if !digits_only(whole_digits)
         || !digits_only(fraction)
-        || whole.len().saturating_add(fraction.len()) > MAX_DIGITS
+        || whole_digits.len().saturating_add(fraction.len()) > MAX_DIGITS
     {
         return None;
     }
     let mut mantissa = 0_i128;
-    for byte in whole.bytes().chain(fraction.bytes()) {
+    for byte in whole_digits.bytes().chain(fraction.bytes()) {
         mantissa = mantissa
             .checked_mul(10)?
             .checked_add(i128::from(byte - b'0'))?;
@@ -279,5 +283,41 @@ mod tests {
         for neither in ["", "-", ".5", "5.", "abc", "1.2.3"] {
             assert!(!is_plain_number(neither), "{neither}");
         }
+    }
+
+    #[test]
+    fn leading_integer_zeros_do_not_use_mantissa_digits() {
+        let tiny = alloc::format!("0.{}1", "0".repeat(37));
+        assert_eq!(read_number(&tiny), Some(Decimal::new(1, 38)));
+        assert_eq!(read_number(&tiny), read_number("1e-38"));
+        let nines = "9".repeat(38);
+        assert_eq!(
+            read_number(&alloc::format!("0.{nines}")),
+            read_number(&alloc::format!(".{nines}"))
+        );
+        assert_eq!(
+            read_number(&alloc::format!("０００．{nines}")),
+            read_number(&alloc::format!(".{nines}"))
+        );
+        assert_eq!(read_number(&alloc::format!("1.{nines}")), None);
+        assert_eq!(read_number(&alloc::format!("0.0{nines}")), None);
+        assert_eq!(read_number(&alloc::format!("0{nines}0")), None);
+    }
+
+    #[test]
+    fn leading_integer_zeros_preserve_grouping_and_scale() {
+        assert_eq!(read_number(&"0".repeat(1024)), Some(Decimal::new(0, 0)));
+        assert_eq!(
+            read_number(&alloc::format!("0000{}", ",001".repeat(12))),
+            None
+        );
+        assert_eq!(
+            read_number(&alloc::format!("000{},123", ",000".repeat(12))),
+            Some(Decimal::new(123, 0))
+        );
+        assert_eq!(
+            read_number(&alloc::format!("▲￥{}12.30円", "0".repeat(50))),
+            Some(Decimal::new(-1230, 2))
+        );
     }
 }
