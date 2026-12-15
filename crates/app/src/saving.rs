@@ -207,7 +207,12 @@ pub(crate) fn spawn_saving(
     );
     let prepare = move |checking_stopped: &dyn Fn() -> bool| {
         let inspected = TableChanges::new((&rows, &columns), &edits, shape);
-        inspect_edits(&inspected, format.encoding(), (confirmed, checking_stopped))?;
+        inspect_saving(
+            inspected,
+            (&source, &index, format),
+            confirmed,
+            checking_stopped,
+        )?;
         Ok(move |sink: &mut dyn PlanSink, stopped: &dyn Fn() -> bool| {
             let mut lookup =
                 ScanLookup::stoppable(&source, (&index, format), stopped).for_order(&rows, false);
@@ -243,6 +248,65 @@ pub(crate) fn spawn_saving(
         reader.wakeup(),
     )
     .map_err(SavingFailure::Save)
+}
+
+/// 列規則のある表では原本の書き換えも含め、問題一覧と同じ値を検査する。
+fn inspect_saving(
+    changes: TableChanges<'_>,
+    (source, index, format): (&Source, &SparseIndex, TextFormat),
+    confirmed: bool,
+    stopped: &dyn Fn() -> bool,
+) -> Result<(), SaveFailure> {
+    use nene_ledger_core::shift_jis_roundtrip::first_risk_in_checked;
+    let encoding = format.encoding();
+    if changes.edits().transformed_columns().next().is_none() {
+        return inspect_edits(&changes, encoding, (confirmed, stopped));
+    }
+    if stopped() {
+        return Err(SaveFailure::Cancelled);
+    }
+    if !matches!(
+        encoding,
+        TextEncoding::ShiftJis | TextEncoding::EucJp | TextEncoding::Windows1252
+    ) {
+        return Ok(());
+    }
+    let mut lookup =
+        ScanLookup::stoppable(source, (index, format), stopped).for_order(changes.order(), false);
+    let mut found = nene_ledger_application::export_findings::ExportFindings::none();
+    let invalid = std::cell::Cell::new(None);
+    let status = nene_ledger_application::save_planning::visit_written(
+        changes,
+        (&mut lookup, format.dialect()),
+        &|| stopped() || invalid.get().is_some(),
+        |row, column, text| {
+            if let ControlFlow::Continue(Some(ch)) =
+                first_unrepresentable_checked(text, encoding, stopped)
+            {
+                invalid.set(Some(ch));
+            } else if !confirmed
+                && let ControlFlow::Continue(Some(_)) =
+                    first_risk_in_checked(text, encoding, stopped)
+            {
+                found.add_roundtrip(row, column);
+            }
+        },
+    );
+    if let Some(ch) = invalid.get() {
+        return Err(SaveFailure::Unrepresentable(ch.to_string()));
+    }
+    if stopped() {
+        return Err(SaveFailure::Cancelled);
+    }
+    status.map_err(|failure| SaveFailure::Unplannable(format!("{failure:?}")))?;
+    if let Some((row, column)) = found.roundtrip_first() {
+        return Err(SaveFailure::RoundtripCells {
+            count: found.roundtrip_count(),
+            row,
+            column,
+        });
+    }
+    Ok(())
 }
 
 /// 書き換えた値が、すべて文字コード `encoding` で表せるか（書く前に止める・ADR 0025・SAVE-04）。写す区間は原本の
@@ -1333,6 +1397,80 @@ mod tests {
         let removed = TableChanges::new((&rows, &columns), &edits, shape);
         assert!(representable(&removed, TextEncoding::ShiftJis, &|| false).is_ok());
     }
+    #[test]
+    fn save_roundtrip_refuses_unencodable_uppercase_from_original() {
+        use nene_ledger_core::{
+            column_transform::ColumnTransform, dialect::Dialect, transform::Transform,
+        };
+        let source = Source::from_bytes(b"id,unit\n1,\xb5\n");
+        let format = TextFormat::new(TextEncoding::Windows1252, Dialect::rfc4180());
+        let index = finished_index(&source, format).unwrap();
+        let rows = RowOrder::whole();
+        let columns = ColumnOrder::whole();
+        let mut edits = CellEdits::empty();
+        edits.push_transform(ColumnTransform {
+            column: ColumnId::Source(1),
+            header: None,
+            rule: Transform::Upper,
+        });
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(2, LineEnding::Lf),
+        );
+        assert!(
+            matches!(inspect_saving(changes,(&source,&index,format),true,&||false),Err(SaveFailure::Unrepresentable(ch)) if ch=="Μ")
+        );
+    }
+
+    #[test]
+    fn save_roundtrip_inspects_after_case_conversion() {
+        use nene_ledger_core::{
+            column_transform::ColumnTransform, dialect::Dialect, transform::Transform,
+        };
+        let source = Source::from_bytes(b"head\nabc\n");
+        let format = TextFormat::new(TextEncoding::ShiftJis, Dialect::rfc4180());
+        let index = finished_index(&source, format).unwrap();
+        let rows = RowOrder::whole();
+        let columns = ColumnOrder::whole();
+        let column = ColumnId::Source(0);
+        let mut edits = CellEdits::empty();
+        edits.push_transform(ColumnTransform {
+            column,
+            header: None,
+            rule: Transform::Upper,
+        });
+        let check = |current: &CellEdits, confirmed| {
+            inspect_saving(
+                TableChanges::new(
+                    (&rows, &columns),
+                    current,
+                    AddedRowShape::new(1, LineEnding::Lf),
+                ),
+                (&source, &index, format),
+                confirmed,
+                &|| false,
+            )
+        };
+        edits.set(RowId::Source(1), column, text("ß"));
+        assert!(check(&edits, false).is_ok());
+        edits.set(RowId::Source(1), column, text("a¥"));
+        assert!(matches!(
+            check(&edits, false),
+            Err(SaveFailure::RoundtripCells {
+                count: 1,
+                row: 1,
+                column: 0
+            })
+        ));
+        assert!(check(&edits, true).is_ok());
+        edits.set(RowId::Source(1), column, text("😀"));
+        assert!(matches!(
+            check(&edits, true),
+            Err(SaveFailure::Unrepresentable(_))
+        ));
+    }
+
     #[test]
     fn save_roundtrip_counts_current_edited_cells_and_checks_unrepresentable_first() {
         let mut rows = RowOrder::whole();

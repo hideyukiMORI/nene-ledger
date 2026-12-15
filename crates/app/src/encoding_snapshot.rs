@@ -15,6 +15,7 @@ use nene_ledger_application::file_stamp::FileStamp;
 use nene_ledger_application::table_changes::TableChanges;
 use nene_ledger_application::write_kind::WriteKind;
 use nene_ledger_core::cell_edits::CellEdits;
+#[cfg(test)]
 use nene_ledger_core::cell_value::CellValue;
 use nene_ledger_core::column_order::ColumnOrder;
 use nene_ledger_core::failure_check_word::FailureCheckWord;
@@ -196,27 +197,27 @@ impl EncodingSnapshot {
         collector: &mut EncodingPageCollector,
         control: &EncodingCheckControl,
     ) -> Result<(), EncodingCheckFailure> {
-        for item in self.changes().edits_in_table_checked(&|| control.stopped()) {
-            let (row, column, value) = match item {
-                core::ops::ControlFlow::Continue(cell) => cell,
-                core::ops::ControlFlow::Break(()) => return Err(EncodingCheckFailure::Cancelled),
-            };
-            let CellValue::Text(text) = value else {
-                continue;
-            };
-            control.examined();
-            let kind = self
-                .unwritable(text, control)
-                .map(EncodingIssueKind::Unrepresentable)
-                .or_else(|| {
-                    self.roundtrip(text, control)
-                        .map(EncodingIssueKind::Roundtrip)
-                });
-            if let Some(kind) = kind {
-                collector.add(EncodingIssue::new((row, column), kind));
-            }
-        }
-        Ok(())
+        let stopped = || control.stopped();
+        let mut lookup = self.lookup(&stopped);
+        nene_ledger_application::save_planning::visit_written(
+            self.changes(),
+            (&mut lookup, self.format.dialect()),
+            &stopped,
+            |row, column, text| {
+                control.examined();
+                let kind = self
+                    .unwritable(text, control)
+                    .map(EncodingIssueKind::Unrepresentable)
+                    .or_else(|| {
+                        self.roundtrip(text, control)
+                            .map(EncodingIssueKind::Roundtrip)
+                    });
+                if let Some(kind) = kind {
+                    collector.add(EncodingIssue::new((row, column), kind));
+                }
+            },
+        )
+        .map_err(|failure| inspection_failure(&failure, self.language))
     }
 
     fn inspect_table(
@@ -386,6 +387,24 @@ mod tests {
             .unwrap();
             assert_eq!(risk.is_some(), readback.text() != text);
         }
+    }
+
+    #[test]
+    fn encoding_inspection_checks_transformed_values_only_when_written() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut snapshot = changed_snapshot(WriteKind::Save);
+        let column = ColumnId::Source(1);
+        snapshot.edits.push_transform(ColumnTransform {
+            column,
+            header: None,
+            rule: Transform::Upper,
+        });
+        snapshot
+            .edits
+            .set(RowId::Source(2), column, CellValue::Text("ß".into()));
+        let page = run(snapshot).unwrap();
+        assert_eq!(page.findings().count(), 0);
+        assert_eq!(page.findings().roundtrip_count(), 0);
     }
 
     #[test]

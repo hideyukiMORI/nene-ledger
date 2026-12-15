@@ -331,44 +331,16 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
             if !self.edits.has_transform(row, column) {
                 continue;
             }
-            if let Some(result) = self.changed_cell(number, column, located)? {
+            if let Some(result) = changed_cell(
+                self.edits,
+                (&*self.lookup, self.dialect),
+                (number, column),
+                located,
+            )? {
                 changed.push((column, result));
             }
         }
         Ok(changed)
-    }
-
-    fn changed_cell(
-        &self,
-        number: u64,
-        column: ColumnId,
-        located: &LocatedRecord,
-    ) -> Result<Option<CellValue>, SavePlanFailure<L::Failure>> {
-        let row = RowId::Source(number);
-        let source;
-        let value = match (self.edits.get(row, column), column) {
-            (Some(CellValue::Text(text)), _) => text.as_str(),
-            (Some(CellValue::Absent), _) | (None, ColumnId::Added(_)) => return Ok(None),
-            (None, ColumnId::Source(index)) => {
-                let Some(&field) = located.record().fields().get(index) else {
-                    return Ok(None);
-                };
-                let bytes =
-                    nene_ledger_core::value::value_bytes(located.bytes(), field, &self.dialect);
-                source = self
-                    .lookup
-                    .decode_cell(&bytes)
-                    .ok_or(SavePlanFailure::Unwritable {
-                        row: number,
-                        column: index,
-                    })?;
-                source.as_str()
-            }
-        };
-        Ok(self
-            .edits
-            .transformed(row, column, value)
-            .map(|result| CellValue::Text(result.into_owned())))
     }
 
     /// 列を足し消しした表の 1 行（原本のレコード `number`・書き換え `cells`）を組み立て直して書く。
@@ -530,6 +502,139 @@ impl<L: RecordLookup, S: PlanSink + ?Sized> Planner<'_, L, S> {
         self.after_cr = !rows.is_empty() && shape.line_ending() == LineEnding::Cr;
         Ok(())
     }
+}
+
+/// 保存で文字列から書く値だけを現在表の位置で渡す。編集済みの原本は二重に数えない。
+///
+/// # Errors
+/// 原本を読めない、または中止したとき。
+pub fn visit_written<L: RecordLookup, V: FnMut(u64, usize, &str)>(
+    changes: TableChanges<'_>,
+    (lookup, dialect): (&mut L, Dialect),
+    stopped: &dyn Fn() -> bool,
+    mut visit: V,
+) -> Result<(), SavePlanFailure<L::Failure>> {
+    let edits = changes.edits();
+    for item in changes.edits_in_table_checked(stopped) {
+        let (line, index, value) = item.continue_value().ok_or(SavePlanFailure::Stopped)?;
+        let CellValue::Text(text) = value else {
+            continue;
+        };
+        let row = changes
+            .order()
+            .row_at(line)
+            .ok_or(SavePlanFailure::Unsupported)?;
+        let column = changes
+            .columns()
+            .column_at(index)
+            .ok_or(SavePlanFailure::Unsupported)?;
+        let transformed = edits.transformed(row, column, text);
+        visit(line, index, transformed.as_deref().unwrap_or(text));
+    }
+    let columns: Vec<_> = edits
+        .transformed_columns()
+        .filter_map(|id| match id {
+            ColumnId::Source(_) => Some((id, changes.columns().position_of(id)?)),
+            ColumnId::Added(_) => None,
+        })
+        .collect();
+    if stopped() {
+        return Err(SavePlanFailure::Stopped);
+    }
+    if columns.is_empty() {
+        return Ok(());
+    }
+    visit_sources(changes, lookup, stopped, |reader, number, located| {
+        if !located.is_whole() {
+            return Err(SavePlanFailure::TooLong(number));
+        }
+        let row = RowId::Source(number);
+        for &(column, index) in &columns {
+            if stopped() {
+                return Err(SavePlanFailure::Stopped);
+            }
+            if edits.get(row, column).is_some() || !edits.has_transform(row, column) {
+                continue;
+            }
+            if let Some(CellValue::Text(text)) =
+                changed_cell(edits, (reader, dialect), (number, column), located)?
+            {
+                let line = changes
+                    .order()
+                    .position_of(row)
+                    .ok_or(SavePlanFailure::Unsupported)?;
+                visit(line, index, &text);
+            }
+        }
+        Ok(())
+    })?;
+    if stopped() {
+        return Err(SavePlanFailure::Stopped);
+    }
+    Ok(())
+}
+
+fn visit_sources<L: RecordLookup>(
+    changes: TableChanges<'_>,
+    lookup: &mut L,
+    stopped: &dyn Fn() -> bool,
+    mut visit: impl FnMut(&L, u64, &LocatedRecord) -> Result<(), SavePlanFailure<L::Failure>>,
+) -> Result<(), SavePlanFailure<L::Failure>> {
+    for run in changes.order().runs() {
+        let OrderRun::Source { first, count } = *run else {
+            continue;
+        };
+        let mut number = first;
+        let end = count.map_or(u64::MAX, |n| first.saturating_add(n));
+        while number < end {
+            if stopped() {
+                return Err(SavePlanFailure::Stopped);
+            }
+            let left = usize::try_from(end.saturating_sub(number))
+                .unwrap_or(usize::MAX)
+                .min(CHUNK_RECORDS);
+            let records = lookup
+                .records_prefix(number, left, CHUNK_BYTES)
+                .map_err(SavePlanFailure::Lookup)?;
+            if records.is_empty() {
+                break;
+            }
+            for located in records {
+                visit(lookup, number, &located)?;
+                number = number.saturating_add(1);
+            }
+        }
+    }
+    Ok(())
+}
+fn changed_cell<L: RecordLookup>(
+    edits: &CellEdits,
+    (lookup, dialect): (&L, Dialect),
+    (number, column): (u64, ColumnId),
+    located: &LocatedRecord,
+) -> Result<Option<CellValue>, SavePlanFailure<L::Failure>> {
+    let row = RowId::Source(number);
+    let source;
+    let value = match (edits.get(row, column), column) {
+        (Some(CellValue::Text(text)), _) => text.as_str(),
+        (Some(CellValue::Absent), _) | (None, ColumnId::Added(_)) => return Ok(None),
+        (None, ColumnId::Source(index)) => {
+            let Some(&field) = located.record().fields().get(index) else {
+                return Ok(None);
+            };
+            let bytes = nene_ledger_core::value::value_bytes(located.bytes(), field, &dialect);
+            source = lookup
+                .decode_cell(&bytes)
+                .ok_or(SavePlanFailure::Unwritable {
+                    row: number,
+                    column: index,
+                })?;
+            source.as_str()
+        }
+    };
+    Ok(edits
+        .transformed(row, column, value)
+        .map(|result| CellValue::Text(result.into_owned())))
 }
 
 /// 足した行 `added` の 1 行（終わり方を除く）。セルは表の列の順 `columns`。書いていないセルは空のセル。
@@ -2154,6 +2259,55 @@ mod tests {
         assert_eq!(
             saved_with(b"a\rb\n\n", (&rows, &edits, shape())),
             b"A\r\"\"\nB\n"
+        );
+    }
+
+    #[test]
+    fn visit_written_counts_only_changed_source_and_effective_edits_once() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut edits = CellEdits::empty();
+        let mut rows = RowOrder::whole();
+        let columns = ColumnOrder::whole();
+        let added = rows.insert(1, 1);
+        let column = ColumnId::Source(1);
+        edits.set(added[0], column, text("new"));
+        edits.set(RowId::Source(2), column, text("edit"));
+        edits.set(RowId::Source(3), column, CellValue::Absent);
+        edits.push_transform(ColumnTransform {
+            column,
+            header: None,
+            rule: Transform::Upper,
+        });
+        let changes = TableChanges::new((&rows, &columns), &edits, shape());
+        let mut lookup = InMemory {
+            input: b"1,a\n2,B\n3,c\n4,d\n",
+            lookups: 0,
+        };
+        let mut found = Vec::new();
+        visit_written(
+            changes,
+            (&mut lookup, Dialect::rfc4180()),
+            &|| false,
+            |row, col, value| found.push((row, col, String::from(value))),
+        )
+        .unwrap();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                (0, 1, "A".into()),
+                (1, 1, "NEW".into()),
+                (3, 1, "EDIT".into())
+            ]
+        );
+        assert_eq!(
+            visit_written(
+                changes,
+                (&mut lookup, Dialect::rfc4180()),
+                &|| true,
+                |_, _, _| panic!()
+            ),
+            Err(SavePlanFailure::Stopped)
         );
     }
 
