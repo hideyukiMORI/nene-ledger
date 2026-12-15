@@ -1,5 +1,6 @@
 //! 保存順の位置を表示順に持つ。見出しは固定領域に置き、位置の列には含めない。
 use crate::hidden_rows::HiddenRows;
+use crate::query_positions::QueryPositions;
 use crate::row_visibility::RowVisibility;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -13,7 +14,7 @@ pub struct QueryResults {
     distinct: Option<crate::column_values::ColumnValues>,
     check: Option<crate::column_check::ColumnCheck>,
     input: String,
-    positions: alloc::sync::Arc<Vec<u64>>,
+    positions: QueryPositions,
     /// 実際の位置が保存順なら、逆引きも非表示の適用も境界を二分探索できる。
     ordered: bool,
     /// 並べ替えも絞り込みも無いときは位置の配列を作らず表の長さだけを持つ。
@@ -39,12 +40,18 @@ impl QueryResults {
             }),
             input,
             ordered: positions.is_sorted(),
-            positions: alloc::sync::Arc::new(positions),
+            positions: QueryPositions::List(alloc::sync::Arc::new(positions)),
             natural: None,
             hidden: HiddenRows::empty(),
             skipped: HiddenRows::empty(),
             unreadable,
         }
+    }
+
+    pub(crate) fn matches(input: String, rows: crate::matching_rows::MatchingRows) -> Self {
+        let mut view = Self::new(input, Vec::new(), 0, None);
+        view.positions = QueryPositions::Matches(alloc::sync::Arc::new(rows));
+        view
     }
 
     pub(crate) fn check(&self) -> Option<crate::column_check::ColumnCheck> {
@@ -136,9 +143,13 @@ impl QueryResults {
         Some((count, mark, action))
     }
 
-    pub(crate) fn projected_gap(&self, range: core::ops::Range<u64>) -> Option<&[u64]> {
-        self.positions
-            .get(usize::try_from(range.start).ok()?..usize::try_from(range.end).ok()?)
+    pub(crate) fn projected_gap(&self, range: core::ops::Range<u64>) -> Option<Vec<u64>> {
+        let start = usize::try_from(range.start).ok()?;
+        let end = usize::try_from(range.end).ok()?;
+        (start <= end && end <= self.positions.len()).then_some(())?;
+        (start..end)
+            .map(|index| self.positions.original(index))
+            .collect()
     }
 
     pub(crate) fn hidden(&self) -> &HiddenRows {
@@ -163,10 +174,8 @@ impl QueryResults {
         });
         view.skipped = HiddenRows::empty();
         if view.filtered() && hidden.count() > 0 && view.ordered {
-            let boundary = |limit| {
-                u64::try_from(view.positions.partition_point(|&line| line < limit))
-                    .unwrap_or(u64::MAX)
-            };
+            let boundary =
+                |limit| u64::try_from(view.positions.boundary(limit)).unwrap_or(u64::MAX);
             view.skipped.hide(
                 hidden
                     .ranges()
@@ -176,6 +185,7 @@ impl QueryResults {
         } else if view.filtered() && hidden.count() > 0 {
             let gaps = view
                 .positions
+                .list()?
                 .iter()
                 .zip(0_u64..)
                 .filter_map(|(&line, index)| {
@@ -276,7 +286,7 @@ impl QueryResults {
             return None;
         }
         self.checked_positions(records, header)?;
-        Some(&self.positions)
+        self.positions.list()
     }
 
     /// 条件に一致したうち手動で隠した行を除く。重複は非表示の分も検査する。
@@ -301,7 +311,8 @@ impl QueryResults {
 
     fn checked_positions(&self, records: u64, header: Option<HeaderRows>) -> Option<Vec<bool>> {
         let mut seen = alloc::vec![false;usize::try_from(records).ok()?];
-        for &position in self.positions.iter() {
+        for index in 0..self.positions.len() {
+            let position = self.positions.original(index)?;
             let already = seen.get_mut(usize::try_from(position).ok()?)?;
             if *already || header.is_some_and(|fixed| fixed.contains(position)) {
                 return None;
@@ -342,13 +353,21 @@ impl QueryResults {
                 self.skipped.clone(),
             );
         }
+        if let QueryPositions::Matches(matches) = &self.positions {
+            return crate::projected_rows::ProjectedRows::matching(
+                self.original(*rows.start())?,
+                self.original(*rows.end())?,
+                matches.clone(),
+                self.skipped.clone(),
+            );
+        }
         if self.skipped.count() > 0 {
             let selected: Option<Vec<_>> = rows.map(|body| self.original(body)).collect();
             return crate::projected_rows::ProjectedRows::new(&selected?);
         }
         let first = usize::try_from(*rows.start()).ok()?;
         let last = usize::try_from(*rows.end()).ok()?;
-        crate::projected_rows::ProjectedRows::new(self.positions.get(first..=last)?)
+        crate::projected_rows::ProjectedRows::new(self.positions.list()?.get(first..=last)?)
     }
 
     /// 画面の固定見出しと本文を保存順の位置へ戻す。表示順書き出しでも同じ対応を使う。
@@ -365,7 +384,7 @@ impl QueryResults {
         if let Some(records) = self.natural {
             return (index < records).then_some(index);
         }
-        self.positions.get(usize::try_from(index).ok()?).copied()
+        self.positions.original(usize::try_from(index).ok()?)
     }
 
     /// 投影時は見出しを先頭に集め、本文の表示位置には見出しの行数を足す。
@@ -386,12 +405,7 @@ impl QueryResults {
                 .visible(original)
                 .filter(|_| original < records);
         }
-        let index = if self.ordered {
-            let first = self.positions.partition_point(|&line| line < original);
-            (self.positions.get(first) == Some(&original)).then_some(first)?
-        } else {
-            self.positions.iter().position(|&line| line == original)?
-        };
+        let index = self.positions.position(original, self.ordered)?;
         self.skipped.visible(u64::try_from(index).ok()?)
     }
 

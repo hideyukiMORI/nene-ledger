@@ -142,6 +142,7 @@ pub mod press_kind;
 mod projected_members;
 pub mod projected_rows;
 mod quartile_values;
+mod query_positions;
 pub mod query_results;
 pub mod ranges;
 pub mod read_only_notice;

@@ -1,4 +1,5 @@
 //! 操作欄の並べ替えと絞り込み。表の列番号は 1 始まりで受け取る（ADR 0040）。
+use crate::matching_rows::MatchingRows;
 use crate::query_results::QueryResults;
 use alloc::collections::BTreeSet;
 use alloc::string::String;
@@ -26,6 +27,8 @@ pub struct RowQuery {
     rows: BTreeSet<RunEntry>,
     /// 並べ替えがなければ空の鍵を持たず、保存順のまま結果に渡す。
     positions: Vec<u64>,
+    ordered_limit: Option<u64>,
+    matches: Option<MatchingRows>,
     out_of_order: bool,
     remaining: usize,
     unreadable: u64,
@@ -286,6 +289,8 @@ impl RowQuery {
             sort: SortSpec::new(columns),
             rows: BTreeSet::new(),
             positions: Vec::new(),
+            ordered_limit: None,
+            matches: None,
             out_of_order: false,
             remaining: 128 * 1024 * 1024,
             unreadable: 0,
@@ -309,6 +314,8 @@ impl RowQuery {
             sort: None,
             rows: BTreeSet::new(),
             positions: Vec::new(),
+            ordered_limit: None,
+            matches: None,
             out_of_order: false,
             remaining: 0,
             unreadable: 0,
@@ -428,7 +435,43 @@ impl RowQuery {
         true
     }
 
+    /// 保存順で1行ずつ渡す走査に限り、密な一致をビット列で保持できるようにする。
+    /// 行数は見出しと追加行を含む。並べ替えや列の要約には適用しない。
+    pub fn use_save_order(&mut self, records: u64) {
+        if self.sort.is_none() && self.distinct.is_none() && self.positions.is_empty() {
+            self.ordered_limit = Some(records);
+        }
+    }
+
+    // 次の拡張の前に、一覧の半分以下で済み両方を一時保持できる場合だけ移す。
+    fn compact_matches(&mut self) {
+        let Some(limit) = self.ordered_limit else {
+            return;
+        };
+        let Some(bytes) = MatchingRows::storage(limit) else {
+            return;
+        };
+        let used = core::mem::size_of_val(self.positions.as_slice());
+        if self.out_of_order || used < 32768 || bytes > used / 2 || bytes > self.remaining {
+            return;
+        }
+        self.ordered_limit = None;
+        let Some(mut rows) = MatchingRows::new(limit) else {
+            return;
+        };
+        if self.positions.iter().all(|&line| rows.push(line)) {
+            self.matches = Some(rows);
+            self.positions = Vec::new();
+        }
+    }
+
     fn push_position(&mut self, position: u64) -> bool {
+        if self.matches.is_none() && self.positions.len() == self.positions.capacity() {
+            self.compact_matches();
+        }
+        if let Some(rows) = &mut self.matches {
+            return rows.push(position);
+        }
         let size = core::mem::size_of::<u64>();
         let Some(left) = self.remaining.checked_sub(size) else {
             return false;
@@ -460,6 +503,9 @@ impl RowQuery {
     /// 一覧の行と、並べ替えの鍵を読めなかった行数。
     #[must_use]
     pub fn finish(mut self) -> QueryResults {
+        if let Some(rows) = self.matches.take() {
+            return QueryResults::matches(self.input, rows);
+        }
         let distinct = self.distinct.take();
         let unreadable = self.unreadable;
         QueryResults::new(
@@ -936,6 +982,74 @@ mod tests {
         assert!(
             RowQuery::parse(&alloc::format!(":{clauses}sort 1;filter 2 text filled"), 2).is_none()
         );
+    }
+
+    #[test]
+    fn row_query_dense_results_preserve_hidden_selection_and_deletion() {
+        let input = ":filter 1 text filled";
+        let mut query = RowQuery::parse(input, 1).unwrap();
+        query.use_save_order(20_001);
+        let mut lines = Vec::new();
+        let row = [Some(String::from("x"))];
+        for n in 1..=20_000 {
+            if n % 3 != 0 {
+                assert!(query.push(n, &row));
+                lines.push(n);
+            } else {
+                assert!(query.push(n, &[None]));
+            }
+        }
+        assert!(query.matches.is_some() && query.positions.capacity() == 0);
+        let bits = query.finish();
+        let list = QueryResults::new(String::from(input), lines, 0, None);
+        compare_dense(&bits, &list);
+        let mut hidden = crate::hidden_rows::HiddenRows::empty();
+        hidden.hide([1..500, 1010..1520, 19_900..20_001], None);
+        let mask = |view| QueryResults::masked(Some(view), hidden.clone(), 20_001, None).unwrap();
+        compare_dense(&mask(bits), &mask(list));
+    }
+
+    fn compare_dense(bits: &QueryResults, list: &QueryResults) {
+        let header = Some(nene_ledger_core::header_rows::HeaderRows::single(0));
+        assert_eq!(bits.len(), list.len());
+        assert_eq!(
+            bits.filtered_rows(20_001, header),
+            list.filtered_rows(20_001, header)
+        );
+        assert_eq!(bits.projected_gap(311..912), list.projected_gap(311..912));
+        let selected = bits.source_lines(30..=11000).unwrap();
+        let reference = list.source_lines(30..=11000).unwrap();
+        assert_eq!(selected.span(), reference.span());
+        for line in 0..=20_001 {
+            assert_eq!(
+                bits.original_line(line, header),
+                list.original_line(line, header)
+            );
+            assert_eq!(
+                bits.visible_line(line, header),
+                list.visible_line(line, header)
+            );
+            assert_eq!(selected.contains(line), reference.contains(line));
+        }
+    }
+
+    #[test]
+    fn row_query_sparse_and_sorted_keep_explicit_positions() {
+        let mut sparse = RowQuery::parse(":filter 1 text filled", 1).unwrap();
+        sparse.use_save_order(1_000_000);
+        let mut sorted = RowQuery::parse(":sort 1 text", 1).unwrap();
+        sorted.use_save_order(5000);
+        let row = [Some(String::from("x"))];
+        for line in 0_u64..5000 {
+            assert!(sparse.push(line.saturating_mul(200), &row));
+            assert!(sorted.push(
+                line,
+                &[Some(String::from(if line == 0 { "z" } else { "a" }))]
+            ));
+        }
+        assert!(sparse.matches.is_none() && sorted.matches.is_none());
+        assert_eq!(sparse.finish().original(4999), Some(999_800));
+        assert_eq!(sorted.finish().full_sort(5000, None).unwrap().len(), 5000);
     }
 
     #[test]

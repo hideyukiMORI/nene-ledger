@@ -56,8 +56,7 @@ impl HiddenRows {
     }
 
     /// 複数の非連続な行を元の順でまとめて戻す。区間を行ごとに作り直さない。
-    pub(crate) fn show_positions(&mut self, lines: &[u64]) {
-        let mut ordered = lines.to_vec();
+    pub(crate) fn show_positions(&mut self, mut ordered: Vec<u64>) {
         ordered.sort_unstable();
         self.show_sorted(ordered.into_iter().map(|line| line..line.saturating_add(1)));
     }

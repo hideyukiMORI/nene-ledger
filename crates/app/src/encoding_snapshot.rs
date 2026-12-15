@@ -104,6 +104,9 @@ impl EncodingSnapshot {
             decode_into(self.format.encoding(), bytes, &mut text);
             text
         };
+        if self.export_view.is_none() {
+            query.use_save_order(self.rows.len(self.index.records()));
+        }
         let mut full = false;
         let outcome = visit_rows(
             self.changes(),
