@@ -35,6 +35,8 @@ impl TransformPreview {
                 action == "regex",
             )?,
             "upper" => Transform::Upper,
+            "wide" => Transform::Wide,
+            "narrow" => Transform::Narrow,
             "lower" => Transform::Lower,
             "first" => Transform::UpperFirst,
             "trim" => Transform::Trim,

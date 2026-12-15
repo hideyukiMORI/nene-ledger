@@ -957,6 +957,8 @@ impl CommandPalette {
             ));
             self.preview.push(String::from("iso  slash  compact  jp"));
             self.preview
+                .push(String::from(":transform 2 wide   ·   narrow"));
+            self.preview
                 .push(String::from(":transform 2 replace old,new"));
             self.preview
                 .push(String::from(":transform 2 regex ([0-9]+),ID-$1"));

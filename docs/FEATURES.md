@@ -195,7 +195,7 @@
 | XFRM-04 | 置換（文字列・正規表現）を列に | 1 | 確認済み | FR-011 | 多 | #1294 :transform 2 replace old,new と regex、transform_replace_blocks_overflow_and_saves_captures_once と X11 保存照合（gate-proofs §441） |
 | XFRM-05 | 日付の形式の変換（曖昧さの解釈を選ぶ・読めない件数を先に） | 1 | 確認済み | FR-011 | 一部 | 文献・落とし穴 21。#1287 :transform 2 date dmy iso、transform_date_counts_unreadable_before_saving_and_preserves_clock と X11 の5万行照合（gate-proofs §438） |
 | XFRM-06 | 数の形式（小数点・桁区切り・負の数 `(30.00)`・0 埋め・先頭の 0 の除去） | 2 | 未着手 | FR-011 | 一部 | 要望・経理 |
-| XFRM-07 | 全角 ⇔ 半角・NFKC の正規化（明示の変換） | 1 | 未着手 | FR-011 | 無 | 文献・落とし穴 16・要望・日本 |
+| XFRM-07 | 全角 ⇔ 半角・NFKC の正規化（明示の変換） | 1 | 未着手 | FR-011 | 無 | 文献・落とし穴 16・要望・日本。#1300・#1302 wide・narrow で英数記号、空白、カナを変換（gate-proofs §444〜445）。NFKC は未対応 |
 | XFRM-08 | 和暦 ⇔ 西暦（明示の変換。元号の表はデータファイル・ADR 0008） | 2 | 未着手 | FR-011 | 無 | 要望・日本 |
 | XFRM-09 | 重複の削除（キー列を選ぶ・最初 / 最後を残す） | 1 | 確認済み | FR-011 | 多 | 要望 9。#1296・#1298 :duplicates first・last と :delete-filtered、duplicates_keep_first_or_last_after_count_undo_and_save と X11 10万行の保存照合（gate-proofs §442〜443） |
 | XFRM-10 | 空行・空列の削除 | 2 | 未着手 | FR-011 | 一部 | 競合 |
