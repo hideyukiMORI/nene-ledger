@@ -68,6 +68,18 @@ impl QueryResults {
         self.checks.iter().find(|rule| rule.column == column)
     }
 
+    pub(crate) fn check_editor(&self) -> Option<String> {
+        self.check()?;
+        let rules: Vec<_> = self
+            .clauses()
+            .filter(|clause| clause.starts_with("check "))
+            .collect();
+        Some(alloc::format!(
+            ":checks {}",
+            rules.join("; ").strip_prefix("check ")?
+        ))
+    }
+
     pub(crate) fn recheck(&self) -> Option<&str> {
         self.check().map(|_| self.input.as_str())
     }

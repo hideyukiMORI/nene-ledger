@@ -1258,6 +1258,12 @@ impl Document {
             .collect()
     }
 
+    /// 適用中の検査だけを再編集する。値による絞り込みや並べ替えは欄に持ち込まない。
+    #[must_use]
+    pub fn check_editor(&self) -> Option<String> {
+        self.projection.as_ref()?.check_editor()
+    }
+
     /// 見出しから選んだ条件を、適用中のほかの条件と合わせる。
     #[must_use]
     pub fn column_query(&self, input: &str) -> String {
