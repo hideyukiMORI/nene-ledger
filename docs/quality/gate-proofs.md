@@ -3434,3 +3434,10 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - `cargo test --locked -p nene-ledger-application -p nene-ledger -- formula_sources formula_sheet formula_history formula_preview rewritten_dependency sheet_dependencies sparse_sheet rewrites_of_a_formula wide_formula_` Linux と Windows GNU で各11件成功。初回の試験で事前の編集が次行へカーソルを動かしていたので、編集前の表から始めた。原本の1列目の未保存変更と10列目を掛ける。列の足りない行、途中の001、Undo と Redo 後の保存、書き直しでの列番号と式ファイル内の依存を確認。
 - 対象 clippy、rustfmt、git diff --check 成功。抑制追加なし。計測と全行照合は benchmarks §81。上限を変えない判断と分割・規則保持の比較は §80。
+
+## 351. 公開版と機能表の照合（GitHub #1078）
+
+- v1.3.0（d692b9e）と開発版（01e668c）を比較。git show で ColumnValues の値集合と §219 を照合。件数は開発版 §342 で追加。同じ列の候補選択と RowQuery::parse の条件結合は別で、一般の OR・NOT・正規表現の指定は未接続。式で作った列の書き直しは §240、元の任意列の上書きは含まない。VIEW-14 は §31・32 の範囲と §329〜332・347 の単一列を区別。
+- `git diff --exit-code v1.3.0 -- crates/app/src/preferences.rs crates/core/src/language{,_choice}.rs crates/adapters-{windows,x11}/src/display_language.rs` 差分なし。§197・199 の観測と起動時の画面への接続、§200 の設定保存を照合。開発版を Xvfb 1024×640、空の XDG_CONFIG_HOME、LC_ALL を ja_JP / en_US / zh_CN / zh_TW / ko_KR / es_ES / xxx（各 .UTF-8）で起動。同じ5行の表の状態欄を撮影し順に日本語・英語・簡体字・繁体字・韓国語・スペイン語・英語を確認。Windows は §197 の地域名実測。今回 Windows の画面切替は未実施。
+- LANG-01・03・04 は全体未確認。列メニューなどに core の表以外の文言が残り、ADR 0011 の既に計算した内訳の言語も要確認。X11 frame_surface の FONT_FAMILY は Noto Sans CJK JP、Win32 pen の LOCALE は ja-jp 固定。
+- Python で番号・フェーズ・状態・FR の並びから225行と一意な225番号を抽出。セル内の縦棒を列と誤認しない。取り下げ2件を除くと124・72・26・やらない1。初回はロードマップの区切りの空白の有無で一部を数え漏らしたため、斜線の前後の空白を許して M5a〜e 全番号とフェーズ2の全番号の整列結果が一致することを確認。git diff --check 成功。xtask・tools・.github の状態語依存を git grep で調べ、集計処理は見つからなかった。既存5区分と根拠欄で実装の範囲を記す。段階を追加すると規範と既存行の再分類が必要になり、確認済みだけを完了とする条件は変わらない。
