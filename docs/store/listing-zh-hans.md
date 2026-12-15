@@ -1,6 +1,6 @@
 # Microsoft Store · zh-hans
 
-> NeNe Ledger 1.4.0 candidate (#1386). Pending submission.
+> Microsoft Store listing for NeNe Ledger 1.4.0 (published 2026-12-15).
 
 ## Product name
 

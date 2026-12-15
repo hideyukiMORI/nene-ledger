@@ -2,7 +2,9 @@
 
 A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files, and it never changes your data on its own.
 
-> **Status (2026-12-15):** **1.3.0 is on the Microsoft Store**: **[NeNe Ledger](https://apps.microsoft.com/detail/9NWL80964HVB)** (free; Store ID `9NWL80964HVB`). **1.3.0** is available as a ZIP on [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest). The interface comes in six languages. Viewing (M1), most of editing and saving (M2), and sorting and filtering work; column statistics, most transforms and validation (M3–M4) are not done, so 1.3.0 is not feature-complete. Feature status, honestly kept, is in [docs/FEATURES.md](docs/FEATURES.md); the rules that actually fire are `active` in [docs/QUALITY_GATES.md](docs/QUALITY_GATES.md).
+> **Windows downloads (2026-12-15)** — [Microsoft Store **1.4.0**](https://apps.microsoft.com/detail/9NWL80964HVB) (free) · [GitHub ZIP **1.3.0**](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.3.0)
+>
+> The interface supports six languages. Version 1.4.0 adds row hiding, totals for visible rows, column checks and full screen. See [feature status](docs/FEATURES.md) for remaining work on statistics, transforms and validation, and [quality gates](docs/QUALITY_GATES.md) for the checks in effect.
 
 ## Download (Windows)
 
@@ -12,14 +14,13 @@ A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files,
 
 Without the Store: [GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) has a zip of 1.3.0. It needs no installer and is not code-signed (SmartScreen: **More info** → **Run anyway**).
 
-Release notes (Japanese): [1.3.0](docs/release/1.3.0.md) (calculated columns and reusable formulas), [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13. Version 1.3.0 followed on 2026-12-15.
+Release notes (Japanese): [1.4.0](docs/release/1.4.0.md) (visible rows, totals and column checks), [1.3.0](docs/release/1.3.0.md) (calculated columns and reusable formulas), [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13. Versions 1.3.0 and 1.4.0 followed on 2026-12-15.
 
-## Features shared by 1.2.0 and 1.3.0
+## Core features
 
 - **Huge files, at once.** A 1 GB / 12-million-row CSV shows its first screen immediately; the row index is built in the background. Delimiter, encoding (UTF-8, Shift_JIS, UTF-16, EUC-JP and others) and line endings are detected and can be changed from the palette, with a preview of the first rows. A reading you confirmed is remembered for that file.
 - **Your data stays as it is.** `00123` stays `00123`; dates, long numbers and exponents are never reinterpreted. On a normal save, rows unaffected by edits or row/column changes are written back byte for byte.
 - **Edit and save.** Edit cells (type, F2, double-click, IME), or edit long values in the detail pane like a formula bar (`F6` switches typing between the cell and the pane). Insert, remove, duplicate and drag rows and columns, split and join columns, rename a column from its header, edit a row as raw text, undo and redo, save in the background with progress and `Esc` to cancel, *Save As*, and a new blank table (`Ctrl+N`).
-- **Choose a Shift_JIS mapping.** The default Japanese Shift_JIS option is CP932. For the historical JIS X 0201/0208 mapping, press F1, choose **Reopen with a different encoding**, type `jis0208`, review the preview and press Enter. For export choose **Shift_JIS（JIS X 0201/0208）**. This excludes CP932 extensions. Some fonts show similar glyphs for the yen sign (5C) and backslash (81 5F). Overline is 7E. See [the nine differences](docs/adr/0015-encodings-with-encoding-rs.md). Remembering a JIS choice updates the reading settings to version 2, which older builds cannot load.
 - **Encodings, checked before saving.** A list of characters that cannot be represented, or that change when read back (Shift_JIS, EUC-JP), with jumps to each place; a save with read-back changes waits for your confirmation. Export to another encoding or delimiter as a separate file.
 - **Paste, cut and copy.** Paste a multi-cell range from Excel (rows and columns are added past the edge; one `Ctrl+Z` undoes it). Cut (`Ctrl+X`) empties the source when you paste. Copy goes out as TSV and as HTML marked as text, so leading zeros are less likely to be dropped by the receiving app.
 - **Find and replace.** `Ctrl+F` finds in the shown values and marks the matches (full-/half-width and case folded by default; 1 GB to the last row in about 1.6 s, in parallel). `Ctrl+H` replaces one by one, or all at once after showing the count and the terms — cells where only a part of the value changes are flagged — as one undo step. Select a column or a range of cells first to find and replace only there. `Alt+R` switches to regular expressions; `$1` keeps the original characters.
@@ -28,14 +29,15 @@ Release notes (Japanese): [1.3.0](docs/release/1.3.0.md) (calculated columns and
 - **Move fast.** Jump labels on the row numbers and column headings take you to any visible cell in two or three keys; optional Vim keys (below); an optional animation shows where the cursor went.
 - **Look.** Six interface languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish), frozen columns, column reordering, a resizable detail pane, sum and count of the selection, 125 colour themes, zoom, high contrast.
 
-Not yet: column statistics, validation against rules, isolating broken rows, and a row-by-row before/after preview for replace-all. Interface text other than Japanese has not been checked by native speakers.
+Version 1.4.0 supports column summaries and checks for individual columns. Isolating broken rows and a row-by-row preview for replace-all remain open. Interface text other than Japanese has not been checked by native speakers.
 
 Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issues).
 
-## Changes in the 1.4.0 candidate
+## New in 1.4.0
 
-[Release notes in Japanese](docs/release/1.4.0.md). These changes are pending publication.
+The [Windows Store version](https://apps.microsoft.com/detail/9NWL80964HVB) includes the Windows changes below. The 1.3.0 ZIP predates them. See the [Japanese release notes](docs/release/1.4.0.md) for examples.
 
+- **Choose a Shift_JIS mapping.** The default Japanese Shift_JIS option is CP932. For the historical JIS X 0201/0208 mapping, press F1, choose **Reopen with a different encoding**, type `jis0208`, review the preview and press Enter. For export choose **Shift_JIS（JIS X 0201/0208）**. This excludes CP932 extensions. Some fonts show similar glyphs for the yen sign (5C) and backslash (81 5F). Overline is 7E. See [the nine differences](docs/adr/0015-encodings-with-encoding-rs.md). Remembering a JIS choice updates the reading settings to version 2, which older builds cannot load.
 - **Filter by value and count.** Open a column heading’s arrow and choose **Select values**. Counts include all data rows, even hidden and filtered rows, and reflect unsaved edits. Blank fields count separately from missing cells, which do not appear in the list. Use ↑ and ↓ to move and Enter to toggle a choice. Choose **Apply** to keep any checked value together with filters on other columns. **Select all** applies to the current search results. Press Esc to cancel. If the list exceeds 10,000 values, 4,096 UTF-8 bytes per value or 1 MiB of distinct text, use a typed condition instead.
 - **Formula availability.** Creating a formula column and importing formulas require a completed index and at most 100,000 total rows including headers and preamble. Clear sorting, filters and manual hides first. Ledger checks before opening the formula field or reading a formula file.
 - **Compare sort options.** Choose this item in a column heading’s menu to check how many visible, non-empty values can be read as text, numbers or year-first dates. Each method is tested separately, so a value like `20230101` can count as both a number and a date. Choose ↑ or ↓ to sort. Unreadable values go last in either direction. Esc cancels the comparison. The original text and save order stay unchanged.
@@ -110,7 +112,7 @@ For multiple sort keys and additional comparisons, open the command palette with
 | `:filter 2 num >= 100; sort 3 date desc; sort 1 natural` | At least 100 in column 2, newest date first, then a2 before a10 |
 | `:filter 1 text filled; filter 2 num <= 20` | Both conditions must hold |
 
-In the development build, combine alternatives with `any` and negate an individual test with `not`.
+In 1.4.0, combine alternatives with `any` and negate an individual test with `not`.
 
 | Query | Result |
 | --- | --- |

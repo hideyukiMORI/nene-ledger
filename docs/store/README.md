@@ -1,6 +1,8 @@
 # Microsoft Store への提出（ADR 0035・GitHub Issue #342）
 
-> **いまの状態（2026-12-15 01:15）: 1.3.0 が Microsoft Store で公開されている（Submission 4）。** <https://apps.microsoft.com/detail/9NWL80964HVB>（Store ID `9NWL80964HVB`）。1.0.0 の公開は 2026-12-09、1.1.0 と 1.2.0 への更新は 2026-12-13、1.3.0 は 2026-12-15（末尾の節）。公開の経緯は「2026-12-09 の公開」の節。下の各節は日付ごとの記録で、その日の時点の「まだ」を含む。
+> **[Microsoft Store で 1.4.0 を公開中](https://apps.microsoft.com/detail/9NWL80964HVB)**（2026-12-15、Store ID `9NWL80964HVB`）。掲載は6言語。[GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) の最新 ZIP は 1.3.0。
+>
+> 1.0.0 の公開は 2026-12-09、1.1.0 と 1.2.0 は 2026-12-13、1.3.0 と 1.4.0 は 2026-12-15。以下の準備・検査記録は各作業時点の状態を示す。
 
 Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と、済んだこと・施主にしてもらうことの一覧。決めごとの理由は [ADR 0035](../adr/0035-microsoft-store-msix.md)。
 
@@ -337,7 +339,7 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 
 ## 1.4.0 更新候補と6言語の掲載準備（2026-12-15、GitHub Issue #1386）
 
-**未提出**。機能は `5e7d965` まで。[変更点](../release/1.4.0.md)と[検証記録 第487節](../quality/gate-proofs.md)を参照。公開版は 1.3.0。バージョン以外の Identity、Application、対象 OS と runFullTrust は従来どおり。
+候補作成時点の機能は `5e7d965` まで。[変更点](../release/1.4.0.md)と[検証記録 第487節](../quality/gate-proofs.md)を参照。当時の公開版は 1.3.0。バージョン以外の Identity、Application、対象 OS と runFullTrust は従来どおり。
 
 | 検査したファイル | SHA-256 |
 |---|---|
@@ -373,4 +375,10 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 | DPIAwarenessValidation（必須） | WARNING | exe を処理できず DPI 非対応と判定。実行時の DPI 設定については前版の記録を参照。 |
 | ブロック済みの実行可能ファイル（任意） | FAIL | 前版の CreateProcessW、cmd.exe に加えて dNX を報告。追加分は例外処理用アドレスのバイト列に一致し、誤検出の可能性が高い。 |
 
-[検証記録 第488節](../quality/gate-proofs.md)。過去の認定と今回の検査は、今回のストア認定を保証しない。既存の Store 版は 1.3.99.0 のまま。候補の開発登録・署名後の更新・提出は行っていない。
+[検証記録 第488節](../quality/gate-proofs.md)。過去の認定と今回の検査は、今回のストア認定を保証しない。検査時点の Store 版は 1.3.99.0。検査には候補の開発登録・署名後の更新・提出を含めていない。
+
+## 1.4.0 の公開確認（2026-12-15、GitHub Issue #1390）
+
+[Microsoft Store](https://apps.microsoft.com/detail/9NWL80964HVB) の公開カタログで、日本・米国・中国・台湾・韓国・スペインの6地域に Windows x64 用パッケージ `1.4.99.0` が掲載されていることを確認した。各地域で該当言語の説明、短い説明、スクリーンショット4枚を確認した。個々の端末への更新時期はこの確認からは分からない。
+
+[1.4.0 の変更点](../release/1.4.0.md)には、表示行の集計や列の検査の操作例がある。

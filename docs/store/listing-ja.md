@@ -1,6 +1,6 @@
 # ストアの掲載の文（日本語）（ADR 0035・GitHub Issue #342）
 
-> Microsoft Store 1.4.0 掲載候補（#1386）。未提出。
+> Microsoft Store 1.4.0 掲載原稿（2026-12-15 公開）。
 
 ## 製品名
 
