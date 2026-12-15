@@ -79,10 +79,12 @@ pub enum ValidationWord {
     HeaderActual,
     /// 同じ値が複数の行にあります。
     Duplicate,
+    /// 規則に記載の確認日。
+    Verified,
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 38] = [
+    pub const ALL: [Self; 39] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -121,5 +123,6 @@ impl ValidationWord {
         Self::HeaderExpected,
         Self::HeaderActual,
         Self::Duplicate,
+        Self::Verified,
     ];
 }

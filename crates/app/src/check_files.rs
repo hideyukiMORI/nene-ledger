@@ -3,8 +3,11 @@
 use nene_ledger_adapters_windows::check_text;
 #[cfg(not(windows))]
 use nene_ledger_adapters_x11::check_text;
-use nene_ledger_application::check_file::{self, CheckFile};
 use nene_ledger_application::cp932::Cp932;
+use nene_ledger_application::{
+    check_file::{self, CheckFile},
+    check_source::CheckSource,
+};
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -31,7 +34,7 @@ pub(crate) fn read(
     path: &Path,
     width: usize,
     encoder: Option<&Cp932>,
-) -> Result<String, CheckFailure> {
+) -> Result<(String, Option<CheckSource>), CheckFailure> {
     let text = check_text::read(path).map_err(|error| {
         if error.kind() == ErrorKind::FileTooLarge {
             CheckFailure::Rules(CheckFile::TooLarge)
@@ -39,7 +42,7 @@ pub(crate) fn read(
             CheckFailure::File(error.kind())
         }
     })?;
-    check_file::decode(&text, width, encoder).map_err(CheckFailure::Rules)
+    check_file::decode_with_source(&text, width, encoder).map_err(CheckFailure::Rules)
 }
 
 /// 一時ファイルを同期してから同じフォルダに新しい名前を付ける。
@@ -114,6 +117,18 @@ fn notify(
     state.query_note(note);
 }
 
+fn show_origin(state: &mut CommandPalette, language: Language, origin: CheckSource) {
+    use nene_ledger_core::{palette_word::PaletteWord, word::Word, wording};
+    let label = wording::text(
+        language,
+        Word::Palette(PaletteWord::Validation(ValidationWord::Verified)),
+    );
+    let mut lines = state.preview().to_vec();
+    lines.push(format!("{label}  {}", origin.verified));
+    lines.push(origin.url);
+    state.set_preview(lines);
+}
+
 pub(crate) fn handle(
     state: &mut CommandPalette,
     (doc, encoder): (&Document, &Cp932),
@@ -142,10 +157,12 @@ pub(crate) fn handle(
     let Some(path) = choose(current, language, save) else {
         return true;
     };
+    let mut source = None;
     let outcome = if let Some(input) = editor {
         create(&path, &input, width, Some(encoder)).map(|()| ValidationWord::Saved)
     } else {
-        read(&path, width, Some(encoder)).map(|input| {
+        read(&path, width, Some(encoder)).map(|(input, origin)| {
+            source = origin;
             state.edit_checks(input);
             ValidationWord::Review
         })
@@ -156,6 +173,9 @@ pub(crate) fn handle(
         outcome.unwrap_or_else(|error| failure(error, save)),
         Some(&path),
     );
+    if let Some(origin) = source {
+        show_origin(state, language, origin);
+    }
     true
 }
 
@@ -174,13 +194,35 @@ mod tests {
     }
 
     #[test]
+    fn check_files_preset_source_is_shown_only_for_review() {
+        let root = scratch("source");
+        let path = root.join("test.checks.txt");
+        fs::write(&path,"NeNe Ledger checks 2\nverified 2026-12-15\nsource https://example.org/help\nfield 1 required\n").unwrap();
+        let (input, source) = read(&path, 1, None).unwrap();
+        let mut state = CommandPalette::open();
+        state.edit_checks(input);
+        notify(
+            &mut state,
+            Language::Japanese,
+            ValidationWord::Review,
+            Some(&path),
+        );
+        show_origin(&mut state, Language::Japanese, source.unwrap());
+        assert_eq!(state.query(), ":checks 1 required");
+        assert!(state.preview()[0].contains("Enter"));
+        assert!(state.preview()[1].contains("2026-12-15"));
+        assert_eq!(state.preview()[2], "https://example.org/help");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn check_files_cp932_survives_sharing() {
         let root = scratch("cp932");
         let path = root.join("jp.txt");
         let encoder = Cp932::new(nene_ledger_store::encoding::cp932_encodable);
         let editor = ":checks 1 cp932; check 2 required cp932";
         create(&path, editor, 2, Some(&encoder)).unwrap();
-        assert_eq!(read(&path, 2, Some(&encoder)).unwrap(), editor);
+        assert_eq!(read(&path, 2, Some(&encoder)).unwrap().0, editor);
         assert_eq!(
             read(&path, 2, None),
             Err(CheckFailure::Rules(CheckFile::Invalid))
@@ -193,7 +235,7 @@ mod tests {
         let root = scratch("create");
         let path = root.join("商品.checks.txt");
         create(&path, EDITOR, 2, None).unwrap();
-        assert_eq!(read(&path, 2, None).unwrap(), EDITOR);
+        assert_eq!(read(&path, 2, None).unwrap().0, EDITOR);
         let alias = root.join("alias");
         fs::hard_link(&path, &alias).unwrap();
         for target in [&path, &alias] {
@@ -202,7 +244,7 @@ mod tests {
                 Err(CheckFailure::File(ErrorKind::AlreadyExists))
             );
         }
-        assert_eq!(read(&path, 2, None).unwrap(), EDITOR);
+        assert_eq!(read(&path, 2, None).unwrap().0, EDITOR);
         assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
         fs::remove_dir_all(root).unwrap();
     }
@@ -266,7 +308,7 @@ mod tests {
             second.unwrap();
             other
         };
-        assert_eq!(read(&path, 2, None).unwrap(), winner);
+        assert_eq!(read(&path, 2, None).unwrap().0, winner);
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
         fs::remove_dir_all(root).unwrap();
     }

@@ -608,6 +608,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Verified => "Fecha de revisión indicada",
         ValidationWord::Duplicate => "Valor duplicado",
         ValidationWord::HeaderExpected => "Encabezado esperado en columna {0}",
         ValidationWord::HeaderActual => "Encabezado actual",

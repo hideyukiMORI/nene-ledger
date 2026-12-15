@@ -56,13 +56,29 @@ pub fn decode(
     width: usize,
     encoder: Option<&crate::cp932::Cp932>,
 ) -> Result<String, CheckFile> {
+    decode_with_source(text, width, encoder).map(|(editor, _)| editor)
+}
+
+/// 版ごとに識別行と出典を検査し、確認用に規則と出典を分けて返す。
+///
+/// # Errors
+/// 規則本文または出典が不正ならファイル全体を拒む。
+pub fn decode_with_source(
+    text: &str,
+    width: usize,
+    encoder: Option<&crate::cp932::Cp932>,
+) -> Result<(String, Option<crate::check_source::CheckSource>), CheckFile> {
     if text.len() > LIMIT {
         return Err(CheckFile::TooLarge);
     }
     let mut lines = text.strip_prefix('\u{feff}').unwrap_or(text).lines();
-    if lines.next() != Some(HEADER) {
-        return Err(CheckFile::Version);
-    }
+    let source = match lines.next() {
+        Some(HEADER) => None,
+        Some("NeNe Ledger checks 2") => {
+            Some(crate::check_source::CheckSource::parse(&mut lines).ok_or(CheckFile::Invalid)?)
+        }
+        Some(_) | None => return Err(CheckFile::Version),
+    };
     let mut editor = String::from(":checks ");
     for (i, line) in lines.enumerate() {
         let field = line.strip_prefix("field ").ok_or(CheckFile::Invalid)?;
@@ -76,12 +92,45 @@ pub fn decode(
     }
     let command = editor.replacen(":checks ", ":check ", 1);
     RowQuery::parse_with_cp932(&command, width, encoder).ok_or(CheckFile::Invalid)?;
-    Ok(editor)
+    Ok((editor, source))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn check_file_preset_source_cannot_be_partial_or_added_to_v1() {
+        let make = |version: u8, fields: &str| {
+            alloc::format!("NeNe Ledger checks {version}\n{fields}\nfield 1 name=id unique")
+        };
+        let valid = "verified 2024-02-29\nsource https://docs.example.org/data?id=7";
+        assert_eq!(decode(&make(1, valid), 1, None), Err(CheckFile::Invalid));
+        for bad in [
+            "verified 2024-02-29",
+            "source https://example.org",
+            "verified 2026-02-29\nsource https://example.org",
+            "verified 2024-02-9 \nsource https://example.org",
+            "verified 2024-02-29\nsource http://example.org",
+            "verified 2024-02-29\nsource https:///data",
+            "verified 2024-02-29\nsource https://a@b/c",
+            "verified 2024-02-29\nsource https://a/x\ty",
+        ] {
+            assert_eq!(
+                decode(&make(2, bad), 1, None),
+                Err(CheckFile::Invalid),
+                "{bad:?}"
+            );
+        }
+        let file = make(2, valid).replace('\n', "\r\n");
+        let (input, origin) = decode_with_source(&file, 1, None).unwrap();
+        assert_eq!(input, ":checks 1 name=id unique");
+        assert_eq!(origin.unwrap().verified, "2024-02-29");
+        assert_eq!(
+            encode(&input, 1, None).unwrap(),
+            "NeNe Ledger checks 1\nfield 1 name=id unique\n"
+        );
+    }
+
     #[test]
     fn check_file_unique_is_per_column() {
         let editor = ":checks 1 name=id required unique; check 2 unique";
@@ -135,7 +184,7 @@ mod tests {
     #[test]
     fn check_file_rejects_other_commands_and_invalid_documents_as_a_whole() {
         assert_eq!(
-            decode("NeNe Ledger checks 2\nfield 1 required", 1, None),
+            decode("NeNe Ledger checks 3\nfield 1 required", 1, None),
             Err(CheckFile::Version)
         );
         for tail in [

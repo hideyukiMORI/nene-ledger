@@ -543,6 +543,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Verified => "規則に記載の確認日",
         ValidationWord::Duplicate => "同じ値が複数の行にあります",
         ValidationWord::HeaderExpected => "列 {0} で必要な見出し",
         ValidationWord::HeaderActual => "現在の見出し",
