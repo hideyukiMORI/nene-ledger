@@ -160,7 +160,10 @@ fn shown_rank(language: Language, command: CommandId, raw: &str) -> Option<u8> {
         plain(command.name_in(DetailPane::Closed, language)),
     ];
     let keywords = command.keywords();
-    if names.iter().any(|name| name.starts_with(&query)) {
+    // 判別が不確かなときに案内する語そのものは、読み直しの名前の頭として扱う。
+    let encoding_hint = command == CommandId::ChooseEncoding
+        && query == plain(ReadingAspect::Encoding.noun(language));
+    if encoding_hint || names.iter().any(|name| name.starts_with(&query)) {
         Some(0)
     } else if names.iter().any(|name| word_starts(name, &query))
         || keywords.iter().any(|keyword| keyword.starts_with(&*query))
@@ -797,5 +800,28 @@ mod tests {
             key_list(Language::English, "").len(),
             key_list(Language::Japanese, "").len()
         );
+    }
+    #[test]
+    fn reading_hints_lead_to_reopening_before_inspection() {
+        for (language, detect) in
+            Language::ALL
+                .into_iter()
+                .zip(["判別", "detect", "检测", "偵測", "감지", "detectado"])
+        {
+            let encoding = ReadingAspect::Encoding.noun(language);
+            let inspection = CommandId::EncodingIssues.name_in(DetailPane::Closed, language);
+            for (query, expected) in [
+                (encoding, CommandId::ChooseEncoding),
+                (detect, CommandId::ChooseDialect),
+                (inspection, CommandId::EncodingIssues),
+            ] {
+                let found = ids(&commands_with_recent(
+                    language,
+                    query,
+                    &[CommandId::EncodingIssues],
+                ));
+                assert_eq!(found.first(), Some(&expected), "{language:?} {query}");
+            }
+        }
     }
 }
