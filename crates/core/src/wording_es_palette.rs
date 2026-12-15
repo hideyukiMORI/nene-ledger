@@ -539,6 +539,9 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::TransformPreview => {
+            "Cambios / filas de datos incluidas las ocultas · Vista previa"
+        }
         ColumnMenuWord::Text => "Texto",
         ColumnMenuWord::Number => "Número",
         ColumnMenuWord::Empty => "Celdas vacías",

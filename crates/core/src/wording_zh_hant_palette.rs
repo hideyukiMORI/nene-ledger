@@ -445,6 +445,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::TransformPreview => "預計變更 / 全部資料列（含隱藏列）· 未套用",
         ColumnMenuWord::Text => "文字",
         ColumnMenuWord::Number => "數值",
         ColumnMenuWord::Empty => "空白儲存格",

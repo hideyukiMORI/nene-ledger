@@ -507,6 +507,9 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::TransformPreview => {
+            "Would change / all data rows incl. hidden · Preview only"
+        }
         ColumnMenuWord::Text => "Text",
         ColumnMenuWord::Number => "Number",
         ColumnMenuWord::Empty => "Empty cells",

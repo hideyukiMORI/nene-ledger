@@ -479,6 +479,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::TransformPreview => "変換予定 / 全データ行（非表示を含む）· 未適用",
         ColumnMenuWord::Text => "文字順",
         ColumnMenuWord::Number => "数値順",
         ColumnMenuWord::Empty => "空欄のみ",

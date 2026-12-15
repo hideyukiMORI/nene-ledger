@@ -477,6 +477,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::TransformPreview => "변경 예정 / 전체 데이터 행(숨김 포함) · 미적용",
         ColumnMenuWord::Text => "텍스트",
         ColumnMenuWord::Number => "숫자",
         ColumnMenuWord::Empty | ColumnMenuWord::Blank => "빈 셀",

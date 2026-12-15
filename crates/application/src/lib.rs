@@ -215,6 +215,7 @@ pub mod ticker;
 mod totals_cache;
 pub mod totals_request;
 pub mod track_side;
+pub mod transform_preview;
 pub mod tsv;
 pub mod unrepresentable_notice;
 mod value_counts;
