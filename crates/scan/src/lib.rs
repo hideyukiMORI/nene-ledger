@@ -22,6 +22,7 @@ pub mod range_job;
 pub mod range_outcome;
 pub mod record_fold;
 pub mod record_length;
+pub mod record_page;
 pub mod record_range;
 mod record_span;
 mod record_starts;

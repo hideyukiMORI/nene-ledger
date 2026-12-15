@@ -102,7 +102,8 @@ impl Table {
         if !encoding.bom().is_empty() {
             sink.text(BYTE_ORDER_MARK);
         }
-        let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), stopped);
+        let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), stopped)
+            .with_pages(changes.export_view().is_some());
         write_export(
             changes,
             (&mut lookup, self.format.dialect(), |bytes| {
@@ -120,7 +121,8 @@ impl Table {
         (encoding, confirmed): (TextEncoding, bool),
         stopped: &dyn Fn() -> bool,
     ) -> Result<(), SaveFailure> {
-        let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), stopped);
+        let mut lookup = ScanLookup::stoppable(&self.source, (&self.index, self.format), stopped)
+            .with_pages(changes.export_view().is_some());
         let found = count_cells(
             changes,
             (&mut lookup, self.format.dialect(), |bytes| {

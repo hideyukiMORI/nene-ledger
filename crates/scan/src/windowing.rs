@@ -355,15 +355,20 @@ fn visit_piece<V: FnMut(RecordVisit<'_>) -> ControlFlow<()>>(
             return visit(RecordVisit::Skipped(span));
         }
     }
-    match Records::new(bytes, dialect).next() {
-        Some(record) => visit(RecordVisit::Record(WindowRecord::new(
-            span.start(),
-            span.length(),
-            bytes.to_vec(),
-            record,
-        ))),
+    match cut_piece(span, bytes, dialect) {
+        Some(record) => visit(RecordVisit::Record(record)),
         None => ControlFlow::Continue(()),
     }
+}
+
+pub(crate) fn cut_piece(span: RecordSpan, bytes: &[u8], dialect: Dialect) -> Option<WindowRecord> {
+    let record = Records::new(bytes, dialect).next()?;
+    Some(WindowRecord::new(
+        span.start(),
+        span.length(),
+        bytes.to_vec(),
+        record,
+    ))
 }
 
 /// `mark` から切り進めて、`range` の各レコードの始まりと長さ。範囲がファイルの外なら空。
@@ -375,7 +380,7 @@ fn visit_piece<V: FnMut(RecordVisit<'_>) -> ControlFlow<()>>(
 /// （BIG-01・公開前の Issue #23）。手間は索引が既に読んだ長さを超えない。
 /// 方言が `UnclosedQuote::Literal` なら、索引が覚えている閉じなかった引用符はその場で、まだ覚えていなければ
 /// ファイルの終わりで、引用符の次から読み直す（ADR 0018 の決定 4）。
-fn record_spans<R>(
+pub(crate) fn record_spans<R>(
     source: &Source,
     (index, dialect): (&SparseIndex, Dialect),
     (mark, range, byte_limit): (Mark, RecordRange, Option<u64>),

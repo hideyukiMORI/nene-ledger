@@ -3561,3 +3561,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 ## 372. 抽出と並べ替えの Windows 比較（#1156、BIG-15、QLT-014）
 
 benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回の待機上限と再計測の全区間を記録。16出力一致、入力不変。試験用コードを取り外して git diff --check 成功。
+
+## 373. 表示順の出力の境界再利用（#1157、ADR 0017、QLT-008・014）
+
+- cargo test --locked -p nene-ledger -p nene-ledger-scan -- scan_lookup visible_export windowing::tests と --target x86_64-pc-windows-gnu の実行で各15件成功。UTF-8・Shift JIS・UTF-16 LE/BE、引用内改行、閉じない引用符、空行、末尾、目印前後を従来と比較。予算1バイト、64 KiB 超、保持済みの行の中止を確認。
+- 初回の長さ・複雑度と Debug 等の指摘を直し、境界検査を分離、短い行の分割を共用。cargo clippy --locked（scan・app、--all-targets --no-deps）、rustfmt --check、git diff HEAD --check 成功。make conformance は今回の差分外の application に CNF-001 が2件、CNF-003 が1件。#1159 に分離した。
+- Windows で計時16出力、メモリ観測18出力を正解に照合。初回の比較は benchmarks §86、変更後と一時保持を無効にした比較は §87。
