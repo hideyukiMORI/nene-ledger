@@ -7,12 +7,14 @@ pub(crate) const LIMIT: usize = 1_048_576;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct QuartileValues {
     values: Option<Vec<Decimal>>,
+    digest: Option<nene_ledger_core::quantile_digest::QuantileDigest>,
 }
 
 impl QuartileValues {
     pub(crate) const fn empty() -> Self {
         Self {
             values: Some(Vec::new()),
+            digest: None,
         }
     }
 
@@ -24,6 +26,29 @@ impl QuartileValues {
                 self.values = None;
             }
         }
+    }
+
+    /// 列の要約だけ、上限を超える際にそれまでの全数を重心に移す。
+    pub(crate) fn push_summary(&mut self, number: Decimal) {
+        if self.values.as_ref().is_some_and(|v| v.len() < LIMIT) {
+            self.push(number);
+            return;
+        }
+        if let Some(values) = self.values.take() {
+            let mut digest = nene_ledger_core::quantile_digest::QuantileDigest::empty();
+            if values.into_iter().all(|v| digest.push(v)) {
+                self.digest = Some(digest);
+            }
+        }
+        if let Some(digest) = &mut self.digest
+            && !digest.push(number)
+        {
+            self.digest = None;
+        }
+    }
+
+    pub(crate) fn estimates(&mut self) -> Option<[Decimal; 3]> {
+        self.digest.take()?.quartiles()
     }
 
     /// 値を手放す前に最小～最大を4等分。内側の境界は右の区間に含める。

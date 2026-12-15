@@ -320,6 +320,7 @@ const fn export(word: NoticeExportWord) -> &'static str {
 /// 選んだ範囲の集計の文。
 const fn totals(word: NoticeTotalsWord) -> &'static str {
     match word {
+        NoticeTotalsWord::Estimate => "估計",
         NoticeTotalsWord::DetailLimit => "超出統計上限",
         NoticeTotalsWord::Selection => "選取範圍",
         NoticeTotalsWord::ChooseCells => "請選取範圍或欄",
@@ -339,7 +340,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Median => "中位數 {0}",
         NoticeTotalsWord::Quartile => "第{0}四分位數 {1}",
         NoticeTotalsWord::Histogram => "直方圖",
-        NoticeTotalsWord::QuartileLimit => "四分位數與直方圖最多支援 {0} 個數值",
+        NoticeTotalsWord::QuartileLimit => "精確四分位數與直方圖最多支援 {0} 個數值",
         NoticeTotalsWord::Average => "平均 {0}",
         NoticeTotalsWord::Range => "範圍 {0}～{1}",
         NoticeTotalsWord::Rewritten => "以其他格式讀取 {0}",

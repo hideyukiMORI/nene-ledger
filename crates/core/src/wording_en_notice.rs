@@ -406,6 +406,7 @@ const fn export(word: NoticeExportWord) -> &'static str {
 /// 選んだ範囲の集計の文。
 const fn totals(word: NoticeTotalsWord) -> &'static str {
     match word {
+        NoticeTotalsWord::Estimate => "Estimate",
         NoticeTotalsWord::DetailLimit => "Calculation limit exceeded",
         NoticeTotalsWord::Selection => "Selection",
         NoticeTotalsWord::ChooseCells => "Select a range or column",
@@ -427,7 +428,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Median => "Median {0}",
         NoticeTotalsWord::Quartile => "Q{0}  {1}",
         NoticeTotalsWord::Histogram => "Histogram",
-        NoticeTotalsWord::QuartileLimit => "Quartiles and histogram limited to {0} numbers",
+        NoticeTotalsWord::QuartileLimit => "Exact quartiles and histogram up to {0} numbers",
         NoticeTotalsWord::Average => "Average {0}",
         NoticeTotalsWord::Range => "Range {0} to {1}",
         NoticeTotalsWord::Rewritten => "Nonstandard number formats {0}",

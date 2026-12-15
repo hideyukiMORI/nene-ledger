@@ -382,6 +382,7 @@ const fn export(word: NoticeExportWord) -> &'static str {
 /// 選んだ範囲の集計の文。
 const fn totals(word: NoticeTotalsWord) -> &'static str {
     match word {
+        NoticeTotalsWord::Estimate => "概算",
         NoticeTotalsWord::DetailLimit => "集計上限を超えました",
         NoticeTotalsWord::Selection => "選択範囲",
         NoticeTotalsWord::ChooseCells => "範囲または列を選んでください",
@@ -401,7 +402,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Median => "中央値 {0}",
         NoticeTotalsWord::Quartile => "第{0}四分位点 {1}",
         NoticeTotalsWord::Histogram => "ヒストグラム",
-        NoticeTotalsWord::QuartileLimit => "四分位点と分布は数値 {0} 件まで",
+        NoticeTotalsWord::QuartileLimit => "正確な四分位点・分布は数値 {0} 件まで",
         NoticeTotalsWord::Average => "平均 {0}",
         NoticeTotalsWord::Range => "範囲 {0}〜{1}",
         NoticeTotalsWord::Rewritten => "表記を読み替えた {0}",

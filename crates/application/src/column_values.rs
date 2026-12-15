@@ -53,6 +53,7 @@ impl ColumnValues {
                 stats.histogram = self.ranks.histogram(limits);
             }
             stats.quartiles = self.ranks.finish();
+            stats.estimated_quartiles = self.ranks.estimates();
             stats.finish(&self.counts);
             if stats.frequencies.is_some() {
                 self.ranked = self.counts.top(5);

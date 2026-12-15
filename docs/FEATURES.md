@@ -218,7 +218,7 @@
 | STAT-05 | 集計行を下に固定表示 | 3 | 未着手 | FR-012 | 少 | 競合・SmoothCSV |
 | STAT-06 | 時刻ごとの件数（時系列のヒストグラム） | 3 | 未着手 | FR-012 | 無 | 要望・ログ |
 | STAT-07 | 簡単なグラフ | 3 | 未着手 | FR-012 | 少 | 競合・Ron's |
-| STAT-08 | 概算（HyperLogLog・t-digest）を使うときは概算と明示 | 1 | 未着手 | FR-012 | 無 | ADR 0007 |
+| STAT-08 | 概算（HyperLogLog・t-digest）を使うときは概算と明示 | 1 | 確認済み | FR-012 | 無 | ADR 0007。#1324〜1330 column_summary_estimate_is_labelled_and_cannot_filter、column_summary_quartiles_over_limit_mark_every_estimate、X11 110万行の画面（gate-proofs §456〜459） |
 | STAT-09 | 集計パレット: 選んだ範囲か列に基本関数（SUM・AVERAGE・COUNT・COUNTA・COUNTBLANK・MIN・MAX・MEDIAN・一意の数・ROUND〈四捨五入／切り捨て／切り上げ〉）を当て、結果を値として見せる・貼る。数として読めなかった件数も出す。セルに式は保存しない（ADR 0022） | 1 | 確認済み | FR-012 | 一部 | 施主 2026-11-05・GitHub Issue #8。5 人とも SEC-01 と両立すると判断。VIEW-14 と同じ経路の別の入口。列合計の表示は VIEW-14（GitHub #1086）に実装。F1 :calc の7関数を #1254 で追加（§421）。合計・平均の丸め指定を #1256 で追加（§423）。中央値・空でない原文の種類数は #1260（§424、calculation_more_tracks_visible_and_all_rows_and_their_edits）。値の貼り付けは §421 |
 
 ## 13. 結合・参照・ファイルの分割と連結（JOIN）

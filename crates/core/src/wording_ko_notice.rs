@@ -386,6 +386,7 @@ const fn export(word: NoticeExportWord) -> &'static str {
 /// 選んだ範囲の集計の文。
 const fn totals(word: NoticeTotalsWord) -> &'static str {
     match word {
+        NoticeTotalsWord::Estimate => "추정",
         NoticeTotalsWord::DetailLimit => "집계 한도 초과",
         NoticeTotalsWord::Selection => "선택 범위",
         NoticeTotalsWord::ChooseCells => "범위 또는 열을 선택하세요",
@@ -405,7 +406,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::Median => "중앙값 {0}",
         NoticeTotalsWord::Quartile => "제{0}사분위수 {1}",
         NoticeTotalsWord::Histogram => "히스토그램",
-        NoticeTotalsWord::QuartileLimit => "사분위수와 히스토그램은 숫자 {0}개까지",
+        NoticeTotalsWord::QuartileLimit => "정확한 사분위수와 히스토그램은 숫자 {0}개까지",
         NoticeTotalsWord::Average => "평균 {0}",
         NoticeTotalsWord::Range => "범위 {0}~{1}",
         NoticeTotalsWord::Rewritten => "다른 표기로 읽은 수 {0}",
