@@ -3418,3 +3418,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - 100,002行の列で Esc → 再び Ctrl+Space が中止のままになることを column_totals_cancel_restart_and_switch_columns_before_delivery で再現。中止済みの列を明示的に選び直すときに再利用を解除。再開直後に隣の列へ移り、2.5 × 100,001 − 0.25 = 250,002.25 と列名、全行の表示、原本不変を確認。column_totals_retry_on_header_or_shortcut_but_never_on_redraw で再描画、見出し再選択、絞り込み中の全行の再開を区別。
 - `cargo test --locked -p nene-ledger -p nene-ledger-application -- column_totals projected_totals the_header_selects_a_whole a_range_over_the_row_limit row_visibility_survives_filter` を Linux と Windows GNU で実行、各11件成功。対象 clippy、rustfmt、git diff --check 成功。抑制追加なし。編集・範囲・見出し・空欄・数値なしと0の区別は §329–332、通常の件数・平均は §31–32。
+
+## 348. 並べ替え後の再表示と末尾の2区間（GitHub #1070）
+
+- 旧実装は保存順で隣を探すので、表示上連続した非表示が別の位置に出て、残り1行の上下では直前しか選べなかった。表示順の除外区間から件数と範囲を取り、押したときだけ保存順で該当行をまとめて戻す。row_visibility_sorted_gaps_restore_only_the_displayed_neighbours で上2件・下1件を各々クリックし、別に隠したフィルター対象外の行が隠れたままなのも確認。
+- `cargo test --locked -p nene-ledger -p nene-ledger-application -- row_visibility hidden_rows hidden_find projected_totals` Linux と Windows GNU 実行で各19件成功。構造変更の取消・見出し保護・検索・集計・保存も含む。対象 clippy、rustfmt、git diff --check 成功。抑制追加なし。
+- X11 仮想画面で D,B,C,A を文字昇順に並べ、:hide 2-3 と :hide 5 で C の横に ↑2 と ↓1、見出しに ↶3。↓1 をクリックし C,D の2件と +2、↶2 を確認。

@@ -1,8 +1,11 @@
 //! 保存順の位置を表示順に持つ。見出しは固定領域に置き、位置の列には含めない。
 use crate::hidden_rows::HiddenRows;
+use crate::row_visibility::RowVisibility;
 use alloc::string::String;
 use alloc::vec::Vec;
 use nene_ledger_core::header_rows::HeaderRows;
+
+type Gap = Option<core::ops::Range<u64>>;
 
 /// 照合した時点の行の位置。セルを直しても再実行まで動かさない（ADR 0040）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,33 +43,78 @@ impl QueryResults {
         self.natural.is_none()
     }
 
-    /// 行番号欄の再表示ボタンに必要な幅。描画と当たり判定で共用する。
+    /// 末尾の行だけは直前・直後に別のボタンが必要な場合がある。
     pub(crate) fn reveal_width(&self, half: u32) -> u32 {
+        let width = self.button_width(half);
+        if width > 0
+            && self.len().checked_sub(1).is_some_and(|last| {
+                self.gaps(last)
+                    .is_some_and(|(a, b)| a.is_some() && b.is_some())
+            })
+        {
+            return width.saturating_mul(2);
+        }
+        width
+    }
+
+    pub(crate) fn button_width(&self, half: u32) -> u32 {
         self.hidden
             .count()
             .checked_ilog10()
             .map_or(0, |digits| half.saturating_mul(digits.saturating_add(5)))
     }
 
-    /// 見出しでは全件、本文では直前または直後の範囲だけを戻す。
+    fn gaps(&self, body: u64) -> Option<(Gap, Gap)> {
+        if body >= self.len() {
+            return None;
+        }
+        let position = self.skipped.original(body)?;
+        let gaps = if self.filtered() {
+            &self.skipped
+        } else {
+            &self.hidden
+        };
+        let before = gaps.before(position);
+        let after = if body.checked_add(1) == Some(self.len()) {
+            let end = self
+                .natural
+                .unwrap_or_else(|| u64::try_from(self.positions.len()).unwrap_or(u64::MAX));
+            gaps.before(end)
+                .filter(|gap| position.checked_add(1) == Some(gap.start))
+        } else {
+            None
+        };
+        Some((before, after))
+    }
+
+    /// 右端からの何番目かと、表示する件数・記号・再表示する範囲を共用する。
     pub(crate) fn reveal(
         &self,
-        original: Option<u64>,
-    ) -> Option<(u64, crate::row_visibility::RowVisibility)> {
-        use crate::row_visibility::RowVisibility;
-        if let Some(line) = original {
-            let range = self.hidden.adjacent(line)?;
-            // 通常の順では下側に 1 つだけ置く。末尾まで隠したときだけ上側に置く。
-            if range.end != line && self.natural.is_some_and(|records| range.end < records) {
-                return None;
-            }
-            return Some((
-                range.end.saturating_sub(range.start),
-                RowVisibility::Show(range),
-            ));
-        }
-        let count = self.hidden.count();
-        (count > 0).then_some((count, RowVisibility::ShowAll))
+        body: Option<u64>,
+        slot: u32,
+    ) -> Option<(u64, &'static str, RowVisibility)> {
+        let Some(body) = body else {
+            let count = self.hidden.count();
+            return (slot == 0 && count > 0).then_some((count, "↶", RowVisibility::ShowAll));
+        };
+        let (range, mark) = match (self.gaps(body)?, slot) {
+            ((Some(top), Some(_)), 1) => (top, "↑"),
+            ((Some(_), Some(bottom)), 0) => (bottom, "↓"),
+            ((Some(gap), None) | (None, Some(gap)), 0) => (gap, "+"),
+            _ => return None,
+        };
+        let count = range.end.saturating_sub(range.start);
+        let action = if self.filtered() {
+            RowVisibility::ShowProjected(range)
+        } else {
+            RowVisibility::Show(range)
+        };
+        Some((count, mark, action))
+    }
+
+    pub(crate) fn projected_gap(&self, range: core::ops::Range<u64>) -> Option<&[u64]> {
+        self.positions
+            .get(usize::try_from(range.start).ok()?..usize::try_from(range.end).ok()?)
     }
 
     pub(crate) fn hidden(&self) -> &HiddenRows {

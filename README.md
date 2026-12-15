@@ -52,7 +52,7 @@ Open the command palette with **F1**, type a command and press Enter.
 | `:show 2-4` | Restore just those rows, keeping any active filter |
 | `:show all` | Restore all manually hidden rows, even from an empty view |
 
-Click `+N` by a row number to restore an adjacent group of N hidden rows. The `↶N` button at the top of the row numbers restores all manually hidden rows. Row visibility commands use the underlying 1-based row numbers and require a finished index. Run each command separately. Clearing a sort or filter keeps manually hidden rows hidden. Use `:show all` to restore them. Undoing a change to the table structure resets the view.
+Click `+N` by a row number to restore an adjacent group of N hidden rows in display order. If groups sit on both sides of the last visible row, use ↑N or ↓N to restore the group above or below. The `↶N` button at the top of the row numbers restores all manually hidden rows. Row visibility commands use the underlying 1-based row numbers and require a finished index. Run each command separately. Clearing a sort or filter keeps manually hidden rows hidden. Use `:show all` to restore them. Undoing a change to the table structure resets the view.
 
 ## Sort and filter
 

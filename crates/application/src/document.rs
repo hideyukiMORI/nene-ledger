@@ -1227,6 +1227,9 @@ impl Document {
         match action {
             RowVisibility::ShowAll => hidden = crate::hidden_rows::HiddenRows::empty(),
             RowVisibility::Show(range) => hidden.show(range),
+            RowVisibility::ShowProjected(range) => {
+                hidden.show_positions(self.projection.as_ref()?.projected_gap(range)?);
+            }
             RowVisibility::Hide(range) => hidden.hide(core::iter::once(range), header),
             RowVisibility::HideSelection => self.hide_selection(&mut hidden)?,
         }
@@ -6630,12 +6633,16 @@ impl Document {
             return None;
         }
         let y = at.y().checked_sub(bars.body().origin().y())?;
-        let original = match self.line_at(at, window)? {
-            LineHit::Row(body) => Some(view.original(body)?),
+        let body = match self.line_at(at, window)? {
+            LineHit::Row(body) => Some(body),
             LineHit::All if y < bars.fixed().row() => None,
             LineHit::All | LineHit::Column(_) => return None,
         };
-        view.reveal(original).map(|(_, action)| action)
+        let slot = end
+            .checked_sub(x)?
+            .checked_sub(1)?
+            .checked_div(view.button_width(metrics.half_width()))?;
+        view.reveal(body, slot).map(|(_, _, action)| action)
     }
 
     fn press_detail_or_repeat(
@@ -14860,6 +14867,39 @@ mod tests {
     }
 
     #[test]
+    fn row_visibility_sorted_gaps_restore_only_the_displayed_neighbours() {
+        for (label, expected) in [("↑2", vec![4_u64, 1, 3]), ("↓1", vec![3_u64, 0])] {
+            let mut doc = editable();
+            doc.report(JobReport::Finished(IndexSummary::new(6, None)));
+            doc.project(Some(crate::query_results::QueryResults::new(
+                String::from(":sort 1 text asc"),
+                vec![4, 1, 3, 0],
+                0,
+                None,
+            )));
+            doc.change_row_visibility(":hide 1-3").unwrap();
+            doc.change_row_visibility(":hide 5").unwrap();
+            let source = table(&[&["a"], &["b"], &["c"], &["d"], &["e"], &["f"]]);
+            reread(&mut doc, &source);
+            let frame = doc.frame(normal(), palette());
+            let (button, _) = text_at(&frame, label);
+            doc.apply(
+                pointing(button.x(), button.y(), SelectionMode::Collapse),
+                normal(),
+            );
+            let view = doc.projection.as_ref().unwrap();
+            assert_eq!(
+                (0..view.len())
+                    .filter_map(|n| view.original(n))
+                    .collect::<Vec<_>>(),
+                expected
+            );
+            assert_eq!(view.hidden().visible(2), None);
+            assert!(!doc.has_unsaved());
+        }
+    }
+
+    #[test]
     fn row_visibility_gutter_buttons_reveal_one_range_or_everything() {
         let mut document = editable();
         document.report(JobReport::Finished(IndexSummary::new(3, None)));
@@ -14867,7 +14907,7 @@ mod tests {
         document.change_row_visibility(":hide 3").unwrap();
         reread(&mut document, &editable_rows());
         let initial = document.frame(normal(), palette());
-        let (button, _) = text_at(&initial, "+1");
+        let (button, _) = text_at(&initial, "↑1");
         let effect = document.apply(
             pointing(button.x(), button.y(), SelectionMode::Collapse),
             normal(),
