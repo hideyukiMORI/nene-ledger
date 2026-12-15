@@ -1,0 +1,25 @@
+NeNe Ledger checks 2
+verified 2026-12-15
+source https://support.yayoi-kk.co.jp/faq_Subcontents.html?page_id=18545
+field 1 required one-of=2000
+field 2 max-width=6
+field 3 one-of=中決,本決
+field 4 required max-width=10
+field 5 required max-width=24
+field 6 max-width=24
+field 7 max-width=24
+field 8 required max-width=32
+field 9 required max-width=11 regex=^-?[0-9]+$
+field 10 max-width=11 regex=^-?[0-9]+$
+field 11 required max-width=24
+field 12 max-width=24
+field 13 max-width=24
+field 14 required max-width=32
+field 15 required max-width=11 regex=^-?[0-9]+$
+field 16 max-width=11 regex=^-?[0-9]+$
+field 17 max-width=64
+field 18 max-width=10
+field 19 max-width=10
+field 20 required one-of=0
+field 22 max-width=180
+field 23 one-of=0,1,2,3,4,5

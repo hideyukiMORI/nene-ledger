@@ -1,0 +1,10 @@
+NeNe Ledger checks 2
+verified 2026-12-15
+source https://help.shopify.com/en/manual/customers/import-export-customers
+field 1 name="First Name"
+field 2 name="Last Name"
+field 3 name=Email
+field 4 name="Accepts Email Marketing" one-of=yes,no
+field 14 name="Accepts SMS Marketing" one-of=yes,no
+field 15 name="Accepts WhatsApp Marketing" one-of=yes,no
+field 18 name="Tax Exempt" one-of=yes,no
