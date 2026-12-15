@@ -3957,3 +3957,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - character_width に検索の対応表・カナの合成・全角 ASCII と空白の変換を移動。Wide と Narrow で利用。ひらがな・丸数字・㍿・漢字・絵文字は保持。対象は検索で扱ってきた範囲。互換正規化は含まない。
 - cargo test --locked --lib -p nene-ledger-core -- find_query find_folding character_width transform は Linux / Windows GNU 各49件成功。ASCII 印字文字95と半角カナ域63について単独・濁点付き・半濁点付きの474通りで全角化後の再実行と半角への往復を確認。cargo clippy --locked -p nene-ledger-core --all-targets --no-deps、make conformance（796ファイル）、git diff --check 成功。
+
+## 445. 列に wide と narrow を指定（#1302、XFRM-07 の一部）
+
+- F1 :transform 2 wide と narrow。対象以外と見出しを保持。transform_width_quotes_new_csv_delimiters_and_preserves_other_bytes で全角のカンマ・引用符から CSV の区切り・引用符に変わる場合の引用、ガとパの分解・逆変換、① の保持、混在改行と BOM・欠落・最終改行なしを保存結果で確認。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-application -p nene-ledger -- transform、Linux と Windows GNU 各29件成功。同2パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（796ファイル）、git diff --check 成功。NFKC を含まないため項目全体の確認済み化は保留。

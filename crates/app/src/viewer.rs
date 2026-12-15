@@ -5632,6 +5632,30 @@ mod tests {
     }
 
     #[test]
+    fn transform_width_quotes_new_csv_delimiters_and_preserves_other_bytes() {
+        for (mode, before, after) in [
+            ("narrow", "Ａ，Ｂ＂ガパ　①", "\"A,B\"\"ｶﾞﾊﾟ ①\""),
+            ("wide", "A Bｶﾞﾊﾟ①", "Ａ　Ｂガパ①"),
+        ] {
+            let data =
+                |value| format!("\u{feff}id,Ａa,tag\r\n001,{value},\"東京,x\"\n2,あ,Ｘ\r\n3");
+            let path = fixture(mode, data(before).as_bytes());
+            let mut viewer = edited_viewer(&path);
+            viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+            finish_index(&mut viewer);
+            preview_transform(&mut viewer, &format!(":transform 2 {mode}"));
+            let lines = viewer.palette.as_ref().unwrap().state().preview();
+            assert!(lines[0].starts_with("1 / 3 "), "{lines:?}");
+            viewer.intent(Intent::Confirm, window());
+            viewer.intent(Intent::Save, window());
+            finish_memory_save(&mut viewer);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), data(after));
+            drop(viewer);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
     fn transform_date_counts_unreadable_before_saving_and_preserves_clock() {
         let data = b"id,day\n1,01/02/2026\n2,2025-02-29\n3,2024.2.29T0:05\n4,\n5\n6,2026-02-01\n";
         let path = fixture("transform-date", data);
