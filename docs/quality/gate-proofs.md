@@ -3413,3 +3413,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - `cargo test --locked -p nene-ledger -p nene-ledger-application -- column_summary value_picker column_menu row_query_header column_values` Linux と Windows GNU 実行で各18件。拡張した表示行数の調整後は Linux で column_summary、column_menu、the_panel_sits、row_query_header、column_values 計18件。通常パレット、低い窓、非表示・編集・取消、重複2行・空欄1行・欠落1行、解除と原本不変。対象 clippy、rustfmt、git diff --check 成功、抑制追加なし。
 - X11 で 001,001,1,空欄,2 の列を見出し → End → Enter。5件、3種類、重複1種類2行、空欄1、欠落0、長さ1〜3。Down → Enter で 001 の2行のみ。初回はメニュー上限10件で列要約がスクロール先に隠れた。高さに収まる操作はまとめて見せ、1024×640で最初から読めてクリックで開けることを再確認。100万行の上限・中止は benchmarks §79。
+
+## 347. 列の合計の中止・再開と切替（GitHub #1071）
+
+- 100,002行の列で Esc → 再び Ctrl+Space が中止のままになることを column_totals_cancel_restart_and_switch_columns_before_delivery で再現。中止済みの列を明示的に選び直すときに再利用を解除。再開直後に隣の列へ移り、2.5 × 100,001 − 0.25 = 250,002.25 と列名、全行の表示、原本不変を確認。column_totals_retry_on_header_or_shortcut_but_never_on_redraw で再描画、見出し再選択、絞り込み中の全行の再開を区別。
+- `cargo test --locked -p nene-ledger -p nene-ledger-application -- column_totals projected_totals the_header_selects_a_whole a_range_over_the_row_limit row_visibility_survives_filter` を Linux と Windows GNU で実行、各11件成功。対象 clippy、rustfmt、git diff --check 成功。抑制追加なし。編集・範囲・見出し・空欄・数値なしと0の区別は §329–332、通常の件数・平均は §31–32。

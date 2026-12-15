@@ -7200,6 +7200,9 @@ impl Document {
         }
         self.selection = Selection::at(from).moved(to, SelectionMode::Extend);
         self.totals_cache.select_visible();
+        if matches!(hit, LineHit::Column(_)) {
+            self.retry_column_totals();
+        }
     }
 
     /// 今の選択が掛かる行の全体を選ぶ。起点とカーソルの行はそのままで、カーソルは行の最初の列。ほかの範囲は外す（Issue #62）。
@@ -7219,8 +7222,20 @@ impl Document {
             .then_some(column)
     }
 
+    // 中止した列を明示的に選び直したときだけ再計算する。再描画だけでは再開しない。
+    fn retry_column_totals(&mut self) -> bool {
+        if self.totals == SelectionTotals::Stopped && self.single_selected_column().is_some() {
+            self.totals_cache.invalidate();
+            return true;
+        }
+        false
+    }
+
     /// 今の選択が掛かる列の全体を、ファイルの終わりまで選ぶ。カーソルは列の最初の行。ほかの範囲は外す（Issue #62）。
     fn select_whole_columns(&mut self) {
+        if self.retry_column_totals() {
+            return;
+        }
         if self.projected()
             && let Some(column) = self.single_selected_column()
         {
@@ -13513,6 +13528,48 @@ mod tests {
         document.apply(Intent::Cancel, window);
         assert!(!document.ranges().is_multiple());
         assert_eq!(document.selection(), Selection::at(CellPosition::new(0, 0)));
+    }
+
+    #[test]
+    fn column_totals_retry_on_header_or_shortcut_but_never_on_redraw() {
+        let mut doc = numbers();
+        doc.report(JobReport::Finished(IndexSummary::new(
+            MAX_TOTAL_ROWS + 3,
+            None,
+        )));
+        let press = |table_doc: &mut Document| {
+            table_doc.apply(pointing(88, 35, SelectionMode::Collapse), normal());
+            table_doc.apply(Intent::Release, normal());
+        };
+        press(&mut doc);
+        let request = doc.refresh_totals();
+        assert!(matches!(request, TotalsRequest::Background { .. }));
+        doc.apply(Intent::Cancel, normal());
+        assert_eq!(doc.refresh_totals(), TotalsRequest::Unchanged);
+        press(&mut doc);
+        assert_eq!(doc.refresh_totals(), request);
+        doc.project(Some(crate::query_results::QueryResults::new(
+            String::from(":filter 1 text = 1"),
+            vec![1],
+            0,
+            None,
+        )));
+        doc.apply(Intent::SelectColumns, normal());
+        doc.refresh_totals();
+        doc.apply(Intent::SelectColumns, normal());
+        let all = doc.refresh_totals();
+        assert!(matches!(
+            all,
+            TotalsRequest::Background {
+                projected: None,
+                ..
+            }
+        ));
+        doc.apply(Intent::Cancel, normal());
+        assert_eq!(doc.refresh_totals(), TotalsRequest::Unchanged);
+        doc.apply(Intent::SelectColumns, normal());
+        assert_eq!(doc.refresh_totals(), all);
+        assert!(doc.projected());
     }
 
     #[test]
