@@ -4,6 +4,8 @@ use crate::value_counts::ValueCounts;
 /// データ行の確定した要約。頻度の上限を超えると種類と重複だけを未確定とする。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ColumnSummary {
+    /// 日付として見るときの読み取り件数と範囲。
+    pub dates: Option<crate::date_summary::DateSummary>,
     /// 数として見ると選んだときだけ集計する。文字の長さ・頻度とは別の走査。
     pub numeric: Option<crate::selection_stats::SelectionStats>,
     /// 等幅4区間の件数。同値のみなら先頭に全件。保持上限超過・境界計算不可なら None。
@@ -29,6 +31,7 @@ impl ColumnSummary {
     pub(crate) const fn empty() -> Self {
         Self {
             numeric: None,
+            dates: None,
             quartiles: None,
             histogram: None,
             readable: None,
@@ -55,6 +58,12 @@ impl ColumnSummary {
             *date = date.saturating_add(read(Comparison::Date(DateOrder::YearFirst)));
             return;
         }
+        if let Some(text) = cell.filter(|s| !s.is_empty())
+            && let Some(dates) = &mut self.dates
+        {
+            dates.visit(text);
+            return;
+        }
         match (cell, &mut self.numeric) {
             (None, _) => self.missing = self.missing.saturating_add(1),
             (Some(""), _) => self.blank = self.blank.saturating_add(1),
@@ -71,8 +80,12 @@ impl ColumnSummary {
         }
     }
 
+    pub(crate) fn needs_frequencies(&self) -> bool {
+        self.numeric.is_none() && self.readable.is_none() && self.dates.is_none()
+    }
+
     pub(crate) fn finish(&mut self, counts: &ValueCounts) {
-        if self.numeric.is_some() || self.readable.is_some() {
+        if !self.needs_frequencies() {
             return;
         }
         let mut kinds = 0_usize;

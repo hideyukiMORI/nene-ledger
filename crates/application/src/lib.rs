@@ -45,6 +45,7 @@ pub mod cursor_moves;
 pub mod cursor_step;
 pub mod cut_mark;
 pub mod cut_record;
+pub mod date_summary;
 pub mod detail_content;
 pub mod detail_key;
 mod detail_painter;

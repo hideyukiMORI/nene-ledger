@@ -309,6 +309,18 @@ impl RowQuery {
         query
     }
 
+    /// 年から始まる日付として要約する。列番号は1始まり。
+    #[must_use]
+    pub fn dates(column: usize) -> Self {
+        let mut query = Self::summary(column);
+        if let Some((_, values)) = &mut query.distinct
+            && let Some(stats) = &mut values.summary
+        {
+            stats.dates = Some(crate::date_summary::DateSummary::empty());
+        }
+        query
+    }
+
     pub(crate) fn numbers(column: usize) -> Self {
         let mut query = Self::summary(column);
         if let Some((_, values)) = &mut query.distinct
@@ -443,6 +455,46 @@ mod tests {
             assert!(query.push(line, &values));
         }
         query.into_positions()
+    }
+
+    #[test]
+    fn date_summary_separates_unreadable_blank_missing_and_calendar_boundaries() {
+        let mut query = RowQuery::dates(1);
+        for (i, text) in (0..).zip([
+            Some("2024/2/29"),
+            Some("2024年2月29日 0:01"),
+            Some("20240229T23:59:59"),
+            Some("2023-02-29"),
+            Some("2024-02-29 24:00"),
+            Some(""),
+            None,
+        ]) {
+            assert!(query.push(i, &[text.map(String::from)]));
+        }
+        let result = query.finish();
+        let summary = result.column_summary().unwrap();
+        assert_eq!((summary.rows, summary.blank, summary.missing), (7, 1, 1));
+        let dates = summary.dates.unwrap();
+        assert_eq!(dates.count, 3);
+        let (first, last) = dates.range.unwrap();
+        assert_eq!((first.date(), first.time()), ((2024, 2, 29), (0, 0, 0)));
+        assert_eq!((last.date(), last.time()), ((2024, 2, 29), (23, 59, 59)));
+        assert_eq!(summary.frequencies, None);
+    }
+
+    #[test]
+    fn date_summary_skips_value_limits_and_keeps_empty_range() {
+        let mut query = RowQuery::dates(1);
+        for i in 0..10_001 {
+            assert!(query.push(i, &[Some(alloc::format!("bad{i}"))]));
+        }
+        assert!(query.push(10_001, &[Some("x".repeat(4097))]));
+        assert!(!query.values_limited());
+        let result = query.finish();
+        let summary = result.column_summary().unwrap();
+        assert_eq!(summary.rows, 10_002);
+        assert_eq!(summary.dates.unwrap().range, None);
+        assert!(result.into_values().unwrap().counts.values().is_empty());
     }
 
     #[test]
