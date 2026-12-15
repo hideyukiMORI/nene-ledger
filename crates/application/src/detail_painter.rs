@@ -207,7 +207,9 @@ impl DetailPainter {
         } else {
             self.palette.gutter_text()
         };
-        let aux_width = hint_left.saturating_sub(aux_left);
+        let aux_width = hint_left
+            .saturating_sub(aux_left)
+            .saturating_sub(self.metrics.half_width());
         self.text_in(area(aux_left, top, aux_width, line), aux, aux_color);
     }
 
@@ -760,7 +762,10 @@ fn value_text(language: Language, value: &str, encoding: TextEncoding) -> String
             )
         },
     );
-    format!("{characters}　{bytes}{json}{marks}")
+    // JP-04。検査と同じ桁数を最後に置き、窓が狭くても文字コードの警告を優先する。
+    let width = group_digits(TextEncoding::ShiftJis.encoded_length(value));
+    let check = detail(language, TableDetailWord::CheckWidth, &[&width]);
+    format!("{characters}　{bytes}{json}{marks}　{check}")
 }
 
 fn area(left: u32, top: u32, width: u32, height: u32) -> PixelRect {
@@ -806,23 +811,23 @@ mod tests {
         };
         assert_eq!(
             aux(Language::Japanese, "3 列目"),
-            "1,200 行目（4 列・見出しは 3 列 · Ctrl+Shift+P「余計なセル」で消せます）　3 列目　3 文字　UTF-8 で 5 バイト　→ タブ 1"
+            "1,200 行目（4 列・見出しは 3 列 · Ctrl+Shift+P「余計なセル」で消せます）　3 列目　3 文字　UTF-8 で 5 バイト　→ タブ 1　全角2換算 4 桁"
         );
         assert_eq!(
             aux(Language::English, "Column 3"),
-            "Row 1,200 (columns: 4 · header: 3 · delete them with Ctrl+Shift+P “extra cell”)　Column 3　Characters: 3　Bytes in UTF-8: 5　→ tab 1"
+            "Row 1,200 (columns: 4 · header: 3 · delete them with Ctrl+Shift+P “extra cell”)　Column 3　Characters: 3　Bytes in UTF-8: 5　→ tab 1　Width 4"
         );
         assert_eq!(
             value_text(Language::Japanese, "{\"a\":1}", TextEncoding::Utf8),
-            "7 文字　UTF-8 で 7 バイト　JSON（整形して表示）"
+            "7 文字　UTF-8 で 7 バイト　JSON（整形して表示）　全角2換算 7 桁"
         );
         assert_eq!(
             value_text(Language::Japanese, "😀", TextEncoding::ShiftJis),
-            "1 文字　Shift_JIS で表せない字「😀」U+1F600 あり"
+            "1 文字　Shift_JIS で表せない字「😀」U+1F600 あり　全角2換算 2 桁"
         );
         assert_eq!(
             value_text(Language::Korean, "😀", TextEncoding::ShiftJis),
-            "1자　Shift_JIS 인코딩으로 나타낼 수 없는 문자 ‘😀’ U+1F600 있음"
+            "1자　Shift_JIS 인코딩으로 나타낼 수 없는 문자 ‘😀’ U+1F600 있음　전각 2칸 기준 2칸"
         );
     }
 }

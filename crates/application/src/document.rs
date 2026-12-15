@@ -12520,7 +12520,7 @@ mod tests {
         let texts = all_texts(&frame);
         for wanted in [
             "note",
-            "2 行目　2 列目　11 文字　UTF-8 で 31 バイト　¶ 改行 1",
+            "2 行目　2 列目　11 文字　UTF-8 で 31 バイト　¶ 改行 1　全角2換算 21 桁",
             "Ctrl+Shift+U で閉じる",
             "東京都千代田区",
             "丸の内",
@@ -12631,14 +12631,20 @@ mod tests {
         use nene_ledger_core::text_encoding::TextEncoding;
         // UTF-16 は 1 字 2 バイト。BOM はセルに関わらないので名前に添えない（Issue #59）。
         let utf16 = framed_as(TextEncoding::Utf16LeWithBom, &[&["id"], &["0012"]]);
-        text_at(&utf16, "2 行目　1 列目　4 文字　UTF-16LE で 8 バイト");
+        text_at(
+            &utf16,
+            "2 行目　1 列目　4 文字　UTF-16LE で 8 バイト　全角2換算 4 桁",
+        );
         let sjis = framed_as(TextEncoding::ShiftJis, &[&["名"], &["山田ｱ"]]);
-        text_at(&sjis, "2 行目　1 列目　3 文字　Shift_JIS で 5 バイト");
+        text_at(
+            &sjis,
+            "2 行目　1 列目　3 文字　Shift_JIS で 5 バイト　全角2換算 5 桁",
+        );
         // 絵文字や 𠮷 は Shift_JIS で必ず表せないので、バイト数の代わりにそう言う（GitHub Issue #395）。
         let emoji = framed_as(TextEncoding::ShiftJis, &[&["名"], &["𠮷田😀"]]);
         text_at(
             &emoji,
-            "2 行目　1 列目　3 文字　Shift_JIS で表せない字「𠮷」U+20BB7 あり",
+            "2 行目　1 列目　3 文字　Shift_JIS で表せない字「𠮷」U+20BB7 あり　全角2換算 6 桁",
         );
     }
 
@@ -12662,7 +12668,10 @@ mod tests {
             })
             .unwrap();
         assert_eq!(name.size().width(), 199);
-        let (aux, _) = text_at(&frame, "2 行目　1 列目　7 文字　UTF-8 で 7 バイト");
+        let (aux, _) = text_at(
+            &frame,
+            "2 行目　1 列目　7 文字　UTF-8 で 7 バイト　全角2換算 7 桁",
+        );
         assert_eq!(aux.x(), 1 + 12 + 9 * 8 * 3 / 2 + 8 * 4);
     }
 
@@ -21197,7 +21206,7 @@ mod tests {
         let frame = document.frame(window, palette());
         let texts = all_texts(&frame);
         for wanted in [
-            "2 行目　2 列目　22 文字　UTF-8 で 22 バイト　JSON（整形して表示）",
+            "2 行目　2 列目　22 文字　UTF-8 で 22 バイト　JSON（整形して表示）　全角2換算 22 桁",
             "{",
             "  \"a\": 1,",
             "  \"b\": [",
@@ -21211,7 +21220,7 @@ mod tests {
         let next = document.frame(window, palette());
         let plain = all_texts(&next);
         assert!(
-            plain.contains(&"3 行目　2 列目　5 文字　UTF-8 で 5 バイト"),
+            plain.contains(&"3 行目　2 列目　5 文字　UTF-8 で 5 バイト　全角2換算 5 桁"),
             "{plain:?}"
         );
         assert!(plain.contains(&"{a:1}"), "{plain:?}");
