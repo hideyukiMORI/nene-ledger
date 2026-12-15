@@ -103,6 +103,9 @@ impl CellEdits {
         scratch: &'a mut Option<CellValue>,
     ) -> Option<&'a CellValue> {
         let edit = self.get(row, column);
+        if edit.is_none() && self.past_split_end(row, column) {
+            return Some(scratch.insert(CellValue::Absent));
+        }
         if !self.transforms.is_empty()
             && let Some(value) = self.resolved(row, column, source)
             && let Some(result) = self.transformed(row, column, value)
@@ -153,8 +156,16 @@ impl CellEdits {
         match self.get(row, column) {
             Some(CellValue::Text(text)) => Some(text),
             Some(CellValue::Absent) => None,
+            None if self.past_split_end(row, column) => None,
             None => source,
         }
+    }
+
+    /// 表示用に幅を埋めた空文字列より、分割した追加行の末尾を優先する。
+    /// 列の移動や挿入で、末尾より右の原本列が表の途中に現れることがある。
+    fn past_split_end(&self, row: RowId, column: ColumnId) -> bool {
+        matches!((row, column), (RowId::Added(_), ColumnId::Source(index))
+            if index >= self.added_width(row, usize::MAX))
     }
 
     /// 行 `row` のセルを 1 つでも書き換えているか。
@@ -263,6 +274,21 @@ impl CellEdits {
 mod tests {
     use super::*;
     use alloc::string::String;
+
+    #[test]
+    fn split_end_overrides_display_padding_but_keeps_real_blanks() {
+        let mut edits = CellEdits::empty();
+        let row = RowId::Added(0);
+        let column = ColumnId::Source(2);
+        assert_eq!(edits.resolved(row, column, Some("")), Some(""));
+        edits.set(row, ColumnId::Source(1), CellValue::Absent);
+        assert_eq!(edits.effective(row, column, Some("")), None);
+        assert_eq!(edits.resolved(row, ColumnId::Added(0), Some("")), Some(""));
+        edits.set(row, column, CellValue::Text(String::from("new")));
+        assert_eq!(edits.resolved(row, column, Some("")), Some("new"));
+        edits.clear(row, column);
+        assert_eq!(edits.resolved(row, column, Some("")), None);
+    }
 
     #[test]
     fn row_collection_can_stop_inside_one_wide_row() {

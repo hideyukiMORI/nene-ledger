@@ -5470,11 +5470,8 @@ impl Document {
 
     /// 見えている行 `row` の表の列 `column` の、書き換えを重ねた値。「セルが無い」所は `None`。
     fn seen_cell<'cell>(&'cell self, row: &'cell ViewRow, column: usize) -> Option<&'cell str> {
-        match self.edits.get(row.row(), self.column_id(column)) {
-            Some(CellValue::Text(text)) => Some(text.as_str()),
-            Some(CellValue::Absent) => None,
-            None => row.values().get(column),
-        }
+        self.edits
+            .resolved(row.row(), self.column_id(column), row.values().get(column))
     }
 
     /// 式が読めなかった位置と理由 `error` の 1 行（位置は 1 から数える）。
@@ -22488,6 +22485,25 @@ mod tests {
                 &["keep", "001", ""],
             ]),
         );
+    }
+
+    #[test]
+    fn raw_record_split_preserves_implicit_missing_before_an_inserted_column() {
+        let mut document = split_short_row_with_right_column();
+        for column in [1, 2] {
+            assert_eq!(
+                document.seen_cell(document.view_row(1).unwrap(), column),
+                None
+            );
+            document.selection = Selection::at(CellPosition::new(1, column));
+            assert_eq!(
+                document.detail_content(&mut None),
+                DetailContent::Missing,
+                "{column}"
+            );
+        }
+        document.selection = Selection::at(CellPosition::new(1, 3));
+        assert_eq!(document.detail_content(&mut None), DetailContent::Value(""));
     }
 
     #[test]
