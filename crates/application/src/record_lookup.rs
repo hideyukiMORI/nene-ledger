@@ -15,6 +15,13 @@ pub trait RecordLookup {
     /// 読み出しの失敗。
     type Failure;
 
+    /// 列変換用の復号。壊れたバイトは上書きしない。既定は UTF-8 の原本用。
+    fn decode_cell(&self, bytes: &[u8]) -> Option<alloc::string::String> {
+        core::str::from_utf8(bytes)
+            .ok()
+            .map(alloc::string::String::from)
+    }
+
     /// 原本のレコード `number`（前書きと見出しも数える）。ファイルの外なら `None`。
     ///
     /// # Errors

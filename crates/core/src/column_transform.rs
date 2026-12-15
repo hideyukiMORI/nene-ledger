@@ -18,7 +18,7 @@ pub struct ColumnTransform {
 }
 
 impl ColumnTransform {
-    fn excludes(self, row: RowId) -> bool {
+    pub(crate) fn excludes(self, row: RowId) -> bool {
         match row {
             RowId::Source(number) => self.header.is_some_and(|rows| rows.contains(number)),
             RowId::Added(_) => false,

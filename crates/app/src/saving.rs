@@ -1236,6 +1236,29 @@ mod tests {
     }
 
     #[test]
+    fn transform_source_uses_shift_jis_and_keeps_unedited_bytes() {
+        use nene_ledger_core::{
+            column_transform::ColumnTransform, header_rows::HeaderRows, transform::Transform,
+        };
+        let path = fixture(
+            "transform-sjis.csv",
+            b"id,\x96\xbc\x91\x4f\r\n1,\x8d\xb2\x93\xa1abc\r\n",
+        );
+        let mut edits = CellEdits::empty();
+        edits.push_transform(ColumnTransform {
+            column: ColumnId::Source(1),
+            header: Some(HeaderRows::single(0)),
+            rule: Transform::Upper,
+        });
+        save_edited(&path, &edits).unwrap();
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"id,\x96\xbc\x91\x4f\r\n1,\x8d\xb2\x93\xa1ABC\r\n"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn a_shift_jis_file_is_saved_in_shift_jis() {
         // 「名前」「佐藤」（CP932）。
         let original = b"id,\x96\xbc\x91\x4f\r\n1,\x8d\xb2\x93\xa1\r\n".to_vec();
