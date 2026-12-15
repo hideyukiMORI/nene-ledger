@@ -9309,13 +9309,16 @@ impl Document {
         let mut result = String::new();
         if let Some(line) = view.original(cursor.body()) {
             let position = cursor_status(self.language, line, check.column);
-            let reason = self
-                .view_row(cursor.body())
-                .filter(|row| row.values().holds(check.column))
-                .map_or_else(String::new, |row| {
-                    check.reason(self.language, self.seen_cell(row, check.column))
-                });
-            result = format!("{position} · {reason} · ");
+            let current = self.view_row(cursor.body()).and_then(|row| {
+                let edited = self.edits.get(row.row(), self.column_id(check.column));
+                let cut = self.cuts.iter().any(|cut| cut.record() == row.line());
+                check.current(row, edited, cut)
+            });
+            result = format!("{position} · ");
+            if let Some(value) = current {
+                let reason = crate::column_check::ColumnCheck::reason(self.language, value);
+                let _ = write!(result, "{reason} · ");
+            }
         }
         let hidden = view.hidden_matches();
         let total = view.len().saturating_add(hidden);
