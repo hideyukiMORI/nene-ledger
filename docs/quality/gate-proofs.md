@@ -4125,3 +4125,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - cargo test --locked --lib -p nene-ledger-application -- export_planning column_summary row_query は63件、application clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。短い行、途中の欠落、列移動、選択出力と中止を含む。
 - Windows の同じ30万行で6組、ばらつきを調べるためさらに20組。benchmarks §104。試験用の計測部分は取り外した。
+
+## 475. #1362 追加行の指定列（KEEP-05・BIG-11）
+
+- 原本行と追加行で必要な幅と指定列の列挙を共有。通常保存は全列。対象外の値は取り出さず、列位置と末尾欠落の扱いを維持。
+- cargo test --locked --lib -p nene-ledger-application -- record_columns save_planning export_planning column_summary row_query は115件成功。追加行の第3列だけを取り出し、通常保存・選択出力・幅の更新・中止を確認。application clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。Linux release の測定は benchmarks §105。

@@ -647,7 +647,7 @@ fn added_line<F>(
 ) -> Result<String, SavePlanFailure<F>> {
     let delimiter = dialect.units().syntax(dialect.delimiter().byte());
     let mut line = String::new();
-    let values = try_added_cells(edits, RowId::Added(added), columns, |value| {
+    let values = try_added_cells(edits, RowId::Added(added), (columns, None), |value| {
         if stopped() {
             return Err(SavePlanFailure::Stopped);
         }
