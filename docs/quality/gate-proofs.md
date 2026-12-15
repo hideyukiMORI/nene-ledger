@@ -3596,3 +3596,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - Python random.Random(1168)、i128 全域・両端・小整数・0、桁0・38・0〜38の5万組。共通桁の仮数の和を5倍、桁を1つ増やし末尾0を落とした任意精度整数と製品コードを照合。表現できない29500件を含め不一致0件。
 - cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- wording decimal_midpoint quartiles column_summary selection_stats と --target x86_64-pc-windows-gnu で各35件成功。表示行と全行の中央値2→1、欠落・空・読めない値を除外。Xvfb 1024×640 で1〜8と bad、空欄を開き中央値4.5、Q1 2.5、Q3 6.5 を確認。表示相談は /design が権限管理のみ、通常相談も案を得られず既存形式に合わせた。
 - フィールド公開範囲、単一パターン、関数長、試験の複雑さの指摘を修正。cargo clippy --locked（core・application・app、--all-targets --no-deps）、make conformance 776ファイル、rustfmt --check、git diff --check 成功。
+
+## 379. 選択した行列の書き出し計画（#1170、SAVE-06・04）
+
+- export_view と export_planning に表示順の列を渡し、元の表の列番号で問題を報告。矩形の欠けた欄は空にして幅を保つ。列全体は固定見出しを先頭に置き、本文選択は前書きから見出しをまたいでも本文だけ。複数範囲・本文0件・索引未完成は選択対象なし。操作の入口は別。
+- cargo test --locked -p nene-ledger-application -p nene-ledger -- export_planning export_view visible_export encoding_inspection と --target x86_64-pc-windows-gnu で各37件成功。2行見出し、並べ替え後の2行、第3→第1列、列の欠落、絵文字のある編集と選択外の絵文字、追加行、通常出力を照合。引用符の試験のエスケープと引数数を修正。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
