@@ -2,7 +2,7 @@
 //!
 //! 行の挿入と削除は区間を割って並べ替えるだけで、原本は読まない。記憶は編集の回数に比例する（BIG-13）。
 //! 位置（画面の行の順）は 0 始まりで、前書きと見出しのレコードも数える（原本のレコードの番号と同じ数え方）。
-//! 表示位置からは区間の累積長を目印にする。行の同一性から位置への逆引きは区間を頭から辿る。
+//! 表示位置からは区間の累積長を目印にする。逆引きは、細かく分かれたときだけ連続する番号の先頭から探す。
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -19,6 +19,9 @@ pub struct RowOrder {
     next_added: u64,
     /// STRIDE 区間ごとの次の開始位置。先頭の 0 は格納しない。
     starts: Vec<u64>,
+    /// 原本と追加分のそれぞれについて (連続する番号の先頭, その表示位置)。
+    sources: Vec<(u64, u64)>,
+    additions: Vec<(u64, u64)>,
 }
 
 impl RowOrder {
@@ -34,6 +37,8 @@ impl RowOrder {
             runs: vec![Self::WHOLE],
             next_added: 0,
             starts: Vec::new(),
+            sources: Vec::new(),
+            additions: Vec::new(),
         }
     }
 
@@ -91,6 +96,9 @@ impl RowOrder {
     /// 行 `row` の位置。並びに無ければ `None`（終わりまでの区間は、原本の終わりを確かめずに数える）。
     #[must_use]
     pub fn position_of(&self, row: RowId) -> Option<u64> {
+        if !self.sources.is_empty() || !self.additions.is_empty() {
+            return self.indexed_position(row);
+        }
         let mut before = 0_u64;
         for run in &self.runs {
             if let Some(offset) = offset_in(run, row) {
@@ -99,6 +107,18 @@ impl RowOrder {
             before = before.saturating_add(run.len(0));
         }
         None
+    }
+
+    fn indexed_position(&self, row: RowId) -> Option<u64> {
+        let (keys, number) = match row {
+            RowId::Source(i) => (&self.sources, i),
+            RowId::Added(i) => (&self.additions, i),
+        };
+        let end = keys.partition_point(|&(first, _)| first <= number);
+        let &(first, base) = keys.get(end.checked_sub(1)?)?;
+        let at = base.checked_add(number.checked_sub(first)?)?;
+        // 先頭以外は削除済みの番号が途中にあるため、順引きで同じ行か照合する。
+        (first == number || self.row_at(at) == Some(row)).then_some(at)
     }
 
     /// `index` 番目から `count` 行の区間（原本の区間は行の数を決めて返す）。原本を読む側が区間ごとに読む。
@@ -190,10 +210,34 @@ impl RowOrder {
         position
     }
 
+    fn rebuild_reverse(&mut self) {
+        self.sources = Vec::new();
+        self.additions = Vec::new();
+        if self.runs.len() <= STRIDE
+            && !self
+                .runs
+                .iter()
+                .any(|r| matches!(r,OrderRun::Added(ids) if ids.len()>STRIDE))
+        {
+            return;
+        }
+        let mut base = 0_u64;
+        for run in &self.runs {
+            match run {
+                OrderRun::Source { first, .. } => self.sources.push((*first, base)),
+                OrderRun::Added(ids) => index_added(&mut self.additions, ids, base),
+            }
+            base = base.saturating_add(run.len(0));
+        }
+        self.sources.sort_unstable();
+        self.additions.sort_unstable();
+    }
+
     /// 空の区間を除き、続いた区間をまとめる（同じ並びが同じ形になる・消して戻すと元の形）。
     fn normalize(&mut self) {
         self.runs.retain(|run| !run.is_empty());
         self.runs.dedup_by(merge_into_previous);
+        self.rebuild_reverse();
         self.starts.clear();
         let blocks = self.runs.len().saturating_sub(1) / STRIDE;
         if blocks == 0 {
@@ -208,6 +252,16 @@ impl RowOrder {
             total = next;
             self.starts.push(total);
         }
+    }
+}
+
+fn index_added(keys: &mut Vec<(u64, u64)>, ids: &[u64], base: u64) {
+    let mut next = None;
+    for (at, &id) in (base..).zip(ids) {
+        if next != Some(id) {
+            keys.push((id, at));
+        }
+        next = id.checked_add(1);
     }
 }
 
@@ -321,6 +375,7 @@ mod tests {
         for (index, &row) in expected.iter().enumerate() {
             let start = u64::try_from(index).unwrap();
             assert_eq!(order.row_at(start), Some(row));
+            assert_eq!(order.position_of(row), Some(start));
             let length = 9.min(expected.len() - index);
             let mut block = Vec::new();
             for run in order.slice(start, u64::try_from(length).unwrap()) {
@@ -371,6 +426,26 @@ mod tests {
                 ..RowOrder::whole()
             }
         );
+    }
+
+    #[test]
+    fn row_order_reverse_skips_deleted_numbers_and_follows_added_blocks() {
+        let mut order = RowOrder::whole();
+        order.insert(0, 1000);
+        assert_eq!(order.additions.len(), 1);
+        order.remove(0, 1000);
+        let ids: Vec<_> = (0..1000).filter(|i| i % 4 != 2).rev().collect();
+        order.restore(0, vec![OrderRun::Added(ids.clone())]);
+        for id in 0..=1000 {
+            let expected = ids
+                .iter()
+                .position(|&i| i == id)
+                .map(|i| u64::try_from(i).unwrap());
+            assert_eq!(order.position_of(RowId::Added(id)), expected);
+        }
+        assert_eq!(order.position_of(RowId::Source(22)), Some(772));
+        order.remove(0, 750);
+        assert!(order.sources.is_empty() && order.additions.is_empty());
     }
 
     #[test]
