@@ -151,6 +151,7 @@ pub mod ratio;
 pub mod reading_command_word;
 pub mod record;
 pub mod records;
+pub mod repeated_values;
 pub mod resize_edge;
 pub mod round_mode;
 pub mod row_export;

@@ -538,6 +538,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Duplicate => "同じ値が複数の行にあります",
         ValidationWord::HeaderExpected => "列 {0} で必要な見出し",
         ValidationWord::HeaderActual => "現在の見出し",
         ValidationWord::OutsideCp932 => "CP932 で表せません U+{0}",

@@ -30,6 +30,8 @@ pub struct CellRules {
     pub choices: Option<alloc::sync::Arc<alloc::collections::BTreeSet<alloc::string::String>>>,
     /// 空でないセルが満たす検索式。抽出と画面で同じ式を使う。
     pub pattern: Option<alloc::sync::Arc<crate::find_query::FindQuery>>,
+    /// 一意性を指定した場合の、表全体で重複した値。
+    pub repeated: Option<alloc::sync::Arc<crate::repeated_values::RepeatedValues>>,
 }
 
 impl CellRules {
@@ -62,7 +64,7 @@ impl CellRules {
             .then_some(reason)
     }
 
-    /// 欠落・空文字、前後空白、半角カナ、絵文字、文字集合、文字数、字幅、見方、選択肢、式、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
+    /// 欠落・空文字、前後空白、半角カナ、絵文字、文字集合、文字数、字幅、見方、選択肢、式、一意性、半角数字と桁数の順で最初の違反を返す。任意の列では空欄を検査しない。
     #[must_use]
     pub fn fault(&self, cell: Option<&str>) -> Option<CellFault> {
         let Some(text) = cell else {
@@ -115,6 +117,17 @@ impl CellRules {
         {
             return Some(CellFault::Pattern);
         }
+        if self
+            .repeated
+            .as_ref()
+            .is_some_and(|seen| seen.contains(text))
+        {
+            return Some(CellFault::Duplicate);
+        }
+        self.digit_fault(text)
+    }
+
+    fn digit_fault(&self, text: &str) -> Option<CellFault> {
         let digits = self.digits?;
         if !text.bytes().all(|byte| byte.is_ascii_digit()) {
             return Some(CellFault::NotDigits);
@@ -145,6 +158,31 @@ mod tests {
             reading: Comparison::Text,
             choices: None,
             pattern: None,
+            repeated: None,
+        }
+    }
+
+    #[test]
+    fn cell_rules_unique_preserves_exact_text_and_required() {
+        let mut seen = crate::repeated_values::RepeatedValues::empty();
+        let mut budget = 4096;
+        for value in ["", "", "01", "01", "1", "０１", "A", "a", "A", " "] {
+            assert!(seen.observe(Some(value), &mut budget));
+        }
+        let mut rule = CellRules {
+            digits: None,
+            no_outer_space: false,
+            repeated: Some(alloc::sync::Arc::new(seen)),
+            ..rules()
+        };
+        assert_eq!(rule.fault(None), Some(CellFault::Missing));
+        assert_eq!(rule.fault(Some("")), Some(CellFault::Blank));
+        rule.required = false;
+        for value in ["", "1", "０１", "a", " "] {
+            assert_eq!(rule.fault(Some(value)), None);
+        }
+        for value in ["01", "A"] {
+            assert_eq!(rule.fault(Some(value)), Some(CellFault::Duplicate));
         }
     }
 
@@ -189,6 +227,7 @@ mod tests {
             reading: Comparison::Text,
             choices: None,
             pattern: None,
+            repeated: None,
         };
         for text in ["東01", "東京", "ﾊﾟ1", "𠮷a", "e\u{301}", ""] {
             assert_eq!(check.fault(Some(text)), None, "{text}");

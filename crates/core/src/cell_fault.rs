@@ -33,4 +33,6 @@ pub enum CellFault {
     UnreadableDate,
     /// 選択肢にない値。
     NotListed,
+    /// 同じ列に同じ値が複数ある。
+    Duplicate,
 }
