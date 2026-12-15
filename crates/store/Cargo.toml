@@ -14,5 +14,5 @@ workspace = true
 [dependencies]
 nene-ledger-application = { path = "../application" }
 nene-ledger-core = { path = "../core" }
-# 書き換えた値の符号化（ADR 0015・scan と同じ版）。既定の機能は alloc だけ。
-encoding_rs = { version = "0.8.42", default-features = false, features = ["alloc"] }
+# 書き換えた値の符号化（ADR 0015・scan と同じ版）。漢字の符号化は索引を使う（benchmarks §107）。
+encoding_rs = { version = "0.8.42", default-features = false, features = ["alloc", "fast-kanji-encode"] }
