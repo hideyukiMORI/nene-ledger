@@ -3929,3 +3929,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - FindQuery::replaced_with_limit で前後の原文・置換文字列・捕捉参照を UTF-8 バイトで数え、超過時は部分結果を捨てる。捕捉は転記前に検査。正規表現のリテラル部は interpolate が一回分を追加後に検査するので、式自体の大きさは別途制限する。通常の置換の上限は従来どおり。
 - cargo test --locked --lib -p nene-ledger-core -- find_query は Linux と Windows GNU 実機で各36件成功。前xx後を展開した10バイトと0〜9の各制限、リテラル超過、空への置換を確認。初回 Clippy の深さと行数の指摘で展開を分離後、同じ Linux テスト、同パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（794ファイル）、git diff --check 成功。
+
+## 440. 列置換の規則と行複製（#1292、XFRM-04）
+
+- FindQuery と置換式を Arc で共有。置換結果は 1 MiB まで、超過時に元値を維持しプレビュー用のフラグを返す。行複製では同じ列規則を二度適用しないよう差分までをコピー。Undo 時は参照で照合。
+- cargo check --tests で所有権移動を検出し確認を参照比較へ。初回の複製試験は画面未初期化で Stay。追加行の ID を追跡し、カーソル操作で画面を初期化してから 0012 → 000012、Undo 2回で未保存なし、Redo 2回後の値を検証。捕捉512 KiBの2回展開と末尾1バイト超過も確認。
+- cargo test --locked --lib --bin nene-ledger -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- transform duplicating_rows は Linux / Windows GNU 各37件成功。Clippy の値渡しと冗長なクロージャを修正し、後者は該当試験のみ Linux 再実行。3パッケージの cargo clippy --locked --all-targets --no-deps、make conformance（794ファイル）成功。

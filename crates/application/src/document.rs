@@ -1327,7 +1327,7 @@ impl Document {
         Some(nene_ledger_core::column_transform::ColumnTransform {
             column: self.column_id(index),
             header: self.header_record(),
-            rule: preview.rule,
+            rule: preview.rule.clone(),
         })
     }
 
@@ -9125,10 +9125,8 @@ impl Document {
                 (0..cells.len().max(width))
                     .map(|column| {
                         let cell = cells.get(column).map_or("", String::as_str);
-                        self.edits
-                            .effective(row, self.column_id(column), Some(cell))
-                            .unwrap_or_default()
-                            .into_owned()
+                        // 複製先でも同じ列規則が働くため、変換前の編集値を複製する。
+                        String::from(self.overlaid_cell(row, column, cell))
                     })
                     .collect()
             })
@@ -16156,6 +16154,51 @@ mod tests {
 
     /// 行の複製は、選択がかかる行（行全体でなくても）を、そのすぐ下に同じ値で足す。書き換えた値は書き換えた値で写し、
     /// 元の行で「セルが無い」所は空のセル。Ctrl+Z 1 回で全部戻る。カーソルは足した最初の行（GitHub Issue #486）。
+    #[test]
+    fn duplicating_rows_keeps_single_transform_and_undo() {
+        use nene_ledger_core::{
+            column_transform::ColumnTransform, find_options::FindOptions, find_query::FindQuery,
+            transform::Transform,
+        };
+        let mut doc = editable();
+        let column = ColumnId::Source(0);
+        let rule = ColumnTransform {
+            column,
+            header: None,
+            rule: Transform::Replace(
+                (
+                    FindQuery::new("0", FindOptions::standard()),
+                    String::from("00"),
+                )
+                    .into(),
+            ),
+        };
+        doc.history.record_transform(rule, &mut doc.edits);
+        doc.apply(moving(CursorStep::Up), normal());
+        assert!(duplicate_from_editable(&mut doc).is_some());
+        reread(&mut doc, &editable_rows());
+        let row = doc
+            .view()
+            .rows()
+            .iter()
+            .map(crate::view_row::ViewRow::row)
+            .find(|id| matches!(id, RowId::Added(_)))
+            .unwrap();
+        assert_eq!(
+            doc.edits.effective(row, column, None).as_deref(),
+            Some("000012")
+        );
+        doc.apply(Intent::Undo, normal());
+        doc.apply(Intent::Undo, normal());
+        assert!(!doc.has_unsaved());
+        doc.apply(Intent::Redo, normal());
+        doc.apply(Intent::Redo, normal());
+        assert_eq!(
+            doc.edits.effective(row, column, None).as_deref(),
+            Some("000012")
+        );
+    }
+
     #[test]
     fn duplicating_rows_adds_the_same_values_just_below_as_one_step() {
         let mut document = editable();

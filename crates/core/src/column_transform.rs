@@ -7,7 +7,7 @@ use crate::transform::Transform;
 use alloc::borrow::Cow;
 
 /// 1 回の操作で登録する規則。見出しは登録時の原本のレコード番号で固定する。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColumnTransform {
     /// 対象の列。
     pub column: ColumnId,
@@ -18,7 +18,7 @@ pub struct ColumnTransform {
 }
 
 impl ColumnTransform {
-    pub(crate) fn excludes(self, row: RowId) -> bool {
+    pub(crate) fn excludes(&self, row: RowId) -> bool {
         match row {
             RowId::Source(number) => self.header.is_some_and(|rows| rows.contains(number)),
             RowId::Added(_) => false,
@@ -106,15 +106,15 @@ mod tests {
             edits.transformed(row, column, " AbC ").as_deref(),
             Some("abc")
         );
-        assert!(!edits.pop_transform(step(Upper)));
-        assert!(edits.pop_transform(step(Trim)));
-        assert!(edits.pop_transform(step(Lower)));
+        assert!(!edits.pop_transform(&step(Upper)));
+        assert!(edits.pop_transform(&step(Trim)));
+        assert!(edits.pop_transform(&step(Lower)));
         assert_eq!(
             edits.transformed(row, column, " AbC ").as_deref(),
             Some(" ABC ")
         );
-        assert!(edits.pop_transform(step(Upper)));
-        assert!(!edits.pop_transform(step(Upper)));
+        assert!(edits.pop_transform(&step(Upper)));
+        assert!(!edits.pop_transform(&step(Upper)));
         assert!(edits.is_empty());
     }
 }

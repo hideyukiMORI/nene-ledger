@@ -34,11 +34,11 @@ impl CellEdits {
     }
 
     /// その列の最後の規則が一致するときだけ取り消す。
-    pub fn pop_transform(&mut self, step: ColumnTransform) -> bool {
+    pub fn pop_transform(&mut self, step: &ColumnTransform) -> bool {
         let Some(rules) = self.transforms.get_mut(&step.column) else {
             return false;
         };
-        if rules.last() != Some(&step) {
+        if rules.last() != Some(step) {
             return false;
         }
         rules.pop();
