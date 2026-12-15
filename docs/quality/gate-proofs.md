@@ -3516,3 +3516,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 - 列の要約と同じ集計で空欄と欠落を除き、原文ごとに数える。TopGroups に一意の文字列の UTF-8 と件数を渡し、同数は鍵の順。表示件数は5。値が少数でも 0%・100% に丸まって見えないよう <0.1%・>99.9% とした。計数上限を超えた場合や数の要約では順位を作らない。
 - X11 1024×640 で9行（空欄1）のうち 001 が2件で25.0%、次の4種類が各12.5%。001 を選ぶと元の2・4行目だけを表示。1 は除外。改行入りの原文と ↵ を含む原文を混ぜ、セミコロンと改行を含む2件だけに絞れることを確認。同じ見え方になるので制御文字などを引用して表示し、実際の記号と区別する試験を追加した。
 - `cargo test --locked -p nene-ledger-application -p nene-ledger-core -p nene-ledger -- top_groups column_values row_query column_menu column_summary value_picker wording::tests palette_layout` と Windows GNU の実行は各68件成功。順位計算の入れ子を整理し、3パッケージの cargo clippy --locked --all-targets --no-deps、rustfmt --check、git diff --check 成功。
+
+## 365. 表示言語と字形（#1142、LANG-04、FR-034、ADR 0011）
+
+- §351 の固定を解消。言語の試行・取消・確定も起動時と同じ希望を読む。X11 の画面の字段を非公開に直し、両対象 cargo clippy --locked（UI・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
+- cargo test --locked -p nene-ledger-ui-x11 -p nene-ledger -p nene-ledger-application -- language frame_surface cairo_glyph_run cairo_text cairo_missing は 42 件成功。language_fonts_measure_content_and_chrome は全6言語で部品・本文・送り幅を確認。cargo test --locked --target x86_64-pc-windows-gnu -p nene-ledger-ui-win32 -p nene-ledger -- pen:: language は Windows で 5 件成功。language_formats_measure_each_probe は各地域名の DirectWrite の書式で正の寸法を確認。
+- 両対象 cargo build --locked -p nene-ledger。Xvfb 1024×640、Noto Sans CJK 各地域版あり。骨直令返海葛・日简繁한Añ の CSV を6言語で開き、代表文字を目視。表 300×98 の画像は日英西が同じ、簡繁韓はそれぞれ異なる。英語から F1 → display language → zh-hans と入力、表の画素 SHA-256 の先頭は開始・Esc が 93aba984、試行・Enter が 150ee0fa。Windows でも同じ手順で英語→簡体字→英語→簡体字の画面と設定 language = zh-hans を確認。Windows の個々の漢字の形の差までは判定していない。

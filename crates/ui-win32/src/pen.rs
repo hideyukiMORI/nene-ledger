@@ -41,8 +41,19 @@ use crate::win32_failure::Win32Failure;
 /// 字の家族。日本語の字を持つ Windows の UI の字体（字の無い字は DirectWrite の代わりの字体に任せる）。
 /// 🔴 表示言語と字体の設定（ADR 0011）を入れるまでの仮。
 const FONT_FAMILY: windows::core::PCWSTR = w!("Yu Gothic UI");
-/// 地域名（代わりの字体の漢字の字形を日本のものにする）。🔴 表示言語（ADR 0011）を入れるまでの仮。
-const LOCALE: windows::core::PCWSTR = w!("ja-jp");
+use nene_ledger_core::language::Language;
+
+/// DirectWrite が代替字体を探すときの地域名（ADR 0011 決定6）。
+fn locale(language: Language) -> windows::core::PCWSTR {
+    match language {
+        Language::Japanese => w!("ja-jp"),
+        Language::English => w!("en-us"),
+        Language::SimplifiedChinese => w!("zh-cn"),
+        Language::TraditionalChinese => w!("zh-tw"),
+        Language::Korean => w!("ko-kr"),
+        Language::Spanish => w!("es-es"),
+    }
+}
 /// 字の大きさ（画素・倍率 100% のとき）。窓の部品の字と、拡大 100% の中身の字（X11 版と同じ）。
 const FONT_SIZE: f32 = 14.0;
 /// 字の配置の最大の幅と高さ（1 行）。
@@ -53,15 +64,27 @@ const LAYOUT_LIMIT: f32 = 100_000.0;
 pub(crate) struct Pen {
     target: ID2D1HwndRenderTarget,
     words: IDWriteFactory,
+    language: Language,
 }
 
 impl Pen {
+    pub(crate) fn language(&self) -> Language {
+        self.language
+    }
+    pub(crate) fn set_language(&mut self, language: Language) {
+        self.language = language;
+    }
+
     /// 窓 `window`（大きさ `size`）に結んだレンダーターゲットを作る。
     #[expect(
         unsafe_code,
         reason = "RS-010: Direct2D / DirectWrite の工場と窓のレンダーターゲットを作る（ADR 0002 の 4）"
     )]
-    pub(crate) fn new(window: HWND, size: PixelSize) -> Result<Self, Win32Failure> {
+    pub(crate) fn new(
+        window: HWND,
+        size: PixelSize,
+        language: Language,
+    ) -> Result<Self, Win32Failure> {
         // SAFETY: 単一スレッドの工場。既定の生成の引数だけを渡す。
         let factory: ID2D1Factory =
             unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None) }?;
@@ -87,7 +110,11 @@ impl Pen {
         }?;
         // SAFETY: 共有の DirectWrite の工場。
         let words: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) }?;
-        Ok(Self { target, words })
+        Ok(Self {
+            target,
+            words,
+            language,
+        })
     }
 
     /// 窓の大きさが変わった。
@@ -109,7 +136,7 @@ impl Pen {
         zoom: ZoomLevel,
         scale: DisplayScale,
     ) -> Result<GlyphMetrics, Win32Failure> {
-        let format = Self::format(&self.words, content_size(zoom, scale))?;
+        let format = Self::format(&self.words, self.language, content_size(zoom, scale))?;
         let (width, height, baseline) = self.line_metrics(&format, "0")?;
         Ok(GlyphMetrics::new(
             to_pixels(f64::from(width)),
@@ -126,7 +153,7 @@ impl Pen {
         zoom: ZoomLevel,
         scale: DisplayScale,
     ) -> Result<CharAdvances, Win32Failure> {
-        let format = Self::format(&self.words, content_size(zoom, scale))?;
+        let format = Self::format(&self.words, self.language, content_size(zoom, scale))?;
         let (zero, _, _) = self.line_metrics(&format, "0")?;
         let mut advances = CharAdvances::uniform(to_pixels(f64::from(zero)));
         for character in CharAdvances::measured_characters() {
@@ -141,7 +168,12 @@ impl Pen {
 
     /// 入力欄と同じ DirectWrite の配置で、末尾の空白も測る。
     pub(crate) fn chrome_width(&self, text: &str, scale: DisplayScale) -> Option<u32> {
-        let format = Self::format(&self.words, content_size(ZoomLevel::hundred(), scale)).ok()?;
+        let format = Self::format(
+            &self.words,
+            self.language,
+            content_size(ZoomLevel::hundred(), scale),
+        )
+        .ok()?;
         let (width, _, _) = self.line_metrics(&format, text).ok()?;
         Some(to_pixels(f64::from(width)))
     }
@@ -157,8 +189,12 @@ impl Pen {
         zoom: ZoomLevel,
         scale: DisplayScale,
     ) -> Result<(), Win32Failure> {
-        let chrome = Self::format(&self.words, content_size(ZoomLevel::hundred(), scale))?;
-        let content = Self::format(&self.words, content_size(zoom, scale))?;
+        let chrome = Self::format(
+            &self.words,
+            self.language,
+            content_size(ZoomLevel::hundred(), scale),
+        )?;
+        let content = Self::format(&self.words, self.language, content_size(zoom, scale))?;
         // SAFETY: 描画は BeginDraw と EndDraw の間だけ。矩形は画素に揃え、字は灰色の AA。
         unsafe {
             self.target.BeginDraw();
@@ -357,7 +393,11 @@ impl Pen {
         unsafe_code,
         reason = "RS-010: DirectWrite の CreateTextFormat / SetWordWrapping を呼ぶ（ADR 0002 の 4）"
     )]
-    fn format(words: &IDWriteFactory, size: f32) -> Result<IDWriteTextFormat, Win32Failure> {
+    fn format(
+        words: &IDWriteFactory,
+        language: Language,
+        size: f32,
+    ) -> Result<IDWriteTextFormat, Win32Failure> {
         // SAFETY: 家族名と地域名は静的な文字列。
         let format = unsafe {
             words.CreateTextFormat(
@@ -367,7 +407,7 @@ impl Pen {
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
                 size,
-                LOCALE,
+                locale(language),
             )
         }?;
         // SAFETY: formatは直前に作った有効な書式。改行の配置はapplicationが担い、描画命令は1行。
@@ -470,9 +510,23 @@ mod tests {
         unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) }.unwrap()
     }
 
+    #[test]
+    fn language_formats_measure_each_probe() {
+        let words = factory();
+        for language in Language::ALL {
+            let format = Pen::format(&words, language, FONT_SIZE).unwrap();
+            let layout = Pen::layout(&words, &format, language.probe()).unwrap();
+            let (width, height, baseline) = metrics_of(&layout).unwrap();
+            assert!(
+                width > 0.0 && height > 0.0 && baseline > 0.0,
+                "{language:?}"
+            );
+        }
+    }
+
     fn assert_one_line(text: &str) {
         let words = factory();
-        let format = Pen::format(&words, FONT_SIZE).unwrap();
+        let format = Pen::format(&words, Language::Japanese, FONT_SIZE).unwrap();
         let reference = Pen::layout(&words, &format, "x").unwrap();
         let (_, height, baseline) = metrics_of(&reference).unwrap();
         let layout = Pen::layout(&words, &format, text).unwrap();

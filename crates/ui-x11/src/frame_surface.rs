@@ -14,9 +14,30 @@ use nene_ledger_core::text_role::TextRole;
 use crate::pixels::to_pixels;
 use crate::ui_failure::UiFailure;
 
-/// 基本字体の名前。設定（表示言語・字体）を入れるまで、日本語の字を持つ字体を名指しする。
-/// 欠落字だけの補完は `cairo_glyph_run` が担う（cairo自身の自動fallbackではない）。
-const FONT_FAMILY: &str = "Noto Sans CJK JP";
+use nene_ledger_core::language::Language;
+
+/// 代表字を持つ字体を起動時と表示言語変更時だけ選ぶ。欠落字は従来の補完へ。
+pub(crate) fn select_family(language: Language) -> Result<&'static str, UiFailure> {
+    let preferred = match language {
+        Language::SimplifiedChinese => "Noto Sans CJK SC",
+        Language::TraditionalChinese => "Noto Sans CJK TC",
+        Language::Korean => "Noto Sans CJK KR",
+        Language::Japanese | Language::English | Language::Spanish => "Noto Sans CJK JP",
+    };
+    let surface = ImageSurface::create(Format::Rgb24, 1, 1)?;
+    let context = Context::new(&surface)?;
+    for family in [preferred, "Noto Sans CJK JP", "sans-serif"] {
+        set_font(&context, FONT_SIZE, family);
+        let (glyphs, _clusters) =
+            context
+                .scaled_font()
+                .text_to_glyphs(0.0, 0.0, language.probe())?;
+        if !glyphs.is_empty() && glyphs.iter().all(|glyph| glyph.index() != 0) {
+            return Ok(family);
+        }
+    }
+    Ok(preferred)
+}
 
 /// 字の大きさ（物理画素）。窓の部品の字と、100% の中身の字。X11 の画面の倍率は当面 100%（Xft.dpi などを読むのは別の Issue・Issue #58）。
 const FONT_SIZE: f64 = 14.0;
@@ -28,13 +49,17 @@ fn content_size(zoom: ZoomLevel) -> f64 {
 
 /// 画面外の面に、フレームの命令を順に描く。面は 24 ビットの色・32 ビットの画素（X の `ZPixmap` と同じ並び）。
 /// 文字は種類ごとの大きさで書く（窓の部品は `FONT_SIZE`、中身は拡大 `zoom` に従う・ADR 0020）。
-pub(crate) fn paint(frame: &Frame, zoom: ZoomLevel) -> Result<ImageSurface, UiFailure> {
+pub(crate) fn paint(
+    frame: &Frame,
+    zoom: ZoomLevel,
+    family: &str,
+) -> Result<ImageSurface, UiFailure> {
     let width = i32::try_from(frame.size().width())?;
     let height = i32::try_from(frame.size().height())?;
     let surface = ImageSurface::create(Format::Rgb24, width.max(1_i32), height.max(1_i32))?;
     {
         let context = Context::new(&surface)?;
-        set_font(&context, FONT_SIZE);
+        set_font(&context, FONT_SIZE, family);
         for command in frame.commands() {
             draw(&context, command, zoom)?;
         }
@@ -44,20 +69,20 @@ pub(crate) fn paint(frame: &Frame, zoom: ZoomLevel) -> Result<ImageSurface, UiFa
 }
 
 /// 窓の部品を描くときと同じ字体で文字列を測る。
-pub(crate) fn chrome_width(text: &str) -> Option<u32> {
+pub(crate) fn chrome_width(text: &str, family: &str) -> Option<u32> {
     let surface = ImageSurface::create(Format::Rgb24, 1, 1).ok()?;
     let context = Context::new(&surface).ok()?;
-    set_font(&context, FONT_SIZE);
+    set_font(&context, FONT_SIZE, family);
     crate::cairo_text::advance(&context, text)
         .ok()
         .map(to_pixels)
 }
 
 /// 字体から、拡大 `zoom` の中身の字の寸法を測る（100% なら窓の部品の字と同じ）。半角の幅は `0` の送り幅。
-pub(crate) fn measure(zoom: ZoomLevel) -> Result<GlyphMetrics, UiFailure> {
+pub(crate) fn measure(zoom: ZoomLevel, family: &str) -> Result<GlyphMetrics, UiFailure> {
     let surface = ImageSurface::create(Format::Rgb24, 1_i32, 1_i32)?;
     let context = Context::new(&surface)?;
-    set_font(&context, content_size(zoom));
+    set_font(&context, content_size(zoom), family);
     let font = context.font_extents()?;
     let zero = context.text_extents("0")?;
     Ok(GlyphMetrics::new(
@@ -69,10 +94,10 @@ pub(crate) fn measure(zoom: ZoomLevel) -> Result<GlyphMetrics, UiFailure> {
 
 /// 字体から、拡大 `zoom` の中身の字の送り幅を測る（ASCII・かなと約物・全角と半角の形は 1 字ずつ、ほかの全角は「国」・詳細ペインの押した所と
 /// カーソルの棒を実際の字に合わせる・GitHub Issue #462）。
-pub(crate) fn measure_advances(zoom: ZoomLevel) -> Result<CharAdvances, UiFailure> {
+pub(crate) fn measure_advances(zoom: ZoomLevel, family: &str) -> Result<CharAdvances, UiFailure> {
     let surface = ImageSurface::create(Format::Rgb24, 1_i32, 1_i32)?;
     let context = Context::new(&surface)?;
-    set_font(&context, content_size(zoom));
+    set_font(&context, content_size(zoom), family);
     let mut advances = CharAdvances::uniform(to_pixels(context.text_extents("0")?.x_advance()));
     for character in CharAdvances::measured_characters() {
         let advance = crate::cairo_text::advance(&context, character.encode_utf8(&mut [0_u8; 4]))?;
@@ -87,8 +112,8 @@ fn subpixels(pixels: f64) -> u32 {
     to_pixels(pixels * f64::from(SUBPIXELS))
 }
 
-fn set_font(context: &Context, size: f64) {
-    context.select_font_face(FONT_FAMILY, FontSlant::Normal, FontWeight::Normal);
+fn set_font(context: &Context, size: f64, family: &str) {
+    context.select_font_face(family, FontSlant::Normal, FontWeight::Normal);
     context.set_font_size(size);
 }
 
@@ -213,7 +238,25 @@ fn add_rect(context: &Context, rect: PixelRect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    const FAMILY: &str = "Noto Sans CJK JP";
     use nene_ledger_core::pixel_size::PixelSize;
+
+    #[test]
+    fn language_fonts_measure_content_and_chrome() {
+        let zoom = ZoomLevel::from_percent(100).unwrap();
+        for language in Language::ALL {
+            let family = select_family(language).unwrap();
+            let metrics = measure(zoom, family).unwrap();
+            assert!(metrics.half_width() > 0 && metrics.line_height() > 0);
+            assert!(chrome_width(language.probe(), family).unwrap() > 0);
+            assert!(
+                measure_advances(zoom, family)
+                    .unwrap()
+                    .width(language.probe())
+                    > 0
+            );
+        }
+    }
 
     #[test]
     fn a_filled_rect_lands_on_its_pixels_in_the_x_byte_order() {
@@ -224,7 +267,7 @@ mod tests {
                 color: Color::new(0x12, 0x34, 0x56),
             }],
         );
-        let surface = paint(&frame, ZoomLevel::hundred()).unwrap();
+        let surface = paint(&frame, ZoomLevel::hundred(), FAMILY).unwrap();
         assert_eq!(surface.stride(), 16_i32);
         surface
             .with_data(|bytes| {
@@ -249,7 +292,7 @@ mod tests {
                 color: Color::new(0xFF, 0xFF, 0xFF),
             }],
         );
-        let surface = paint(&frame, ZoomLevel::hundred()).unwrap();
+        let surface = paint(&frame, ZoomLevel::hundred(), FAMILY).unwrap();
         surface
             .with_data(|bytes| {
                 let pixel = |x: usize, y: usize| bytes[y * 16 + x * 4];
@@ -265,7 +308,7 @@ mod tests {
     /// 字の一部の背景は、字体で測った頭の字の幅から塗り、帯の縦の範囲の外と、字の境目に無い範囲は塗らない（GitHub Issue #189）。
     #[test]
     fn a_text_span_fills_behind_the_measured_characters_inside_its_band() {
-        let half = measure(ZoomLevel::hundred()).unwrap().half_width();
+        let half = measure(ZoomLevel::hundred(), FAMILY).unwrap().half_width();
         let width = half * 4;
         let span = |text: &str, start: usize, end: usize| DrawCommand::TextSpan {
             baseline: PixelPoint::new(0, 3),
@@ -279,7 +322,7 @@ mod tests {
         };
         let stride = usize::try_from(width).unwrap() * 4;
         let pixel = |frame: &Frame, x: u32, y: usize| {
-            let surface = paint(frame, ZoomLevel::hundred()).unwrap();
+            let surface = paint(frame, ZoomLevel::hundred(), FAMILY).unwrap();
             let x = usize::try_from(x).unwrap();
             let mut value = 0_u8;
             surface
@@ -300,10 +343,12 @@ mod tests {
 
     #[test]
     fn metrics_are_positive_and_consistent() {
-        let metrics = measure(ZoomLevel::hundred()).unwrap();
-        let larger =
-            measure(ZoomLevel::hundred().stepped(nene_ledger_application::zoom_step::ZoomStep::In))
-                .unwrap();
+        let metrics = measure(ZoomLevel::hundred(), FAMILY).unwrap();
+        let larger = measure(
+            ZoomLevel::hundred().stepped(nene_ledger_application::zoom_step::ZoomStep::In),
+            FAMILY,
+        )
+        .unwrap();
         assert!(larger.line_height() > metrics.line_height());
         assert!(metrics.half_width() > 0);
         assert!(metrics.line_height() >= metrics.ascent());
@@ -313,10 +358,10 @@ mod tests {
     fn noncharacter_advances_match_cursor_metrics_at_every_zoom() {
         for percent in [50, 67, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300] {
             let zoom = ZoomLevel::from_percent(percent).unwrap();
-            let expected = measure_advances(zoom).unwrap();
+            let expected = measure_advances(zoom, FAMILY).unwrap();
             let surface = ImageSurface::create(Format::Rgb24, 1, 1).unwrap();
             let context = Context::new(&surface).unwrap();
-            set_font(&context, content_size(zoom));
+            set_font(&context, content_size(zoom), FAMILY);
             for character in ['\0', '\u{fdd0}', '\u{fffe}', '\u{1fffe}', '\u{10ffff}'] {
                 let text = character.to_string();
                 let actual = subpixels(crate::cairo_text::advance(&context, &text).unwrap());
@@ -330,7 +375,7 @@ mod tests {
         let text = "A\u{10ffff}日本語\0B";
         let surface = ImageSurface::create(Format::Rgb24, 1, 1).unwrap();
         let context = Context::new(&surface).unwrap();
-        set_font(&context, FONT_SIZE);
+        set_font(&context, FONT_SIZE, FAMILY);
         let start = 1;
         let end = text.len() - 1;
         let left = to_pixels(crate::cairo_text::advance(&context, &text[..start]).unwrap());
@@ -348,7 +393,7 @@ mod tests {
                 role: TextRole::Content,
             }],
         );
-        let painted = paint(&frame, ZoomLevel::hundred()).unwrap();
+        let painted = paint(&frame, ZoomLevel::hundred(), FAMILY).unwrap();
         painted
             .with_data(|bytes| {
                 let pixel = |x: u32, y: usize| bytes[y * 800 + usize::try_from(x).unwrap() * 4];
@@ -364,10 +409,10 @@ mod tests {
     fn missing_glyph_runs_match_cursor_advance_at_every_zoom() {
         for percent in [50, 67, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300] {
             let zoom = ZoomLevel::from_percent(percent).unwrap();
-            let expected = measure_advances(zoom).unwrap();
+            let expected = measure_advances(zoom, FAMILY).unwrap();
             let surface = ImageSurface::create(Format::Rgb24, 1, 1).unwrap();
             let context = Context::new(&surface).unwrap();
-            set_font(&context, content_size(zoom));
+            set_font(&context, content_size(zoom), FAMILY);
             for text in ["A😀B", "A\u{378}B", "A𝄞B", "A\u{ffef}B", "A\u{ffbe}B"] {
                 let actual = subpixels(crate::cairo_text::advance(&context, text).unwrap());
                 let expected_width = text.chars().map(|ch| expected.of(ch)).sum::<u32>();
@@ -378,7 +423,7 @@ mod tests {
     #[test]
     fn fallback_span_uses_the_same_edges_as_the_cursor_metrics() {
         let zoom = ZoomLevel::from_percent(125).unwrap();
-        let metrics = measure_advances(zoom).unwrap();
+        let metrics = measure_advances(zoom, FAMILY).unwrap();
         for (text, end) in [("A😀B", 5), ("A\u{378}B", 3)] {
             let left = metrics.width("A");
             let right = metrics.width(&text[..end]);
@@ -395,7 +440,7 @@ mod tests {
                     role: TextRole::Content,
                 }],
             );
-            let painted = paint(&frame, zoom).unwrap();
+            let painted = paint(&frame, zoom, FAMILY).unwrap();
             painted
                 .with_data(|bytes| {
                     let pixel = |x: u32| bytes[480 + usize::try_from(x).unwrap() * 4];
