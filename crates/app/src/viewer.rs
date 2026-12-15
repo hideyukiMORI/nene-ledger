@@ -5242,7 +5242,7 @@ mod tests {
         finish_value_picker(&mut viewer);
         let overview = viewer.palette.as_ref().unwrap().state();
         assert_eq!(overview.summary_visible(), Some(false));
-        assert!(overview.preview().get(7).unwrap().contains("1 – 3"));
+        assert!(overview.preview().get(8).unwrap().contains("1 – 3"));
         viewer.intent(Intent::Cancel, window());
         assert_eq!(viewer.document.export_counts(), Some((6, 5)));
         assert!(!viewer.document.has_unsaved());
@@ -5262,7 +5262,7 @@ mod tests {
         start_summary(&mut viewer, 2);
         finish_value_picker(&mut viewer);
         let menu = viewer.palette.as_ref().unwrap().state();
-        assert!(menu.preview().get(9).unwrap().contains("66.7%"));
+        assert!(menu.preview().get(10).unwrap().contains("66.7%"));
         summary_move(&mut viewer, CursorStep::Bottom);
         summary_move(&mut viewer, CursorStep::Up);
         viewer.intent(Intent::Confirm, window());
@@ -5274,13 +5274,47 @@ mod tests {
     }
 
     #[test]
-    fn column_summary_filters_repeats_or_blanks_and_restores_all() {
+    fn column_summary_singletons_use_the_chosen_scope_and_keep_other_filters() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = b"group,code\nA,001\nA,001\nA,1\nB,1\nA,2\nB,3\nA,\nA\n";
+        let path = fixture("summary-single", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        for (all, singles, shown) in [(false, "3", 3), (true, "2", 1)] {
+            query_table(&mut viewer, ":filter 1 text = A");
+            palette_command(&mut viewer, ":hide 3");
+            start_summary(&mut viewer, 2);
+            finish_value_picker(&mut viewer);
+            if all {
+                viewer.intent(Intent::Confirm, window());
+                finish_value_picker(&mut viewer);
+            }
+            let menu = viewer.palette.as_ref().unwrap().state();
+            assert!(menu.preview()[5].contains(singles));
+            for _ in 0..5_u8 {
+                summary_move(&mut viewer, CursorStep::Down);
+            }
+            viewer.intent(Intent::Confirm, window());
+            finish_value_picker(&mut viewer);
+            assert_eq!(viewer.document.export_counts(), Some((8, shown)));
+            palette_command(&mut viewer, ":clear");
+            palette_command(&mut viewer, ":show all");
+        }
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn column_summary_filters_repeats_singletons_or_blanks_and_restores_all() {
         use nene_ledger_application::cursor_step::CursorStep;
         let bytes = b"row,code\na,001\nb,001\nc,1\nd,\ne\n";
         let path = fixture("summary-filter", bytes);
         let mut viewer = edited_viewer(&path);
         finish_index(&mut viewer);
-        for (steps, count) in [(1_u8, 2), (2_u8, 1)] {
+        for (steps, count) in [(1_u8, 2), (2_u8, 1), (5_u8, 1)] {
             start_summary(&mut viewer, 2);
             finish_value_picker(&mut viewer);
             let menu = viewer.palette.as_ref().unwrap().state();

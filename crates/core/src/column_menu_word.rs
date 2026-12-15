@@ -43,6 +43,8 @@ pub enum ColumnMenuWord {
     All,
     /// 重複行。
     DuplicateRows,
+    /// 空欄を除き一度だけ現れる値の行。
+    Singletons,
     /// 空欄。
     BlankRows,
     /// 欠落。
@@ -67,7 +69,7 @@ pub enum ColumnMenuWord {
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -88,6 +90,7 @@ impl ColumnMenuWord {
         Self::Visible,
         Self::All,
         Self::DuplicateRows,
+        Self::Singletons,
         Self::BlankRows,
         Self::Missing,
         Self::Distinct,

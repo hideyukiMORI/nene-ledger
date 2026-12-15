@@ -40,6 +40,8 @@ pub(crate) fn rows(language: Language, stats: &ColumnSummary, visible: bool) -> 
         format!("{}   ›", message(language, MenuWord::AsNumbers)),
     ];
     if let Some((kinds, groups, _)) = stats.frequencies {
+        let singles = u64::try_from(kinds.saturating_sub(groups)).unwrap_or(u64::MAX);
+        items.push(action(message(language, MenuWord::Singletons), singles));
         items.push(format!("{distinct}    {kinds}"));
         items.push(format!("{repeated}    {groups}"));
     }
@@ -50,8 +52,8 @@ pub(crate) fn rows(language: Language, stats: &ColumnSummary, visible: bool) -> 
     items
 }
 
-/// 範囲・重複・空欄・欠落・数・種類・重複種類・長さ・分母の後。
-pub(crate) const TOP_START: usize = 9;
+/// 範囲・重複・空欄・欠落・数・一度だけ・種類・重複種類・長さ・分母の後。
+pub(crate) const TOP_START: usize = 10;
 
 pub(crate) fn append_top(
     language: Language,
@@ -170,6 +172,7 @@ mod tests {
         let stats = values.summary.as_ref().unwrap();
         let mut items = rows(Language::English, stats, true);
         append_top(Language::English, stats, &values.ranked, &mut items);
+        assert_eq!(items[5], "Values appearing once    6   ›");
         assert_eq!(items.len(), TOP_START + 5);
         assert_eq!(items[TOP_START - 1], "Top 5 · Non-empty cells  8");
         assert_eq!(items[TOP_START], "2  25.0%   ›  001");

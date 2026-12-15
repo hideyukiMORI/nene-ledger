@@ -3533,3 +3533,9 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - cargo test --locked -p nene-ledger-application -p nene-ledger -- filtered_ projected_ row_query row_visibility hidden_ find_scope projection は69件成功。filtered_masks_match_dense_rows_in_both_orders は6行の全抽出・全非表示・順逆の8192通りを単純な配列の両方向と比較。filtered_find_snapshot_shares_save_order_and_keeps_hidden_lines は再表示・絞り込み解除後も開始時の対応を確認。
 - 試験の深い入れ子と数値型の暗黙補完を指摘され、順逆の呼び分けに分割。filtered_masks を再実行して成功。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。変更前後の測定と構築時の負担は benchmarks §85。
+
+## 368. 1回だけ現れる値の抽出（#1148、FILT-06、FR-009）
+
+- 空欄・欠落を除く種類数から重複種類数を引き、頻度1の原文を既存の集合条件へ渡す。0件と集計上限超過時は条件を作らない。重複の抽出と同じく比較列は一つ。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_menu column_summary column_values wording で Linux 34件と追加の column_summary_singletons 1件、--target x86_64-pc-windows-gnu で Windows 35件成功。初回に文字数の表示位置を固定した試験が失敗し、新しい並びで文字数と上位を確認。表示範囲で3件、全体で一度だけの2件から別列の条件を適用した1件、手動非表示維持とファイル不変を検査。
+- cargo build --locked -p nene-ledger、Xvfb 1024×640。英語の列の要約で9行中6件、選ぶと 1・bad・002〜005 が残り、001 の2件と空欄が除外された。語の列挙と ALL の集合比較、cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check と git diff --check 成功。
