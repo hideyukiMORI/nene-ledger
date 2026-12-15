@@ -40,7 +40,9 @@ use crate::cut_mark::CutMark;
 use crate::cut_record::CutRecord;
 use crate::detail_content::DetailContent;
 use crate::detail_key::DetailKey;
-use crate::detail_painter::{DetailPainter, body_extent, pane_char_at, pane_index_at};
+use crate::detail_painter::{
+    CheckEncoding, DetailPainter, body_extent, pane_char_at, pane_index_at,
+};
 use crate::detail_pane::DetailPane;
 use crate::detail_place::DetailPlace;
 use crate::document_effect::DocumentEffect;
@@ -9449,7 +9451,11 @@ impl Document {
     /// 窓 `view` の画面。上にタイトルバー、その下に表、下の 1 行に索引の状態、最後に縁の線（ADR 0013）。
     #[must_use]
     pub fn frame(&self, view: WindowView, palette: Palette) -> Frame {
-        self.frame_found(view, palette, None)
+        self.frame_found(
+            view,
+            palette,
+            (None, |text, format| format.surely_unrepresentable(text)),
+        )
     }
 
     /// [`Self::frame`] に、問い `found` に当たる見えているセルと字の印を付けた画面（検索と置換の欄が開いている間・
@@ -9459,13 +9465,13 @@ impl Document {
         &self,
         view: WindowView,
         palette: Palette,
-        found: Option<&FindQuery>,
+        (found, check): (Option<&FindQuery>, CheckEncoding),
     ) -> Frame {
         let client = view.chrome().client();
         let (dx, dy) = (client.origin().x(), client.origin().y());
         let found = found.or_else(|| self.replacing.as_ref().map(ReplaceRun::query));
         let mut commands: Vec<DrawCommand> = self
-            .client_commands(client.size(), view, (palette, found))
+            .client_commands(view, (palette, found), check)
             .into_iter()
             .map(|command| command.offset(dx, dy))
             .collect();
@@ -9496,10 +9502,11 @@ impl Document {
     /// 中身（大きさ `size`）の命令。左上を原点とする。上に表、下の 1 行に索引の状態。
     fn client_commands(
         &self,
-        size: PixelSize,
         view: WindowView,
         (palette, found): (Palette, Option<&FindQuery>),
+        check: CheckEncoding,
     ) -> Vec<DrawCommand> {
+        let size = view.chrome().client().size();
         let (metrics, content) = (view.metrics(), view.content_metrics());
         let bands = ClientBands::split(size.height(), view, self.detail, self.detail_lines);
         let table_height = bands.table();
@@ -9518,7 +9525,7 @@ impl Document {
                 PixelPoint::new(0, table_height),
                 PixelSize::new(size.width(), bands.detail()),
             );
-            commands.extend(self.detail_commands(pane, view, palette));
+            commands.extend(self.detail_commands(pane, view, (palette, check)));
         }
         let status_top = table_height.saturating_add(bands.detail());
         let band = PixelRect::new(
@@ -9637,7 +9644,7 @@ impl Document {
         &self,
         pane: PixelRect,
         view: WindowView,
-        palette: Palette,
+        (palette, check): (Palette, CheckEncoding),
     ) -> Vec<DrawCommand> {
         let cursor = self.selection.cursor();
         let name = if self.record_editor().is_some() {
@@ -9680,7 +9687,7 @@ impl Document {
             pane,
             view.content_metrics(),
             palette,
-            self.format.format().encoding(),
+            (self.format.format().encoding(), check),
         )
         .in_language(self.language)
         .with_scroll(self.detail_offset())
@@ -21309,7 +21316,7 @@ mod tests {
             Some("3 セルを置き換えます · Enter 置き換える · Esc やめる")
         );
         // 件数を見せている間は、欄が開いていなくても数えた問いに印を付ける。
-        let marked = document.frame_found(normal(), palette(), None);
+        let marked = document.frame(normal(), palette());
         assert!(
             marked
                 .commands()

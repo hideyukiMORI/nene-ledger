@@ -46,13 +46,17 @@ const UNDERLINE: u32 = 1;
 const PANE_SCROLLBAR: u32 = 4;
 const PANE_SCROLLBAR_MIN: u32 = 12;
 
+/// 保存形式の先頭の表現不能文字を返す判定。
+pub(crate) type CheckEncoding = fn(&str, TextEncoding) -> Option<char>;
+type ByteCount = (TextEncoding, CheckEncoding);
+
 /// 詳細ペインの描画命令を、描く順に積む。上から表との境の線・見出しの行（列の名前と補助の情報・開閉の案内）・本文。
 #[derive(Debug)]
 pub(crate) struct DetailPainter {
     pane: PixelRect,
     metrics: GlyphMetrics,
     palette: Palette,
-    encoding: TextEncoding,
+    encoding: ByteCount,
     commands: Vec<DrawCommand>,
     /// 本文の見せる最初の行（折り返した行の番目・GitHub Issue #454）。
     scroll: usize,
@@ -70,7 +74,7 @@ impl DetailPainter {
         pane: PixelRect,
         metrics: GlyphMetrics,
         palette: Palette,
-        encoding: TextEncoding,
+        encoding: ByteCount,
     ) -> Self {
         Self {
             pane,
@@ -694,7 +698,7 @@ fn text_columns(pane: PixelRect, metrics: GlyphMetrics) -> u32 {
     text_width(pane, metrics) / metrics.half_width().max(1)
 }
 
-type HeaderSpace<'a> = (&'a str, TextEncoding, &'a dyn Fn(&str) -> bool);
+type HeaderSpace<'a> = (&'a str, ByteCount, &'a dyn Fn(&str) -> bool);
 
 /// 見出しの行の補助の情報。行（と見出しがあれば列）の番号、値があれば文字数とファイルの文字コード `encoding` での
 /// バイト数（Issue #59）。全角の空きで区切る。文は言語 `language` で。`column` は列の番号の文（「3 列目」）。
@@ -755,7 +759,7 @@ fn aux_text(
 fn value_text(
     language: Language,
     value: &str,
-    encoding: TextEncoding,
+    (encoding, check_encoding): ByteCount,
     (prefix, fits): (&str, &dyn Fn(&str) -> bool),
 ) -> String {
     let characters = group_digits(u64::try_from(value.chars().count()).unwrap_or(u64::MAX));
@@ -775,7 +779,7 @@ fn value_text(
     };
     let name = byte_encoding_name(encoding);
     // 必ず表せない字があれば、バイト数の代わりにそう言う（保存で止まる・GitHub Issue #395）。
-    let issue = encoding.surely_unrepresentable(value);
+    let issue = check_encoding(value, encoding);
     let mut length = String::new();
     let bytes = issue.map_or_else(
         || {
@@ -826,6 +830,10 @@ fn area(left: u32, top: u32, width: u32, height: u32) -> PixelRect {
 mod tests {
     use super::*;
 
+    fn count(encoding: TextEncoding) -> ByteCount {
+        (encoding, |text, format| format.surely_unrepresentable(text))
+    }
+
     #[test]
     fn the_notes_and_the_aux_text_change_with_the_language() {
         let note = |language, content| {
@@ -856,7 +864,7 @@ mod tests {
                 language,
                 place,
                 DetailContent::Value("あ\tb"),
-                (column, TextEncoding::Utf8, &|_| true),
+                (column, count(TextEncoding::Utf8), &|_| true),
             )
         };
         assert_eq!(
@@ -871,8 +879,14 @@ mod tests {
 
     #[test]
     fn compact_pane_keeps_the_warning_or_all_three_counts() {
-        let brief =
-            |value, encoding| value_text(Language::Japanese, value, encoding, ("行　", &|_| false));
+        let brief = |value, encoding| {
+            value_text(
+                Language::Japanese,
+                value,
+                count(encoding),
+                ("行　", &|_| false),
+            )
+        };
         assert_eq!(brief("Aｱ山", TextEncoding::Utf8), "3字 7B 4桁");
         assert_eq!(brief("", TextEncoding::Utf8), "0字 0B 0桁");
         assert_eq!(
@@ -887,7 +901,7 @@ mod tests {
             value_text(
                 Language::Japanese,
                 "{\"a\":1}",
-                TextEncoding::Utf8,
+                count(TextEncoding::Utf8),
                 ("", &|_| true)
             ),
             "7 文字　UTF-8 で 7 バイト　JSON（整形して表示）　全角2換算 7 桁"
@@ -896,7 +910,7 @@ mod tests {
             value_text(
                 Language::Japanese,
                 "😀",
-                TextEncoding::ShiftJis,
+                count(TextEncoding::ShiftJis),
                 ("", &|_| true)
             ),
             "1 文字　Shift_JIS で表せない字「😀」U+1F600 あり　全角2換算 2 桁"
@@ -905,7 +919,7 @@ mod tests {
             value_text(
                 Language::Korean,
                 "😀",
-                TextEncoding::ShiftJis,
+                count(TextEncoding::ShiftJis),
                 ("", &|_| true)
             ),
             "1자　Shift_JIS 인코딩으로 나타낼 수 없는 문자 ‘😀’ U+1F600 있음　전각 2칸 기준 2칸"
