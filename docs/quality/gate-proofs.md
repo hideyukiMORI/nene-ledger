@@ -4135,3 +4135,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 末尾からセルの存在を確かめる。編集表の値・短い行の境界・追加列の既定値は保存と共通。表示の差し替え1回につき列 ID は最初の追加行でだけ作る。
 - cargo test --locked --lib -p nene-ledger-application -- record_columns raw_record added_row rows_follow_the_row は42件、application clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。空の列集合、欠落だけの行と列移動後も値の列と幅を照合。Linux release 計測は benchmarks §106。
+
+## 477. #1366 分割で生じた途中の欠落を表示（KEEP-05・EDIT-14）
+
+- 第4列を挿入した短い分割行で raw_record_split_preserves_implicit_missing_before_an_inserted_column が第3列に Value("") を返して失敗。明示した末尾より右の原本列も、表示用に並べた空欄で埋めない。値を持つ追加列や明示編集はそのまま。式の見本にも resolved を使用。
+- cargo test --locked --lib（application、core）の raw_record record_columns cell_edits added_row find_scope projected_join projected_duplicate column_transform は54+5件、見本の入力もそろえた後 raw_record_split formula_preview は application 8件成功。両クレートの clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
