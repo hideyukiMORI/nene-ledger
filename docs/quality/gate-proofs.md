@@ -3429,3 +3429,8 @@ NAV-07 / ARC-001 / ARC-011 / QLT-013。Vim 9.1 の既定の行移動をデータ
 
 - 直接入力は既に開始前に制限があった。従来の式ファイル読み込みはファイル読取後に判定しており、投影時には理由がなかった。選択前にも条件を調べ、編集確定は適用時まで待つ。索引・行数・表示条件を6言語で通知。X11 の100万データ行で F1 の直接入力と式ファイル読込の両方が見出し込み1,000,001行、上限100,000行と表示。
 - `cargo test --locked -p nene-ledger-application -p nene-ledger -- formula_preflight formula_sheet formula_history formula_preview rewritten_dependency duplicating_a_column duplicating_rows_` Linux・Windows GNU で各13件成功。選択前の未確定編集、境界、原本不変、依存順、Undo を含む。対象 clippy・rustfmt・git diff --check 成功。抑制追加なし。変更前の計測は benchmarks §80。
+
+## 350. 計算列の入力列の限定（GitHub #1077）
+
+- `cargo test --locked -p nene-ledger-application -p nene-ledger -- formula_sources formula_sheet formula_history formula_preview rewritten_dependency sheet_dependencies sparse_sheet rewrites_of_a_formula wide_formula_` Linux と Windows GNU で各11件成功。初回の試験で事前の編集が次行へカーソルを動かしていたので、編集前の表から始めた。原本の1列目の未保存変更と10列目を掛ける。列の足りない行、途中の001、Undo と Redo 後の保存、書き直しでの列番号と式ファイル内の依存を確認。
+- 対象 clippy、rustfmt、git diff --check 成功。抑制追加なし。計測と全行照合は benchmarks §81。上限を変えない判断と分割・規則保持の比較は §80。

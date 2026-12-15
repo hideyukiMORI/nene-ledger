@@ -4915,6 +4915,48 @@ impl Document {
         self.formula_span().is_some()
     }
 
+    /// 式の入力と書き直しの比較に使う原本列。範囲の管理が割に合わないときは全列を読む。
+    #[must_use]
+    pub fn formula_sources(&self, text: &str, place: FormulaPlace) -> Option<Vec<Range<usize>>> {
+        let (headers, skip) = self.formula_columns(place);
+        let formula = Formula::parse(formula_sheet::named(text).1, &headers).ok()?;
+        self.input_spans(
+            formula
+                .columns()
+                .into_iter()
+                .map(|index| formula_column_index(index, skip))
+                .chain(skip),
+        )
+    }
+
+    /// 式ファイル内の依存先は同じ行で作るので、既存の列だけを原本から読む。
+    #[must_use]
+    pub fn sheet_sources(&self, sheet: &str) -> Option<Vec<Range<usize>>> {
+        let plans = self.sheet_plans(sheet).ok()?;
+        let width = self.widths.columns().len();
+        self.input_spans(
+            plans
+                .evaluation()
+                .flat_map(|(_, formula)| formula.columns())
+                .filter(|&index| index < width),
+        )
+    }
+
+    fn input_spans(&self, columns: impl Iterator<Item = usize>) -> Option<Vec<Range<usize>>> {
+        let mut sources: Vec<_> = columns
+            .filter_map(|column| match self.column_id(column) {
+                ColumnId::Source(index) => Some(index),
+                ColumnId::Added(_) => None,
+            })
+            .collect();
+        sources.sort_unstable();
+        sources.dedup();
+        let spans = spans_of(&sources);
+        // 1区間は usize 2個、1セルの末尾は1個。全列の末尾より小さい場合だけ限定する。
+        (spans.len().saturating_mul(2).saturating_add(sources.len()) < self.source_width)
+            .then_some(spans)
+    }
+
     /// 打った式 `text` を、書く先 `place` での列の名前で読めるか。読めなければ知らせて `false`（位置と理由は段の見本の所に出ている）。
     pub fn reads_formula(&mut self, text: &str, place: FormulaPlace) -> bool {
         let (name, body) = formula_sheet::named(text);
@@ -15455,6 +15497,38 @@ mod tests {
         document.report(JobReport::Finished(IndexSummary::new(5, None)));
         document.apply(moving(CursorStep::Right), normal());
         (document, rows)
+    }
+
+    #[test]
+    fn formula_sources_exclude_new_columns_and_keep_the_rewrite_target() {
+        let rows = table(&[&vec!["h"; 32], &vec!["1"; 32]]);
+        let mut doc = closed(Document::open(
+            String::from("wide"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            rows.clone(),
+        ));
+        doc.report(JobReport::Finished(IndexSummary::new(2, None)));
+        doc.apply(moving(CursorStep::Right), normal());
+        assert_eq!(
+            doc.formula_sources("[#1]+[#3]", FormulaPlace::Rewrite),
+            Some(vec![0..2, 3..4])
+        );
+        doc.formula_column(0, (&rows, &[]), "Result = [#1]+[#32]");
+        assert_eq!(doc.formula_stage().0, FormulaPlace::Rewrite);
+        assert_eq!(
+            doc.formula_sources("[#1]+[#32]", FormulaPlace::Rewrite),
+            Some(vec![0..1, 31..32])
+        );
+        assert_eq!(
+            doc.formula_sources("[Result]", FormulaPlace::Right),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            doc.sheet_sources("X = [Y]*[Result]\nY = [#33]+[#1]"),
+            Some(vec![0..1, 31..32])
+        );
+        assert_eq!(doc.formula_sources("[unknown]", FormulaPlace::Right), None);
     }
 
     #[test]

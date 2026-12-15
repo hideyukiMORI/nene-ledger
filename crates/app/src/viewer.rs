@@ -2031,9 +2031,13 @@ impl Viewer {
         let Some((first_line, count)) = self.columns_request(task) else {
             return;
         };
+        let sources = match task {
+            ColumnTask::Formula(place) => self.document.formula_sources(&typed, place),
+            ColumnTask::Join | ColumnTask::Split(_) => None,
+        };
         let lines = usize::try_from(count)
             .ok()
-            .and_then(|count| self.read_lines(first_line, count, None).ok());
+            .and_then(|count| self.read_lines(first_line, count, sources.as_deref()).ok());
         let Some((rows, cuts)) = lines else {
             self.document.notify(Notice::Rows(RowsNotice::Unread));
             return;
@@ -2130,9 +2134,10 @@ impl Viewer {
         let Some((first_line, count)) = self.document.formula_sheet_request() else {
             return;
         };
+        let sources = self.document.sheet_sources(&sheet);
         let lines = usize::try_from(count)
             .ok()
-            .and_then(|count| self.read_lines(first_line, count, None).ok());
+            .and_then(|count| self.read_lines(first_line, count, sources.as_deref()).ok());
         let Some((rows, cuts)) = lines else {
             self.document.notify(Notice::Rows(RowsNotice::Unread));
             return;
@@ -4338,6 +4343,37 @@ mod tests {
         assert!(viewer.formula_history.is_empty());
         assert!(!viewer.document.has_unsaved());
         assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn formula_sources_apply_sparse_edits_and_save_untouched_fields() {
+        let bytes = b"a,b,c,d,e,f,g,h,i,j\n2,x,y,z,001,p,q,r,s,4\n3,t\n";
+        let path = fixture("formula-sparse", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        viewer.intent(Intent::Type('5'), window());
+        viewer.intent(Intent::Confirm, window());
+        let text = "Amount = [#1]*[#10]";
+        assert_eq!(
+            viewer.document.formula_sources(text, FormulaPlace::Right),
+            Some(vec![0..1, 9..10])
+        );
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.open_columns(ColumnTask::Formula(FormulaPlace::Right));
+        viewer.commit_text(text, window());
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(Intent::Undo, window());
+        assert_eq!(viewer.document.widths().columns().len(), 10);
+        viewer.intent(Intent::Redo, window());
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"a,Amount,b,c,d,e,f,g,h,i,j\n5,20,x,y,z,001,p,q,r,s,4\n3,,t\n"
+        );
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }
