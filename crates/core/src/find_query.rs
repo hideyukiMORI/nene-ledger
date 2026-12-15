@@ -146,6 +146,16 @@ impl FindQuery {
         replacement: &str,
         stopped: &mut F,
     ) -> ControlFlow<(), Option<String>> {
+        self.replaced_with_limit((cell, replacement), usize::MAX, stopped)
+    }
+
+    /// 結果の UTF-8 バイト数が limit を超える場合も取消と同じく部分値を返さない。
+    pub fn replaced_with_limit<F: FnMut() -> bool>(
+        &self,
+        (cell, replacement): (&str, &str),
+        limit: usize,
+        stopped: &mut F,
+    ) -> ControlFlow<(), Option<String>> {
         // 通常の部分一致は後の走査で一致も分かる。先に照らすと日本語のセルを二度畳む。
         if self.options.regex() || self.options.whole_cell() || self.folded.is_empty() {
             if !self.matches_checked(cell, stopped)? {
@@ -161,22 +171,22 @@ impl FindQuery {
             return regex_replaced_checked(
                 regex,
                 (cell, replacement),
-                (self.options, self.first_only),
+                (self.options, self.first_only, limit),
                 stopped,
             );
         }
         if self.options.whole_cell() {
-            let mut value = String::with_capacity(replacement.len());
-            append_checked(&mut value, replacement, stopped)?;
+            let mut value = String::with_capacity(replacement.len().min(limit));
+            append_checked(&mut value, replacement, limit, stopped)?;
             return ControlFlow::Continue(Some(value));
         }
-        self.replace_parts(cell, replacement, stopped)
+        self.replace_parts((cell, replacement), limit, stopped)
     }
 
     fn replace_parts<F: FnMut() -> bool>(
         &self,
-        cell: &str,
-        replacement: &str,
+        (cell, replacement): (&str, &str),
+        limit: usize,
         stopped: &mut F,
     ) -> ControlFlow<(), Option<String>> {
         let mut result = String::new();
@@ -187,10 +197,10 @@ impl FindQuery {
                 return ControlFlow::Break(());
             };
             if kept == 0 {
-                result.reserve(cell.len());
+                result.reserve(cell.len().min(limit));
             }
-            append_checked(&mut result, prefix, cancel)?;
-            append_checked(&mut result, replacement, cancel)?;
+            append_checked(&mut result, prefix, limit, cancel)?;
+            append_checked(&mut result, replacement, limit, cancel)?;
             kept = original.end;
             if self.first_only {
                 // 最初の書き込みを終えたときだけ、走査の終了を取消と区別する。
@@ -208,7 +218,7 @@ impl FindQuery {
         let Some(tail) = cell.get(kept..) else {
             return ControlFlow::Continue(None);
         };
-        append_checked(&mut result, tail, stopped)?;
+        append_checked(&mut result, tail, limit, stopped)?;
         ControlFlow::Continue(Some(result))
     }
 
@@ -636,8 +646,12 @@ fn find_text_checked<F: FnMut() -> bool>(
 fn append_checked<F: FnMut() -> bool>(
     target: &mut String,
     text: &str,
+    limit: usize,
     stopped: &mut F,
 ) -> ControlFlow<()> {
+    if text.len() > limit.saturating_sub(target.len()) {
+        return ControlFlow::Break(());
+    }
     check(stopped)?;
     if text.len() <= 16 * 1024 {
         target.push_str(text);
@@ -716,7 +730,7 @@ fn regex_copy<F: FnMut() -> bool>(
 fn regex_replaced_checked<F: FnMut() -> bool>(
     regex: &Regex,
     (cell, replacement): (&str, &str),
-    (options, first_only): (FindOptions, bool),
+    (options, first_only, limit): (FindOptions, bool, usize),
     stopped: &mut F,
 ) -> ControlFlow<(), Option<String>> {
     let copy = regex_copy(cell, options, stopped)?;
@@ -725,7 +739,7 @@ fn regex_replaced_checked<F: FnMut() -> bool>(
         Some((_, origins)) => original_range(origins, range),
         None => Some(range),
     };
-    let mut result = String::with_capacity(cell.len());
+    let mut result = String::with_capacity(cell.len().min(limit));
     let mut kept = 0_usize;
     for captures in regex.captures_iter(input) {
         check(stopped)?;
@@ -744,7 +758,7 @@ fn regex_replaced_checked<F: FnMut() -> bool>(
         let Some(prefix) = cell.get(kept..original.start) else {
             return ControlFlow::Continue(None);
         };
-        append_checked(&mut result, prefix, stopped)?;
+        append_checked(&mut result, prefix, limit, stopped)?;
         let groups: Vec<Option<Range<usize>>> = (0..captures.group_len())
             .map(|index| {
                 captures
@@ -753,21 +767,12 @@ fn regex_replaced_checked<F: FnMut() -> bool>(
                     .and_then(|span| to_original(span.range()))
             })
             .collect();
-        interpolate::string(
-            replacement,
-            |index, out| {
-                if let Some(text) = groups
-                    .get(index)
-                    .cloned()
-                    .flatten()
-                    .and_then(|range| cell.get(range))
-                {
-                    out.push_str(text);
-                }
-            },
-            |name| captures.group_info().to_index(PatternID::ZERO, name),
+        expand_groups(
             &mut result,
-        );
+            (cell, replacement),
+            (&groups, captures.group_info()),
+            limit,
+        )?;
         kept = original.end;
         if first_only {
             break;
@@ -776,8 +781,43 @@ fn regex_replaced_checked<F: FnMut() -> bool>(
     let Some(tail) = cell.get(kept..) else {
         return ControlFlow::Continue(None);
     };
-    append_checked(&mut result, tail, stopped)?;
+    append_checked(&mut result, tail, limit, stopped)?;
     ControlFlow::Continue(Some(result))
+}
+
+fn expand_groups(
+    result: &mut String,
+    (cell, replacement): (&str, &str),
+    (groups, info): (
+        &[Option<Range<usize>>],
+        &regex_automata::util::captures::GroupInfo,
+    ),
+    limit: usize,
+) -> ControlFlow<()> {
+    let mut exceeded = false;
+    interpolate::string(
+        replacement,
+        |index, out| {
+            if let Some(text) = groups
+                .get(index)
+                .cloned()
+                .flatten()
+                .and_then(|range| cell.get(range))
+            {
+                if text.len() > limit.saturating_sub(out.len()) {
+                    exceeded = true;
+                } else if !exceeded {
+                    out.push_str(text);
+                }
+            }
+        },
+        |name| info.to_index(PatternID::ZERO, name),
+        result,
+    );
+    if exceeded || result.len() > limit {
+        return ControlFlow::Break(());
+    }
+    ControlFlow::Continue(())
 }
 
 #[cfg(test)]
@@ -785,6 +825,31 @@ mod tests {
     use super::*;
     use crate::delimiter::Delimiter;
     use crate::find_folding::fold_with_origins;
+
+    #[test]
+    fn replacement_budget_counts_utf8_prefix_tail_and_groups() {
+        let plain = query("x");
+        let regex = FindQuery::new("(x)", FindOptions::standard().toggled_regex());
+        for (search, to) in [(&plain, "xx"), (&regex, "$1$1")] {
+            let replace =
+                |limit| search.replaced_with_limit(("前xx後", to), limit, &mut || false);
+            assert_eq!(
+                replace(10),
+                ControlFlow::Continue(Some(String::from("前xxxx後")))
+            );
+            for limit in 0..10 {
+                assert_eq!(replace(limit), ControlFlow::Break(()));
+            }
+        }
+        assert_eq!(
+            regex.replaced_with_limit(("x", "abc"), 2, &mut || false),
+            ControlFlow::Break(())
+        );
+        assert_eq!(
+            plain.replaced_with_limit(("xx", ""), 0, &mut || false),
+            ControlFlow::Continue(Some(String::new()))
+        );
+    }
 
     /// 先探しや中止確認を挟まない比較用の照合。
     fn has_long_match(regex: &Regex, haystack: &str) -> bool {
