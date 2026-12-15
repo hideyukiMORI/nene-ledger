@@ -518,6 +518,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Distinct => "種類",
         ColumnMenuWord::Repeated => "重複の種類",
         ColumnMenuWord::Length => "文字数",
+        ColumnMenuWord::InvalidDates => "日付として読めない値",
         ColumnMenuWord::AsNumbers => "数として見る",
         ColumnMenuWord::Minimum => "最小",
         ColumnMenuWord::Top => "上位5件 · 空欄と欠落を除く",

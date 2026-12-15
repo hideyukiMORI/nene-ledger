@@ -514,6 +514,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Distinct => "고유 값",
         ColumnMenuWord::Repeated => "중복 값",
         ColumnMenuWord::Length => "글자 수",
+        ColumnMenuWord::InvalidDates => "잘못된 날짜",
         ColumnMenuWord::AsNumbers => "숫자로 보기",
         ColumnMenuWord::Minimum => "최솟값",
         ColumnMenuWord::Top => "상위 5개 · 값이 있는 셀",

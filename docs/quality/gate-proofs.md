@@ -3703,3 +3703,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - 既存の日付の読み取りと同じ年先頭の規則。日付専用の走査では元の文字列を保持せず、件数と最初・最後の日時を保持。空欄と欠落は通常の要約と同じ扱い。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- date_summary date_reading column_summary column_menu row_query_readability` 各31件。うるう日の午前0時・日本語表記・23時59分59秒、不正日・24時、空欄・欠落、日付なし10002件（10001種類と4097バイトの値）で値の一覧を保持していないことを確認。3パッケージの clippy、rustfmt、make conformance（779ファイル）、git diff --check 成功。
+
+## 398. 列の見方と要約の初期表示（#1208、KEEP-08）
+
+- 指定済みの見方で要約を開く。日付は空欄・欠落・読み取り率・最初と最後の日時を表示し、読めた行と読めなかった行を抽出。通常の文字列要約に戻っても列設定は保持。README と機能表に反映（フェーズ1の124件中78件確認済み）。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_view column_summary column_menu date_summary row_query_readability wording` 各42件。表示対象の変更で50.0%と66.7%、不正日だけの抽出、数値要約と文字列への復帰を検証。行数超過はメニューの操作処理を分け、試験の反復変数の型明記後にLinux当該1件再確認。3パッケージの clippy、rustfmt、git diff --check、Linux ビルド成功。
+- X11 仮想画面で最初は長い日時で列幅が広がりクリック位置を外した。実位置に合わせ、4行のうち空欄1、日付2/3、最初2024-02-29 00:00:00、最後2024-03-01 07:00:00 を確認。不正日を選んで2025-02-29だけを表示。

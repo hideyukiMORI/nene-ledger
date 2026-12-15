@@ -484,6 +484,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Distinct => "不同值",
         ColumnMenuWord::Repeated => "重复值",
         ColumnMenuWord::Length => "字符数",
+        ColumnMenuWord::InvalidDates => "无效日期",
         ColumnMenuWord::AsNumbers => "按数字查看",
         ColumnMenuWord::Minimum => "最小值",
         ColumnMenuWord::Top => "前5项 · 非空单元格",

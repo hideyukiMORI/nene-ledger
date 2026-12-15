@@ -83,6 +83,8 @@ pub enum ColumnMenuWord {
     SummaryLimit,
     /// 数として見る。
     AsNumbers,
+    /// 年が先の日付として読み取れなかった値。
+    InvalidDates,
     /// 最小。
     Minimum,
     /// 最大。
@@ -93,7 +95,7 @@ pub enum ColumnMenuWord {
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 44] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -134,6 +136,7 @@ impl ColumnMenuWord {
         Self::Length,
         Self::SummaryLimit,
         Self::AsNumbers,
+        Self::InvalidDates,
         Self::Minimum,
         Self::Maximum,
         Self::Top,
