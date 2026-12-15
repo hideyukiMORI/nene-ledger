@@ -84,37 +84,30 @@ pub(crate) fn query_prefix(query: &str) -> Option<&'static str> {
         }
         "絞り込" | "絞り込み" | "しぼりこみ" | "フィルタ" | "フィルター" | "filter"
         | "shiborikomi" => Some(":filter "),
+        "重複" | "重複の削除" | "重複削除" | "じゅうふく" | "ちょうふく" | "chouhuku"
+        | "choufuku" | "juufuku" | "duplicates" | "dedup" | "remove duplicates" | "删除重复项"
+        | "移除重複項" | "중복 제거" | "quitar duplicados" => Some(":duplicates "),
         _ => None,
     }
 }
 
-/// 未実装の機能を探したときの案内。
-const PLANNED: [(&str, &[&str]); 2] = [
-    (
-        "重複の削除",
-        &[
-            "重複",
-            "じゅうふく",
-            "duplicate",
-            "dedup",
-            "chouhuku",
-            "choufuku",
-        ],
-    ),
-    ("印刷", &["印刷", "いんさつ", "print", "insatsu", "pdf"]),
-];
-
-/// 打った `query` が、まだ無いが予定のある機能を指していれば、その名前（GitHub Issue #426）。
+/// 印刷を探したときだけ予定を案内する。機能名も表示言語に合わせる。
 #[must_use]
-pub fn planned_feature(query: &str) -> Option<&'static str> {
-    let lower = query.trim().to_lowercase();
-    if lower.is_empty() {
-        return None;
-    }
-    PLANNED
-        .iter()
-        .find(|(_, words)| words.iter().any(|word| lower.contains(word)))
-        .map(|&(name, _)| name)
+pub fn planned_feature(language: Language, query: &str) -> Option<&'static str> {
+    use nene_ledger_core::palette_hint_word::PaletteHintWord;
+    use nene_ledger_core::palette_word::PaletteWord;
+    use nene_ledger_core::word::Word;
+    use nene_ledger_core::wording;
+    let print = wording::text(
+        language,
+        Word::Palette(PaletteWord::Hint(PaletteHintWord::Print)),
+    );
+    matches!(
+        query.trim().to_lowercase().as_str(),
+        "印刷" | "いんさつ" | "print" | "insatsu" | "pdf"
+    )
+    .then_some(print)
+    .or_else(|| query.trim().eq_ignore_ascii_case(print).then_some(print))
 }
 
 /// 操作 `command` が検索 `raw`（小文字）・`folded`（寄せた形）に合う度合い（小さいほど上）。合わなければ `None`。
@@ -639,17 +632,26 @@ mod tests {
     /// Excel の言葉でまだ無い機能を打てば、その名前が分かり、ほかの操作に取り違えて当たらない（GitHub Issue #426）。
     #[test]
     fn planned_features_are_named_and_not_matched_elsewhere() {
-        for (query, name) in [("重複", "重複の削除"), ("印刷", "印刷"), ("Print", "印刷")]
-        {
-            assert_eq!(planned_feature(query), Some(name), "{query}");
+        for (query, name) in [("印刷", "印刷"), ("Print", "印刷")] {
+            assert_eq!(
+                planned_feature(Language::Japanese, query),
+                Some(name),
+                "{query}"
+            );
             assert!(
                 commands(Language::Japanese, query).is_empty(),
                 "{query}: {:?}",
                 ids(&commands(Language::Japanese, query))
             );
         }
-        assert_eq!(planned_feature(""), None);
-        assert_eq!(planned_feature("hozon"), None);
+        assert_eq!(planned_feature(Language::Japanese, ""), None);
+        for language in Language::ALL {
+            let name = planned_feature(language, "print").unwrap();
+            assert_eq!(planned_feature(language, name), Some(name));
+            for word in ["hozon", "重複", "duplicates", "fingerprint"] {
+                assert_eq!(planned_feature(language, word), None);
+            }
+        }
     }
 
     /// 打てば見出しの無い、合う度合いの順のまま（GitHub Issue #420）。

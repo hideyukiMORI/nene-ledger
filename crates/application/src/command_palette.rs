@@ -2535,11 +2535,14 @@ mod tests {
             ("ソート", ":sort "),
             ("filter", ":filter "),
             ("絞り込み", ":filter "),
+            ("重複の削除", ":duplicates "),
+            ("dedup", ":duplicates "),
+            ("Remove duplicates", ":duplicates "),
         ] {
             let mut palette = CommandPalette::open();
             palette.insert_text(word);
             assert_eq!(palette.items(), [PaletteItem::Preview(0)]);
-            palette.handle(Intent::Confirm, 0);
+            assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Stay);
             assert_eq!(palette.query(), prefix);
         }
     }

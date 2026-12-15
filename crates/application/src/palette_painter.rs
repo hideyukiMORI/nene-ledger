@@ -584,7 +584,7 @@ impl<'state> PalettePainter<'state> {
         }
         // まだ無いが予定のある機能の言葉なら、そう言う（Excel の言葉で探す人に・GitHub Issue #426）。
         let planned = (self.palette.mode() == PaletteMode::Commands)
-            .then(|| planned_feature(self.palette.query()))
+            .then(|| planned_feature(self.palette.language(), self.palette.query()))
             .flatten();
         let text = planned.map_or_else(
             || {

@@ -201,6 +201,7 @@ const fn find(word: PaletteFindWord) -> &'static str {
 /// 欄の下の案内と、候補の所に出す 1 行。
 const fn hint(word: PaletteHintWord) -> &'static str {
     match word {
+        PaletteHintWord::Print => "Print",
         PaletteHintWord::TryTheme => "Enter to apply · Esc to go back · Trying: {0}",
         PaletteHintWord::TryReopen => "Enter to reopen · Esc to go back · Trying: {0}",
         PaletteHintWord::ExportTurn => {

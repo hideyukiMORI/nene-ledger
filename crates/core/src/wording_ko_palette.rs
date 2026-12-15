@@ -193,6 +193,7 @@ const fn find(word: PaletteFindWord) -> &'static str {
 /// 欄の下の案内と、候補の所に出す 1 行。
 const fn hint(word: PaletteHintWord) -> &'static str {
     match word {
+        PaletteHintWord::Print => "인쇄",
         PaletteHintWord::TryTheme => "Enter로 적용 · Esc로 취소 · 미리 보기: {0}",
         PaletteHintWord::TryReopen => "Enter로 다시 열기 · Esc로 취소 · 미리 보기: {0}",
         PaletteHintWord::ExportTurn => "Enter 또는 ← →로 값 바꾸기 · 현재 파일은 바뀌지 않습니다",

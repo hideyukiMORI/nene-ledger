@@ -29,11 +29,13 @@ pub enum PaletteHintWord {
     NoMatch,
     /// `「{0}」はまだありません（今後の版で足す予定です）`（{0} はまだ無い機能の名前）。
     Planned,
+    /// 印刷。
+    Print,
 }
 
 impl PaletteHintWord {
     /// 全部の語。
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::TryTheme,
         Self::TryReopen,
         Self::ExportTurn,
@@ -47,5 +49,6 @@ impl PaletteHintWord {
         Self::ExportHere,
         Self::NoMatch,
         Self::Planned,
+        Self::Print,
     ];
 }
