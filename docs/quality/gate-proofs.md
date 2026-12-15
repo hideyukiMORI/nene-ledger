@@ -3589,3 +3589,10 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - cargo test --locked -p nene-ledger -- column_summary encoding_inspection visible_export scan_lookup row_query と --target x86_64-pc-windows-gnu 実行は各32件成功。中止、表示位置と元の行、未保存の変更、原本変更、長い区間と上限を確認。全行の読み込みには保持を足さない。
 - benchmarks §88 の計測用の入口を戻してから上記を実行。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
+
+## 378. 数として見た列の四分位点（#1168、STAT-01）
+
+- 数として読んだ値だけ保持。奇数は中央を除く上下半分、1個なら3点とも同じ。偶数は中央2値の中点を丸めない。合計や桁合わせの途中であふれる例を受け商と余りを別々に加算。1〜256件を全件整列した結果と照合し、上限超過時に順位を全て破棄。計測 §89。
+- Python random.Random(1168)、i128 全域・両端・小整数・0、桁0・38・0〜38の5万組。共通桁の仮数の和を5倍、桁を1つ増やし末尾0を落とした任意精度整数と製品コードを照合。表現できない29500件を含め不一致0件。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- wording decimal_midpoint quartiles column_summary selection_stats と --target x86_64-pc-windows-gnu で各35件成功。表示行と全行の中央値2→1、欠落・空・読めない値を除外。Xvfb 1024×640 で1〜8と bad、空欄を開き中央値4.5、Q1 2.5、Q3 6.5 を確認。表示相談は /design が権限管理のみ、通常相談も案を得られず既存形式に合わせた。
+- フィールド公開範囲、単一パターン、関数長、試験の複雑さの指摘を修正。cargo clippy --locked（core・application・app、--all-targets --no-deps）、make conformance 776ファイル、rustfmt --check、git diff --check 成功。

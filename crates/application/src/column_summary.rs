@@ -6,6 +6,8 @@ use crate::value_counts::ValueCounts;
 pub struct ColumnSummary {
     /// 数として見ると選んだときだけ集計する。文字の長さ・頻度とは別の走査。
     pub numeric: Option<crate::selection_stats::SelectionStats>,
+    /// 下位・中央・上位の四分位点。外側の None は未計算または保持上限、各要素の None は桁あふれ。
+    pub quartiles: Option<[Option<nene_ledger_core::decimal::Decimal>; 3]>,
     /// 並べ替えの比較だけで数える、空欄・欠落を除いて数・日付として読めた件数。
     pub readable: Option<(u64, u64)>,
     /// 見出しを除く対象行数。
@@ -25,6 +27,7 @@ impl ColumnSummary {
     pub(crate) const fn empty() -> Self {
         Self {
             numeric: None,
+            quartiles: None,
             readable: None,
             rows: 0,
             blank: 0,
@@ -34,7 +37,11 @@ impl ColumnSummary {
         }
     }
 
-    pub(crate) fn visit(&mut self, cell: Option<&str>) {
+    pub(crate) fn visit(
+        &mut self,
+        cell: Option<&str>,
+        ranks: &mut crate::quartile_values::QuartileValues,
+    ) {
         self.rows = self.rows.saturating_add(1);
         if let Some(text) = cell.filter(|s| !s.is_empty())
             && let Some((number, date)) = &mut self.readable
@@ -48,7 +55,11 @@ impl ColumnSummary {
         match (cell, &mut self.numeric) {
             (None, _) => self.missing = self.missing.saturating_add(1),
             (Some(""), _) => self.blank = self.blank.saturating_add(1),
-            (Some(text), Some(stats)) => stats.add(text),
+            (Some(text), Some(stats)) => {
+                if let Some(number) = stats.add_number(text) {
+                    ranks.push(number);
+                }
+            }
             (Some(text), None) => {
                 let size = text.chars().count();
                 let (low, high) = self.lengths.unwrap_or((size, size));

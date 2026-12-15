@@ -136,6 +136,7 @@ pub mod pointer_shape;
 pub mod press_kind;
 mod projected_members;
 pub mod projected_rows;
+mod quartile_values;
 pub mod query_results;
 pub mod ranges;
 pub mod read_only_notice;

@@ -5284,10 +5284,25 @@ mod tests {
         }
         viewer.intent(Intent::Confirm, window());
         finish_value_picker(&mut viewer);
-        numeric_scope(&viewer, true, &[(7, " 4"), (8, " 2")]);
+        numeric_scope(
+            &viewer,
+            true,
+            &[(7, " 4"), (8, " 2"), (9, " 2"), (10, " 1"), (11, " 3")],
+        );
         viewer.intent(Intent::Confirm, window());
         finish_value_picker(&mut viewer);
-        numeric_scope(&viewer, false, &[(5, " -4"), (7, " 0"), (8, " 0")]);
+        numeric_scope(
+            &viewer,
+            false,
+            &[
+                (5, " -4"),
+                (7, " 0"),
+                (8, " 0"),
+                (9, " 1"),
+                (10, " -4"),
+                (11, " 3"),
+            ],
+        );
         summary_move(&mut viewer, CursorStep::Down);
         viewer.intent(Intent::Confirm, window());
         finish_value_picker(&mut viewer);
