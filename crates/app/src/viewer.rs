@@ -4980,6 +4980,41 @@ mod tests {
     }
 
     #[test]
+    fn column_totals_cancel_restart_and_switch_columns_before_delivery() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let bytes = format!("amount,price\n{}0,-0.25\n", "1,2.5\n".repeat(100_001));
+        let path = fixture("restart-column", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        viewer.intent(Intent::SelectColumns, window());
+        assert!(viewer.totals.is_some());
+        viewer.intent(Intent::Cancel, window());
+        finish_column_totals(&mut viewer);
+        check_column_totals(&viewer, "合計の計算をやめました");
+        viewer.intent(Intent::SelectColumns, window());
+        assert!(
+            viewer.totals.is_some(),
+            "reselecting the column should resume the calculation"
+        );
+        viewer.intent(
+            Intent::Move {
+                step: CursorStep::Right,
+                mode: SelectionMode::Collapse,
+            },
+            window(),
+        );
+        viewer.intent(Intent::SelectColumns, window());
+        finish_column_totals(&mut viewer);
+        check_column_totals(&viewer, "price（全行）");
+        check_column_totals(&viewer, "合計 250,002.25");
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_totals_replace_an_inflight_job_over_the_row_limit() {
         let bytes = format!("amount,id\n{}1000,b\n", "1,a\n".repeat(100_001));
         let path = fixture("large-column-totals", bytes.as_bytes());
