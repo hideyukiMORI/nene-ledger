@@ -438,8 +438,8 @@ impl Document {
     /// 原本の無い新しい表（ADR 0028 の決定 2）。原本は空で、行の並びに足した 1 行、列の並びに足した 3 列。見出しの行は無い。
     /// この形を開いた直後とする（何も打たなければ未保存でない・Undo で消えない）。
     #[must_use]
-    pub fn blank(title: String, format: FormatSummary) -> Self {
-        let mut document = Self::open(title, format, None, Vec::new());
+    pub fn blank(language: Language, format: FormatSummary) -> Self {
+        let mut document = Self::open(String::new(), format, None, Vec::new());
         let _row = document.rows.insert(0, BLANK_ROWS);
         let _columns = document.columns.insert(0, BLANK_COLUMNS);
         document.columns_inserted(0, &[NEW_COLUMN_WIDTH; BLANK_COLUMNS]);
@@ -448,6 +448,7 @@ impl Document {
             document.columns.runs().to_vec(),
         );
         document.untitled = true;
+        document.set_language(language);
         document
     }
 
@@ -1735,6 +1736,10 @@ impl Document {
     /// 表示言語を `language` にする（開いた直後と、言語を替えたとき）。作ったばかりの表は日本語。
     pub fn set_language(&mut self, language: Language) {
         self.language = language;
+        if self.untitled {
+            let word = Word::Desktop(nene_ledger_core::desktop_word::DesktopWord::Untitled);
+            self.title = format!("{} — NeNe Ledger", wording::text(language, word));
+        }
     }
 
     /// 詳細ペインの開閉を、残した設定のとおりにする（開いた直後）。
@@ -18794,7 +18799,7 @@ mod tests {
 
     #[test]
     fn closing_during_export_of_an_untitled_table_asks_for_its_save_target() {
-        let mut document = closed(Document::blank(String::from("無題"), summary()));
+        let mut document = closed(Document::blank(Language::Japanese, summary()));
         reread(&mut document, &[]);
         typed(&mut document, "x");
         document.apply(Intent::Confirm, normal());
@@ -19211,13 +19216,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn untitled_language_follows_preview_cancel_and_unsaved_edits() {
+        let mut document = closed(Document::blank(Language::English, summary()));
+        assert_eq!(document.title(), "Untitled — NeNe Ledger");
+        document.set_language(Language::Japanese);
+        assert_eq!(document.window_name(), "無題 — NeNe Ledger");
+        document.set_language(Language::English);
+        assert_eq!(document.window_name(), "Untitled — NeNe Ledger");
+        reread(&mut document, &[]);
+        typed(&mut document, "x");
+        document.apply(Intent::Confirm, normal());
+        document.set_language(Language::Korean);
+        assert_eq!(document.window_name(), "● 제목 없음 — NeNe Ledger");
+        text_at(
+            &document.frame(normal(), palette()),
+            "● 제목 없음 — NeNe Ledger",
+        );
+    }
+
     /// 新しい表は 1 行 × 3 列・見出し無し。何も打たなければ未保存でなく、Undo で消えない。打てば未保存（ADR 0028 の決定 2）。
     #[test]
     fn a_blank_table_opens_with_one_row_of_three_empty_cells() {
-        let mut document = closed(Document::blank(
-            String::from("無題 — NeNe Ledger"),
-            summary(),
-        ));
+        let mut document = closed(Document::blank(Language::Japanese, summary()));
         reread(&mut document, &[]);
         assert!(document.header().is_empty());
         assert_eq!(document.view().rows().len(), 1);
@@ -19234,14 +19255,14 @@ mod tests {
     /// 新しい表に打てば未保存。列を足しても未保存で、戻せば開いた直後（ADR 0028 の決定 2）。
     #[test]
     fn a_blank_table_becomes_unsaved_only_when_changed() {
-        let mut typing = closed(Document::blank(String::from("無題"), summary()));
+        let mut typing = closed(Document::blank(Language::Japanese, summary()));
         reread(&mut typing, &[]);
         typed(&mut typing, "x");
         typing.apply(Intent::Confirm, normal());
         assert!(typing.has_unsaved());
         assert!(!typing.ask_close());
         // 列を足せば未保存。戻せば開いた直後。
-        let mut wider = closed(Document::blank(String::from("無題"), summary()));
+        let mut wider = closed(Document::blank(Language::Japanese, summary()));
         wider.apply(Intent::InsertColumns(ColumnPlace::Right), normal());
         assert!(wider.has_unsaved());
         wider.apply(Intent::Undo, normal());
@@ -19252,7 +19273,7 @@ mod tests {
     /// 閉じない。名前を付けて保存した後は題名が替わり、Ctrl+S は普通の保存（ADR 0028 の決定 4・5）。
     #[test]
     fn untitled_tables_save_as_and_take_the_new_name() {
-        let mut document = closed(Document::blank(String::from("無題"), summary()));
+        let mut document = closed(Document::blank(Language::Japanese, summary()));
         reread(&mut document, &[]);
         assert!(document.is_untitled());
         assert_eq!(
@@ -19271,7 +19292,7 @@ mod tests {
     /// 名前を付けて保存した後は題名と改行の内訳が替わり、Ctrl+S は普通の保存（ADR 0028 の決定 5）。
     #[test]
     fn saving_as_takes_the_new_name_and_line_endings() {
-        let mut document = closed(Document::blank(String::from("無題"), summary()));
+        let mut document = closed(Document::blank(Language::Japanese, summary()));
         reread(&mut document, &[]);
         typed(&mut document, "x");
         assert_eq!(
@@ -19291,6 +19312,7 @@ mod tests {
         );
         assert!(!document.is_untitled());
         assert!(!document.has_unsaved());
+        document.set_language(Language::English);
         assert_eq!(document.title(), "a.csv — NeNe Ledger");
         typed(&mut document, "y");
         assert_eq!(document.apply(Intent::Save, normal()), DocumentEffect::Save);
