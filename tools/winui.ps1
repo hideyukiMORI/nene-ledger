@@ -66,6 +66,23 @@ public static class NeneWin {
   }
 }
 "@
+# 保存画面の一部ではコンボの代わりに FileNameControlHost 内の Edit が使われる。
+# UI Automation では Edit も Pane になるため、欄のクラス・番号・持ち主を確かめる。
+function Set-LedgerDialogFileName([IntPtr]$dialog, [string]$name) {
+  if ([NeneWin]::NameIn($dialog, $name)) { return $true }
+  Add-Type -AssemblyName UIAutomationClient
+  Add-Type -AssemblyName UIAutomationTypes
+  $top = [System.Windows.Automation.AutomationElement]::FromHandle($dialog)
+  $scope = [System.Windows.Automation.TreeScope]::Descendants
+  $hostId = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'FileNameControlHost')
+  $control = $top.FindFirst($scope, $hostId)
+  if ($null -eq $control) { return $false }
+  $editId = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, '1001')
+  $edit = $control.FindFirst($scope, $editId)
+  if ($null -eq $edit -or $edit.Current.ClassName -ne 'Edit' -or $edit.Current.ProcessId -ne $ProcessId) { return $false }
+  $field = [IntPtr]$edit.Current.NativeWindowHandle
+  return [NeneWin]::SendText($field, 0x000C, [IntPtr]::Zero, $name) -ne [IntPtr]::Zero
+}
 [void][NeneWin]::SetProcessDPIAware()
 $process = Get-Process -Id $ProcessId -ErrorAction Stop
 $hwnd = $process.MainWindowHandle
@@ -117,7 +134,7 @@ foreach ($command in $Commands) {
         'cancel' { [void][NeneWin]::PostMessage($dialog, 0x0111, [IntPtr]2, [IntPtr]::Zero) }
         default {
           if (-not $value.StartsWith('name=')) { Write-Output "unknown: $command"; exit 4 }
-          if (-not [NeneWin]::NameIn($dialog, $value.Substring(5))) { Write-Output "no name field"; exit 6 }
+          if (-not (Set-LedgerDialogFileName $dialog $value.Substring(5))) { Write-Output "no name field"; exit 6 }
         }
       }
     }
