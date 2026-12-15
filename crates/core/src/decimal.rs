@@ -79,6 +79,9 @@ impl Decimal {
     /// `1.0` と `1` は等しい。[`Self::checked_cmp`] が答えを出す組では、同じ答えになる。
     #[must_use]
     pub fn total_cmp(self, other: Self) -> core::cmp::Ordering {
+        if self.scale == other.scale {
+            return self.mantissa.cmp(&other.mantissa);
+        }
         let signs = self.mantissa.signum().cmp(&other.mantissa.signum());
         if signs != core::cmp::Ordering::Equal {
             return signs;
@@ -187,6 +190,17 @@ mod tests {
 
     fn number(mantissa: i128, scale: u32) -> Decimal {
         Decimal::new(mantissa, scale)
+    }
+
+    #[test]
+    fn equal_scales_compare_signed_mantissas_at_both_extremes() {
+        let values = [i128::MIN, i128::MIN + 1, -1, 0, 1, i128::MAX - 1, i128::MAX];
+        for scale in [0, 1, 6, 38, 39, u32::MAX] {
+            for (left, right) in values.into_iter().flat_map(|a| values.map(|b| (a, b))) {
+                let actual = number(left, scale).total_cmp(number(right, scale));
+                assert_eq!(actual, left.cmp(&right));
+            }
+        }
     }
 
     #[test]

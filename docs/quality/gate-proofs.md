@@ -3681,3 +3681,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 等幅の4区間（全件同値なら1区間）ごとに、最大件数に対する棒の長さと右端の件数を表示。0件は背景のみ、正の件数は切り上げ。区間端は丸めず、長いラベルは領域内で切る。6言語の見出し・上限表示を更新。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- histogram quartile column_summary column_menu wording` 各39件。共通の試験処理に分布の検査を足すと比較候補の試験にも掛かったため数値要約だけに移動。全角数字に対する表記の注意1行を含めて検査位置を修正。Clippy の試験変数名の類似を解消。3パッケージの clippy、rustfmt、git diff --check、Linux ビルド成功。
 - X11 仮想画面で −4〜4 と空欄・非数値がある列を開き、数値要約の末尾で [−4,−2)、[−2,0)、[0,2)、[2,4] の順に3・2・0・3件、同じ最大幅2本と0件の背景を確認。
+
+## 394. 小数桁が同じときの比較（#1200、STAT-01・02、SORT-02）
+
+- Decimal.total_cmp は scale が同じなら符号付きの仮数をそのまま比較。桁が異なるときは既存の商・余りによる比較。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- decimal sort_key selection_stats histogram quartile column_summary row_query_sort` 各50件。仮数7種の全組と桁6種で294組、既存の固定乱数と境界を照合。試験の入れ子を減らして当該各1件再実行。3パッケージの clippy、rustfmt、git diff --check 成功。
+- benchmarks §95 で1048576件の四分位点とヒストグラムを比較。
