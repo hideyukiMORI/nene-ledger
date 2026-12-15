@@ -103,11 +103,17 @@ pub enum ColumnMenuWord {
     ReplaceLimit,
     /// 後の編集で置換結果が1 `MiB`を超えたセルは置換しません。
     ReplaceSkipped,
+    /// 最初を残し、後の重複行を表示。
+    KeepFirst,
+    /// 最後を残し、前の重複行を表示。
+    KeepLast,
+    /// 編集後は :duplicates を再実行してください。
+    RecheckDuplicates,
 }
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 50] = [
+    pub const ALL: [Self; 53] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -158,5 +164,8 @@ impl ColumnMenuWord {
         Self::UnreadDates,
         Self::ReplaceLimit,
         Self::ReplaceSkipped,
+        Self::KeepFirst,
+        Self::KeepLast,
+        Self::RecheckDuplicates,
     ];
 }

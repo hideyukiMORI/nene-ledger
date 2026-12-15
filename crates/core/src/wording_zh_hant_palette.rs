@@ -445,6 +445,9 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::KeepFirst => "保留首列，顯示後續重複列",
+        ColumnMenuWord::KeepLast => "保留末列，顯示之前的重複列",
+        ColumnMenuWord::RecheckDuplicates => "編輯後請重新執行 :duplicates",
         ColumnMenuWord::ReplaceLimit => "超過 1 MiB，無法套用",
         ColumnMenuWord::ReplaceSkipped => "後續編輯中取代結果超過 1 MiB 的儲存格將略過此規則",
         ColumnMenuWord::UnreadDates => "無法辨識的日期保留原樣",

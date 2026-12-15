@@ -507,6 +507,9 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::KeepFirst => "Keep first, show later copies",
+        ColumnMenuWord::KeepLast => "Keep last, show earlier copies",
+        ColumnMenuWord::RecheckDuplicates => "Run :duplicates again after editing",
         ColumnMenuWord::ReplaceLimit => "over 1 MiB · Cannot apply",
         ColumnMenuWord::ReplaceSkipped => "Later edits with results over 1 MiB skip this rule",
         ColumnMenuWord::UnreadDates => "Unreadable dates kept as is",

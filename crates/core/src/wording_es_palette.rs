@@ -539,12 +539,13 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::KeepFirst => "Conservar la primera y mostrar las posteriores",
+        ColumnMenuWord::KeepLast => "Conservar la última y mostrar las anteriores",
+        ColumnMenuWord::RecheckDuplicates => "Repite :duplicates después de editar",
         ColumnMenuWord::ReplaceLimit => "superan 1 MiB · No se puede aplicar",
         ColumnMenuWord::ReplaceSkipped => "Al editar después se omiten resultados de más de 1 MiB",
         ColumnMenuWord::UnreadDates => "Fechas no interpretadas sin cambios",
-        ColumnMenuWord::TransformEffect => {
-            "Afecta a ediciones futuras · Guardar borra el historial"
-        }
+        ColumnMenuWord::TransformEffect => "Afecta a cambios futuros · Guardar borra el historial",
         ColumnMenuWord::TransformConfirm => "Enter para aplicar a la columna · Esc para cancelar",
         ColumnMenuWord::TransformPreview => {
             "Cambios / filas de datos incluidas las ocultas · Vista previa"

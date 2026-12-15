@@ -447,6 +447,9 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::KeepFirst => "保留首行，显示后续重复行",
+        ColumnMenuWord::KeepLast => "保留末行，显示之前的重复行",
+        ColumnMenuWord::RecheckDuplicates => "编辑后请重新运行 :duplicates",
         ColumnMenuWord::ReplaceLimit => "超过 1 MiB，无法应用",
         ColumnMenuWord::ReplaceSkipped => "后续编辑中替换结果超过 1 MiB 的单元格将跳过此规则",
         ColumnMenuWord::UnreadDates => "未识别的日期保持原样",
