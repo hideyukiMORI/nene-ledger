@@ -3709,3 +3709,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 指定済みの見方で要約を開く。日付は空欄・欠落・読み取り率・最初と最後の日時を表示し、読めた行と読めなかった行を抽出。通常の文字列要約に戻っても列設定は保持。README と機能表に反映（フェーズ1の124件中78件確認済み）。
 - Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- column_view column_summary column_menu date_summary row_query_readability wording` 各42件。表示対象の変更で50.0%と66.7%、不正日だけの抽出、数値要約と文字列への復帰を検証。行数超過はメニューの操作処理を分け、試験の反復変数の型明記後にLinux当該1件再確認。3パッケージの clippy、rustfmt、git diff --check、Linux ビルド成功。
 - X11 仮想画面で最初は長い日時で列幅が広がりクリック位置を外した。実位置に合わせ、4行のうち空欄1、日付2/3、最初2024-02-29 00:00:00、最後2024-03-01 07:00:00 を確認。不正日を選んで2025-02-29だけを表示。
+
+## 399. 条件名を使う絞り込み式（#1210、FILT-02）
+
+- `:where (a | b) & !c; a 1 text = Tokyo; b 1 text = Kyoto; c 2 num >= 100`。括弧、否定、AND、OR の順。値の記号は式から独立。定義か参照だけの条件・重複・不正な木は拒否。括弧と否定は合計32段以内、構築後にも Filter の深さを検査。全体の節は従来どおり32個以内。
+- Linux と Windows GNU で `cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- row_query column_view filter_expression filter:: column_check` 各49件。初回各43件後、複雑度・試験の入れ子・文末の指摘を解消。特別な節と列指定の解析、条件の生成、木の組み立てを整理し check の位置を保持。4式×8通りの真理値、参照列、正規表現、範囲、通常条件、降順、深さ32・33・100000を照合。3パッケージの clippy、rustfmt、make conformance（780ファイル）、git diff --check 成功。

@@ -91,7 +91,9 @@ pub const fn method_name(method: Comparison) -> &'static str {
 
 fn omitted_method(clause: &str) -> Option<(&str, &str, usize)> {
     let (operation, args) = clause.split_once(' ')?;
-    if !matches!(operation, "sort" | "filter" | "any") {
+    if !matches!(operation, "sort" | "filter" | "any")
+        && crate::filter_expression::letter(operation).is_none()
+    {
         return None;
     }
     let number = args.split(' ').next()?;
@@ -201,6 +203,29 @@ fn sort_column(
     })
 }
 
+fn comparison_clause(
+    clause: &str,
+    width: usize,
+) -> Option<(&str, ColumnId, Comparison, Option<&str>)> {
+    let mut parts = clause.splitn(4, ' ');
+    let operation = parts.next()?;
+    let (column, comparison) = query_column(parts.next()?, parts.next(), width)?;
+    Some((operation, column, comparison, parts.next()))
+}
+
+fn assemble(
+    mut conditions: Vec<Filter>,
+    alternatives: Vec<Filter>,
+    expression: crate::filter_expression::FilterExpression<'_>,
+) -> Option<Filter> {
+    expression.append(&mut conditions)?;
+    if !alternatives.is_empty() {
+        conditions.push(Filter::Any(alternatives));
+    }
+    let filter = Filter::All(conditions);
+    (filter.is_shallow() && !filter.is_broken()).then_some(filter)
+}
+
 impl RowQuery {
     pub(crate) const ANY_EXAMPLE: &'static str = ":any 1 text = Tokyo; any 2 num not >= 100";
 
@@ -227,31 +252,27 @@ impl RowQuery {
         let mut columns = Vec::new();
         let mut conditions = Vec::new();
         let mut alternatives = Vec::new();
-        let mut checked = false;
+        let mut expression = crate::filter_expression::FilterExpression::empty();
         for (index_in_query, clause) in input.strip_prefix(':')?.split(';').enumerate() {
             let clause = clause.trim_start();
             (index_in_query < 32).then_some(())?;
-            if let Some(check) = crate::column_check::ColumnCheck::parse(clause) {
-                (!checked && check.column < width).then_some(())?;
-                conditions.push(check.filter());
-                checked = true;
+            if expression.special(clause, width, &mut conditions)? {
                 continue;
             }
-            let mut parts = clause.splitn(4, ' ');
-            let operation = parts.next()?;
-            let (column, comparison) = query_column(parts.next()?, parts.next(), width)?;
+            let (operation, column, comparison, argument) = comparison_clause(clause, width)?;
+            if operation == "sort" {
+                columns.push(sort_column(column, comparison, argument)?);
+                continue;
+            }
+            let condition = column_filter(column, comparison, argument?)?;
             match operation {
-                "sort" => columns.push(sort_column(column, comparison, parts.next())?),
-                "any" => alternatives.push(column_filter(column, comparison, parts.next()?)?),
-                "filter" => conditions.push(column_filter(column, comparison, parts.next()?)?),
-                _ => return None,
+                "any" => alternatives.push(condition),
+                "filter" => conditions.push(condition),
+                name => expression.define(name, condition)?,
             }
         }
-        if !alternatives.is_empty() {
-            conditions.push(Filter::Any(alternatives));
-        }
-        let filter = Filter::All(conditions);
-        (!filter.is_broken()).then(|| Self {
+        let filter = assemble(conditions, alternatives, expression)?;
+        Some(Self {
             distinct: None,
             input: String::from(input),
             filter,
@@ -455,6 +476,74 @@ mod tests {
             assert!(query.push(line, &values));
         }
         query.into_positions()
+    }
+
+    #[test]
+    fn row_query_where_matches_every_boolean_combination() {
+        for (formula, table) in [
+            ("(a|b)&!c", 0b0000_1110_u8),
+            ("a|b&!c", 0b1010_1110),
+            ("!(a|b)&c", 0b0001_0000),
+            ("!(!a & !(b|c))", 0b1111_1110),
+        ] {
+            let input =
+                alloc::format!(":where {formula}; a 1 text = y; b 3 text = y; c 5 text = y");
+            let mut query = RowQuery::parse(&input, 5).unwrap();
+            assert_eq!(query.required_columns(), vec![0, 2, 4]);
+            let yes_no = |bit: bool| if bit { "y" } else { "n" };
+            for bits in 0..8_u64 {
+                let row = [1, 0, 2, 0, 4].map(|mask| Some(String::from(yes_no(bits & mask != 0))));
+                assert!(query.push(bits, &row));
+            }
+            let expected: Vec<u64> = (0..8).filter(|i| table & (1_u8 << i) != 0).collect();
+            assert_eq!(query.into_positions(), expected);
+        }
+    }
+
+    #[test]
+    fn row_query_where_rejects_missing_duplicate_unused_invalid_and_deep_input() {
+        let term = "a 1 text filled";
+        for bad in [
+            "a|",
+            "()",
+            "!",
+            "(a",
+            "a)",
+            "a b",
+            "a||a",
+            "a&a",
+            "b",
+            "a?",
+            "猫",
+            "a; where a",
+            "a; a 2 text filled",
+            "a; b 2 text filled",
+            "a; b 2 text regex (",
+        ] {
+            assert!(
+                RowQuery::parse(&alloc::format!(":where {bad}; {term}"), 2).is_none(),
+                "{bad}"
+            );
+        }
+        assert!(RowQuery::parse(":a 1 text filled", 1).is_none());
+        assert!(RowQuery::parse(":where !a; a 1 text regex (", 1).is_none());
+        for n in [32, 33, 100_000] {
+            let deep = alloc::format!(":where {}a{}; {term}", "(".repeat(n), ")".repeat(n));
+            assert_eq!(RowQuery::parse(&deep, 1).is_some(), n == 32);
+        }
+    }
+
+    #[test]
+    fn row_query_where_keeps_regex_symbols_and_intersects_with_normal_clauses() {
+        let rows: &[&[Option<&str>]] = &[
+            &[Some("x"), Some("001")],
+            &[Some("z"), Some("2")],
+            &[Some("y"), None],
+            &[Some("z"), Some("4")],
+            &[Some("y"), Some("3")],
+        ];
+        let command = ":where (a | b) & !c; a 1 text regex ^(x|y)$; b 2 num between 1..2; c 2 text empty; filter 2 num <= 3; sort 2 num desc";
+        assert_eq!(records(command, rows), vec![4, 1, 0]);
     }
 
     #[test]
