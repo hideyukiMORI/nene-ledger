@@ -158,6 +158,8 @@ pub(crate) struct Viewer {
     pending_save: Option<SaveRequest>,
     vim_search: Option<(bool, u64)>,
     row_job: Option<EncodingCheckJob<QueryResults>>,
+    // 中止済みの結果は表示しない。次の走査・書込み・読み直しまでに必ず回収する。
+    stopping_query: Option<EncodingCheckJob<QueryResults>>,
     query_revision: u64,
     inspection: Option<EncodingInspection>,
     inspection_number: u64,
@@ -207,6 +209,7 @@ impl Viewer {
             pending_save: None,
             vim_search: None,
             row_job: None,
+            stopping_query: None,
             query_revision: 0,
             inspection: None,
             inspection_number: 0,
@@ -362,6 +365,7 @@ impl Viewer {
 
     /// 一回の保存要求を実行し、確認が必要なら保存先の印ごと保持する。
     fn start_save_request(&mut self, request: SaveRequest) {
+        self.stopping_query = None;
         self.inspection = None;
         self.inspection_selection = None;
         self.inspection_target = Some(EncodingTarget::new(
@@ -533,6 +537,7 @@ impl Viewer {
         format: ExportFormat,
         view: WindowView,
     ) {
+        self.stopping_query = None;
         self.inspection = None;
         let projection = match format.scope() {
             ExportScope::All => None,
@@ -790,7 +795,7 @@ impl Viewer {
     /// パレットを閉じる。名前を付けて保存の欄なら、保存をやめたことにする（保存して閉じるを選んでいれば閉じない）。
     fn close_palette(&mut self) {
         self.vim_search = None;
-        self.row_job = None;
+        self.cancel_row_query();
         self.inspection = None;
         self.document.set_cover(None);
         self.cancel_writing_warning();
@@ -976,7 +981,7 @@ impl Viewer {
 
     /// 画面の状態が時計の刻みを必要なときだけ刻ませる（溝を押し続けている間）。
     fn sync_ticker(&self) {
-        if self.row_job.is_some() || self.document.wants_ticks() {
+        if self.row_job.is_some() || self.stopping_query.is_some() || self.document.wants_ticks() {
             self.ticker.start();
         } else {
             self.ticker.stop();
@@ -1088,7 +1093,7 @@ impl Viewer {
     /// 開いているパレットの欄に、貼った・IME で確定した文字列を一度に足す（改行とタブは打たない・候補を探し直すのは 1 回・
     /// GitHub Issue #207）。字を足してもクリップボードに置くものは出ない。
     fn type_into_palette(&mut self, text: &str, view: WindowView) {
-        self.row_job = None;
+        self.cancel_row_query();
         let outcome = self.palette.as_mut().map_or(PaletteOutcome::Stay, |open| {
             open.state_mut().insert_text(text)
         });
@@ -1556,6 +1561,7 @@ impl Viewer {
     }
 
     fn start_row_query(&mut self, from_menu: bool) {
+        self.stopping_query = None;
         let Some(open) = self.palette.as_mut() else {
             return;
         };
@@ -1616,13 +1622,30 @@ impl Viewer {
         }
     }
 
+    fn cancel_row_query(&mut self) {
+        if let Some(job) = self.row_job.take() {
+            job.cancel();
+            self.stopping_query = Some(job);
+            self.sync_ticker();
+        }
+    }
+
     fn refresh_row_query(&mut self) {
+        if self
+            .stopping_query
+            .as_mut()
+            .and_then(EncodingCheckJob::take_result)
+            .is_some()
+        {
+            self.stopping_query = None;
+            self.sync_ticker();
+        }
         let Some(open) = self
             .palette
             .as_mut()
             .filter(|o| o.state().querying() || o.state().loading_column().is_some())
         else {
-            self.row_job = None;
+            self.cancel_row_query();
             return;
         };
         let state = open.state_mut();
@@ -1631,7 +1654,7 @@ impl Viewer {
         {
             if self.row_job.is_some() {
                 state.query_note(String::from("⚠  ↵"));
-                self.row_job = None;
+                self.cancel_row_query();
             }
             return;
         }
@@ -1810,7 +1833,7 @@ impl Viewer {
             return true;
         }
         if matches!(intent, Intent::Type(_) | Intent::Erase | Intent::Cancel) {
-            self.row_job = None;
+            self.cancel_row_query();
         }
         false
     }
@@ -2407,6 +2430,7 @@ impl Viewer {
     /// F5：原本を、同じ読み方のまま読み直す（索引を作り直す・カーソルの行と列は保つ・ADR 0039 の決定 2）。書き換えが
     /// あれば、捨てることになるので一度尋ねる（続けてもう一度 F5 で読み直す）。
     fn reload(&mut self, view: WindowView) -> Option<ClipboardText> {
+        self.stopping_query = None;
         self.inspection = None;
         self.inspection_target = None;
         self.inspection_selection = None;
@@ -6252,6 +6276,51 @@ mod tests {
         assert!(viewer.document.has_unsaved());
         drop(viewer);
         std::fs::remove_file(target).unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn row_query_escape_closes_before_worker_and_discards_late_result() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let bytes = b"id,amount\n1,2\n2,10\n";
+        let path = fixture("query-stopping", bytes);
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":sort 1", window());
+        let (release, blocked) = channel();
+        let (done, stopped) = channel();
+        viewer.row_job = Some(
+            EncodingCheckJob::spawn(
+                move |control| {
+                    let released = blocked.recv_timeout(Duration::from_secs(5));
+                    done.send((released, control.stopped())).unwrap();
+                    Ok(RowQuery::distinct(1).finish())
+                },
+                viewer.reader.wakeup(),
+            )
+            .unwrap(),
+        );
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.row_job.is_none() && viewer.palette.is_none());
+        assert!(viewer.stopping_query.is_some());
+        viewer.refresh_row_query();
+        assert!(viewer.stopping_query.is_some());
+        release.send(()).unwrap();
+        assert_eq!(
+            stopped.recv_timeout(Duration::from_secs(5)).unwrap(),
+            (Ok(()), true)
+        );
+        let start = std::time::Instant::now();
+        while viewer.stopping_query.is_some() {
+            assert!(start.elapsed() < Duration::from_secs(5));
+            viewer.refresh_row_query();
+            std::thread::yield_now();
+        }
+        assert!(viewer.document.export_view().is_none());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
         std::fs::remove_file(path).unwrap();
     }
 
