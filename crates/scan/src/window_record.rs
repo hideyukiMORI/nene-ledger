@@ -70,6 +70,12 @@ impl WindowRecord {
         &self.record
     }
 
+    /// 元のバイト列と、その中のセル位置を一緒に引き渡す。
+    #[must_use]
+    pub fn into_parts(self) -> (Vec<u8>, Record) {
+        (self.bytes, self.record)
+    }
+
     /// 上限を超えたので、先頭の分だけを読んだか。
     #[must_use]
     pub fn is_truncated(&self) -> bool {

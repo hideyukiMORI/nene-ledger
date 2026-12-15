@@ -91,7 +91,6 @@ impl<'a> ScanLookup<'a> {
             .get(&key)
             .and_then(Option::as_ref)
             .and_then(|page| page.record(row))
-            .as_ref()
             .map(located))
     }
 
@@ -135,17 +134,15 @@ impl<'a> ScanLookup<'a> {
         {
             self.known = [window.last_mark(), Some(next)];
         }
-        Ok(window.records().iter().map(located).collect())
+        Ok(window.into_records().into_iter().map(located).collect())
     }
 }
 
-fn located(found: &nene_ledger_scan::window_record::WindowRecord) -> LocatedRecord {
-    LocatedRecord::new(
-        found.offset(),
-        found.bytes().to_vec(),
-        found.record().clone(),
-        !found.is_truncated(),
-    )
+fn located(found: nene_ledger_scan::window_record::WindowRecord) -> LocatedRecord {
+    let offset = found.offset();
+    let whole = !found.is_truncated();
+    let (bytes, record) = found.into_parts();
+    LocatedRecord::new(offset, bytes, record, whole)
 }
 
 impl RecordLookup for ScanLookup<'_> {
