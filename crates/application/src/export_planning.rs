@@ -16,7 +16,7 @@ use nene_ledger_core::order_run::OrderRun;
 use nene_ledger_core::plan_sink::PlanSink;
 use nene_ledger_core::row_export::exported_row_at;
 use nene_ledger_core::row_id::RowId;
-use nene_ledger_core::value::value;
+use nene_ledger_core::value::value_bytes;
 
 use crate::export_findings::ExportFindings;
 use crate::export_shape::ExportShape;
@@ -467,9 +467,9 @@ where
             cells.push(match (edit, column) {
                 (Some(CellValue::Text(text)), _) => Some(text.clone()),
                 (Some(CellValue::Absent), _) => None,
-                (None, ColumnId::Source(index)) => fields
-                    .get(index)
-                    .map(|&field| (self.decode)(&value(located.bytes(), field, &self.source))),
+                (None, ColumnId::Source(index)) => fields.get(index).map(|&field| {
+                    (self.decode)(&value_bytes(located.bytes(), field, &self.source))
+                }),
                 (None, ColumnId::Added(_)) => Some(String::new()),
             });
         }
@@ -1340,7 +1340,13 @@ mod tests {
                 record
                     .fields()
                     .iter()
-                    .map(|&field| decode(&value(input.as_bytes(), field, &dialect)))
+                    .map(|&field| {
+                        decode(&nene_ledger_core::value::value(
+                            input.as_bytes(),
+                            field,
+                            &dialect,
+                        ))
+                    })
                     .collect()
             })
             .collect()
