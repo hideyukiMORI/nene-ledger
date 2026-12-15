@@ -31,6 +31,12 @@ pub enum NoticeTotalsWord {
     Overflow,
     /// 平均（{0}）。
     Average,
+    /// 中央値（{0}）。
+    Median,
+    /// 第1・第3四分位点（{0} は順位、{1} は値）。
+    Quartile,
+    /// 四分位点の保持上限（{0} 件）を超えた。
+    QuartileLimit,
     /// 最小（{0}）から最大（{1}）。
     Range,
     /// 表記を読み替えて数にしたセルの数（{0}）。
@@ -43,7 +49,7 @@ pub enum NoticeTotalsWord {
 
 impl NoticeTotalsWord {
     /// 全部の語。
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 21] = [
         Self::Counting,
         Self::Stopped,
         Self::Failed,
@@ -58,6 +64,9 @@ impl NoticeTotalsWord {
         Self::Sum,
         Self::Overflow,
         Self::Average,
+        Self::Median,
+        Self::Quartile,
+        Self::QuartileLimit,
         Self::Range,
         Self::Rewritten,
         Self::NotNumbers,

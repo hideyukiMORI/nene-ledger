@@ -146,23 +146,27 @@ pub(crate) fn visible_text(value: &str) -> String {
     }
 }
 
+fn totals_label(
+    language: Language,
+    key: nene_ledger_core::notice_totals_word::NoticeTotalsWord,
+    args: &[&str],
+) -> String {
+    use nene_ledger_core::{notice_word::NoticeWord, word::Word, wording};
+    wording::fill(language, Word::Notice(NoticeWord::Totals(key)), args)
+}
+
 fn numeric_rows(
     language: Language,
     stats: &ColumnSummary,
     numbers: crate::selection_stats::SelectionStats,
     heading: String,
 ) -> Vec<String> {
-    use crate::status_line::decimal_status;
-    use nene_ledger_core::{
-        notice_totals_word::NoticeTotalsWord as Totals, notice_word::NoticeWord, word::Word,
-        wording,
-    };
-    let total =
-        |key, args: &[&str]| wording::fill(language, Word::Notice(NoticeWord::Totals(key)), args);
+    use nene_ledger_core::notice_totals_word::NoticeTotalsWord as Totals;
+    let total = |key, args: &[&str]| totals_label(language, key, args);
     let marker = |n| if n > 0 { "   ›" } else { "" };
     let read = numbers.numbers();
     let failed = numbers.not_numbers();
-    let mut items = alloc::vec![
+    let items = alloc::vec![
         heading,
         format!("‹   {}", label(language)),
         format!(
@@ -185,6 +189,18 @@ fn numeric_rows(
             marker(read)
         ),
     ];
+    numeric_details(language, items, stats, numbers)
+}
+
+fn numeric_details(
+    language: Language,
+    mut items: Vec<String>,
+    stats: &ColumnSummary,
+    numbers: crate::selection_stats::SelectionStats,
+) -> Vec<String> {
+    use crate::status_line::decimal_status;
+    use nene_ledger_core::notice_totals_word::NoticeTotalsWord as Totals;
+    let total = |key, args: &[&str]| totals_label(language, key, args);
     let Some((low, high)) = numbers.extremes() else {
         items.push(total(Totals::NoNumbers, &[]));
         return items;
@@ -204,6 +220,14 @@ fn numeric_rows(
     ));
     items.push(total(Totals::Sum, &[&value(numbers.sum())]));
     items.push(total(Totals::Average, &[&value(numbers.average())]));
+    if let Some([lower, middle, upper]) = stats.quartiles {
+        items.push(total(Totals::Median, &[&value(middle)]));
+        items.push(total(Totals::Quartile, &["1", &value(lower)]));
+        items.push(total(Totals::Quartile, &["3", &value(upper)]));
+    } else {
+        let limit = u64::try_from(crate::quartile_values::LIMIT).unwrap_or(u64::MAX);
+        items.push(total(Totals::QuartileLimit, &[&group_digits(limit)]));
+    }
     if numbers.rewritten() > 0 {
         items.push(total(
             Totals::Rewritten,

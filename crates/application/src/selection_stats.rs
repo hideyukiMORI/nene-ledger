@@ -72,21 +72,27 @@ impl SelectionStats {
 
     /// セルの値（復号した値）`value` を 1 つ足す。空のセルは件数に入れず、空の数に数える。
     pub fn add(&mut self, value: &str) {
+        self.add_number(value);
+    }
+
+    /// 追加時に読んだ値を列の順位にも使う。空欄や読めなかった値は返さない。
+    pub(crate) fn add_number(&mut self, value: &str) -> Option<Decimal> {
         if value.is_empty() {
             self.empties = self.empties.saturating_add(1);
-            return;
+            return None;
         }
         self.cells = self.cells.saturating_add(1);
-        match read_number(value) {
-            Some(number) => {
-                self.numbers = self.numbers.saturating_add(1);
-                self.sum.add(number);
-                self.widen(number);
-                if !is_plain_number(value) {
-                    self.rewritten = self.rewritten.saturating_add(1);
-                }
+        if let Some(number) = read_number(value) {
+            self.numbers = self.numbers.saturating_add(1);
+            self.sum.add(number);
+            self.widen(number);
+            if !is_plain_number(value) {
+                self.rewritten = self.rewritten.saturating_add(1);
             }
-            None => self.not_numbers = self.not_numbers.saturating_add(1),
+            Some(number)
+        } else {
+            self.not_numbers = self.not_numbers.saturating_add(1);
+            None
         }
     }
 

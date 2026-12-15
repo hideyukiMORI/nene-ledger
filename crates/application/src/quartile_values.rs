@@ -1,0 +1,100 @@
+//! 数として読めた値の四分位点（STAT-01）。列の要約が終わったら原値を手放す。
+use alloc::vec::Vec;
+use nene_ledger_core::decimal::Decimal;
+
+pub(crate) const LIMIT: usize = 1_048_576;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct QuartileValues {
+    values: Option<Vec<Decimal>>,
+}
+
+impl QuartileValues {
+    pub(crate) const fn empty() -> Self {
+        Self {
+            values: Some(Vec::new()),
+        }
+    }
+
+    pub(crate) fn push(&mut self, number: Decimal) {
+        if let Some(values) = &mut self.values {
+            if values.len() < LIMIT {
+                values.push(number);
+            } else {
+                self.values = None;
+            }
+        }
+    }
+
+    /// 中央値を選ぶと上下に分かれる。奇数個では中央の1件を外す。1件なら3点ともその値。
+    pub(crate) fn finish(&mut self) -> Option<[Option<Decimal>; 3]> {
+        let mut values = self.values.take()?;
+        let len = values.len();
+        if len == 0 {
+            return None;
+        }
+        let middle = median(&mut values);
+        if len == 1 {
+            return Some([middle; 3]);
+        }
+        let lower = median(values.get_mut(..len / 2)?);
+        let upper = median(values.get_mut(len.div_ceil(2)..)?);
+        Some([lower, middle, upper])
+    }
+}
+
+fn median(values: &mut [Decimal]) -> Option<Decimal> {
+    let len = values.len();
+    if len == 0 {
+        return None;
+    }
+    let (lower, pivot, _) = values.select_nth_unstable_by(len / 2, |a, b| a.total_cmp(*b));
+    if !len.is_multiple_of(2) {
+        return Some(pivot.trimmed());
+    }
+    let other = lower.iter().copied().max_by(|a, b| a.total_cmp(*b))?;
+    nene_ledger_core::decimal_sum::DecimalSum::midpoint(*pivot, other)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quartiles_match_sorted_halves_for_odd_even_and_equal_values() {
+        for len in 1_usize..=256 {
+            let mut ranks = QuartileValues::empty();
+            let mut sorted = Vec::new();
+            for i in 0..len {
+                let n = i128::try_from((i * 53 + len * 23) % 101).unwrap() - 50;
+                ranks.push(Decimal::new(n, 1));
+                sorted.push(n);
+            }
+            sorted.sort_unstable();
+            let reference = |slice: &[i128]| {
+                let sum = slice[(slice.len() - 1) / 2] + slice[slice.len() / 2];
+                Some(Decimal::new(sum * 5, 2).trimmed())
+            };
+            let half = (len / 2).max(1);
+            let expected = [
+                reference(&sorted[..half]),
+                reference(&sorted),
+                reference(&sorted[len - half..]),
+            ];
+            assert_eq!(ranks.finish(), Some(expected), "{len}");
+            assert!(ranks.values.is_none());
+        }
+    }
+
+    #[test]
+    fn quartiles_limit_discards_the_entire_set() {
+        let mut ranks = QuartileValues::empty();
+        for _ in 0..LIMIT {
+            ranks.push(Decimal::ZERO);
+        }
+        assert_eq!(ranks.values.as_ref().unwrap().len(), LIMIT);
+        ranks.push(Decimal::new(1, 0));
+        ranks.push(Decimal::new(2, 0));
+        assert_eq!(ranks.finish(), None);
+    }
+}

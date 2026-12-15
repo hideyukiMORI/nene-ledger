@@ -66,6 +66,43 @@ impl DecimalSum {
         Some(())
     }
 
+    /// 順位で選んだ二数の中点。丸めず、表せなければ None。入力は数の読み取り範囲（小数38桁まで）。
+    #[must_use]
+    pub fn midpoint(first: Decimal, second: Decimal) -> Option<Decimal> {
+        let first_trimmed = first.trimmed();
+        let second_trimmed = second.trimmed();
+        let (a, b) = if first_trimmed.scale() <= second_trimmed.scale() {
+            (first_trimmed, second_trimmed)
+        } else {
+            (second_trimmed, first_trimmed)
+        };
+        let scale = b.scale();
+        let mut sum = Self::ZERO;
+        // 桁をそろえた合計が奇数なら、正確な答えにはもう1桁必要。
+        let left_odd = a.scale() == scale && a.mantissa() % 2 != 0;
+        if left_odd != (b.mantissa() % 2 != 0) {
+            sum.add(a);
+            sum.add(b);
+            return Some(Decimal::new(
+                sum.total()?.mantissa().checked_mul(5)?,
+                scale.checked_add(1)?,
+            ));
+        }
+        // 合計や桁合わせの途中であふれないように、先に半分にして余りを戻す。
+        sum.add(Decimal::new(a.mantissa() / 2, a.scale()));
+        sum.add(Decimal::new(b.mantissa() / 2, scale));
+        if a.scale() == scale {
+            let rest = a.mantissa() % 2 + b.mantissa() % 2;
+            sum.add(Decimal::new(rest / 2, scale));
+        } else {
+            sum.add(Decimal::new(
+                (a.mantissa() % 2) * 5,
+                a.scale().checked_add(1)?,
+            ));
+        }
+        sum.total().map(Decimal::trimmed)
+    }
+
     /// 合計。小数点以下の桁は足した数のうち最も多い桁。桁あふれか、合計が 1 つの [`Decimal`] に表せなければ `None`。
     #[must_use]
     pub fn total(self) -> Option<Decimal> {
@@ -102,6 +139,43 @@ mod tests {
             sum.add(value);
         }
         sum.total()
+    }
+
+    #[test]
+    fn decimal_midpoint_does_not_overflow_while_aligning_scales() {
+        assert_eq!(
+            DecimalSum::midpoint(number(2, 0), number(2, 38)),
+            Some(number(10_i128.pow(38) + 1, 38))
+        );
+        assert_eq!(
+            DecimalSum::midpoint(number(-2, 38), number(-2, 0)),
+            Some(number(-10_i128.pow(38) - 1, 38))
+        );
+        assert_eq!(
+            DecimalSum::midpoint(number(2, 0), number(-169 * 10_i128.pow(36) + 1, 38)),
+            Some(number(155 * 10_i128.pow(36) + 5, 39))
+        );
+    }
+
+    #[test]
+    fn decimal_midpoint_preserves_sign_precision_and_large_values() {
+        let mid = |a: i128, b: i128| DecimalSum::midpoint(number(a, 0), number(b, 0));
+        assert_eq!(
+            mid(i128::MAX, i128::MAX - 2),
+            Some(number(i128::MAX - 1, 0))
+        );
+        assert_eq!(mid(i128::MIN, i128::MIN), Some(number(i128::MIN, 0)));
+        assert_eq!(mid(i128::MIN, i128::MAX), Some(number(-5, 1)));
+        assert_eq!(mid(-7, 4), Some(number(-15, 1)));
+        assert_eq!(
+            DecimalSum::midpoint(number(1, 38), Decimal::ZERO),
+            Some(number(5, 39))
+        );
+        assert_eq!(
+            DecimalSum::midpoint(number(100, 2), number(15, 1)),
+            Some(number(125, 2))
+        );
+        assert_eq!(DecimalSum::midpoint(number(1, 38), number(2, 0)), None);
     }
 
     #[test]

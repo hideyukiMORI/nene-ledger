@@ -11,6 +11,7 @@ const MAX_TOTAL_BYTES: usize = 1_048_576;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ColumnValues {
+    pub ranks: crate::quartile_values::QuartileValues,
     pub counts: ValueCounts,
     /// 通常の要約でだけ保持する上位の原文と件数。
     pub ranked: Vec<(String, u64)>,
@@ -23,6 +24,7 @@ pub(crate) struct ColumnValues {
 impl ColumnValues {
     pub(crate) fn new() -> Self {
         Self {
+            ranks: crate::quartile_values::QuartileValues::empty(),
             counts: ValueCounts::empty(),
             ranked: Vec::new(),
             summary: None,
@@ -35,6 +37,7 @@ impl ColumnValues {
         if !self.overflow
             && let Some(stats) = &mut self.summary
         {
+            stats.quartiles = self.ranks.finish();
             stats.finish(&self.counts);
             if stats.frequencies.is_some() {
                 self.ranked = self.counts.top(5);
@@ -45,7 +48,7 @@ impl ColumnValues {
 
     pub(crate) fn visit_cell(&mut self, cell: Option<&str>) {
         if let Some(stats) = &mut self.summary {
-            stats.visit(cell);
+            stats.visit(cell, &mut self.ranks);
             if stats.numeric.is_some() || stats.readable.is_some() {
                 return;
             }
