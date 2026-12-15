@@ -1,6 +1,6 @@
 # Store listing (English) (ADR 0035 / GitHub Issue #342)
 
-> Microsoft Store 1.3.0 listing (GitHub Issues #1048 and #1065). Submitted on 2026-12-15 as Submission 4.
+> Microsoft Store 1.4.0 candidate (#1386). Pending submission.
 
 ## Product name
 
@@ -21,7 +21,8 @@ NeNe Ledger is a table editor for CSV and TSV files. Edit leading zeros, date-li
 • Check encodings before saving — locate characters that cannot be represented or may change when read back in Shift_JIS or EUC-JP. Normal saves check edited values remaining in the table; exports check the output table. Roundtrip changes require explicit confirmation. Replacement suggestions are limited to characters with a verified basis; copying a suggestion does not edit the cell.
 • Find and replace — case, full-/half-width and kana options, regular expressions. Before replacing everything it shows the change count and search/replacement terms, and warns when only part of a value changes. One Ctrl+Z undoes it all.
 • Spot broken rows — rows whose column count differs from the header are marked, and you can jump to the next or previous one.
-• Sort and filter from column headings. Copy and search follow the displayed rows. Saving keeps all rows in their underlying order.
+• Sort and filter from column headings. Copy and search follow the displayed rows. Ctrl+S saves hidden rows too. Save visible rows in display order to a separate file.
+• Check for missing or duplicate codes and jump to invalid cells. Preview date and text conversions. Column rules apply to hidden rows and future edits. Saving with active rules clears undo history.
 • Optional Vim keys. Try navigation, search and replacement in the offline F1 tutorial without changing your table.
 • Jump to any visible cell — labels appear on the row numbers and column headings; press two keys to land on a cell. An animated cursor frame is available as an option.
 • Keyboard first — Ctrl+Shift+P finds every command by name. 125 color themes, light/dark and high contrast, text size.
@@ -31,6 +32,7 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 
 ## Current limitations
 
+- Saving visible rows separately requires a completed index and 1 to 100,000 visible data rows. Some statistics are labeled as estimates for large tables.
 - Formulas support tables of up to 100,000 rows after indexing and expressions of up to 1,000 characters. Recalculate manually after editing the inputs.
 - Numeric comparisons and statistics count leading zeros toward the 38-digit limit on the significand. Longer values are treated as nonnumeric.
 - A row-by-row preview of replacements is unavailable.
@@ -38,9 +40,9 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 - Replacement suggestions are not available for every encoding problem.
 - The interface is available in Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish (it follows the Windows language and can be changed from the command palette). Text other than Japanese has not yet been checked by native speakers. In file dialogs, the title and file type names follow the display language; the rest follows the Windows language.
 
-## What's new (1.3.0)
+## What's new (1.4.0)
 
-Choose “New column from formula…” from the F1 menu to calculate totals from price and quantity. Pick column names and functions from suggestions, then preview the results before adding the column. Use “Export formulas…” to reuse formulas in another table. This update also fixes missing line endings when saving UTF-16 files and prevents replacements outside the selected range.
+Click the quantity column to total the visible rows. Hide rows, compare the result with the full column and save just the visible rows to a separate file. Check product codes for length or duplicates, and preview how many dates will change before you reformat a column.
 
 ## Product features (up to 20, 200 characters each)
 
@@ -50,16 +52,16 @@ Choose “New column from formula…” from the F1 menu to calculate totals fro
 - Formula columns with live previews, column and function suggestions, and formula import and export
 - Never changes values on its own (leading zeros, dates, long numbers and scientific notation stay as written)
 - On a normal save, rows untouched by edits or row/column changes are kept byte for byte
-- Shows the table right away while rows are still being counted
+- Check product codes and duplicates and preview date and text conversions
 - Detects the delimiter, encoding and header rows, and lets you try another reading on the spot
-- Supports Shift_JIS, UTF-8 (with or without BOM), UTF-16 and EUC-JP
+- Supports Shift_JIS (CP932 or explicit JIS), UTF-8 (with or without BOM), UTF-16 and EUC-JP
 - Edit cells, add and remove rows and columns, undo and redo
 - Paste from Excel; copy as TSV and as HTML marked as text
 - Encoding check before saving, with a problem list and replacement suggestions for some characters
 - Find and replace (regular expressions; full-/half-width and kana options)
 - Before replacing everything, shows the count and conditions, and warns about cells where only part of the value changes
 - Marks rows whose column count differs from the header and jumps to them
-- Count, sum and average of the selected range
+- Compare visible and full column totals and save visible rows separately
 - Command palette (find every command by its name in the language shown)
 - 125 color themes; follows the OS light/dark setting and high contrast
 - Interface in 6 languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish)
@@ -72,3 +74,10 @@ CSV, TSV, table, editor, Shift_JIS, encoding, large files
 ## Category
 
 Productivity
+
+## Screenshot captions
+
+- Review product codes with leading zeros intact.
+- Hide two rows and select the quantity column. The ten visible rows add up to 219.
+- Choose a total or average to copy from the calculation panel.
+- Preview the change count and an example before formatting dates as eight digits, including hidden rows.

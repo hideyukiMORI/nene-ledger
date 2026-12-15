@@ -4189,3 +4189,13 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 日本語リテラルと set_language での再描画を調査。言語選択のタグ列は言語を戻せるよう共通のまま。Xvfb の --new で英語起動→F1 lang 日本語プレビュー→Esc→再度開いて確定。変更前は画面が日本語でも Untitled のまま。変更後の xprop _NET_WM_NAME は Untitled → 無題 → Untitled → 無題。画面もプレビューで無題。再試験時にスクリプトの一時パス変数が抜けたため設定して再実行した。
 - 無題の生成を Document に移し、保存後は言語を変えてもファイル名を維持。未確定の入力には未保存印がないため、テストで入力確定後に韓国語の画面と窓の印を照合した。
 - cargo test --locked --lib --bin nene-ledger（application・app、untitled blank_table saving_as_takes startup_）Linux 10+4件、Windows GNU 10+5件、両クレート clippy --all-targets --no-deps、make conformance 806ファイル、git diff --check 成功。
+
+## 487. #1386 1.4.0 の候補を作成（ADR 0032・0035、QLT-013、LANG-01）
+
+- 機能の区切りは 5e7d965。Cargo.toml と Cargo.lock のワークスペース10件を 1.4.0 に統一。同梱の説明書、変更点、掲載原稿と画像を更新。既存の出力先に同名のファイルやディレクトリがないことを確認した。
+- make msix-check で版28例・引数2例と 1.4.0 → 1.4.99.0。bash tools/dist.sh、bash tools/msix.sh で Windows x64 release・著作権表示照合・SDK による作成成功。[包みの SHA-256 と6言語の原稿](../store/README.md)。Python zipfile で両方の CRC、実行ファイル・checks 内3ファイルの同一性、MSIX の宣言と前版を照合。exe --version は NeNe Ledger 1.4.0。
+- MSIX から取り出した exe を Windows 上で専用設定とともに起動。tools/winui.ps1 で6言語各4枚を撮影した。最初の試行は PowerShell の座標引数が分割され、次は行番号欄の幅の変化で別のメニューに入った。その画像は不採用。列の境界を測って再試行し6窓とも通常終了。見本の前後 SHA-256 一致。各12行から2行を隠した数量合計219・平均21.9、日付の変換候補12行。24枚を目視し、全て元の PNG とバイト一致・1366×768 を検査した。
+- 見本とは別に UTF-8 BOM と CRLF・LF 混在、最終改行なしの表で 360 を 365 に編集し、1,000 の行を隠して :save-visible。原本不変を確認し、別ファイルが 365 と 300 の2行、通常保存後は 365・1000・300 の3行。両ファイルを BOM と改行込みで期待バイトと照合。閉じて再度開き、3行と :preset の2候補を確認した。
+- Microsoft Learn の掲載手順と画像要件を確認。初回の資料取得で応答を配列として扱い失敗し、文字列として再取得。原稿を見出し別に読み、短い説明45〜137字、制限込みの説明617〜3951字、新機能61〜299字、機能8〜20件、説明付き画像各4枚、検索語各7件。言語の設定と MSIX の6言語を照合。
+- Get-AppxPackage では既存の Store 版 1.3.99.0 を確認。管理者権限がないため WACK は実行していない。開発登録・Store への提出・公開タグの作成なし。抑制追加とスキーマ変更なし。
+- Windows 側に各言語の入力欄ごとのテキスト、画像、包み、照合用一覧と検査手順を準備。73ファイルを SHA-256 で再照合。Windows からコピーした画像の実行属性を外した。リリースノートは公開時にそのまま添付するため、同梱規則の説明には公開予定タグの絶対 URL を使う。タグの公開まではリポジトリ内の packaging/checks/README.md を参照。make conformance 812ファイル、git diff --cached --check 成功。

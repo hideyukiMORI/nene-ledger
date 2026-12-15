@@ -16,9 +16,11 @@ Microsoft Store からも入れられます（そちらは署名されていて�
   2. CSV ファイルを nene-ledger.exe の上にドラッグして落とすか、
      nene-ledger.exe を開いてファイルを選びます。samples フォルダに見本があります。
   3. F1（または Ctrl+Shift+P）で操作の一覧が開きます。右下の「F1 · Ctrl+Shift+P で操作の一覧」を押しても開きます。
-  4. 取り込み前の検査には F1 で :preset と入力して Enter。上下で規則を選び、Enter で確認画面へ。
-     確認後、Enter で検査、Esc で中止します。見出しや対象列などの制限は checks/README.md にあります。
      「キーの一覧を見る…」でキーの割り当てを、「このアプリについて…」で版とライセンスを見られます。
+  4. 行を隠すには F1 で :hide 2-4 と入力し Enter。:show all で戻せます。
+     Ctrl+S は非表示の行も保存します。表示中の行だけを別に残すには :save-visible を使います。
+  5. 取り込み前の検査には F1 で :preset と入力して Enter。上下で規則を選び、Enter で確認画面へ。
+     確認後、Enter で検査、Esc で中止します。見出しや対象列などの制限は checks/README.md にあります。
 
 ■ 最初に開くとき
   この exe には電子署名がありません。Windows が「Windows によって PC が保護されました」と
@@ -53,6 +55,10 @@ updates is on Microsoft Store: https://apps.microsoft.com/detail/9NWL80964HVB
 - Unzip anywhere (no installer). Drop a CSV file onto nene-ledger.exe, or open the exe
   and choose a file. Sample files are in the "samples" folder.
 - F1 (or Ctrl+Shift+P, or clicking the hint at the bottom right) opens the command palette, including the key list and "About".
+- In the F1 menu, type :hide 2-4 and press Enter to hide rows. Use :show all to restore them.
+  Ctrl+S keeps hidden rows. Use :save-visible to save the visible rows to a separate file.
+- Type :preset in the F1 menu and press Enter. Pick a set of checks and press Enter to review it.
+  Press Enter again to run the checks or Esc to cancel. See checks/README.md for requirements.
 - The exe is not code-signed. If Windows SmartScreen stops it, click "More info" and
   then "Run anyway".
 - License: NeNe Ledger License 1.0 (see LICENSE): free to use, credit required for
