@@ -78,6 +78,8 @@ mkdir -p "${layout}/Assets"
 target_dir="$("$CARGO" metadata --format-version 1 --no-deps | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')"
 cp "${target_dir}/x86_64-pc-windows-gnu/release/nene-ledger.exe" "${layout}/"
 cp LICENSE THIRD-PARTY-NOTICES.txt "${layout}/"
+mkdir -p "${layout}/checks"
+cp packaging/checks/README.md packaging/checks/*.checks.txt "${layout}/checks/"
 cp packaging/msix/Assets/*.png "${layout}/Assets/"
 sed -e "s|@VERSION@|${version}|" \
     -e "s|@IDENTITY_NAME@|${IDENTITY_NAME}|" \
