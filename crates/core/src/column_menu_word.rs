@@ -51,6 +51,12 @@ pub enum ColumnMenuWord {
     ApplySort,
     /// 保存順に適用できる条件。{0} は本文行数の上限。
     ApplySortLimit,
+    /// 表示中の抽出行の削除に進む。
+    DeleteFiltered,
+    /// 件数の再入力。
+    DeleteCount,
+    /// 条件や件数が対象外。
+    DeleteLimit,
     /// 日付順。
     Date,
     /// 並べ替え時の読めない行の位置。
@@ -81,7 +87,7 @@ pub enum ColumnMenuWord {
 
 impl ColumnMenuWord {
     /// 全部の語。
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 40] = [
         Self::Text,
         Self::Number,
         Self::Empty,
@@ -106,6 +112,9 @@ impl ColumnMenuWord {
         Self::CompareSort,
         Self::ApplySort,
         Self::ApplySortLimit,
+        Self::DeleteFiltered,
+        Self::DeleteCount,
+        Self::DeleteLimit,
         Self::Date,
         Self::UnreadableLast,
         Self::Nonempty,

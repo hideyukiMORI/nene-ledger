@@ -558,6 +558,11 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Summary => "Resumen de columna",
         ColumnMenuWord::Visible => "Filas visibles",
         ColumnMenuWord::All => "Todas las filas",
+        ColumnMenuWord::DeleteFiltered => "Eliminar filas filtradas · Intro para ver cantidad",
+        ColumnMenuWord::DeleteCount => {
+            "¿Borrar {0} filas visibles? Teclea {0} + Intro · Esc cancela"
+        }
+        ColumnMenuWord::DeleteLimit => "Filtra parte de las filas (máximo {0} de datos)",
         ColumnMenuWord::ApplySort => "Aplicar orden · Ctrl+Z deshacer · Ctrl+S guardar",
         ColumnMenuWord::ApplySortLimit => "Ordena todas las filas (máximo {0} de datos)",
         ColumnMenuWord::CompareSort => "Comparar opciones de orden",
