@@ -402,11 +402,9 @@ const fn encoding(word: PaletteEncodingWord) -> &'static str {
             "Celdas {0}–{1} / {2} · No se escribe: {3} · Cambia: {4}"
         }
         PaletteEncodingWord::IssueUnrepresentable => {
-            "Fila {0} · Columna {1} · No se puede escribir: «{2}» U+{3}"
+            "Fila {0} · Col. {1} · No se escribe: «{2}» U+{3}"
         }
-        PaletteEncodingWord::IssueRoundtrip => {
-            "Fila {0} · Columna {1} · Cambia el carácter: «{2}» U+{3}"
-        }
+        PaletteEncodingWord::IssueRoundtrip => "Fila {0} · Col. {1} · Cambia: «{2}» U+{3}",
         PaletteEncodingWord::FirstPage => "Ir a los 100 primeros",
         PaletteEncodingWord::PreviousPage => "Ir a los 100 anteriores",
         PaletteEncodingWord::NextPage => "Ir a los 100 siguientes",
@@ -438,9 +436,7 @@ const fn repair(word: PaletteRepairWord) -> &'static str {
         PaletteRepairWord::ReceiverDiffers => {
             "Tenga en cuenta que el carácter puede variar según el destinatario"
         }
-        PaletteRepairWord::FirstOnly => {
-            "Solo el primer carácter con problemas. Tras corregir, revise antes de guardar"
-        }
+        PaletteRepairWord::FirstOnly => "Solo el primer error por celda. Revise antes de guardar.",
         PaletteRepairWord::CopyCandidate => {
             "Ctrl+C copia la sugerencia · Para editar o reemplazar, primero Esc"
         }

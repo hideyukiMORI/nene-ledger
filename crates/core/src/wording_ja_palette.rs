@@ -384,9 +384,7 @@ const fn repair(word: PaletteRepairWord) -> &'static str {
         PaletteRepairWord::ReceiverDiffers => {
             "受け取る側のソフトによって、字が変わることがあります"
         }
-        PaletteRepairWord::FirstOnly => {
-            "セルの最初の問題の字だけです。直した後も、保存の前にもう一度検査してください"
-        }
+        PaletteRepairWord::FirstOnly => "各セルの最初の問題だけを表示。保存の前にもう一度検査",
         PaletteRepairWord::CopyCandidate => {
             "Ctrl+C で候補をコピー · 編集と置き換えは Esc で閉じてから"
         }
