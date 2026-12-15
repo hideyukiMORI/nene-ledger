@@ -35,7 +35,7 @@ pub struct RowQuery {
     unreadable: u64,
 }
 
-fn method(word: &str) -> Option<Comparison> {
+pub(crate) fn method(word: &str) -> Option<Comparison> {
     match word {
         "text" => Some(Comparison::Text),
         "num" => Some(Comparison::Number),

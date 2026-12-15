@@ -23,6 +23,10 @@ pub enum CellFault {
     OutsideJis0201(char),
     /// 正規表現に一致しない。
     Pattern,
+    /// 数値として読めない。
+    UnreadableNumber,
+    /// 日付として読めない。
+    UnreadableDate,
     /// 選択肢にない値。
     NotListed,
 }

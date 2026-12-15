@@ -33,6 +33,7 @@ impl ColumnCheck {
             no_half_kana: false,
             characters: CharacterSet::Unrestricted,
             choices,
+            reading: Comparison::Text,
             pattern: None,
             max_chars: None,
             max_width: None,
@@ -88,6 +89,8 @@ impl ColumnCheck {
                 );
             }
             Err(CellFault::NotListed) => ValidationWord::NotListed,
+            Err(CellFault::UnreadableNumber) => ValidationWord::UnreadableNumber,
+            Err(CellFault::UnreadableDate) => ValidationWord::UnreadableDate,
             Err(CellFault::Pattern) => ValidationWord::Pattern,
             Err(CellFault::HalfKana) => ValidationWord::HalfKana,
             Err(CellFault::Characters(n)) => return limit(ValidationWord::Characters, n),
@@ -102,6 +105,9 @@ fn set_rules<'a>(rules: &mut CellRules, parts: impl Iterator<Item = &'a str>) ->
     let mut specified = rules.choices.is_some();
     for arg in parts {
         match arg {
+            "num" | "date" if rules.reading == Comparison::Text => {
+                rules.reading = crate::row_query::method(arg)?;
+            }
             "required" if !rules.required => rules.required = true,
             "trim" if !rules.no_outer_space => rules.no_outer_space = true,
             "jis0201" if rules.characters == CharacterSet::Unrestricted => {
@@ -189,6 +195,9 @@ mod tests {
             "1 one-of=a,a",
             "1 one-of=a,",
             r#"1 one-of="abc"#,
+            "1 num num",
+            "1 date num",
+            "1 num date",
             "1 regex=",
             "1 regex=(",
             "1 regex=x regex=y",

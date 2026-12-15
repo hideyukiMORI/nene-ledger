@@ -507,6 +507,8 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::OutsideJis0201 => "超出 JIS X 0201 範圍 U+{0}",
         ValidationWord::Pattern => "不符合正規表示式",
         ValidationWord::NotListed => "不在允許的清單中",
+        ValidationWord::UnreadableNumber => "無法辨識為數字",
+        ValidationWord::UnreadableDate => "無法辨識為日期",
         ValidationWord::HalfKana => "含半形片假名",
         ValidationWord::CheckKana => "檢查半形片假名",
         ValidationWord::Length => "需要{0}位半形數字",
