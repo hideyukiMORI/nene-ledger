@@ -12,10 +12,12 @@ use crate::save_failure::SaveFailure;
 
 /// 原本を読み置く塊の大きさ（と書く側の緩衝の大きさ）。
 const CHUNK: usize = 1 << 20;
+/// 離れた短い区間を写すときの読み置き。逆順でも同じ塊を使えるよう境界にそろえる。
+const SHORT: u64 = 4096;
 
 /// 保存の計画を、一時ファイルに直に書く書き先。歩の列を記憶に持たない。
 ///
-/// 写す区間は、原本を [`CHUNK`] ずつ読み置いた塊から写す（列を足し消しした表の、1 行に十数の小さな区間が続いても、
+/// 写す区間は、原本を最大 [`CHUNK`] ずつ読み置いた塊から写す（列を足し消しした表の、1 行に十数の小さな区間が続いても、
 /// 原本を区間ごとに読まない）。文字列はその場でファイルの文字コードで符号化する。書けなくなったら最初の理由を覚え、
 /// 以後の歩は捨てる（[`PlanSink::stopped`]）。記憶は塊の大きさにしか比例しない。
 pub(crate) struct FileSink<'source, S> {
@@ -64,7 +66,7 @@ impl<'source, S: SourceBytes<Failure = ErrorKind>> FileSink<'source, S> {
     /// 写す区間の 1 つ。
     fn copy_range(&mut self, mut offset: u64, mut length: u64) -> Result<(), SaveFailure> {
         while length > 0 {
-            let start = self.cached(offset)?;
+            let start = self.cached(offset, length)?;
             let rest = self.cache.get(start..).unwrap_or_default();
             let wanted = usize::try_from(length).unwrap_or(usize::MAX);
             let part = rest.get(..wanted.min(rest.len())).unwrap_or_default();
@@ -78,13 +80,21 @@ impl<'source, S: SourceBytes<Failure = ErrorKind>> FileSink<'source, S> {
         Ok(())
     }
 
-    /// 原本の `offset` の、読み置いた塊の中の位置。塊の外なら `offset` から読み直す。原本が短ければ `SourceShrank`。
-    fn cached(&mut self, offset: u64) -> Result<usize, SaveFailure> {
+    /// 原本の `offset` の、読み置いた塊の中の位置。塊の外なら読み直す。原本が短ければ `SourceShrank`。
+    fn cached(&mut self, offset: u64, length: u64) -> Result<usize, SaveFailure> {
         let end = self
             .cache_at
             .saturating_add(u64::try_from(self.cache.len()).unwrap_or(u64::MAX));
         if !(self.cache_at <= offset && offset < end) {
-            self.refill(offset)?;
+            let distant = offset < self.cache_at || offset.saturating_sub(end) > SHORT;
+            if distant && length <= SHORT {
+                let prefix = offset % SHORT;
+                let size =
+                    usize::try_from(SHORT.max(prefix.saturating_add(length))).unwrap_or(CHUNK);
+                self.refill(offset.saturating_sub(prefix), size)?;
+            } else {
+                self.refill(offset, CHUNK)?;
+            }
         }
         let start = usize::try_from(offset.saturating_sub(self.cache_at)).unwrap_or(usize::MAX);
         if start >= self.cache.len() {
@@ -93,9 +103,9 @@ impl<'source, S: SourceBytes<Failure = ErrorKind>> FileSink<'source, S> {
         Ok(start)
     }
 
-    /// 原本の `offset` から [`CHUNK`] までを読み置く。
-    fn refill(&mut self, offset: u64) -> Result<(), SaveFailure> {
-        self.cache.resize(CHUNK, 0);
+    /// 原本の `offset` から `size` バイトまでを読み置く。
+    fn refill(&mut self, offset: u64, size: usize) -> Result<(), SaveFailure> {
+        self.cache.resize(size, 0);
         let mut filled = 0_usize;
         while let Some(rest) = self.cache.get_mut(filled..).filter(|rest| !rest.is_empty()) {
             if (self.cancelled)() {
