@@ -452,6 +452,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::EstimatedDistinct => "不同值（估计）",
         ColumnMenuWord::KeepFirst => "保留首行，显示后续重复行",
         ColumnMenuWord::KeepLast => "保留末行，显示之前的重复行",
         ColumnMenuWord::RecheckDuplicates => "编辑后请重新运行 :duplicates",
@@ -503,7 +504,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Minimum => "最小值",
         ColumnMenuWord::Top => "前5项 · 非空单元格",
         ColumnMenuWord::Maximum => "最大值",
-        ColumnMenuWord::SummaryLimit => "超出统计上限",
+        ColumnMenuWord::SummaryLimit => "达到上限，无法统计重复项和频次",
     }
 }
 

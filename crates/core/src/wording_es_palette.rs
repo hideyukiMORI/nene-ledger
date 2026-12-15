@@ -546,6 +546,7 @@ const fn vim_help(word: VimHelpWord) -> &'static str {
 
 const fn column_menu(word: ColumnMenuWord) -> &'static str {
     match word {
+        ColumnMenuWord::EstimatedDistinct => "Valores distintos (estimación)",
         ColumnMenuWord::KeepFirst => "Conservar la primera y mostrar las posteriores",
         ColumnMenuWord::KeepLast => "Conservar la última y mostrar las anteriores",
         ColumnMenuWord::RecheckDuplicates => "Repite :duplicates después de editar",
@@ -602,7 +603,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Minimum => "Mínimo",
         ColumnMenuWord::Top => "Top 5 · Celdas no vacías",
         ColumnMenuWord::Maximum => "Máximo",
-        ColumnMenuWord::SummaryLimit => "Límite de valores superado",
+        ColumnMenuWord::SummaryLimit => "Límite · duplicados y frecuencias no disponibles",
     }
 }
 
