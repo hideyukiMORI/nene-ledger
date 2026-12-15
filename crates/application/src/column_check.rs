@@ -168,6 +168,11 @@ fn set_rules<'a>(
             "num" | "date" if rules.reading == Comparison::Text => {
                 rules.reading = crate::row_query::method(arg)?;
             }
+            "unique" if rules.repeated.is_none() => {
+                rules.repeated = Some(alloc::sync::Arc::new(
+                    nene_ledger_core::repeated_values::RepeatedValues::empty(),
+                ));
+            }
             "required" if !rules.required => rules.required = true,
             "trim" if !rules.no_outer_space => rules.no_outer_space = true,
             "jis0201" | "cp932" => set_charset(rules, arg, cp932)?,

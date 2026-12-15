@@ -47,6 +47,7 @@ pub(crate) struct FramePainter<'view> {
     drop: Option<Selection>,
     order: &'view [usize],
     projection: Option<&'view crate::query_results::QueryResults>,
+    revision: u64,
     hovered: Option<crate::hover_target::HoverTarget>,
     column_ids: &'view [ColumnId],
     edits: Option<&'view CellEdits>,
@@ -125,6 +126,7 @@ impl<'view> FramePainter<'view> {
             cut: None,
             order: &[],
             projection: None,
+            revision: 0,
             hovered: None,
             column_ids: &[],
             edits: None,
@@ -418,10 +420,12 @@ impl<'view> FramePainter<'view> {
     pub(crate) fn with_projection(
         self,
         projection: Option<&'view crate::query_results::QueryResults>,
+        revision: u64,
         hovered: Option<crate::hover_target::HoverTarget>,
     ) -> Self {
         Self {
             projection,
+            revision,
             hovered,
             ..self
         }
@@ -733,7 +737,9 @@ impl<'view> FramePainter<'view> {
             }
         }
         if matches!(style, RowStyle::Body(_))
-            && let Some(check) = self.projection.and_then(|view| view.check_for(source))
+            && let Some(check) = self
+                .projection
+                .and_then(|view| view.check_for(source, self.revision))
             && matches!(
                 check.current(row, edited, self.row_is_cut(row)),
                 Some(Err(_))

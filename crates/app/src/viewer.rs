@@ -6306,6 +6306,37 @@ mod tests {
     }
 
     #[test]
+    fn column_check_unique_reports_all_copies_before_filter_and_rechecks_changes() {
+        let bytes = b"id,city\n001,A\n1,B\n001,B\n,A\n,A\nid,B\n";
+        let path = fixture("check-unique", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":check 1 unique; filter 2 text = A");
+        assert_eq!(viewer.document.export_counts(), Some((6, 1)));
+        assert_eq!(viewer.document.cursor_target().record(), 1);
+        check_frame_text(&viewer, "同じ値が複数の行にあります");
+        query_table(
+            &mut viewer,
+            ":check 1 name=id required unique; filter 2 text filled",
+        );
+        assert!(viewer.document.filtered_deletion().is_some());
+        assert_eq!(viewer.document.export_counts(), Some((6, 4)));
+        viewer.intent(Intent::Type('9'), window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.document.filtered_deletion().is_none());
+        let lines = viewer.document.fault_lines();
+        assert!(lines.iter().all(|s| !s.contains("同じ値")), "{lines:?}");
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((6, 2)));
+        query_table(&mut viewer, ":check 2 unique; check 1 unique");
+        assert_eq!(viewer.document.export_counts(), Some((6, 6)));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn column_check_readings_follow_comparison_and_keep_leading_zeros() {
         let bytes = b"amount,day\n001,2024/2/29\n-0.25,2025-02-29\nbad,20260301\n,\n";
         let path = fixture("check-typed", bytes);

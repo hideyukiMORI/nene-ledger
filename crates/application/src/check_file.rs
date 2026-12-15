@@ -83,6 +83,17 @@ pub fn decode(
 mod tests {
     use super::*;
     #[test]
+    fn check_file_unique_is_per_column() {
+        let editor = ":checks 1 name=id required unique; check 2 unique";
+        let text = encode(editor, 2, None).unwrap();
+        assert_eq!(decode(&text, 2, None).unwrap(), editor);
+        assert_eq!(
+            encode(":checks 1 unique unique", 1, None),
+            Err(CheckFile::Invalid)
+        );
+    }
+
+    #[test]
     fn check_file_keeps_quoted_names_and_refuses_missing_names() {
         let editor = r#":checks 2 name="Unit ""Price""" num; check 1 name=番号; check 3 name=code one-of=A,B"#;
         let file = encode(editor, 3, None).unwrap();

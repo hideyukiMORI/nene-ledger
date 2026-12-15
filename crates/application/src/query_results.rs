@@ -23,7 +23,7 @@ pub struct QueryResults {
     hidden: HiddenRows,
     skipped: HiddenRows,
     unreadable: u64,
-    duplicate_revision: Option<u64>,
+    scan_revision: Option<u64>,
 }
 
 impl QueryResults {
@@ -43,7 +43,7 @@ impl QueryResults {
             hidden: HiddenRows::empty(),
             skipped: HiddenRows::empty(),
             unreadable,
-            duplicate_revision: None,
+            scan_revision: None,
         }
     }
 
@@ -66,8 +66,14 @@ impl QueryResults {
         &self.checks
     }
 
-    pub(crate) fn check_for(&self, column: usize) -> Option<&crate::column_check::ColumnCheck> {
-        self.checks.iter().find(|rule| rule.column == column)
+    pub(crate) fn check_for(
+        &self,
+        column: usize,
+        revision: u64,
+    ) -> Option<&crate::column_check::ColumnCheck> {
+        self.checks
+            .iter()
+            .find(|rule| rule.column == column && !self.stale_unique(revision, rule))
     }
 
     pub(crate) fn check_editor(&self) -> Option<String> {
@@ -298,12 +304,25 @@ impl QueryResults {
     }
 
     pub(crate) fn at_revision(mut self, revision: u64) -> Self {
-        self.duplicate_revision = self.duplicates().then_some(revision);
+        self.scan_revision = (self.duplicates()
+            || self
+                .checks
+                .iter()
+                .any(|check| check.rules.repeated.is_some()))
+        .then_some(revision);
         self
     }
 
+    pub(crate) fn stale_unique(
+        &self,
+        revision: u64,
+        check: &crate::column_check::ColumnCheck,
+    ) -> bool {
+        check.rules.repeated.is_some() && self.scan_revision != Some(revision)
+    }
+
     pub(crate) fn stale_duplicates(&self, revision: u64) -> bool {
-        self.duplicates() && self.duplicate_revision != Some(revision)
+        self.duplicates() && self.scan_revision != Some(revision)
     }
 
     fn duplicates(&self) -> bool {

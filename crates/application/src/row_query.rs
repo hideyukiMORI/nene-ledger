@@ -29,6 +29,7 @@ pub struct RowQuery {
     /// 並べ替えがなければ空の鍵を持たず、保存順のまま結果に渡す。
     positions: Vec<u64>,
     checks: Vec<crate::column_check::ColumnCheck>,
+    unique_slot: Option<usize>,
     ordered_limit: Option<u64>,
     matches: Option<MatchingRows>,
     out_of_order: bool,
@@ -313,9 +314,13 @@ impl RowQuery {
             }
         }
         let checks = expression.take_checks();
+        let unique_slot = expression
+            .check_slot()
+            .filter(|_| checks.iter().any(|check| check.rules.repeated.is_some()));
         let filter = assemble(conditions, alternatives, expression)?;
         Some(Self {
             checks,
+            unique_slot,
             filter,
             sort: SortSpec::new(columns),
             ..Self::empty(input)
@@ -331,6 +336,7 @@ impl RowQuery {
             sort: None,
             rows: BTreeSet::new(),
             positions: Vec::new(),
+            unique_slot: None,
             ordered_limit: None,
             matches: None,
             out_of_order: false,
@@ -433,6 +439,50 @@ impl RowQuery {
             .is_some_and(|(_, values)| values.overflow && values.summary.is_none())
     }
 
+    /// 一意性の先行調査が必要な列だけを、保存順の全データ行で調べる。
+    #[must_use]
+    pub fn unique_columns(&self) -> Vec<usize> {
+        let mut columns: Vec<_> = self
+            .checks
+            .iter()
+            .filter(|check| check.rules.repeated.is_some())
+            .map(|check| check.column)
+            .collect();
+        columns.sort_unstable();
+        columns
+    }
+
+    /// 調査結果全体を棄却する必要があるときは false。
+    #[must_use]
+    pub fn observe_unique(&mut self, row: &[Option<String>]) -> bool {
+        self.unique_slot.is_some()
+            && self.checks.iter_mut().all(|check| {
+                let value = row.get(check.column).and_then(Option::as_deref);
+                check.rules.repeated.as_mut().is_none_or(|index| {
+                    alloc::sync::Arc::make_mut(index).observe(value, &mut self.remaining)
+                })
+            })
+    }
+
+    /// 最初に出た値も判定できるよう、全行を見た後に条件の木と表示用の規則で記録を共有。
+    #[must_use]
+    pub fn finish_unique(&mut self) -> bool {
+        let (Some(slot), Filter::All(clauses)) = (self.unique_slot, &mut self.filter) else {
+            return false;
+        };
+        let Some(Filter::Any(group)) = clauses.get_mut(slot) else {
+            return false;
+        };
+        *group = self
+            .checks
+            .iter()
+            .cloned()
+            .map(crate::column_check::ColumnCheck::filter)
+            .collect();
+        self.unique_slot = None;
+        true
+    }
+
     /// 表の行を調べるのに必要な列位置だけを昇順・重複なしで返す。
     #[must_use]
     pub fn required_columns(&self) -> Vec<usize> {
@@ -461,6 +511,9 @@ impl RowQuery {
     /// 位置を最後の鍵にして同値の順を保つ。上限を超えたら結果全体を破棄する。
     #[must_use]
     pub fn push(&mut self, position: u64, row: &[Option<String>]) -> bool {
+        if self.unique_slot.is_some() {
+            return false;
+        }
         if let Some((column, values)) = &mut self.distinct {
             let cell = row.get(*column).and_then(Option::as_deref);
             values.visit_cell(cell);

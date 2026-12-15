@@ -820,6 +820,11 @@ impl CommandPalette {
         &mut self,
         document: &mut crate::document::Document,
     ) -> Option<crate::document_effect::DocumentEffect> {
+        if document.stale_unique_checks() {
+            self.deletion = None;
+            self.query_note(String::from("⚠  F1 :recheck"));
+            return None;
+        }
         if document.stale_duplicates() {
             self.deletion = None;
             self.query_note(String::from(crate::column_menu::message(
