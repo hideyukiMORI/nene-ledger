@@ -464,6 +464,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Summary => "欄摘要",
         ColumnMenuWord::Visible => "可見列",
         ColumnMenuWord::All => "所有列",
+        ColumnMenuWord::ApplySort => "套用顯示順序 · Ctrl+Z 復原 · Ctrl+S 儲存",
+        ColumnMenuWord::ApplySortLimit => "請先排序所有列（最多 {0} 列資料）",
         ColumnMenuWord::CompareSort => "比較排序方式",
         ColumnMenuWord::Date => "日期",
         ColumnMenuWord::UnreadableLast => "無法讀取的值排在最後",

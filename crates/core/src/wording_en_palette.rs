@@ -526,6 +526,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Summary => "Column summary",
         ColumnMenuWord::Visible => "Visible rows",
         ColumnMenuWord::All => "All rows",
+        ColumnMenuWord::ApplySort => "Use display order · Ctrl+Z undo · Ctrl+S save",
+        ColumnMenuWord::ApplySortLimit => "Sort all rows first (up to {0} data rows)",
         ColumnMenuWord::CompareSort => "Compare sort options",
         ColumnMenuWord::Date => "Date",
         ColumnMenuWord::UnreadableLast => "Unreadable values go last",

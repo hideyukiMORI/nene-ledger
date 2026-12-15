@@ -3634,3 +3634,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 
 - cargo test --locked -p nene-ledger-store --test saving は Linux 37件、--target x86_64-pc-windows-gnu 実行35件成功。saving_distant_short_copies_reads_bounded_blocks_and_preserves_exact_bytes で要求の位置と長さ、境界をまたぐ出力と逆方向の再利用を照合。原本が途中で切れたときは SourceShrank、出力・一時ファイルなし。既存の取消・中断・失敗・原本変更試験も成功。
 - 試験で数値の型の既定値に頼ったシフトを明示的な長さに修正。cargo clippy --locked -p nene-ledger-store --all-targets --no-deps、rustfmt --check、git diff --check 成功。Windows の一時の release 計測用入口は復元。計測は benchmarks §92。
+
+## 386. :apply-sort で表示順を保存順にする（#1184、SORT-04）
+
+- F1 に入力すると6言語で反映・Ctrl+Z・Ctrl+S を予告。/design は権限管理のみ。Claude の通常相談を参考にした。§383 の条件を満たす場合だけ1手の未保存の変更にする。README の並べ替えの比較説明の重複も解消。
+- cargo test --locked -p nene-ledger-core -p nene-ledger-application -p nene-ledger -- apply_sort row_query_edits wording と --target x86_64-pc-windows-gnu で各16件成功。通常の Ctrl+S は元順。適用の取消、絞り込み中の拒否、適用・Undo・Redo・保存を検査。関数の長さを直して cargo clippy --locked（同3パッケージ、--all-targets --no-deps）、rustfmt --check、git diff --check 成功。
+- cargo build --locked -p nene-ledger、Xvfb 1024×640。第2列を数の降順にして :apply-sort。先頭コードは002、Ctrl+Z で001、Ctrl+Y で002。Ctrl+S 前は原本、後は002、001、003、004の順で cmp 成功。同値と先頭ゼロを保持、読めない値は末尾。10万行の別名保存時間は benchmarks §91–92。

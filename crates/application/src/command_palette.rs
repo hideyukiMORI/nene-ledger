@@ -640,8 +640,26 @@ impl CommandPalette {
         }
     }
 
+    /// 書き換え可能な全件の並べ替えがない場合の案内。
+    pub fn sort_unavailable(&mut self) {
+        use nene_ledger_core::{
+            column_menu_word::ColumnMenuWord, palette_word::PaletteWord, word::Word, wording,
+        };
+        let limit = crate::status_line::group_digits(crate::document::MAX_COPY_ROWS);
+        self.query_note(wording::fill(
+            self.language,
+            Word::Palette(PaletteWord::ColumnMenu(ColumnMenuWord::ApplySortLimit)),
+            &[&limit],
+        ));
+    }
+
     fn preview_row_query(&mut self) {
-        if self.query.starts_with(":any") {
+        if self.query.starts_with(":apply-sort") {
+            self.preview.push(String::from(crate::column_menu::message(
+                self.language,
+                nene_ledger_core::column_menu_word::ColumnMenuWord::ApplySort,
+            )));
+        } else if self.query.starts_with(":any") {
             self.preview
                 .push(String::from(crate::row_query::RowQuery::ANY_EXAMPLE));
         } else if self.query.starts_with(":check") || self.query.starts_with(":recheck") {

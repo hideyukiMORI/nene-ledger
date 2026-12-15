@@ -1503,6 +1503,10 @@ impl Viewer {
     }
 
     fn change_row_view(&mut self, input: &str) {
+        if input == ":apply-sort" {
+            self.accept_sort();
+            return;
+        }
         let effect = if input == ":clear" {
             Some(self.document.project(None))
         } else if self.document.outside().is_none() && self.saving.is_none() {
@@ -1520,6 +1524,19 @@ impl Viewer {
         }
     }
 
+    fn accept_sort(&mut self) {
+        if self.saving.is_none()
+            && self.row_job.is_none()
+            && let Some(effect) = self.document.apply_sorted_rows()
+        {
+            self.close_palette();
+            self.effect(effect);
+            self.refresh_totals();
+        } else if let Some(open) = self.palette.as_mut() {
+            open.state_mut().sort_unavailable();
+        }
+    }
+
     fn start_row_query(&mut self, from_menu: bool) {
         let Some(open) = self.palette.as_mut() else {
             return;
@@ -1532,7 +1549,7 @@ impl Viewer {
         };
         if matches!(
             input.split_whitespace().next(),
-            Some(":hide" | ":show" | ":clear")
+            Some(":hide" | ":show" | ":clear" | ":apply-sort")
         ) {
             self.change_row_view(&input);
             return;
@@ -6010,6 +6027,75 @@ mod tests {
             std::fs::read(&path).unwrap(),
             b"city,code\nTokyo,01\nKyoto,1\nOsaka,002\nOsaka,003\n"
         );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn apply_sort_keeps_the_file_until_save_and_round_trips_undo() {
+        let bytes = b"id,amount\n001,2\n002,10\n003,2\n004,bad\n";
+        let path = fixture("apply-sort", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":sort 2 num desc");
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":apply-sort", window());
+        let note = viewer
+            .palette
+            .as_ref()
+            .unwrap()
+            .state()
+            .preview()
+            .first()
+            .unwrap();
+        assert!(note.contains("Ctrl+Z") && note.contains("Ctrl+S"));
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.document.projected() && !viewer.document.has_unsaved());
+        palette_command(&mut viewer, ":apply-sort");
+        assert!(!viewer.document.projected() && viewer.document.has_unsaved());
+        viewer.intent(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        viewer.intent(Intent::Redo, window());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        viewer.intent(Intent::Save, window());
+        finish_memory_save(&mut viewer);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"id,amount\n002,10\n001,2\n003,2\n004,bad\n"
+        );
+        assert!(!viewer.document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn apply_sort_rejects_a_filtered_view_without_changing_the_document() {
+        let bytes = b"id,amount\n1,2\n2,10\n3,5\n";
+        let path = fixture("apply-filtered", bytes);
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":sort 2 num desc; filter 2 num >= 5");
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":apply-sort", window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(
+            viewer
+                .palette
+                .as_ref()
+                .unwrap()
+                .state()
+                .preview()
+                .first()
+                .unwrap()
+                .contains("100,000")
+        );
+        viewer.intent(Intent::Cancel, window());
+        assert_eq!(viewer.document.export_counts(), Some((3, 2)));
+        assert!(!viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }

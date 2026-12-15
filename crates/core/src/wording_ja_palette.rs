@@ -498,6 +498,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
         ColumnMenuWord::Summary => "列の要約",
         ColumnMenuWord::Visible => "表示行",
         ColumnMenuWord::All => "全行",
+        ColumnMenuWord::ApplySort => "表示順を保存順に反映 · Ctrl+Z で戻す · Ctrl+S で保存",
+        ColumnMenuWord::ApplySortLimit => "全行の並べ替えが必要です（本文 {0} 行まで）",
         ColumnMenuWord::CompareSort => "読み取り率を見て並べ替え",
         ColumnMenuWord::Date => "日付順",
         ColumnMenuWord::UnreadableLast => "読めない値は末尾",
