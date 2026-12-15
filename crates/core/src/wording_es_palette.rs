@@ -590,6 +590,8 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::Unchecked => "Pendiente de comprobar",
+        ValidationWord::NoCheckRow => "Selecciona una fila de los resultados",
         ValidationWord::Review => "Vista previa · Enter para comprobar · Esc para cancelar",
         ValidationWord::Saved => "Reglas guardadas",
         ValidationWord::Exists => "Mueve o renombra el archivo existente",

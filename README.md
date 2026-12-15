@@ -66,6 +66,7 @@ Open the command palette with **F1**, type a command and press Enter.
 | `:checks` | Recall active rules. Edit and press Enter to keep the current filters and sort, or press Esc to cancel. Ctrl+C copies just the `:check` command for reuse in F1. |
 | `:save-checks` | Save the active rules to a new UTF-8 file (up to 1 MiB, 32 fields). Filters and sort order stay in the table. Choose a location on Windows. On X11, `items.csv` uses `items.checks.txt` in the same folder. Existing files are protected. The destination must support hard links. |
 | `:open-checks` | Load rules into the editor. On X11, use the same name as above. Check the column numbers, then press Enter to apply within the current filters and sort. Esc cancels. |
+| `:faults` | In a check result, list the first problem for each failing column of the current row. Use the arrow keys and Enter to jump to a cell. A field still awaiting data is labeled separately. |
 | `:recheck` | Run the active check again, including unsaved changes |
 | `:above 3`, `:below 100` | Add blank rows above or below the selection (1–100,000) |
 | `:left 2`, `:right 5` | Add blank columns to the left or right (1–16,384) |

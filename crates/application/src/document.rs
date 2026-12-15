@@ -9499,6 +9499,76 @@ impl Document {
         }
     }
 
+    fn column_verdict(
+        &self,
+        row: &ViewRow,
+        rule: &crate::column_check::ColumnCheck,
+        cut: bool,
+    ) -> Option<Result<(), nene_ledger_core::cell_fault::CellFault>> {
+        let edited = self.edits.get(row.row(), self.column_id(rule.column));
+        rule.current(row, edited, cut)
+    }
+
+    fn fault_items(&self) -> Vec<(Option<usize>, String)> {
+        use nene_ledger_core::validation_word::ValidationWord;
+        let label = |key| String::from(crate::column_check::label(self.language, key));
+        let body = self.selection.cursor().body();
+        let Some((view, line)) = self
+            .projection
+            .as_ref()
+            .and_then(|view| Some((view, view.original(body)?)))
+            .filter(|(view, _)| view.check().is_some())
+        else {
+            return alloc::vec![(None, label(ValidationWord::NoCheckRow))];
+        };
+        let row = self.view_row(body);
+        let cut = row.is_some_and(|r| self.cuts.iter().any(|cut| cut.record() == r.line()));
+        let mut items = Vec::new();
+        for rule in view.checks() {
+            let column = self.display_column(rule.column);
+            let position = cursor_status(self.language, line, column);
+            let reason = match row.and_then(|r| self.column_verdict(r, rule, cut)) {
+                Some(Ok(())) => continue,
+                Some(Err(reason)) => {
+                    crate::column_check::ColumnCheck::reason(self.language, Err(reason))
+                }
+                None => label(ValidationWord::Unchecked),
+            };
+            items.push((Some(column), format!("{position} · {reason}  ↵")));
+        }
+        if items.is_empty() {
+            items.push((None, label(ValidationWord::Corrected)));
+        }
+        items
+    }
+
+    /// 今の行の列ごとの違反。未取得の列も区別して移動対象にする。
+    #[must_use]
+    pub fn fault_lines(&self) -> Vec<String> {
+        self.fault_items()
+            .into_iter()
+            .map(|(_, label)| label)
+            .collect()
+    }
+
+    /// 一覧を出してから判定が変わっていれば移動せず更新する。
+    pub fn focus_fault(
+        &mut self,
+        selected: usize,
+        shown: &[String],
+        window: WindowView,
+    ) -> Option<DocumentEffect> {
+        let items = self.fault_items();
+        if !items.iter().map(|(_, label)| label).eq(shown) {
+            return None;
+        }
+        let column = items.get(selected)?.0?;
+        let to = CellPosition::new(self.selection.cursor().body(), column);
+        let page = self.page_rows(window);
+        let first = self.move_to(to, SelectionMode::Collapse, (page, window));
+        Some(self.go_to(first, page))
+    }
+
     fn check_result(
         &self,
         view: &crate::query_results::QueryResults,
@@ -9516,8 +9586,7 @@ impl Document {
         let mut failure = None;
         let mut missing = false;
         for rule in view.checks() {
-            let edited = self.edits.get(row.row(), self.column_id(rule.column));
-            match rule.current(row, edited, cut) {
+            match self.column_verdict(row, rule, cut) {
                 Some(Err(reason)) if rule.column == selected => {
                     return (selected, Some(Err(reason)));
                 }
@@ -9566,7 +9635,7 @@ impl Document {
                 group_digits(hidden)
             );
         }
-        let _ = write!(result, " · F1 :recheck · Esc");
+        let _ = write!(result, " · F1 :recheck · :faults · Esc");
         result
     }
 
@@ -12196,6 +12265,31 @@ mod tests {
                 .iter()
                 .any(|text| text.contains("列の数が違う"))
         );
+    }
+
+    #[test]
+    fn column_check_faults_keep_unread_fields_separate_and_reject_stale_jumps() {
+        let mut doc = indexed_editable();
+        let rule = crate::column_check::ColumnCheck::parse("check 2 num").unwrap();
+        let view =
+            crate::query_results::QueryResults::new(String::from(":check 2 num"), vec![0], 0, None)
+                .with_checks(vec![rule]);
+        doc.project(Some(view));
+        doc.show(0, table(&[&["1", "bad"]]));
+        doc.apply(moving(CursorStep::Left), normal());
+        assert_eq!(doc.selection().cursor().column(), 0);
+        let old = doc.fault_lines();
+        assert!(old[0].contains("数値"));
+        doc.mark_cut(vec![CutRecord::new(0, None)]);
+        let pending = doc.fault_lines();
+        assert!(pending[0].contains("未判定"));
+        assert!(doc.focus_fault(0, &old, normal()).is_none());
+        doc.mark_cut(vec![]);
+        doc.show(0, table(&[&["1", "2"]]));
+        let fixed = doc.fault_lines();
+        assert!(fixed[0].contains("修正済"));
+        assert!(doc.focus_fault(0, &fixed, normal()).is_none());
+        assert_eq!(doc.selection().cursor().column(), 0);
     }
 
     #[test]
