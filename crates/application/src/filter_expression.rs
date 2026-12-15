@@ -7,14 +7,16 @@ use nene_ledger_core::filter::Filter;
 pub(crate) struct FilterExpression<'a> {
     checks: Vec<crate::column_check::ColumnCheck>,
     check_slot: Option<usize>,
+    encoder: Option<&'a crate::cp932::Cp932>,
     input: Option<&'a str>,
     terms: BTreeMap<u8, Filter>,
 }
 
 impl<'a> FilterExpression<'a> {
-    pub(crate) const fn empty() -> Self {
+    pub(crate) const fn empty(encoder: Option<&'a crate::cp932::Cp932>) -> Self {
         Self {
             checks: Vec::new(),
+            encoder,
             check_slot: None,
             input: None,
             terms: BTreeMap::new(),
@@ -31,7 +33,7 @@ impl<'a> FilterExpression<'a> {
         if let Some(formula) = clause.strip_prefix("where ") {
             return self.input.replace(formula).is_none().then_some(true);
         }
-        let Some(rule) = crate::column_check::ColumnCheck::parse(clause) else {
+        let Some(rule) = crate::column_check::ColumnCheck::parse(clause, self.encoder) else {
             return Some(false);
         };
         (rule.column < width && !self.checks.iter().any(|other| other.column == rule.column))

@@ -71,10 +71,12 @@ pub enum ValidationWord {
     NoCheckRow,
     /// 絵文字を含みます。
     Emoji,
+    /// CP932 で表せません U+{0}。
+    OutsideCp932,
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -109,5 +111,6 @@ impl ValidationWord {
         Self::Unchecked,
         Self::NoCheckRow,
         Self::Emoji,
+        Self::OutsideCp932,
     ];
 }

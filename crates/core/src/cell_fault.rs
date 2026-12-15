@@ -23,6 +23,8 @@ pub enum CellFault {
     Emoji,
     /// JIS X 0201 の図形文字と空白に含まれない先頭の字。
     OutsideJis0201(char),
+    /// CP932 で書けない先頭の字。
+    OutsideCp932(char),
     /// 正規表現に一致しない。
     Pattern,
     /// 数値として読めない。

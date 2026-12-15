@@ -529,6 +529,7 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::OutsideCp932 => "CP932 で表せません U+{0}",
         ValidationWord::Emoji => "絵文字を含みます",
         ValidationWord::Unchecked => "未判定",
         ValidationWord::NoCheckRow => "検査結果の行を選んでください",

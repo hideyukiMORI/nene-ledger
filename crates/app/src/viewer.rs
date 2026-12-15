@@ -160,6 +160,7 @@ pub(crate) struct Viewer {
     row_job: Option<EncodingCheckJob<QueryResults>>,
     // 中止済みの結果は表示しない。次の走査・書込み・読み直しまでに必ず回収する。
     stopping_query: Option<EncodingCheckJob<QueryResults>>,
+    cp932: nene_ledger_application::cp932::Cp932,
     query_revision: u64,
     inspection: Option<EncodingInspection>,
     inspection_number: u64,
@@ -210,6 +211,9 @@ impl Viewer {
             vim_search: None,
             row_job: None,
             stopping_query: None,
+            cp932: nene_ledger_application::cp932::Cp932::new(
+                nene_ledger_store::encoding::cp932_encodable,
+            ),
             query_revision: 0,
             inspection: None,
             inspection_number: 0,
@@ -1579,7 +1583,7 @@ impl Viewer {
         let width = self.document.widths().columns().len();
         let Some(query) = state
             .column_scan()
-            .or_else(|| RowQuery::parse(&input, width))
+            .or_else(|| RowQuery::parse_with_cp932(&input, width, Some(&self.cp932)))
         else {
             state.query_note(RowQuery::syntax_hint(&input, width));
             return;
@@ -1812,7 +1816,7 @@ impl Viewer {
         };
         crate::check_files::handle(
             open.state_mut(),
-            &self.document,
+            (&self.document, &self.cp932),
             self.reader.path(),
             self.preferences.language(),
         )
@@ -5927,6 +5931,34 @@ mod tests {
         assert_eq!(viewer.document.export_counts(), Some((6, 2)));
         query_table(&mut viewer, ":check 1 required no-emoji");
         assert_eq!(viewer.document.export_counts(), Some((6, 3)));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn column_check_cp932_uses_the_saving_encoder_and_jumps_to_bad_text() {
+        let bytes = "id,name\n1,髙﨑¥ﾊﾟ\n2,東京😀\n3,𠮷\n4,é\n5,\n";
+        let path = fixture("check-cp932", bytes.as_bytes());
+        let mut viewer = edited_viewer(&path);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":check 2 cp932");
+        assert_eq!(viewer.document.export_counts(), Some((5, 3)));
+        check_frame_text(&viewer, "CP932 で表せません U+1F600");
+        summary_move(
+            &mut viewer,
+            nene_ledger_application::cursor_step::CursorStep::Left,
+        );
+        palette_command(&mut viewer, ":faults");
+        assert_eq!(viewer.document.selection().cursor().column(), 1);
+        viewer.intent(Intent::Type('東'), window());
+        viewer.intent(Intent::Confirm, window());
+        query_table(&mut viewer, ":recheck");
+        assert_eq!(viewer.document.export_counts(), Some((5, 2)));
+        check_frame_text(&viewer, "CP932 で表せません U+20BB7");
+        query_table(&mut viewer, ":check 2 required cp932");
+        assert_eq!(viewer.document.export_counts(), Some((5, 3)));
         assert_eq!(std::fs::read(&path).unwrap(), bytes.as_bytes());
         drop(viewer);
         std::fs::remove_file(path).unwrap();

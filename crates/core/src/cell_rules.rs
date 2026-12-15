@@ -84,10 +84,8 @@ impl CellRules {
         {
             return Some(CellFault::Emoji);
         }
-        if self.characters == CharacterSet::Jis0201
-            && let Some(ch) = text.chars().find(|&ch| !jis0201(ch))
-        {
-            return Some(CellFault::OutsideJis0201(ch));
+        if let Some(reason) = self.characters.first_outside(text) {
+            return Some(reason);
         }
         if let Some(limit) = self.max_chars
             && text.chars().nth(limit.get()).is_some()
@@ -124,11 +122,6 @@ impl CellRules {
         // ここに届く文字は ASCII 数字だけなので、バイト数と文字数は等しい。
         (text.len() != digits.get()).then_some(CellFault::Digits(digits.get()))
     }
-}
-
-// Unicode JIS0201.TXT の図形文字と空白。逆斜線・チルダを円記号・上線に読み替えない。
-fn jis0201(ch: char) -> bool {
-    matches!(ch,' '..='[' | ']'..='}' | '¥' | '‾' | '\u{FF61}'..='\u{FF9F}')
 }
 
 #[cfg(test)]
@@ -174,7 +167,12 @@ mod tests {
                 Some(CellFault::OutsideJis0201(ch))
             );
         }
-        assert_eq!(('\0'..=char::MAX).filter(|&ch| jis0201(ch)).count(), 158);
+        assert_eq!(
+            ('\0'..=char::MAX)
+                .filter(|&ch| crate::character_set::jis0201(ch))
+                .count(),
+            158
+        );
     }
 
     #[test]
