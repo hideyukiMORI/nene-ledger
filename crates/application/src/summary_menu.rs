@@ -246,7 +246,7 @@ mod tests {
     fn column_summary_ranked_extreme_shares_do_not_hide_exceptions() {
         let stats = ColumnSummary {
             rows: u64::MAX,
-            ..ColumnSummary::default()
+            ..ColumnSummary::empty()
         };
         let mut items = Vec::new();
         append_top(

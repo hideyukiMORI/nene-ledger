@@ -1,21 +1,14 @@
 //! 表示範囲を原本順に走査するための行集合。並べ替えた後も同じ行だけを数える。
 
+use crate::projected_members::ProjectedMembers;
 use alloc::vec;
-use alloc::vec::Vec;
 
 /// 選んだ本文の原本位置。見出しは含まない。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectedRows {
     first: u64,
     count: u64,
-    members: Members,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Members {
-    Bits(Vec<u64>),
-    Sparse(Vec<u64>),
-    Except(crate::hidden_rows::HiddenRows),
+    members: ProjectedMembers,
 }
 
 impl ProjectedRows {
@@ -33,11 +26,11 @@ impl ProjectedRows {
                 let word = bits.get_mut(usize::try_from(offset / 64).ok()?)?;
                 *word |= 1_u64 << (offset % 64);
             }
-            Members::Bits(bits)
+            ProjectedMembers::Bits(bits)
         } else {
             let mut sorted = lines.to_vec();
             sorted.sort_unstable();
-            Members::Sparse(sorted)
+            ProjectedMembers::Sparse(sorted)
         };
         Some(Self {
             first,
@@ -55,7 +48,7 @@ impl ProjectedRows {
         Some(Self {
             first,
             count,
-            members: Members::Except(skipped),
+            members: ProjectedMembers::Except(skipped),
         })
     }
 
@@ -67,13 +60,13 @@ impl ProjectedRows {
     #[must_use]
     pub fn contains(&self, line: u64) -> bool {
         match &self.members {
-            Members::Except(skipped) => {
+            ProjectedMembers::Except(skipped) => {
                 line.checked_sub(self.first)
                     .is_some_and(|offset| offset < self.count)
                     && skipped.visible(line).is_some()
             }
-            Members::Sparse(lines) => lines.binary_search(&line).is_ok(),
-            Members::Bits(bits) => {
+            ProjectedMembers::Sparse(lines) => lines.binary_search(&line).is_ok(),
+            ProjectedMembers::Bits(bits) => {
                 let Some(offset) = line.checked_sub(self.first) else {
                     return false;
                 };

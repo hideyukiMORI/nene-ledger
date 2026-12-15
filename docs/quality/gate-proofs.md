@@ -3567,3 +3567,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - cargo test --locked -p nene-ledger -p nene-ledger-scan -- scan_lookup visible_export windowing::tests と --target x86_64-pc-windows-gnu の実行で各15件成功。UTF-8・Shift JIS・UTF-16 LE/BE、引用内改行、閉じない引用符、空行、末尾、目印前後を従来と比較。予算1バイト、64 KiB 超、保持済みの行の中止を確認。
 - 初回の長さ・複雑度と Debug 等の指摘を直し、境界検査を分離、短い行の分割を共用。cargo clippy --locked（scan・app、--all-targets --no-deps）、rustfmt --check、git diff HEAD --check 成功。make conformance は今回の差分外の application に CNF-001 が2件、CNF-003 が1件。#1159 に分離した。
 - Windows で計時16出力、メモリ観測18出力を正解に照合。初回の比較は benchmarks §86、変更後と一時保持を無効にした比較は §87。
+
+## 374. 集計の生成方法と1ファイル1宣言（#1159、RS-003・012）
+
+- §373 で判明した CNF-001 の2件と CNF-003 の1件。Default を明示的な empty に変更、ProjectedMembers を分離。規約と検査は変更せず make conformance で775ファイル違反なし。
+- cargo test --locked -p nene-ledger-application -p nene-ledger -- column_summary column_menu column_values projected_totals hidden_totals row_query は57件成功。cargo clippy --locked（core・application・app、--all-targets --no-deps）、rustfmt --check と git diff --check 成功。

@@ -2,7 +2,7 @@
 use crate::value_counts::ValueCounts;
 
 /// データ行の確定した要約。頻度の上限を超えると種類と重複だけを未確定とする。
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ColumnSummary {
     /// 数として見ると選んだときだけ集計する。文字の長さ・頻度とは別の走査。
     pub numeric: Option<crate::selection_stats::SelectionStats>,
@@ -21,6 +21,19 @@ pub struct ColumnSummary {
 }
 
 impl ColumnSummary {
+    /// 走査前の空の要約。頻度は走査が完了して初めて確定する。
+    pub(crate) const fn empty() -> Self {
+        Self {
+            numeric: None,
+            readable: None,
+            rows: 0,
+            blank: 0,
+            missing: 0,
+            lengths: None,
+            frequencies: None,
+        }
+    }
+
     pub(crate) fn visit(&mut self, cell: Option<&str>) {
         self.rows = self.rows.saturating_add(1);
         if let Some(text) = cell.filter(|s| !s.is_empty())

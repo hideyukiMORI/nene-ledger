@@ -2,13 +2,20 @@
 
 use alloc::{collections::BTreeMap, string::String};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ValueCounts {
     counts: BTreeMap<String, u64>,
     bytes: usize,
 }
 
 impl ValueCounts {
+    pub(crate) const fn empty() -> Self {
+        Self {
+            counts: BTreeMap::new(),
+            bytes: 0,
+        }
+    }
+
     /// 値を増やす前に種類数と文字列の総バイト数を検査する。上限ちょうどでも既存の値は数える。
     pub(crate) fn add(&mut self, value: &str, kinds: usize, bytes: usize) -> bool {
         if let Some(count) = self.counts.get_mut(value) {
