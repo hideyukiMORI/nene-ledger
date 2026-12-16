@@ -536,6 +536,8 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::NameMissing => "沒有標題為「{0}」的欄",
         ValidationWord::NameAmbiguous => "有多個標題為「{0}」的欄",
         ValidationWord::Moved => "第 {0} 欄 → 第 {1} 欄",
+        ValidationWord::CheckedAll => "已檢查全部 {0} 列",
+        ValidationWord::CheckedFiltered => "已檢查篩選後的 {0} 列",
         ValidationWord::Preset => "內建規則",
         ValidationWord::Verified => "檔案標示的核對日期",
         ValidationWord::Duplicate => "值重複",

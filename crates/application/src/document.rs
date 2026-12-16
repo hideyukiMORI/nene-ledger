@@ -9963,6 +9963,19 @@ impl Document {
                 group_digits(hidden)
             );
         }
+        if let Some((examined, narrowed)) = view.scope() {
+            let key = if narrowed {
+                ValidationWord::CheckedFiltered
+            } else {
+                ValidationWord::CheckedAll
+            };
+            let scope = wording::fill(
+                self.language,
+                Word::Palette(PaletteWord::Validation(key)),
+                &[&group_digits(examined)],
+            );
+            let _ = write!(result, " · {scope}");
+        }
         let _ = write!(result, " · F1 :recheck · :faults · Esc");
         result
     }

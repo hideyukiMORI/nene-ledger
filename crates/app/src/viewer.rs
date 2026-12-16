@@ -6272,6 +6272,7 @@ mod tests {
             reordered.document.check_editor().as_deref(),
             Some(":checks 1 name=price num")
         );
+        check_frame_text(&reordered, "Checked all 2 rows");
         // 見出しが無くなった表では検査欄を変えずに止める。
         std::fs::write(&next, b"cost,memo,id\nx,a,1\n").unwrap();
         drop(reordered);

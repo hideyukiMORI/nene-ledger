@@ -30,6 +30,9 @@ pub struct RowQuery {
     positions: Vec<u64>,
     checks: Vec<crate::column_check::ColumnCheck>,
     unique_slot: Option<usize>,
+    /// 検査の規則をまとめた条件の位置と、ほかの条件を満たして検査した行数（GitHub #1406）。
+    check_slot: Option<usize>,
+    examined: u64,
     ordered_limit: Option<u64>,
     matches: Option<MatchingRows>,
     out_of_order: bool,
@@ -314,13 +317,14 @@ impl RowQuery {
             }
         }
         let checks = expression.take_checks();
-        let unique_slot = expression
-            .check_slot()
-            .filter(|_| checks.iter().any(|check| check.rules.repeated.is_some()));
+        let check_slot = expression.check_slot();
+        let unique_slot =
+            check_slot.filter(|_| checks.iter().any(|check| check.rules.repeated.is_some()));
         let filter = assemble(conditions, alternatives, expression)?;
         Some(Self {
             checks,
             unique_slot,
+            check_slot,
             filter,
             sort: SortSpec::new(columns),
             ..Self::empty(input)
@@ -337,6 +341,8 @@ impl RowQuery {
             rows: BTreeSet::new(),
             positions: Vec::new(),
             unique_slot: None,
+            check_slot: None,
+            examined: 0,
             ordered_limit: None,
             matches: None,
             out_of_order: false,
@@ -526,7 +532,7 @@ impl RowQuery {
                 Err(()) => false,
             };
         }
-        if !self.filter.matches(&|id| cell(row, id)) {
+        if !self.passes(row) {
             return true;
         }
         let Some(sort) = &self.sort else {
@@ -555,6 +561,33 @@ impl RowQuery {
         self.remaining = left;
         self.rows.insert(RunEntry { key, position });
         true
+    }
+
+    /// 検査では、ほかの条件を先に調べて検査した行を数え、規則の条件はその後に調べる（同じ結果・追加の評価なし）。
+    fn passes(&mut self, row: &[Option<String>]) -> bool {
+        let get = |id| cell(row, id);
+        let (Some(slot), Filter::All(clauses)) = (self.check_slot, &self.filter) else {
+            return self.filter.matches(&get);
+        };
+        let scoped = clauses
+            .iter()
+            .enumerate()
+            .all(|(index, clause)| index == slot || clause.matches(&get));
+        if !scoped {
+            return false;
+        }
+        self.examined = self.examined.saturating_add(1);
+        clauses.get(slot).is_none_or(|clause| clause.matches(&get))
+    }
+
+    /// 検査した行数と、ほかの条件で絞った中だけを検査したか。検査でなければ `None`。
+    fn scope(&self) -> Option<(u64, bool)> {
+        let slot = self.check_slot?;
+        let narrowed = match &self.filter {
+            Filter::All(clauses) => clauses.len() > 1 || slot != 0,
+            Filter::Any(_) | Filter::Not(_) | Filter::Condition(_) => true,
+        };
+        Some((self.examined, narrowed))
     }
 
     /// 保存順で1行ずつ渡す走査に限り、密な一致をビット列で保持できるようにする。
@@ -630,8 +663,11 @@ impl RowQuery {
     #[must_use]
     pub fn finish(mut self) -> QueryResults {
         let checks = core::mem::take(&mut self.checks);
+        let scope = self.scope();
         if let Some(rows) = self.matches.take() {
-            return QueryResults::matches(self.input, rows).with_checks(checks);
+            return QueryResults::matches(self.input, rows)
+                .with_checks(checks)
+                .with_scope(scope);
         }
         let distinct = self.distinct.take();
         let unreadable = self.unreadable;
@@ -642,6 +678,7 @@ impl RowQuery {
             distinct.map(|(_, values)| values.finish()),
         )
         .with_checks(checks)
+        .with_scope(scope)
     }
 }
 
@@ -1255,6 +1292,33 @@ mod tests {
         assert_eq!(query.required_columns(), vec![0, 2, 4, 7]);
         assert_eq!(RowQuery::summary(3).required_columns(), vec![2]);
         assert_eq!(RowQuery::distinct(2).required_columns(), vec![1]);
+    }
+
+    fn checked(input: &str) -> (u64, Option<(u64, bool)>) {
+        let mut query = RowQuery::parse(input, 2).unwrap();
+        for (position, (code, area)) in (0..).zip([("1", "a"), ("x", "b"), ("2", "b"), ("y", "a")])
+        {
+            assert!(query.push(
+                position,
+                &[Some(String::from(code)), Some(String::from(area))]
+            ));
+        }
+        let results = query.finish();
+        (results.len(), results.scope())
+    }
+
+    #[test]
+    fn row_query_check_scope_counts_rows_examined_inside_other_filters() {
+        assert_eq!(checked(":check 1 num"), (2, Some((4, false))));
+        assert_eq!(
+            checked(":filter 2 text = a; check 1 num"),
+            (1, Some((2, true)))
+        );
+        assert_eq!(
+            checked(":check 1 num; filter 2 text = b"),
+            (1, Some((2, true)))
+        );
+        assert_eq!(checked(":filter 2 text = a"), (2, None));
     }
 
     #[test]

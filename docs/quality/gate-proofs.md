@@ -4369,3 +4369,10 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 語：`NameMissing`・`NameAmbiguous`・`Moved` を6言語で足した。
 - 試験：application の `check_columns_follow_headers_after_columns_move`・`check_columns_refuse_missing_repeated_or_headerless_columns`、app の `check_rules_follow_header_names_into_reordered_tables`（`:check 2 num` → `:save-checks` → 列の順が違う表で `:open-checks` → `:checks 1 name=price num` と移動の一覧 → Enter で検査 → 見出しを変えた表では止まる）。`make lint lint-windows conformance` 成功。`cargo test --workspace --no-fail-fast` は既存の #1427 の1件を除き成功。
 - 残り：全行／表示行の区別と対象件数の表示（#1406 の2つ目のチェック）。複数行の見出しは `checked_column_name` の連結名（「n / 円」）で照合する。Windows の実機の画面は未確認。
+
+## 502. #1406 検査の対象範囲と件数（VALD-03、FR-027）
+
+- 状態の行で、前回の検査の違反件数と非表示の件数の後に「全 N 行を検査」または「絞り込み後の N 行を検査」を出す。どちらが出るかは、検査の規則のほかに絞り込みの条件（filter・any・where）を同時に適用したかどうかで決まる。違反の理由の表示と `:faults` による違反セルへの移動は従来どおり。
+- 数え方：`RowQuery` は検査の規則を 1 つの条件（check slot）にまとめ、ほかの条件と AND で結んでいる。走査ではほかの条件を先に評価し、それを満たした行だけを数えてから規則の条件を評価する。AND の評価する順を入れ替えただけなので、結果は同じで評価の回数も増えない。数は `QueryResults` が持つ。非表示の行も検査の対象として数える。
+- 試験：`row_query_check_scope_counts_rows_examined_inside_other_filters`（規則だけなら 4 行中 4 行を全行として検査し違反は 2 件。絞り込みが規則の前にあっても後にあっても 2 行を絞り込み後として検査し違反は 1 件。規則が無ければ範囲を持たない）。app の `check_rules_follow_header_names_into_reordered_tables` に「Checked all 2 rows」の表示を追加。既存の `column_check_explains_rows_rechecks_edits_and_keeps_hidden_values` では、違反件数と非表示の件数が後ろの文言で押し出されないよう、範囲の文言を非表示の件数の後に置いた。`make lint lint-windows conformance` 成功。`cargo test --workspace --no-fail-fast` は既存の #1427 の 1 件を除き成功。
+- 速さ：同じ条件を同じ回数だけ評価し、足したのは 1 行ごとの数の加算だけなので、計測はしていない。状態の行が狭いときは、範囲の文言は従来の「…」で省かれることがある。

@@ -600,6 +600,8 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::NameMissing => "No column is headed “{0}”",
         ValidationWord::NameAmbiguous => "More than one column is headed “{0}”",
         ValidationWord::Moved => "Column {0} → column {1}",
+        ValidationWord::CheckedAll => "Checked all {0} rows",
+        ValidationWord::CheckedFiltered => "Checked {0} filtered rows",
         ValidationWord::Preset => "Bundled rules",
         ValidationWord::Verified => "Review date in file",
         ValidationWord::Duplicate => "Duplicate value",
