@@ -3314,6 +3314,8 @@ impl Viewer {
                         second: false,
                         sync: false,
                         rendered: None,
+                        ratio: nene_ledger_core::pane_ratio::PaneRatio::HALF,
+                        divider: crate::divider_pointer::DividerPointer::Away,
                     }));
                 }
             }
@@ -3324,6 +3326,9 @@ impl Viewer {
             }
             PaneCommand::Switch => self.switch_pane(window),
             PaneCommand::Close => self.close_pane(window),
+            PaneCommand::Enlarge | PaneCommand::Shrink | PaneCommand::Equalize => {
+                self.resize_panes(action, window);
+            }
             PaneCommand::OpenOther => self.choose_other(window),
         }
         self.resized(window);
@@ -3502,7 +3507,6 @@ impl Viewer {
     }
 
     fn pane_frame(&mut self, window: WindowView) -> Frame {
-        use nene_ledger_core::draw_command::DrawCommand;
         let palette = self.preferences.theme().palette();
         let check = nene_ledger_store::encoding::first_unrepresentable;
         let Some(mut pair) = self.pair.take() else {
@@ -3522,7 +3526,7 @@ impl Viewer {
         };
         let dirty = self.trial.is_none() && pair.rendered != Some(key);
         let sync = (dirty && pair.sync).then(|| self.document.pane_position());
-        let mut commands = match &mut pair.other {
+        let neighbor = match &mut pair.other {
             OtherPane::Shared(buffer) => {
                 // 読み方を試す間も隣の行は元の読み方で描く。
                 if dirty {
@@ -3547,15 +3551,18 @@ impl Viewer {
         if self.trial.is_none() {
             pair.rendered = Some(key);
         }
+        let divider = pair.divider_state();
+        let active_second = pair.second;
         self.pair = Some(pair);
-        commands.extend(
-            self.document
-                .pane_commands(active, palette, (self.found.as_ref(), check)),
-        );
-        commands.push(DrawCommand::Fill {
-            rect: gap,
-            color: palette.cursor(),
-        });
+        let current = self
+            .document
+            .pane_commands(active, palette, (self.found.as_ref(), check));
+        let (first, second, back) = if active_second {
+            (neighbor, current, active.client())
+        } else {
+            (current, neighbor, other.client())
+        };
+        let commands = stack_panes([first, second], back, palette, (gap, divider, window));
         self.document.finish_frame(window, palette, commands)
     }
 
@@ -3566,7 +3573,68 @@ impl Viewer {
         self.document.editor().is_none()
     }
 
+    /// 操作中のペインを 5% 大きく・小さくするか、同じ大きさにする（区切りのドラッグの代わり・GitHub #1425）。
+    fn resize_panes(
+        &mut self,
+        action: nene_ledger_core::pane_command::PaneCommand,
+        window: WindowView,
+    ) {
+        use nene_ledger_core::pane_command::PaneCommand;
+        let Some(pair) = &mut self.pair else {
+            return;
+        };
+        pair.ratio = if action == PaneCommand::Equalize {
+            nene_ledger_core::pane_ratio::PaneRatio::HALF
+        } else {
+            // 操作中が後の表なら、先の表を狭めて広げる。
+            let grow = (action == PaneCommand::Enlarge) != pair.second;
+            window.split_step(pair.split, pair.ratio, grow)
+        };
+    }
+
+    /// 区切りのドラッグ・ダブルクリック・Esc（GitHub #1425）。扱ったなら `true`。
+    fn divider_intent(&mut self, intent: Intent, window: WindowView) -> bool {
+        let Some(pair) = &mut self.pair else {
+            return false;
+        };
+        if matches!(
+            pair.divider,
+            crate::divider_pointer::DividerPointer::Dragging(_)
+        ) {
+            if pair.drag(intent, window) {
+                self.resized(window);
+            }
+            return true;
+        }
+        if self.palette.is_some()
+            || self.document.close_state() != CloseState::Open
+            || self.document.outside_question()
+        {
+            return false;
+        }
+        let (Intent::Point { at, .. } | Intent::DoubleClick { at, .. }) = intent else {
+            return false;
+        };
+        if window
+            .split_grip(pair.split, pair.ratio)
+            .local_point(at)
+            .is_none()
+        {
+            return false;
+        }
+        if matches!(intent, Intent::DoubleClick { .. }) {
+            pair.ratio = nene_ledger_core::pane_ratio::PaneRatio::HALF;
+            self.resized(window);
+        } else {
+            pair.divider = crate::divider_pointer::DividerPointer::Dragging(pair.ratio);
+        }
+        true
+    }
+
     fn target_pane(&mut self, intent: Intent, window: WindowView) -> bool {
+        if self.divider_intent(intent, window) {
+            return false;
+        }
         let Some(pair) = &mut self.pair else {
             return true;
         };
@@ -3864,9 +3932,31 @@ impl Session for Viewer {
 
     fn hover(&mut self, at: Option<PixelPoint>, view: WindowView) -> bool {
         // パレットが開いている間は、下の表の見た目を変えない。
-        self.startup.is_none()
-            && self.palette.is_none()
-            && self.document.hover(at, self.active_view(view))
+        use crate::divider_pointer::DividerPointer;
+        if self.startup.is_some() || self.palette.is_some() {
+            return false;
+        }
+        let mut changed = false;
+        let mut at = at;
+        if let Some(pair) = &mut self.pair {
+            let on_grip = at.is_some_and(|point| {
+                view.split_grip(pair.split, pair.ratio)
+                    .local_point(point)
+                    .is_some()
+            });
+            let next = match (pair.divider, on_grip) {
+                (DividerPointer::Dragging(before), _) => DividerPointer::Dragging(before),
+                (DividerPointer::Away | DividerPointer::Over, true) => DividerPointer::Over,
+                (DividerPointer::Away | DividerPointer::Over, false) => DividerPointer::Away,
+            };
+            changed = pair.divider != next;
+            pair.divider = next;
+            if on_grip {
+                // 区切りの上では表の境目や枠の形を出さない。
+                at = None;
+            }
+        }
+        self.document.hover(at, self.active_view(view)) || changed
     }
 
     fn pointer_shape(&self) -> PointerShape {
@@ -3874,11 +3964,43 @@ impl Session for Viewer {
             return PointerShape::Arrow;
         }
         // パレットが開いている間は、下の表の境目に載っても矢印のまま。
+        if let Some(pair) = &self.pair
+            && self.palette.is_none()
+            && pair.divider != crate::divider_pointer::DividerPointer::Away
+        {
+            return pair.resize_shape();
+        }
         match self.palette {
             Some(_) => PointerShape::Arrow,
             None => self.document.pointer_shape(),
         }
     }
+}
+
+/// 先の表から描き、後の表の地 `back` を塗ってから重ね、最後に区切りを描く。
+/// 先の表の列の塗りが区切りの向こうへはみ出しても隠れる（GitHub #1425）。
+fn stack_panes(
+    [mut first, mut second]: [Vec<nene_ledger_core::draw_command::DrawCommand>; 2],
+    back: PixelRect,
+    palette: nene_ledger_core::palette::Palette,
+    (gap, divider, window): (
+        PixelRect,
+        nene_ledger_application::pane_divider::DividerState,
+        WindowView,
+    ),
+) -> Vec<nene_ledger_core::draw_command::DrawCommand> {
+    first.push(nene_ledger_core::draw_command::DrawCommand::Fill {
+        rect: back,
+        color: palette.background(),
+    });
+    first.append(&mut second);
+    first.extend(nene_ledger_application::pane_divider::commands(
+        gap,
+        divider,
+        palette,
+        window.metrics().scale(),
+    ));
+    first
 }
 
 /// `wanted` 行のうち、まだ読んでいない行の数。
@@ -6939,6 +7061,100 @@ mod tests {
         assert!(viewer.pair.is_none());
         drop(viewer);
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    fn first_width(viewer: &Viewer) -> u32 {
+        let pair = viewer.pair.as_ref().unwrap();
+        window()
+            .split(pair.split, pair.ratio)
+            .0
+            .client()
+            .size()
+            .width()
+    }
+
+    fn split_viewer(name: &str) -> (Viewer, std::path::PathBuf) {
+        use nene_ledger_core::pane_command::PaneCommand;
+        let path = fixture(name, b"id,name\n1,one\n2,two\n");
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        viewer.intent(
+            Intent::Root(RootCommand::Pane(PaneCommand::SideBySide)),
+            window(),
+        );
+        (viewer, path)
+    }
+
+    fn grip_point(viewer: &Viewer) -> PixelPoint {
+        let pair = viewer.pair.as_ref().unwrap();
+        let grip = window().split_grip(pair.split, pair.ratio);
+        PixelPoint::new(grip.origin().x(), 300)
+    }
+
+    fn drag_divider(viewer: &mut Viewer, x: i32) {
+        let press = Intent::Point {
+            at: grip_point(viewer),
+            mode: SelectionMode::Collapse,
+        };
+        viewer.intent(press, window());
+        let at = nene_ledger_core::pointer_point::PointerPoint::new(x, 300);
+        viewer.intent(Intent::Drag { at }, window());
+    }
+
+    #[test]
+    fn dragging_the_divider_resizes_panes_without_touching_cells() {
+        use nene_ledger_application::pointer_shape::PointerShape;
+        let (mut viewer, path) = split_viewer("split-drag");
+        let half = first_width(&viewer);
+        let selection = viewer.document.selection();
+        assert!(viewer.hover(Some(grip_point(&viewer)), window()));
+        assert_eq!(viewer.pointer_shape(), PointerShape::ColumnResize);
+        drag_divider(&mut viewer, 250);
+        assert!(first_width(&viewer) < half);
+        // Esc はドラッグを始める前に戻す。
+        viewer.intent(Intent::Cancel, window());
+        assert_eq!(first_width(&viewer), half);
+        drag_divider(&mut viewer, 250);
+        viewer.intent(Intent::Release, window());
+        let narrow = first_width(&viewer);
+        assert!(narrow < half);
+        // 区切りを押しても、ペインも選択も変わらない。窓の大きさが変わっても割合を保つ。
+        assert!(!viewer.pair.as_ref().unwrap().second);
+        assert_eq!(viewer.document.selection(), selection);
+        viewer.resized(window());
+        assert_eq!(first_width(&viewer), narrow);
+        // ダブルクリックで半分に戻す。
+        viewer.intent(
+            Intent::DoubleClick {
+                at: grip_point(&viewer),
+                count: nene_ledger_application::click_count::ClickCount::Second,
+            },
+            window(),
+        );
+        assert_eq!(first_width(&viewer), half);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn pane_size_commands_replace_dragging_for_the_active_pane() {
+        use nene_ledger_core::pane_command::PaneCommand;
+        let (mut viewer, path) = split_viewer("split-keys");
+        let command = |action| Intent::Root(RootCommand::Pane(action));
+        let half = first_width(&viewer);
+        viewer.intent(command(PaneCommand::Enlarge), window());
+        assert!(first_width(&viewer) > half);
+        viewer.intent(command(PaneCommand::Equalize), window());
+        assert_eq!(first_width(&viewer), half);
+        viewer.intent(command(PaneCommand::Shrink), window());
+        assert!(first_width(&viewer) < half);
+        viewer.intent(command(PaneCommand::Equalize), window());
+        // 後のペインで操作中なら、大きくするのは後のペイン。
+        viewer.intent(command(PaneCommand::Switch), window());
+        viewer.intent(command(PaneCommand::Enlarge), window());
+        assert!(first_width(&viewer) < half);
+        drop(viewer);
         std::fs::remove_file(path).unwrap();
     }
 

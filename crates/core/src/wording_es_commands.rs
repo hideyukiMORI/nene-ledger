@@ -146,6 +146,11 @@ const fn view(word: ViewCommandWord) -> &'static str {
             "Alternar desplazamiento sincronizado"
         }
         ViewCommandWord::Pane(crate::pane_command::PaneCommand::Close) => "Cerrar este panel",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Enlarge) => "Ampliar este panel",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Shrink) => "Reducir este panel",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Equalize) => {
+            "Igualar el tamaño de los paneles"
+        }
         ViewCommandWord::ToggleFullscreen => "Alternar pantalla completa",
         ViewCommandWord::ToggleFocusMotion => "Activar o desactivar la animación del cursor",
         ViewCommandWord::ChooseTheme => "Elegir tema de color…",

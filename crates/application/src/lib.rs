@@ -152,6 +152,7 @@ pub mod palette_mode;
 pub mod palette_outcome;
 mod palette_painter;
 pub mod palette_search;
+pub mod pane_divider;
 pub mod paste_notice;
 pub mod paste_request;
 pub mod pending_paste;

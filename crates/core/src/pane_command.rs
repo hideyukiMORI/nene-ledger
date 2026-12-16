@@ -15,4 +15,10 @@ pub enum PaneCommand {
     ToggleSync,
     /// このペインを閉じる。
     Close,
+    /// 操作中のペインを 5% 大きくする（区切りのドラッグの代わり・GitHub #1425）。
+    Enlarge,
+    /// 操作中のペインを 5% 小さくする。
+    Shrink,
+    /// 二つのペインを同じ大きさにする。
+    Equalize,
 }

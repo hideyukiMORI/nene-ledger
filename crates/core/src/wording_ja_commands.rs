@@ -134,6 +134,13 @@ const fn view(word: ViewCommandWord) -> &'static str {
             "スクロールの同期を切り替える"
         }
         ViewCommandWord::Pane(crate::pane_command::PaneCommand::Close) => "このペインを閉じる",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Enlarge) => {
+            "このペインを大きくする"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Shrink) => "このペインを小さくする",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Equalize) => {
+            "ペインの大きさをそろえる"
+        }
         ViewCommandWord::ToggleFullscreen => "全画面を切り替える",
         ViewCommandWord::ToggleFocusMotion => "カーソルの枠の動きを切り替える",
         ViewCommandWord::ChooseTheme => "配色を選ぶ…",

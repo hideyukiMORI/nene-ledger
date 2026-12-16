@@ -12522,11 +12522,11 @@ mod tests {
 
     #[test]
     fn both_panes_draw_and_hit_test_in_window_coordinates() {
-        use nene_ledger_core::pane_split::PaneSplit;
+        use nene_ledger_core::{pane_ratio::PaneRatio, pane_split::PaneSplit};
         let window = view(801, 601, WindowPlacement::Normal);
         let table = document();
         for direction in [PaneSplit::SideBySide, PaneSplit::Stacked] {
-            let (first, divider, second) = window.split(direction);
+            let (first, divider, second) = window.split(direction, PaneRatio::HALF);
             for (pane, other) in [(first, second), (second, first)] {
                 let frame = table.frame(pane, palette());
                 let (point, _) = text_at(&frame, "a");

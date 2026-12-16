@@ -156,7 +156,10 @@ mod tests {
     #[test]
     fn stacked_panes_keep_the_table_visible() {
         let pane = view()
-            .split(nene_ledger_core::pane_split::PaneSplit::Stacked)
+            .split(
+                nene_ledger_core::pane_split::PaneSplit::Stacked,
+                nene_ledger_core::pane_ratio::PaneRatio::HALF,
+            )
             .0;
         let normal = ClientBands::split(285, pane, DetailPane::Open, DETAIL_LINES);
         assert!(normal.table() >= 156);

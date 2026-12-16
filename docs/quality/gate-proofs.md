@@ -4351,3 +4351,12 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 第498節の MSIX と同じ SHA-256 を検査前後に確認。初回の昇格では報告なし。絶対パスで管理者 PowerShell から `tools/wack.ps1 -Package NeNeLedger_1.6.99.0_x64.msix` を再実行し、XML の REPORT 属性 OVERALL_RESULT は WARNING。TEST の OPTIONAL と RESULT の集計は [Store 記録](../store/README.md) を参照。XML はローカル保管、SHA-256 は `747fd085569c227384071209c88bcd2308323615ad715192fa77f0d4d052edae`。
 - 同一ハッシュの ZIP 内 exe で keep-values.csv を開いた。GetDpiForWindow は120。GetWindowDpiAwarenessContext の戻り値と Per-Monitor V2 を AreDpiAwarenessContextsEqual で比較して真。異なる倍率間の移動は今回未検査。
 - `grep -abo DnX` と `objdump -h` で exe の唯一の該当位置 0x567364 が .pdata（先頭 0x565a00）の12バイトのエントリーの末尾4バイト 44 6e 58 00 に当たると確認。例外処理情報の RVA 0x586e44 は .xdata 内で、文字列の誤検出の可能性が高い。新規ウィンドウは adapters-windows の new_window.rs で自分の exe を起動する。crates 配下の Rust コードに cmd.exe の直接記述は見つからなかった。WACK の判定自体は変更しない。
+
+## 500. #1425 2ペインの区切りの見た目とドラッグ（ADR 0050 の追記、ARC-011）
+
+- 見直しの観点：視覚デザイン、Windows の操作感、アクセシビリティ（WCAG 2.2 AA）。3 つの観点で別々に評価した。どれも、従来の 3 画素の `cursor` 色の帯がセルのカーソル・モードの印と同じ色で注意を奪い、固定位置で動かせることが分からない、と指摘した。採った結論：普段は窓の飾りの色（`title_bar`）の 5 画素の帯に、両の長辺の `border` の 1 画素の線、中央に 2×2 画素の点 3 つ（`gutter_text`）を描く。指が乗れば帯は `button_hover`、点は `text`。強調の色はドラッグ中の帯だけに使う。当たり判定は帯の両側に 2 画素ずつ足した 9 画素（2.5.8 の 8 以上）。帯は配置で確保し、表の当たり判定とは重ならない。
+- 操作：左右の分割では ↔、上下の分割では ↕ のカーソル。ドラッグ中は配置をその場で変え、真ん中から 8 画素以内では半分に吸い付く。Esc で始める前の割合に戻し、ダブルクリックで半分に戻す。区切りを押しても操作中のペインと選択は変わらない。割合は千分率で持ち、窓の大きさを変えても保つ。各ペインの最小は、左右で 200 画素（行番号と約 1 列半）、上下で 120 画素（どちらも 100% のとき）。窓がそれより狭ければ半分ずつ。ドラッグの代わり（2.5.7）として、パレットに「このペインを大きくする／小さくする」（区切りを除いた長さの 5%）と「ペインの大きさをそろえる」を 6 言語で足した。
+- 修正した不具合：左右の分割で、先のペインの列の塗りが区切りの向こうへはみ出し、後のペインの行番号と最初の列を隠していた（修正前の画面で 住所 の列が x≈597 まで塗られていた）。先のペインから描き、後のペインの地を塗ってから重ねるように直した。
+- 試験：core の `pane_split` 6 件（1 点は 1 つの領域にだけ属する・窓の大きさを変えても割合を保ち最小で止まる・指の位置と吸い付き・5% の段階と最小・つかめる範囲）、application の `pane_divider` 2 件（帯の外に描かない・強調の色はドラッグ中だけ・点 3 つが中央）、app の `dragging_the_divider_resizes_panes_without_touching_cells` と `pane_size_commands_replace_dragging_for_the_active_pane`。`make lint lint-windows conformance doc-check` 成功。`cargo test --workspace --no-fail-fast` では、本変更と関係のない `document::tests::a_table_without_a_header_gets_a_row_of_column_numbers_to_press` 1 件だけが落ちる。この 1 件は origin/main `a9ff5cc` でも同じく落ちる。同じく main で落ちていたパレットの総数の試験 2 件（66 と書かれていたが実際は 73）は、3 件足した 76 に合わせた。
+- 画面：Xvfb（1024×640）で、修正前後の左右・上下の分割、ドラッグ途中（github-light・150%）、ドラッグ後（35:65）、指が乗った状態を撮った。xdotool の押す・動かす・離すで、配置がその場で変わり、セルの選択が変わらないことを確かめた。設定は一時フォルダーの `XDG_CONFIG_HOME` に置き、開発機の設定は変えていない。
+- 確かめていないこと：Windows の実機でのドラッグの手応え・カーソルの形・高 DPI と倍率の異なる画面の間の移動。割合を次回の起動まで覚えること（今回は同じ窓の間だけ保つ）。押している間のホバーの遅延表示（指が乗ればすぐ変わる）。
