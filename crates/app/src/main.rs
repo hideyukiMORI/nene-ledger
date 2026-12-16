@@ -22,6 +22,7 @@ mod finishing_job;
 mod focus_follow;
 mod formula_files;
 mod guessed;
+mod match_output;
 mod open_failure;
 mod open_palette;
 mod opening;

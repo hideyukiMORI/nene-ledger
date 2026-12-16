@@ -2017,6 +2017,109 @@ impl Viewer {
         true
     }
 
+    fn match_output_intent(&mut self, intent: Intent) -> bool {
+        let Some(active) = self.table_match.as_ref() else {
+            return false;
+        };
+        if active.exporting() {
+            return intent != Intent::Cancel;
+        }
+        if active.running()
+            || intent == Intent::Cancel
+            || (!active.confirming() && intent != Intent::SaveAs)
+        {
+            return false;
+        }
+        if !self
+            .match_tables()
+            .is_some_and(|tables| active.current(tables))
+            || !active.unchanged()
+        {
+            self.expire_match();
+            return true;
+        }
+        let left = match self.pair.as_ref().map(|p| (&p.other, p.second)) {
+            Some((OtherPane::Separate(next), true)) => &next.reader,
+            Some((OtherPane::Separate(_), false)) => &self.reader,
+            Some((OtherPane::Shared(_), _)) | None => return true,
+        };
+        let (Some(task), Some(open)) = (&mut self.table_match, &mut self.palette) else {
+            return true;
+        };
+        if intent == Intent::SaveAs {
+            open.state_mut().set_preview(task.ask_export(left));
+        } else if intent == Intent::Confirm {
+            let message = match task.export(left) {
+                Ok(()) => String::from("…   Esc"),
+                Err(error) => {
+                    crate::encoding_inspection::failure_message(error, self.preferences.language())
+                }
+            };
+            open.state_mut().query_note(message);
+            self.sync_ticker();
+        }
+        true
+    }
+
+    fn review_intent(&mut self, intent: Intent, window: WindowView) -> bool {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let Some(active) = self.table_match.as_ref() else {
+            return false;
+        };
+        if active.running() {
+            return false;
+        }
+        let (Intent::Move { step, .. } | Intent::Advance(step)) = intent else {
+            return false;
+        };
+        if !self
+            .match_tables()
+            .is_some_and(|tables| active.current(tables))
+            || !active.unchanged()
+        {
+            self.expire_match();
+            return true;
+        }
+        if matches!(
+            intent,
+            Intent::Move {
+                step: CursorStep::Left | CursorStep::Right,
+                ..
+            }
+        ) {
+            let right = step == CursorStep::Right;
+            let Some((row, column)) = active.destination(right) else {
+                return true;
+            };
+            self.close_palette();
+            if self.pair.as_ref().is_some_and(|p| p.second != right) {
+                self.switch_pane(window);
+            }
+            if self.document.outside().is_none() {
+                let effect = self
+                    .document
+                    .reveal_match(row, column, self.active_view(window));
+                drop(self.effect(effect));
+            }
+            return true;
+        }
+        if let (Some(task), Some(open)) = (&mut self.table_match, &mut self.palette)
+            && let Some(lines) = task.review(step, self.preferences.language())
+        {
+            open.state_mut().set_preview(lines);
+            return true;
+        }
+        false
+    }
+
+    fn expire_match(&mut self) {
+        self.table_match = None;
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut().query_note(String::from("⚠  ↵"));
+        }
+        self.sync_ticker();
+    }
+
     fn refresh_match(&mut self) {
         let Some(active) = self.table_match.as_ref() else {
             return;
@@ -3614,7 +3717,10 @@ impl Session for Viewer {
             self.startup_intent(intent, view);
             return None;
         }
-        if !self.target_pane(intent, view) {
+        if self.match_output_intent(intent)
+            || self.review_intent(intent, view)
+            || !self.target_pane(intent, view)
+        {
             return None;
         }
         let copied = self.apply_intent(intent, self.active_view(view));
@@ -5954,6 +6060,159 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
+    }
+
+    fn wait_match(viewer: &mut Viewer) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while viewer
+            .table_match
+            .as_ref()
+            .is_some_and(crate::table_match::TableMatch::running)
+        {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+    }
+
+    fn run_match(viewer: &mut Viewer, command: &str) {
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(command, window());
+        viewer.intent(Intent::Confirm, window());
+        wait_match(viewer);
+        assert!(
+            viewer.table_match.is_some(),
+            "{:?}",
+            viewer.palette.as_ref().map(|o| o.state().preview())
+        );
+    }
+
+    #[test]
+    fn match_review_inventory_both_directions_and_export() {
+        use nene_ledger_application::match_kind::MatchKind;
+        let nov = include_bytes!("../../../docs/store/screenshots/1.5.0/ja/2026-11.csv");
+        let dec = include_bytes!("../../../docs/store/screenshots/1.5.0/ja/2026-12.csv");
+        for (a, b, only) in [
+            (nov.as_slice(), dec.as_slice(), MatchKind::LeftOnly),
+            (dec.as_slice(), nov.as_slice(), MatchKind::RightOnly),
+        ] {
+            let left = fixture("inventory-left", a);
+            let right = fixture("inventory-right", b);
+            let target = left.with_extension("exceptions.csv");
+            let mut viewer = edited_viewer(&left);
+            viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+            finish_index(&mut viewer);
+            viewer.open_other(&right, window());
+            finish_index(&mut viewer);
+            run_match(&mut viewer, ":match 1=1,4=4 3=3");
+            let entries = viewer.table_match.as_ref().unwrap().entries();
+            for (kind, n) in [
+                (MatchKind::Equal, 82_usize),
+                (MatchKind::Changed, 3),
+                (only, 35),
+            ] {
+                assert_eq!(
+                    entries.iter().filter(|e| e.kind == kind).count(),
+                    n,
+                    "{kind:?}"
+                );
+            }
+            viewer.intent(Intent::SaveAs, window());
+            assert!(!target.exists());
+            viewer.intent(Intent::Confirm, window());
+            wait_match(&mut viewer);
+            let csv = std::fs::read_to_string(&target).unwrap();
+            assert_eq!(csv.lines().count(), 39, "{csv}");
+            assert!(csv.contains("left_source_row"));
+            assert_eq!(std::fs::read(&left).unwrap(), a);
+            assert_eq!(std::fs::read(&right).unwrap(), b);
+            drop(viewer);
+            for path in [left, right, target] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn match_review_export_declines_existing_and_changed_inputs() {
+        let left = fixture("match-safe-left", b"id,value\n1,a\n2,b\n");
+        let right = fixture("match-safe-right", b"id,value\n1,c\n2,b\n");
+        let target = left.with_extension("exceptions.csv");
+        let mut viewer = edited_viewer(&left);
+        finish_index(&mut viewer);
+        viewer.open_other(&right, window());
+        finish_index(&mut viewer);
+        run_match(&mut viewer, ":match 1=1 2=2");
+        viewer.intent(Intent::SaveAs, window());
+        std::fs::write(&target, b"existing").unwrap();
+        viewer.intent(Intent::Confirm, window());
+        wait_match(&mut viewer);
+        assert_eq!(std::fs::read(&target).unwrap(), b"existing");
+        std::fs::remove_file(&target).unwrap();
+        viewer.intent(Intent::Cancel, window());
+        run_match(&mut viewer, ":match 1=1 2=2");
+        viewer.intent(Intent::SaveAs, window());
+        replace(&left, b"other\nfile\n");
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.table_match.is_none());
+        assert!(!target.exists());
+        drop(viewer);
+        for path in [left, right] {
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn match_review_duplicated_keys_are_unpaired_and_sorted_jump_is_exact() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let left = fixture("dup-review-left", b"id,value\n1,a\n2,b\n2,c\n");
+        let right = fixture("dup-review-right", b"id,value\n1,a\n2,d\n3,e\n4,f\n");
+        let mut viewer = edited_viewer(&left);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        viewer.open_other(&right, window());
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":sort 1 num desc");
+        run_match(&mut viewer, ":match 1=1 2=2");
+        for on_right in [false, false, true] {
+            summary_move(&mut viewer, CursorStep::Down);
+            let task = viewer.table_match.as_ref().unwrap();
+            assert!(task.destination(on_right).is_some());
+            assert!(task.destination(!on_right).is_none());
+        }
+        summary_move(&mut viewer, CursorStep::Right);
+        assert!(viewer.document.projected());
+        assert_eq!(viewer.document.selection().cursor().body(), 2);
+        assert_eq!(viewer.reader.path(), Some(right.as_path()));
+        drop(viewer);
+        for path in [left, right] {
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn match_review_hidden_jump_and_multiline_exception() {
+        use nene_ledger_application::cursor_step::CursorStep;
+        let left = fixture("review-left", b"id,value\n1,a\n2,b\n");
+        let right = fixture("review-right", b"id,value\n1,a\n2,\"y\nz\"\n");
+        let mut viewer = edited_viewer(&left);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 1 text = 1");
+        viewer.open_other(&right, window());
+        finish_index(&mut viewer);
+        run_match(&mut viewer, ":match 1=1 2=2");
+        summary_move(&mut viewer, CursorStep::Down);
+        let lines = viewer.palette.as_ref().unwrap().state().preview();
+        assert!(lines.iter().any(|s| s.contains("y↵z")), "{lines:?}");
+        summary_move(&mut viewer, CursorStep::Left);
+        assert!(viewer.palette.is_none());
+        assert_eq!(viewer.reader.path(), Some(left.as_path()));
+        assert_eq!(viewer.document.selection().cursor().body(), 1);
+        assert_eq!(viewer.document.selection().cursor().column(), 1);
+        drop(viewer);
+        std::fs::remove_file(left).unwrap();
+        std::fs::remove_file(right).unwrap();
     }
 
     #[test]

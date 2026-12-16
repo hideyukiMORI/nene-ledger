@@ -4293,3 +4293,15 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - Linux の cargo test -j1 --offline --locked -p nene-ledger --bin nene-ledger -- match_tables_ --test-threads=1 が2件成功。
   右側を操作しながら左の未保存セルを照合し、一致・変更・左のみ・右のみ各1件を確認。
   左原本を外部削除すると結果を破棄して再実行を拒み、右原本は不変。Windows 実務例は #1405 で確認する。
+
+## 496. #1403 例外の確認・移動・出力（DIFF-02・JOIN-03、ADR 0005・0050・0051）
+
+- Linux で cargo test -j1 --offline --locked -p nene-ledger --bin nene-ledger -- match_review_ match_tables_ --test-threads=1
+  を対象ごとに実施。既存の2件と例外確認4件成功。cargo clippy の application と本体、make conformance 838ファイル成功。
+- 1.5.0 日本語版の11月120行・12月85行を `:match 1=1,4=4 3=3` で両方向に照合。
+  一致82、変更3、11月だけ35、12月だけ0。Python csv の独立集計とも一致。出力は見出しと例外38行、両原本は不変。
+- 改行を含む値、非表示の左行への移動、重複した左2・右1を別候補として巡回、並べ替え後の右行への移動を確認。
+  移動先が非表示のときだけ移動先の表示条件を解除する。表示値は80文字まで。CSVには元の値を出力する。
+- 出力は左原本の拡張子を exceptions.csv に替えた新しい名前に限定。UTF-8 BOM・CRLF。
+  同名ファイルの出現、確認後の外部置換で上書きしない。追加行の原本番号欄は空で保存順を別に出す。
+  本処理はセルに含まれる数式のような文字列もそのまま出す。表計算ソフトへの取込時は列の扱いを確認する。
