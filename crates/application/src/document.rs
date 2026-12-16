@@ -8571,7 +8571,10 @@ impl Document {
 
     /// 窓 `window` の表の所の、本体とスクロールバー。
     fn bars(&self, window: WindowView) -> Scrollbars {
-        self.bars_in(self.table_area(window), window.content_metrics())
+        divided(
+            self.bars_in(self.table_area(window), window.content_metrics()),
+            window,
+        )
     }
 
     /// 表の所 `area` の、本体とスクロールバー。縦は本体の行、横は列の画素で測る。つまみのドラッグ中は押したときの総数。
@@ -9590,7 +9593,7 @@ impl Document {
             PixelPoint::new(0, 0),
             PixelSize::new(size.width(), table_height),
         );
-        let bars = self.bars_in(area, content);
+        let bars = divided(self.bars_in(area, content), view);
         let marks = (palette, found, self.drop_range(view));
         let mut commands = self.table_commands(bars.body().size(), content, marks);
         commands.extend(self.bar_commands(bars, view, palette));
@@ -9765,6 +9768,7 @@ impl Document {
             (self.format.format().encoding(), check),
         )
         .in_language(self.language)
+        .beside_divider(view.beside_divider().0)
         .with_scroll(self.detail_offset())
         .with_advances(self.advances_for(view.content_metrics()));
         match &typing {
@@ -11117,6 +11121,18 @@ fn whole_orders() -> (Vec<OrderRun>, Vec<OrderRun>) {
         RowOrder::whole().runs().to_vec(),
         ColumnOrder::whole().runs().to_vec(),
     )
+}
+
+/// つまみと 2 つの表の区切りの間（100% の画素・GitHub #1436）。
+const DIVIDER_GAP: u32 = 4;
+
+/// 表の右の端が区切りに接していれば、横のバーを少し手前で止める。
+fn divided(bars: Scrollbars, view: WindowView) -> Scrollbars {
+    if view.beside_divider().1 {
+        bars.short_of_divider(DIVIDER_GAP)
+    } else {
+        bars
+    }
 }
 
 #[cfg(test)]

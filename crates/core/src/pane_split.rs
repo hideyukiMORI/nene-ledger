@@ -16,10 +16,10 @@ pub enum PaneSplit {
     Stacked,
 }
 
-/// 区切りの帯の幅（100% の画素）。表の当たり判定とは重ならない。
-const GAP: u32 = 5;
-/// 帯の両側で、指が乗れば区切りとして扱う幅（100% の画素）。帯と合わせて 9 画素（WCAG 2.5.8 の 8 以上）。
-const REACH: u32 = 2;
+/// 区切りの線の太さ（100% の画素）。窓の縁・詳細ペインの境の線と同じ（GitHub #1436）。
+const GAP: u32 = 1;
+/// 線の両側で、指が乗れば区切りとして扱う幅（100% の画素）。線は細くても、つかめる幅は合わせて 9 画素に保つ。
+const REACH: u32 = 4;
 /// 真ん中に吸い付く距離（100% の画素）。
 const SNAP: u32 = 8;
 
@@ -179,19 +179,19 @@ mod tests {
         let area = PixelRect::new(PixelPoint::new(1, 35), PixelSize::new(801, 600));
         let scale = DisplayScale::of_percent(125);
         let [left, gap, right] = PaneSplit::SideBySide.regions(area, scale, PaneRatio::HALF);
-        assert_eq!(left.size().width(), 397);
-        assert_eq!(gap.size().width(), 6);
-        assert_eq!(right.size().width(), 398);
+        assert_eq!(left.size().width(), 400);
+        assert_eq!(gap.size().width(), 1);
+        assert_eq!(right.size().width(), 400);
         assert_eq!(
-            right.local_point(PixelPoint::new(404, 35)),
+            right.local_point(PixelPoint::new(402, 35)),
             Some(PixelPoint::new(0, 0))
         );
-        assert_eq!(right.local_point(PixelPoint::new(403, 35)), None);
+        assert_eq!(right.local_point(PixelPoint::new(401, 35)), None);
         let [top, _, bottom] =
             PaneSplit::Stacked.regions(area, DisplayScale::hundred(), PaneRatio::HALF);
-        assert_eq!(top.size().height(), 297);
+        assert_eq!(top.size().height(), 299);
         assert_eq!(
-            bottom.local_point(PixelPoint::new(21, 337)),
+            bottom.local_point(PixelPoint::new(21, 335)),
             Some(PixelPoint::new(20, 0))
         );
     }
@@ -200,23 +200,23 @@ mod tests {
     fn the_ratio_survives_window_resizes_and_keeps_each_pane_usable() {
         let scale = DisplayScale::hundred();
         let ratio = PaneRatio::of_permille(250);
-        for width in [1005, 2005] {
+        for width in [1001, 2001] {
             let area = PixelRect::new(PixelPoint::new(0, 0), PixelSize::new(width, 400));
             let [left, gap, right] = PaneSplit::SideBySide.regions(area, scale, ratio);
-            assert_eq!(left.size().width(), (width - 5) / 4);
+            assert_eq!(left.size().width(), (width - 1) / 4);
             assert_eq!(
                 left.size().width() + gap.size().width() + right.size().width(),
                 width
             );
         }
         // 狭い窓では最小の長さで止まり、さらに狭ければ半分ずつ。
-        let narrow = PixelRect::new(PixelPoint::new(0, 0), PixelSize::new(505, 300));
+        let narrow = PixelRect::new(PixelPoint::new(0, 0), PixelSize::new(501, 300));
         let [left, ..] = PaneSplit::SideBySide.regions(narrow, scale, PaneRatio::of_permille(0));
         assert_eq!(left.size().width(), 200);
         let [_, _, right] =
             PaneSplit::SideBySide.regions(narrow, scale, PaneRatio::of_permille(1000));
         assert_eq!(right.size().width(), 200);
-        let tiny = PixelRect::new(PixelPoint::new(0, 0), PixelSize::new(205, 300));
+        let tiny = PixelRect::new(PixelPoint::new(0, 0), PixelSize::new(201, 300));
         let [small_left, _, small_right] =
             PaneSplit::SideBySide.regions(tiny, scale, PaneRatio::of_permille(0));
         assert_eq!(
@@ -230,21 +230,21 @@ mod tests {
     #[test]
     fn dragging_places_the_divider_under_the_pointer_and_snaps_to_half() {
         let scale = DisplayScale::hundred();
-        let area = PixelRect::new(PixelPoint::new(10, 40), PixelSize::new(1005, 600));
+        let area = PixelRect::new(PixelPoint::new(10, 40), PixelSize::new(1001, 600));
         let split = PaneSplit::SideBySide;
         for x in [-50_i32, 0_i32, 250_i32, 300_i32, 700_i32, 2_000_i32] {
             let ratio = split.ratio_at(area, scale, PointerPoint::new(x, 0));
             let [left, gap, _] = split.regions(area, scale, ratio);
-            let wanted = u32::try_from(x - 12_i32).unwrap_or(0).clamp(200, 800);
+            let wanted = u32::try_from(x - 10_i32).unwrap_or(0).clamp(200, 800);
             assert_eq!(left.size().width(), wanted, "{x}");
             assert!(
                 split
                     .grip(area, scale, ratio)
-                    .local_point(PixelPoint::new(gap.origin().x() + 2, 50))
+                    .local_point(PixelPoint::new(gap.origin().x(), 50))
                     .is_some()
             );
         }
-        for x in [505_i32, 512_i32, 520_i32] {
+        for x in [502_i32, 510_i32, 518_i32] {
             assert_eq!(
                 split.ratio_at(area, scale, PointerPoint::new(x, 0)),
                 PaneRatio::HALF
@@ -252,13 +252,13 @@ mod tests {
         }
         let stacked = PaneSplit::Stacked.ratio_at(area, scale, PointerPoint::new(0, 200));
         let [top, ..] = PaneSplit::Stacked.regions(area, scale, stacked);
-        assert_eq!(top.size().height(), 158);
+        assert_eq!(top.size().height(), 160);
     }
 
     #[test]
     fn keyboard_steps_move_by_five_percent_and_stop_at_the_minimum() {
         let scale = DisplayScale::hundred();
-        let area = PixelRect::new(PixelPoint::new(0, 0), PixelSize::new(1005, 600));
+        let area = PixelRect::new(PixelPoint::new(0, 0), PixelSize::new(1001, 600));
         let split = PaneSplit::SideBySide;
         let mut ratio = PaneRatio::HALF;
         let mut widths = alloc::vec::Vec::new();
@@ -274,9 +274,9 @@ mod tests {
     #[test]
     fn the_grip_is_wider_than_the_band_but_stays_inside_the_area() {
         let scale = DisplayScale::hundred();
-        let area = PixelRect::new(PixelPoint::new(10, 40), PixelSize::new(1005, 600));
+        let area = PixelRect::new(PixelPoint::new(10, 40), PixelSize::new(1001, 600));
         let grip = PaneSplit::SideBySide.grip(area, scale, PaneRatio::HALF);
-        assert_eq!((grip.origin().x(), grip.size().width()), (508, 9));
+        assert_eq!((grip.origin().x(), grip.size().width()), (506, 9));
         let tiny = PixelRect::new(PixelPoint::new(0, 0), PixelSize::new(3, 3));
         let small = PaneSplit::Stacked.grip(tiny, scale, PaneRatio::HALF);
         assert!(small.size().height() <= 3);

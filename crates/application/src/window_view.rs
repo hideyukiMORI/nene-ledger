@@ -126,6 +126,17 @@ impl WindowView {
         self.pane.is_some()
     }
 
+    /// 分割した表の（左, 右）の端が、もう一方の表との区切りに接しているか。
+    pub(crate) fn beside_divider(self) -> (bool, bool) {
+        let ends = |area: PixelRect| {
+            let left = area.origin().x();
+            (left, left.saturating_add(area.size().width()))
+        };
+        let (left, right) = ends(self.client());
+        let (first, last) = ends(self.chrome().client());
+        (left > first, right < last)
+    }
+
     /// 窓の飾りの配置と当たり判定（core）。
     #[must_use]
     pub fn chrome(self) -> WindowChrome {
