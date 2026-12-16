@@ -83,6 +83,10 @@ pub enum ValidationWord {
     Verified,
     /// 同梱規則。
     Preset,
+    /// 全 {0} 行を検査（GitHub #1406）。
+    CheckedAll,
+    /// 絞り込み後の {0} 行を検査。
+    CheckedFiltered,
     /// 見出し「{0}」の列がありません（規則を見出しで当てる・GitHub #1406）。
     NameMissing,
     /// 見出し「{0}」の列が複数あります。
@@ -92,7 +96,7 @@ pub enum ValidationWord {
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 45] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -133,6 +137,8 @@ impl ValidationWord {
         Self::Duplicate,
         Self::Verified,
         Self::Preset,
+        Self::CheckedAll,
+        Self::CheckedFiltered,
         Self::NameMissing,
         Self::NameAmbiguous,
         Self::Moved,

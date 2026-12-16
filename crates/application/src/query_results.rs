@@ -24,6 +24,8 @@ pub struct QueryResults {
     skipped: HiddenRows,
     unreadable: u64,
     scan_revision: Option<u64>,
+    /// 検査した行数と、ほかの条件で絞った中だけを検査したか（GitHub #1406）。
+    scope: Option<(u64, bool)>,
 }
 
 impl QueryResults {
@@ -44,6 +46,7 @@ impl QueryResults {
             skipped: HiddenRows::empty(),
             unreadable,
             scan_revision: None,
+            scope: None,
         }
     }
 
@@ -56,6 +59,16 @@ impl QueryResults {
     pub(crate) fn with_checks(mut self, checks: Vec<crate::column_check::ColumnCheck>) -> Self {
         self.checks = checks;
         self
+    }
+
+    pub(crate) const fn with_scope(mut self, scope: Option<(u64, bool)>) -> Self {
+        self.scope = scope;
+        self
+    }
+
+    /// 検査した行数と、絞り込みの中だけを検査したか。
+    pub(crate) const fn scope(&self) -> Option<(u64, bool)> {
+        self.scope
     }
 
     pub(crate) fn check(&self) -> Option<&crate::column_check::ColumnCheck> {
