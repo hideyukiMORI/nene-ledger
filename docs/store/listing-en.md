@@ -1,6 +1,6 @@
 # Store listing (English) (ADR 0035 / GitHub Issue #342)
 
-> Microsoft Store listing draft for NeNe Ledger 1.5.0 (not submitted).
+> Microsoft Store listing draft for NeNe Ledger 1.6.0 (not submitted).
 
 ## Product name
 
@@ -40,11 +40,11 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 - Replacement suggestions are not available for every encoding problem.
 - The interface is available in Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish (it follows the Windows language and can be changed from the command palette). Text other than Japanese has not yet been checked by native speakers. In file dialogs, the title and file type names follow the display language; the rest follows the Windows language.
 
-## What's new (1.5.0)
+## What's new (1.6.0)
 
-Compare distant rows in one table or open two CSV files side by side or one above the other. Synchronize scrolling while keeping separate cell selections. When comparing two files, Save applies to the pane marked ▶.
+Match two CSV files by one or more key columns. Jump from exceptions to source rows or export exceptions to a new CSV. Save rules by header name and review column mappings before reuse. Review change counts before saving.
 
-Press F11 to give your table more space. Column headers move to the top of the screen. Move the pointer to the top edge to reveal the menu. A dot (●) in the status bar indicates unsaved changes.
+Matching uses exact text across both files, up to 250,000 rows, 1,000,000 selected cells and 64 MiB of UTF-8 text. Duplicate keys are flagged for review and never paired automatically.
 
 ## Product features (up to 20, 200 characters each)
 

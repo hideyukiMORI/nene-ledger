@@ -4316,3 +4316,32 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
   一段で欠けのない見出しを要求し、改行入りの名前は扱わない。1 MiBまで。条件ごとの見出し解決は
   列テンプレートと共通。全操作の記録や複数段の処理の再生は後続版。
 - 対象の cargo clippy、make conformance（840ファイル）成功。Windows 実務例は #1405。
+
+## 498. #1405 1.6.0 の実務例と配布候補（QLT-013・014、ADR 0032・0035・0051）
+
+### 同一入力の照合計測
+
+テスト用実行ファイル（最適化なし、各1回、直列）の Viewer で両表の索引を完成させ、パレットを開いて `:match 1=1 2=2` を入力してから結果が確定するまでを測定した。ファイル生成と初期索引作成は含まない。専用プロセスのピークは入力準備も含み、照合だけの増分ではない。
+
+両表は同じ UTF-8、LF、見出し id,value。i を0から49999まで増やし、10の倍数ならキー0、ほかはキー i、値は i を十進表記で出力。各558,900バイト。各5万行のうち重複キーに属する行は5,000行（10%）。45,001組中、重複は1組。両OSとも再実行の開始直後に Esc 相当で取り消し、再描画時に結果が残らず、両入力のバイトが一致した。
+
+| OS | 経過時間 | プロセスのピーク |
+|---|---:|---:|
+| Linux | 1.051 s | VmHWM 59,636 KiB |
+| Windows x64 | 1.209 s | PeakWorkingSet64 54,337,536 bytes |
+
+上限付近の時間・メモリー、複数回のばらつき、最適化版の速度は未測定。両OSのメモリー指標は直接比較しない。計測用の一時試験は配布物に含めない。
+
+### 機能と配布物の確認
+
+- `cargo test -j1 --offline --locked -p nene-ledger --bin nene-ledger -- release_160 match_rule_ match_tables_ match_review_ save_summary_palette --test-threads=1` は Linux 12件成功。`bash tools/windows-tests.sh release_160 match_rule_ match_tables_ match_review_ match_spec_ match_builder_ save_summary_ save_rows_` は Windows で app 12件、application 11件成功。
+- `release_160_reuses_rules_reviews_sources_exports_and_checks_save` は請求100に入金60と40、倉庫A/Bと商品01、試料001と1を使用。条件を保存して開き直し、再適用、例外から左の元行、再照合、例外CSV、保存前確認、両入力の不変を検査。初回の期待値を本文先頭の内部番号0に修正。複雑度超過は結果とCSVの検査を関数に分けて解消。
+- `make lint lint-windows conformance`、`cargo fmt --all --check`、`git diff --check`、`make msix-check`（28例と引数2例）、`bash tools/dist.sh`、`bash tools/msix.sh`、`make doc-check` 成功。掲載6言語の項目数、短い説明・機能の長さ、画像説明各4件を検査。
+- 初回は作成途中の試験追加で再リンクされ、2つの exe が異なったため不採用。ソース確定後に両方を再作成。ZIP の SHA-256、CRC、全11ファイルを原本と照合（説明等の CRLF 変換込み）。MSIX の版・x64・起動先・CRC・原本16ファイル・全18件のブロックマップを照合。両者の exe とビルド出力は同一。
+- Windows で ZIP を展開し keep-values.csv を起動。F11 往復、保存前確認の出力18行・変更0、版表示1.6.0を確認。日本語画面では英語の About 検索で一致せず「このアプリについて」で確認。管理者権限がなく WACK 未実施。Store 経由の導入・更新は未検証。
+
+| 候補 | SHA-256 |
+|---|---|
+| NeNeLedger_1.6.99.0_x64.msix | `bd07aff1819a8e3ea8e51730c5dcf2e399565ec12fcf9eb4c1ea330be1dfd7f7` |
+| nene-ledger-1.6.0-windows-x86_64.zip | `432aa11878b51ce851d1d94d4353e578a46a4b81c5c411b9d87413a8006d1ed0` |
+| nene-ledger.exe | `295ef0d85e10b87cd784cd5ba70318cdf42fd5eadbb17e5158ca10729ff719fb` |

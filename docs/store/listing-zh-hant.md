@@ -1,6 +1,6 @@
 # Microsoft Store · zh-hant
 
-> Microsoft Store listing draft for NeNe Ledger 1.5.0 (not submitted).
+> Microsoft Store listing draft for NeNe Ledger 1.6.0 (not submitted).
 
 ## Product name
 
@@ -30,11 +30,11 @@ NeNe Ledger License 1.0 允許免費使用。修改後須保留署名，僅可�
 - 使用公式新增欄位時，表格連同標題及前置資料不得超過 100,000 列。變更來源值後須手動重新計算。
 - 大型表格的部分統計結果會標示為估計值。
 
-## What's new (1.5.0)
+## What's new (1.6.0)
 
-可左右或上下分割畫面，比較同一張表中相距較遠的列，也可以比較兩個 CSV 檔案。同步捲動時，仍可在兩個窗格中分別選取儲存格。開啟兩個檔案時，只會儲存標有 ▶ 的窗格中的檔案。
+使用一或多個鍵值欄核對兩個 CSV 檔案。從異常記錄跳至原始列，或只將異常匯出至新的 CSV 檔案。依欄位標題儲存條件，下次使用前可確認欄位對應。儲存前也可查看變更筆數。
 
-按 F11 進入全螢幕模式，欄標題會移到螢幕頂端，讓表格有更多顯示空間。將指標移到螢幕上緣即可顯示選單。狀態列中的 ● 表示有尚未儲存的變更。
+依文字完全相符進行比對。兩個檔案合計最多 25 萬列、100 萬個選取的儲存格，以 UTF-8 計算最多 64 MiB。重複鍵值會標示為待檢查，不會自動配對。
 
 ## Product features (up to 20, 200 characters each)
 
