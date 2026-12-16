@@ -2,11 +2,12 @@
 
 use nene_ledger_core::chrome_button::ChromeButton;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
-use nene_ledger_core::pane_split::PaneSplit;
 use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
+use nene_ledger_core::pointer_point::PointerPoint;
 use nene_ledger_core::window_chrome::WindowChrome;
 use nene_ledger_core::window_placement::WindowPlacement;
+use nene_ledger_core::{pane_ratio::PaneRatio, pane_split::PaneSplit};
 
 /// 今の窓の見え。大きさ・窓の部品と中身の字の寸法・置かれ方・指の乗ったボタン。UI が OS から受け取って毎回渡す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -78,13 +79,32 @@ impl WindowView {
 
     /// 窓の飾りを共有する二つの表と区切り。分割方向の変更でも窓全体を基準にする。
     #[must_use]
-    pub fn split(self, split: PaneSplit) -> (Self, PixelRect, Self) {
-        let [first, divider, second] = split.regions(self.chrome().client(), self.metrics.scale());
+    pub fn split(self, split: PaneSplit, ratio: PaneRatio) -> (Self, PixelRect, Self) {
+        let [first, divider, second] =
+            split.regions(self.chrome().client(), self.metrics.scale(), ratio);
         let pane = |area| Self {
             pane: Some(area),
             ..self
         };
         (pane(first), divider, pane(second))
+    }
+
+    /// 区切りをつかめる範囲（帯より少し広い・GitHub #1425）。
+    #[must_use]
+    pub fn split_grip(self, split: PaneSplit, ratio: PaneRatio) -> PixelRect {
+        split.grip(self.chrome().client(), self.metrics.scale(), ratio)
+    }
+
+    /// 先の表を 5% 広げる（`grow`）か狭めた割合。
+    #[must_use]
+    pub fn split_step(self, split: PaneSplit, ratio: PaneRatio, grow: bool) -> PaneRatio {
+        split.step((self.chrome().client(), self.metrics.scale()), ratio, grow)
+    }
+
+    /// 区切りを `at` までドラッグしたときの割合。
+    #[must_use]
+    pub fn split_ratio_at(self, split: PaneSplit, at: PointerPoint) -> PaneRatio {
+        split.ratio_at(self.chrome().client(), self.metrics.scale(), at)
     }
 
     /// 分割中の操作対象とスクロール同期の有無。

@@ -535,10 +535,13 @@ mod tests {
             ]
         );
         assert_eq!(ids(&commands(Language::Japanese, "zoom")).len(), 3);
-        // 「ookiku」は読みの途中（もじを・おおきく）に含む。
+        // 「ookiku」は読みの途中（もじを・おおきく／このぺいんを・おおきく）に含む。
         assert_eq!(
             ids(&commands(Language::Japanese, "okiku")),
-            vec![CommandId::ZoomIn]
+            vec![
+                CommandId::ZoomIn,
+                CommandId::Pane(nene_ledger_core::pane_command::PaneCommand::Enlarge)
+            ]
         );
     }
 

@@ -27,7 +27,7 @@ pub enum ViewCommandWord {
 
 impl ViewCommandWord {
     /// 全部の語。
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::CloseDetail,
         Self::OpenDetail,
         Self::ZoomIn,
@@ -41,6 +41,9 @@ impl ViewCommandWord {
         Self::Pane(crate::pane_command::PaneCommand::Switch),
         Self::Pane(crate::pane_command::PaneCommand::ToggleSync),
         Self::Pane(crate::pane_command::PaneCommand::Close),
+        Self::Pane(crate::pane_command::PaneCommand::Enlarge),
+        Self::Pane(crate::pane_command::PaneCommand::Shrink),
+        Self::Pane(crate::pane_command::PaneCommand::Equalize),
         Self::ChooseTheme,
         Self::ChooseLanguage,
     ];

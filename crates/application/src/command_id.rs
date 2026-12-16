@@ -195,7 +195,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
 use nene_ledger_core::pane_command::PaneCommand;
-const WORDS: [(CommandId, CommandWord); 72] = [
+const WORDS: [(CommandId, CommandWord); 75] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -443,6 +443,18 @@ const WORDS: [(CommandId, CommandWord); 72] = [
         CommandWord::View(ViewCommandWord::Pane(PaneCommand::Close)),
     ),
     (
+        CommandId::Pane(PaneCommand::Enlarge),
+        CommandWord::View(ViewCommandWord::Pane(PaneCommand::Enlarge)),
+    ),
+    (
+        CommandId::Pane(PaneCommand::Shrink),
+        CommandWord::View(ViewCommandWord::Pane(PaneCommand::Shrink)),
+    ),
+    (
+        CommandId::Pane(PaneCommand::Equalize),
+        CommandWord::View(ViewCommandWord::Pane(PaneCommand::Equalize)),
+    ),
+    (
         CommandId::ToggleFocusMotion,
         CommandWord::View(ViewCommandWord::ToggleFocusMotion),
     ),
@@ -589,7 +601,12 @@ impl CommandId {
 
     fn pane_aliases(action: PaneCommand) -> &'static [&'static str] {
         match action {
-            PaneCommand::OpenOther | PaneCommand::Switch | PaneCommand::Close => &["画面分割"],
+            PaneCommand::OpenOther
+            | PaneCommand::Switch
+            | PaneCommand::Close
+            | PaneCommand::Enlarge
+            | PaneCommand::Shrink
+            | PaneCommand::Equalize => &["画面分割"],
             PaneCommand::SideBySide | PaneCommand::Stacked | PaneCommand::ToggleSync => {
                 &["ペイン", "画面分割"]
             }
@@ -604,6 +621,9 @@ impl CommandId {
             PaneCommand::Switch => "となりのぺいんにうつる",
             PaneCommand::ToggleSync => "すくろーるのどうきをきりかえる",
             PaneCommand::Close => "このぺいんをとじる",
+            PaneCommand::Enlarge => "このぺいんをおおきくする",
+            PaneCommand::Shrink => "このぺいんをちいさくする",
+            PaneCommand::Equalize => "ぺいんのおおきさをそろえる",
         }
     }
 
@@ -767,7 +787,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 73] = [
+    pub const ALL: [Self; 76] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -787,6 +807,9 @@ impl CommandId {
         Self::Pane(PaneCommand::Switch),
         Self::Pane(PaneCommand::ToggleSync),
         Self::Pane(PaneCommand::Close),
+        Self::Pane(PaneCommand::Enlarge),
+        Self::Pane(PaneCommand::Shrink),
+        Self::Pane(PaneCommand::Equalize),
         Self::ChooseTheme,
         Self::ChooseLanguage,
         Self::ChooseDialect,
@@ -1389,7 +1412,7 @@ mod tests {
     }
 
     /// 文言の表へ移す前の日本語の名前（開閉で変わる「詳細ペイン」を除く 59 個）。
-    const BEFORE: [(CommandId, &str); 71] = [
+    const BEFORE: [(CommandId, &str); 74] = [
         (CommandId::OpenFile, "ファイルを開く…"),
         (CommandId::Save, "変えた所を保存する"),
         (CommandId::Reload, "ファイルを読み直す"),
@@ -1483,6 +1506,18 @@ mod tests {
             "スクロールの同期を切り替える",
         ),
         (CommandId::Pane(PaneCommand::Close), "このペインを閉じる"),
+        (
+            CommandId::Pane(PaneCommand::Enlarge),
+            "このペインを大きくする",
+        ),
+        (
+            CommandId::Pane(PaneCommand::Shrink),
+            "このペインを小さくする",
+        ),
+        (
+            CommandId::Pane(PaneCommand::Equalize),
+            "ペインの大きさをそろえる",
+        ),
         (CommandId::ToggleFullscreen, "全画面を切り替える"),
         (CommandId::ChooseTheme, "配色を選ぶ…"),
         (CommandId::ChooseLanguage, "表示言語を選ぶ (Language)…"),

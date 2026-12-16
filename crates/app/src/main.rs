@@ -7,6 +7,7 @@
 
 mod check_files;
 mod dialect_doubt;
+mod divider_pointer;
 mod dumping;
 mod encoding_candidates;
 mod encoding_inspection;

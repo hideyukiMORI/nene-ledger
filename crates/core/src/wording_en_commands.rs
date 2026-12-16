@@ -138,6 +138,11 @@ const fn view(word: ViewCommandWord) -> &'static str {
             "Toggle synchronized scrolling"
         }
         ViewCommandWord::Pane(crate::pane_command::PaneCommand::Close) => "Close this pane",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Enlarge) => "Enlarge this pane",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Shrink) => "Shrink this pane",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Equalize) => {
+            "Make panes the same size"
+        }
         ViewCommandWord::ToggleFullscreen => "Toggle full screen",
         ViewCommandWord::ToggleFocusMotion => "Toggle cursor animation",
         ViewCommandWord::ChooseTheme => "Choose color theme…",

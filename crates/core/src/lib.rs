@@ -139,6 +139,7 @@ pub mod palette_row_word;
 pub mod palette_structure_word;
 pub mod palette_word;
 pub mod pane_command;
+pub mod pane_ratio;
 pub mod pane_split;
 pub mod pasted_text;
 pub mod pixel_point;
