@@ -3925,6 +3925,57 @@ mod tests {
     }
 
     #[test]
+    fn another_process_changes_the_open_table_before_save() {
+        const OLD: &[u8] = b"id,n\n1,old\n";
+        const NEW: &[u8] = b"id,n\n9,external\n";
+        const ACTION: &str = "NENE_LEDGER_OPEN_TEST_ACTION";
+        fn verify_open_table(action: &str) {
+            let path = fixture("open-process", OLD);
+            let mut viewer = edited_viewer(&path);
+            finish_index(&mut viewer);
+            let before = viewer.document.edits().clone();
+            assert!(!before.is_empty());
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "viewer::tests::another_process_changes_the_open_table_before_save",
+                ])
+                .current_dir(path.parent().unwrap())
+                .env(ACTION, action)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            viewer.start_saving();
+            assert!(viewer.saving.is_none());
+            assert!(viewer.document.outside_question());
+            assert!(viewer.document.has_unsaved());
+            assert_eq!(viewer.document.edits(), &before);
+            drop(viewer);
+            if action == "remove" {
+                assert!(!path.exists());
+            } else {
+                assert_eq!(std::fs::read(&path).unwrap(), NEW);
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        if let Ok(action) = std::env::var(ACTION) {
+            let path = Path::new("reload-open-process.csv");
+            assert_eq!(std::fs::read(path).unwrap(), OLD);
+            match action.as_str() {
+                "write" => std::fs::write(path, NEW).unwrap(),
+                "replace" => replace(path, NEW),
+                "remove" => std::fs::remove_file(path).unwrap(),
+                _ => panic!("unknown action"),
+            }
+            return;
+        }
+        for action in ["write", "replace", "remove"] {
+            verify_open_table(action);
+        }
+    }
+
+    #[test]
     fn save_start_failure_opens_outside_question_without_activation() {
         let path = fixture("save-start", b"id,n\n1,old\n");
         let mut viewer = edited_viewer(&path);
