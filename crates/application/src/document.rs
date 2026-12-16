@@ -7041,7 +7041,7 @@ impl Document {
         if self.detail != DetailPane::Open {
             return None;
         }
-        let client = window.chrome().client();
+        let client = window.client();
         let bands = ClientBands::split(
             client.size().height(),
             window,
@@ -7282,7 +7282,7 @@ impl Document {
         if self.detail != DetailPane::Open {
             return false;
         }
-        let client = window.chrome().client();
+        let client = window.client();
         let bands = ClientBands::split(
             client.size().height(),
             window,
@@ -7308,7 +7308,7 @@ impl Document {
         let dy = i64::from(press_y) - i64::from(at.y());
         let wanted = (i64::from(start) + (dy + line / 2).div_euclid(line))
             .clamp(i64::from(MIN_DETAIL_LINES), i64::from(MAX_DETAIL_LINES));
-        let client = window.chrome().client();
+        let client = window.client();
         let room = client
             .size()
             .height()
@@ -9304,11 +9304,8 @@ impl Document {
     /// 窓の中の位置 `at` の、本体のセル。見出しの行・行番号の列・見えている行と列の外なら `None`。
     fn cell_at(&self, at: PixelPoint, window: WindowView) -> Option<CellPosition> {
         let area = self.bars(window).body();
-        let x = at.x().checked_sub(area.origin().x())?;
-        let y = at.y().checked_sub(area.origin().y())?;
-        if x >= area.size().width() || y >= area.size().height() {
-            return None;
-        }
+        let local = area.local_point(at)?;
+        let (x, y) = (local.x(), local.y());
         let layout = self.layout(self.first_column, window.content_metrics());
         let slot = layout.row_at(y);
         // 上の行は上に固定した行（見出しか列の番号）。
@@ -9323,7 +9320,7 @@ impl Document {
 
     /// 窓 `window` の表の所（中身から詳細ペインと下の状態の行を除いた所）。
     fn table_area(&self, window: WindowView) -> PixelRect {
-        let client = window.chrome().client();
+        let client = window.client();
         let bands = ClientBands::split(
             client.size().height(),
             window,
@@ -9504,14 +9501,35 @@ impl Document {
         palette: Palette,
         (found, check): (Option<&FindQuery>, CheckEncoding),
     ) -> Frame {
-        let client = view.chrome().client();
+        let commands = self.pane_commands(view, palette, (found, check));
+        self.finish_frame(view, palette, commands)
+    }
+
+    /// 一つの表の描画命令。隣の表と同じ窓の座標で返す。
+    #[must_use]
+    pub fn pane_commands(
+        &self,
+        view: WindowView,
+        palette: Palette,
+        (found, check): (Option<&FindQuery>, CheckEncoding),
+    ) -> Vec<DrawCommand> {
+        let client = view.client();
         let (dx, dy) = (client.origin().x(), client.origin().y());
         let found = found.or_else(|| self.replacing.as_ref().map(ReplaceRun::query));
-        let mut commands: Vec<DrawCommand> = self
-            .client_commands(view, (palette, found), check)
+        self.client_commands(view, (palette, found), check)
             .into_iter()
             .map(|command| command.offset(dx, dy))
-            .collect();
+            .collect()
+    }
+
+    /// 表を描き終えた後、操作中の表の題名と確認欄を窓に一度だけ重ねる。
+    #[must_use]
+    pub fn finish_frame(
+        &self,
+        view: WindowView,
+        palette: Palette,
+        mut commands: Vec<DrawCommand>,
+    ) -> Frame {
         if view.chrome().title_bar().size().height() != 0 {
             commands.extend(
                 ChromePainter::new(view, palette)
@@ -9545,7 +9563,7 @@ impl Document {
         (palette, found): (Palette, Option<&FindQuery>),
         check: CheckEncoding,
     ) -> Vec<DrawCommand> {
-        let size = view.chrome().client().size();
+        let size = view.client().size();
         let content = view.content_metrics();
         let bands = ClientBands::split(size.height(), view, self.detail, self.detail_lines);
         let table_height = bands.table();
@@ -10024,7 +10042,7 @@ impl Document {
             start = status_item(&mut commands, bounds, line, label)
                 .saturating_add(metrics.half_width().saturating_mul(gap));
         };
-        if view.chrome().placement().is_fullscreen() && self.has_unsaved() {
+        if (view.is_pane() || view.chrome().placement().is_fullscreen()) && self.has_unsaved() {
             append((String::from("●"), palette.text()), 1);
         }
         if self.vim.enabled {
@@ -10108,7 +10126,7 @@ impl Document {
     }
 
     fn status_band(&self, window: WindowView) -> PixelRect {
-        let client = window.chrome().client();
+        let client = window.client();
         let bands = ClientBands::split(
             client.size().height(),
             window,
@@ -12459,6 +12477,27 @@ mod tests {
     }
 
     #[test]
+    fn both_panes_draw_and_hit_test_in_window_coordinates() {
+        use nene_ledger_core::pane_split::PaneSplit;
+        let window = view(801, 601, WindowPlacement::Normal);
+        let table = document();
+        for direction in [PaneSplit::SideBySide, PaneSplit::Stacked] {
+            let (first, divider, second) = window.split(direction);
+            for (pane, other) in [(first, second), (second, first)] {
+                let frame = table.frame(pane, palette());
+                let (point, _) = text_at(&frame, "a");
+                assert_eq!(table.cell_at(point, pane), Some(CellPosition::new(0, 0)));
+                assert_eq!(table.cell_at(point, other), None);
+                assert_eq!(table.cell_at(divider.origin(), pane), None);
+                assert_eq!(
+                    table.status_band(pane).origin().x(),
+                    pane.client().origin().x()
+                );
+            }
+        }
+    }
+
+    #[test]
     fn clicking_selects_a_body_cell_and_shift_click_extends() {
         let window = normal();
         let mut document = headed();
@@ -13901,7 +13940,7 @@ mod tests {
     fn the_pane_border_can_be_dragged_reset_and_cancelled() {
         let window = view(400, 600, WindowPlacement::Normal);
         let mut document = opened_with(&table(&[&["h"], &["1"]]));
-        let client = window.chrome().client();
+        let client = window.client();
         let bands = |shown: &Document| {
             ClientBands::split(
                 client.size().height(),
@@ -14259,9 +14298,9 @@ mod tests {
         assert_eq!(document.pointer_shape(), PointerShape::Text);
         document.apply(Intent::Release, window);
         assert_eq!(document.pointer_shape(), PointerShape::Arrow);
-        let header = window.chrome().client().origin().y()
+        let header = window.client().origin().y()
             + ClientBands::split(
-                window.chrome().client().size().height(),
+                window.client().size().height(),
                 window,
                 document.detail,
                 document.detail_lines,
