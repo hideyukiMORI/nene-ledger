@@ -574,6 +574,120 @@ pub fn visit_written<L: RecordLookup, V: FnMut(u64, usize, &str)>(
     Ok(())
 }
 
+/// 通常保存で残る原本行・原本列の値の変更を、原本行ごとに連続して渡す。
+/// 引数は原本行・原本列・変更前・変更後。追加削除した行や列は構成変更として別に数える。
+/// 途中で失敗した場合、呼び出し側は集計を破棄する。
+///
+/// # Errors
+/// 表示行の書き出し、原本の読取・復号失敗、中止のとき。
+pub(crate) fn visit_cell_changes<
+    L: RecordLookup,
+    V: FnMut(u64, usize, Option<&str>, Option<&str>),
+>(
+    changes: TableChanges<'_>,
+    (lookup, dialect): (&mut L, Dialect),
+    stopped: &dyn Fn() -> bool,
+    mut visit: V,
+) -> Result<(), SavePlanFailure<L::Failure>> {
+    if changes.export_view().is_some() {
+        return Err(SavePlanFailure::Unsupported);
+    }
+    if stopped() {
+        return Err(SavePlanFailure::Stopped);
+    }
+    let mut compare = |reader: &L, number, located: &LocatedRecord| {
+        compare_record(
+            changes,
+            (reader, dialect),
+            (number, located),
+            (stopped, &mut visit),
+        )
+    };
+    if changes
+        .edits()
+        .transformed_columns()
+        .any(|id| matches!(id, ColumnId::Source(_)) && changes.columns().position_of(id).is_some())
+    {
+        return visit_sources(changes, lookup, stopped, compare);
+    }
+    visit_edited_sources(changes, lookup, stopped, &mut compare)
+}
+
+fn visit_edited_sources<L: RecordLookup>(
+    changes: TableChanges<'_>,
+    lookup: &mut L,
+    stopped: &dyn Fn() -> bool,
+    visit: &mut impl FnMut(&L, u64, &LocatedRecord) -> Result<(), SavePlanFailure<L::Failure>>,
+) -> Result<(), SavePlanFailure<L::Failure>> {
+    let mut last = None;
+    for (row, column, _) in changes.edits().cells() {
+        if stopped() {
+            return Err(SavePlanFailure::Stopped);
+        }
+        let (RowId::Source(number), ColumnId::Source(_)) = (row, column) else {
+            continue;
+        };
+        if last == Some(row) || changes.columns().position_of(column).is_none() {
+            continue;
+        }
+        last = Some(row);
+        if changes.order().position_of(row).is_some() {
+            let located = lookup
+                .record(number)
+                .map_err(SavePlanFailure::Lookup)?
+                .ok_or(SavePlanFailure::Missing(number))?;
+            visit(lookup, number, &located)?;
+        }
+    }
+    Ok(())
+}
+
+fn compare_record<L: RecordLookup>(
+    changes: TableChanges<'_>,
+    (lookup, dialect): (&L, Dialect),
+    (number, located): (u64, &LocatedRecord),
+    (stopped, visit): (
+        &dyn Fn() -> bool,
+        &mut impl FnMut(u64, usize, Option<&str>, Option<&str>),
+    ),
+) -> Result<(), SavePlanFailure<L::Failure>> {
+    if !located.is_whole() {
+        return Err(SavePlanFailure::TooLong(number));
+    }
+    let row = RowId::Source(number);
+    let edits = changes.edits();
+    let fields = located.record().fields();
+    let width = fields.len().max(edits.edited_width(row));
+    for index in 0..width {
+        if stopped() {
+            return Err(SavePlanFailure::Stopped);
+        }
+        let column = ColumnId::Source(index);
+        if (edits.get(row, column).is_none() && !edits.has_transform(row, column))
+            || changes.columns().position_of(column).is_none()
+        {
+            continue;
+        }
+        let original = fields
+            .get(index)
+            .map(|&field| {
+                let bytes = nene_ledger_core::value::value_bytes(located.bytes(), field, &dialect);
+                lookup
+                    .decode_cell(&bytes)
+                    .ok_or(SavePlanFailure::Unwritable {
+                        row: number,
+                        column: index,
+                    })
+            })
+            .transpose()?;
+        let after = edits.effective(row, column, original.as_deref());
+        if original.as_deref() != after.as_deref() {
+            visit(number, index, original.as_deref(), after.as_deref());
+        }
+    }
+    Ok(())
+}
+
 fn visit_sources<L: RecordLookup>(
     changes: TableChanges<'_>,
     lookup: &mut L,
@@ -830,6 +944,144 @@ mod tests {
             let offset = u64::try_from(start + record.raw().start()).unwrap_or(u64::MAX);
             Ok(Some(LocatedRecord::new(offset, bytes, again, true)))
         }
+    }
+
+    #[test]
+    fn save_summary_compares_decoded_values_once_per_surviving_edited_row() {
+        let mut source = InMemory {
+            input: b"001,\"a\"\"b\",c\n2,y,z\n3,q,r\n",
+            lookups: 0,
+        };
+        let mut rows = RowOrder::whole();
+        rows.remove(1, 1);
+        let mut columns = ColumnOrder::whole();
+        columns.remove(2, 1);
+        let mut edits = CellEdits::empty();
+        for (row, column, text) in [
+            (0, 0, "1"),
+            (0, 1, "a\"b"),
+            (1, 0, "removed"),
+            (2, 2, "hidden"),
+            (0, 3, ""),
+        ] {
+            edits.set(
+                RowId::Source(row),
+                ColumnId::Source(column),
+                CellValue::Text(text.into()),
+            );
+        }
+        let changes = TableChanges::new(
+            (&rows, &columns),
+            &edits,
+            AddedRowShape::new(4, LineEnding::Lf),
+        );
+        let mut found = Vec::new();
+        visit_cell_changes(
+            changes,
+            (&mut source, Dialect::rfc4180()),
+            &|| false,
+            |row, col, before, after| {
+                found.push((row, col, before.map(String::from), after.map(String::from)));
+            },
+        )
+        .unwrap();
+        assert_eq!(source.lookups, 1);
+        assert_eq!(
+            found,
+            [
+                (0, 0, Some(String::from("001")), Some(String::from("1"))),
+                (0, 3, None, Some(String::new()))
+            ]
+        );
+    }
+
+    #[test]
+    fn save_summary_transforms_can_restore_a_value_and_stop_mid_record() {
+        use nene_ledger_core::{column_transform::ColumnTransform, transform::Transform};
+        let mut source = InMemory {
+            input: b"A,1\nb,2\n",
+            lookups: 0,
+        };
+        let rows = RowOrder::whole();
+        let columns = ColumnOrder::whole();
+        let mut edits = CellEdits::empty();
+        let column = ColumnId::Source(0);
+        edits.set(RowId::Source(0), column, text("a"));
+        edits.push_transform(ColumnTransform {
+            column,
+            header: None,
+            rule: Transform::Upper,
+        });
+        let changes = TableChanges::new((&rows, &columns), &edits, shape());
+        let mut found = Vec::new();
+        visit_cell_changes(
+            changes,
+            (&mut source, Dialect::rfc4180()),
+            &|| false,
+            |row, col, before, after| {
+                found.push((row, col, before.map(String::from), after.map(String::from)));
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            found,
+            [(1, 0, Some(String::from("b")), Some(String::from("B")))]
+        );
+        let stop = core::cell::Cell::new(false);
+        assert_eq!(
+            visit_cell_changes(
+                changes,
+                (&mut source, Dialect::rfc4180()),
+                &|| stop.get(),
+                |_, _, _, _| stop.set(true)
+            ),
+            Err(SavePlanFailure::Stopped)
+        );
+    }
+
+    #[test]
+    fn save_summary_counts_rows_once_limits_examples_and_discards_partial_counts() {
+        use crate::save_cell_counts::SaveCellCounts;
+        let mut source = InMemory {
+            input: b"a,b\nc,d\n",
+            lookups: 0,
+        };
+        let rows = RowOrder::whole();
+        let columns = ColumnOrder::whole();
+        let mut edits = CellEdits::empty();
+        for row in 0..2 {
+            for col in 0..2 {
+                edits.set(RowId::Source(row), ColumnId::Source(col), text("new"));
+            }
+        }
+        let changes = TableChanges::new((&rows, &columns), &edits, shape());
+        let counts = SaveCellCounts::summarize(
+            changes,
+            (&mut source, Dialect::rfc4180()),
+            &|| false,
+            |row| row == 1,
+        )
+        .unwrap();
+        assert_eq!(
+            counts,
+            SaveCellCounts {
+                rows: 2,
+                hidden_rows: 1,
+                cells: 4,
+                examples: [Some((0, 0)), Some((0, 1)), Some((1, 0))]
+            }
+        );
+        let stop = core::cell::Cell::new(false);
+        let result = SaveCellCounts::summarize(
+            changes,
+            (&mut source, Dialect::rfc4180()),
+            &|| stop.get(),
+            |_| {
+                stop.set(true);
+                true
+            },
+        );
+        assert_eq!(result, Err(SavePlanFailure::Stopped));
     }
 
     fn apply(input: &[u8], plan: &SavePlan) -> Vec<u8> {
