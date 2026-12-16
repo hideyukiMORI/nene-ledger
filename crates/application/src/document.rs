@@ -1747,6 +1747,46 @@ impl Document {
         self.detail = detail;
     }
 
+    /// 分割時に今見えている行と選択を出発点にする。編集中の入力は複製しない。
+    #[must_use]
+    pub fn fork_pane(&self) -> crate::pane_buffer::PaneBuffer {
+        crate::pane_buffer::PaneBuffer {
+            view: self.view.clone(),
+            first_column: self.first_column,
+            selection: self.selection,
+            others: self.others.clone(),
+            cuts: self.cuts.clone(),
+            totals: SelectionTotals::Hidden,
+            detail_scroll: self.detail_scroll,
+            hovered: None,
+            hold: None,
+            editor: None,
+            focus: FocusTrack::still(),
+            window: None,
+            notice: None,
+            record_reread: false,
+        }
+    }
+
+    /// 同じ原本の別領域と表示状態だけを交換する。再描画時は描き終えてから元に戻す。
+    pub fn exchange_pane(&mut self, other: &mut crate::pane_buffer::PaneBuffer) {
+        use core::mem::swap;
+        swap(&mut self.view, &mut other.view);
+        swap(&mut self.first_column, &mut other.first_column);
+        swap(&mut self.selection, &mut other.selection);
+        swap(&mut self.others, &mut other.others);
+        swap(&mut self.cuts, &mut other.cuts);
+        swap(&mut self.totals, &mut other.totals);
+        swap(&mut self.detail_scroll, &mut other.detail_scroll);
+        swap(&mut self.hovered, &mut other.hovered);
+        swap(&mut self.hold, &mut other.hold);
+        swap(&mut self.editor, &mut other.editor);
+        swap(&mut self.focus, &mut other.focus);
+        swap(&mut self.window, &mut other.window);
+        swap(&mut self.notice, &mut other.notice);
+        swap(&mut self.record_reread, &mut other.record_reread);
+    }
+
     /// 別のペインに移る前に表示位置と選択だけを取り出す（ADR 0050）。
     #[must_use]
     pub fn pane_position(&self) -> crate::pane_position::PanePosition {

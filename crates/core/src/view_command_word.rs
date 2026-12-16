@@ -17,6 +17,8 @@ pub enum ViewCommandWord {
     ToggleFocusMotion,
     /// 全画面を切り替える（F11・WIN-10）。
     ToggleFullscreen,
+    /// 表の分割とペインの操作（ADR 0050）。
+    Pane(crate::pane_command::PaneCommand),
     /// 「配色を選ぶ…」。
     ChooseTheme,
     /// 「表示言語を選ぶ (Language)…」。
@@ -25,7 +27,7 @@ pub enum ViewCommandWord {
 
 impl ViewCommandWord {
     /// 全部の語。
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 15] = [
         Self::CloseDetail,
         Self::OpenDetail,
         Self::ZoomIn,
@@ -33,6 +35,12 @@ impl ViewCommandWord {
         Self::ZoomReset,
         Self::ToggleFocusMotion,
         Self::ToggleFullscreen,
+        Self::Pane(crate::pane_command::PaneCommand::SideBySide),
+        Self::Pane(crate::pane_command::PaneCommand::Stacked),
+        Self::Pane(crate::pane_command::PaneCommand::OpenOther),
+        Self::Pane(crate::pane_command::PaneCommand::Switch),
+        Self::Pane(crate::pane_command::PaneCommand::ToggleSync),
+        Self::Pane(crate::pane_command::PaneCommand::Close),
         Self::ChooseTheme,
         Self::ChooseLanguage,
     ];

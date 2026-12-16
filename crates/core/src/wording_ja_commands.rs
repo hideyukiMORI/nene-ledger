@@ -124,6 +124,16 @@ const fn view(word: ViewCommandWord) -> &'static str {
         ViewCommandWord::ZoomIn => "文字を大きくする",
         ViewCommandWord::ZoomOut => "文字を小さくする",
         ViewCommandWord::ZoomReset => "文字の大きさを戻す",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::SideBySide) => "左右に分割する",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Stacked) => "上下に分割する",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::OpenOther) => {
+            "別のファイルを隣のペインで開く…"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Switch) => "隣のペインに移る",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::ToggleSync) => {
+            "スクロールの同期を切り替える"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Close) => "このペインを閉じる",
         ViewCommandWord::ToggleFullscreen => "全画面を切り替える",
         ViewCommandWord::ToggleFocusMotion => "カーソルの枠の動きを切り替える",
         ViewCommandWord::ChooseTheme => "配色を選ぶ…",

@@ -126,6 +126,14 @@ const fn view(word: ViewCommandWord) -> &'static str {
         ViewCommandWord::ZoomIn => "글자 크게",
         ViewCommandWord::ZoomOut => "글자 작게",
         ViewCommandWord::ZoomReset => "글자 크기 원래대로",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::SideBySide) => "좌우로 분할",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Stacked) => "위아래로 분할",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::OpenOther) => {
+            "다른 창 영역에서 다른 파일 열기…"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Switch) => "다른 창 영역으로 이동",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::ToggleSync) => "스크롤 동기화 전환",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Close) => "이 창 영역 닫기",
         ViewCommandWord::ToggleFullscreen => "전체 화면 전환",
         ViewCommandWord::ToggleFocusMotion => "커서 애니메이션 켜기/끄기",
         ViewCommandWord::ChooseTheme => "색 테마 선택…",

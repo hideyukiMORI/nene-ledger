@@ -27,12 +27,16 @@ pub trait Session {
     /// 表の操作に文字キーを直接使う間は IME を通さない。
     fn vim_normal(&self) -> bool;
     /// 今の窓 `view` の画面。
-    fn frame(&self, view: WindowView) -> Frame {
+    fn frame(&mut self, view: WindowView) -> Frame {
         self.frame_measured(view, &|_| None)
     }
 
     /// 入力欄の字を描画と同じ字体・倍率で測ってから画面を組む。
-    fn frame_measured(&self, view: WindowView, measure: crate::session::TextMeasure<'_>) -> Frame;
+    fn frame_measured(
+        &mut self,
+        view: WindowView,
+        measure: crate::session::TextMeasure<'_>,
+    ) -> Frame;
 
     /// 窓が前面に来た。原本が外から変わっていないかを確かめる（ADR 0039 の決定 1）。`view` は今の窓。
     fn activated(&mut self, view: WindowView);

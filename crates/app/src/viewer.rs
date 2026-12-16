@@ -82,6 +82,7 @@ use crate::exporting::start_exporting;
 use crate::failure_text;
 use crate::find_fold::FindFold;
 use crate::open_palette::OpenPalette;
+use crate::other_pane::OtherPane;
 use crate::preferences::Preferences;
 use crate::reader::Reader;
 use crate::replace_fold::ReplaceFold;
@@ -122,7 +123,7 @@ const PREVIEW_ROWS: usize = 6;
 pub(crate) struct Viewer {
     document: Document,
     job: IndexJob,
-    ticker: Box<dyn Ticker>,
+    ticker: Option<Box<dyn Ticker>>,
     /// カーソルの枠の動きを進める道具（無ければ動かさない・ADR 0045）。
     focus: Option<crate::focus_follow::FocusFollow>,
     reader: Reader,
@@ -142,6 +143,9 @@ pub(crate) struct Viewer {
     /// パレットで最近使った操作（新しい順・この窓の間だけ・GitHub Issue #309）。
     recent_commands: Vec<CommandId>,
     fullscreen_requested: bool,
+    pair: Option<Box<crate::pane_pair::PanePair>>,
+    pane_window: Option<WindowView>,
+    pane_requested: Option<nene_ledger_core::pane_command::PaneCommand>,
     /// 書いた式の履歴（新しい順・窓を閉じるまで・式で列を作る段の ↑ ↓ で呼び戻す・ADR 0046 の補足）。
     formula_history: Vec<String>,
     /// 検索と置換の欄が開いている間の、表の印の問い（欄の文字と条件が変わったときだけ作り直す・描くたびに正規表現を
@@ -175,15 +179,25 @@ pub(crate) struct Viewer {
 
 impl Viewer {
     pub(crate) fn new(
-        mut document: Document,
+        document: Document,
         workers: Workers,
+        reader: Reader,
+        preferences: Preferences,
+    ) -> Self {
+        let (job, ticker) = workers.into_parts();
+        Self::from_parts(document, (job, Some(ticker)), reader, preferences)
+    }
+
+    fn from_parts(
+        mut document: Document,
+        (job, ticker): (IndexJob, Option<Box<dyn Ticker>>),
         reader: Reader,
         preferences: Preferences,
     ) -> Self {
         document.set_detail(preferences.settings().detail());
         document.set_language(preferences.language());
         document.set_detail_lines(preferences.settings().detail_lines());
-        let (job, ticker) = workers.into_parts();
+
         Self {
             document,
             job,
@@ -201,6 +215,9 @@ impl Viewer {
             replacement: String::new(),
             recent_commands: Vec::new(),
             fullscreen_requested: false,
+            pair: None,
+            pane_window: None,
+            pane_requested: None,
             formula_history: Vec::new(),
             found: None,
             trial: None,
@@ -283,11 +300,19 @@ impl Viewer {
     /// 入口の空表だけを取り替える。全準備が成功するまで現在の表を変えない。
     #[cfg(windows)]
     fn replace_startup_file(&mut self, path: &Path) -> Result<(), String> {
+        if let Some(mut next) = self.prepare_pane(path)? {
+            self.swap_table(&mut next);
+        }
+        Ok(())
+    }
+
+    /// 別の原本を開く。取消・失敗では現在の表にも隣の表にも触れない。
+    fn prepare_pane(&self, path: &Path) -> Result<Option<Box<Self>>, String> {
         let language = self.preferences.language();
         let Some((start, source)) =
             crate::prepare_file(path).map_err(|failure| crate::describe(&failure, language))?
         else {
-            return Ok(());
+            return Ok(None);
         };
         let wakeup = self.reader.wakeup();
         let copy = source
@@ -314,12 +339,24 @@ impl Viewer {
         if let Some(advances) = self.document.advances() {
             document.set_advances(advances);
         }
-        self.job = job;
-        self.reader = reader;
-        self.document = document;
-        self.reading_memory = start.memory;
-        self.startup = None;
-        Ok(())
+        let next = Self::from_parts(document, (job, None), reader, self.preferences.for_pane())
+            .with_reading_memory(start.memory);
+        Ok(Some(Box::new(next)))
+    }
+
+    /// 原本に結び付いた仕事ごと入れ替える。時計、表示設定、操作と式の履歴は窓に残す。
+    fn swap_table(&mut self, next: &mut Self) {
+        use core::mem::swap;
+        swap(self, next);
+        swap(&mut self.ticker, &mut next.ticker);
+        swap(&mut self.focus, &mut next.focus);
+        swap(&mut self.preferences, &mut next.preferences);
+        swap(&mut self.formula_history, &mut next.formula_history);
+        swap(&mut self.recent_commands, &mut next.recent_commands);
+        swap(&mut self.text_scale, &mut next.text_scale);
+        self.document.set_language(self.preferences.language());
+        self.sync_focus_time();
+        self.sync_ticker();
     }
 
     fn remember_reading(&mut self, explicit: bool) {
@@ -368,8 +405,29 @@ impl Viewer {
         self.start_save_request(SaveRequest::Original { confirmed: false });
     }
 
+    /// 隣で開いている原本と、隣で書込み中の出力先を保護する。
+    fn reserved_by_other(&self, path: &Path) -> bool {
+        let Some(other) = self.other_table() else {
+            return false;
+        };
+        let same =
+            |target: &Path| target == path || crate::file_locations::same_file(Some(target), path);
+        other.reader.path().is_some_and(same)
+            || matches!(&other.active_save, Some(SaveRequest::As(target)) if same(target.path()))
+            || other
+                .exporting
+                .as_ref()
+                .is_some_and(|(_, target)| same(target.path()))
+    }
+
     /// 一回の保存要求を実行し、確認が必要なら保存先の印ごと保持する。
     fn start_save_request(&mut self, request: SaveRequest) {
+        if let SaveRequest::As(destination) = &request
+            && self.reserved_by_other(destination.path())
+        {
+            self.document.save_failed(SaveProblem::Locked);
+            return;
+        }
         self.stopping_query = None;
         self.inspection = None;
         self.inspection_selection = None;
@@ -542,6 +600,10 @@ impl Viewer {
         format: ExportFormat,
         view: WindowView,
     ) {
+        if self.reserved_by_other(destination.path()) {
+            self.document.save_failed(SaveProblem::Locked);
+            return;
+        }
         self.stopping_query = None;
         self.inspection = None;
         let projection = match format.scope() {
@@ -986,10 +1048,11 @@ impl Viewer {
 
     /// 画面の状態が時計の刻みを必要なときだけ刻ませる（溝を押し続けている間）。
     fn sync_ticker(&self) {
+        let Some(ticker) = &self.ticker else { return };
         if self.row_job.is_some() || self.stopping_query.is_some() || self.document.wants_ticks() {
-            self.ticker.start();
+            ticker.start();
         } else {
-            self.ticker.stop();
+            ticker.stop();
         }
     }
 
@@ -2164,6 +2227,7 @@ impl Viewer {
             RootCommand::ImportFormulas => self.import_formulas(),
             RootCommand::EditRecord => self.edit_record(),
             RootCommand::ToggleFullscreen => self.fullscreen_requested = true,
+            RootCommand::Pane(action) => self.pane_requested = Some(action),
             RootCommand::ToggleFocusMotion => self.toggle_focus_motion(),
         }
         None
@@ -2838,6 +2902,264 @@ impl Viewer {
     }
 }
 
+impl Viewer {
+    fn active_view(&self, window: WindowView) -> WindowView {
+        self.pair
+            .as_ref()
+            .map_or(window, |pair| pair.views(window).0)
+    }
+
+    fn pane_command(
+        &mut self,
+        action: nene_ledger_core::pane_command::PaneCommand,
+        window: WindowView,
+    ) {
+        use nene_ledger_core::pane_command::PaneCommand;
+        use nene_ledger_core::pane_split::PaneSplit;
+        match action {
+            PaneCommand::SideBySide | PaneCommand::Stacked => {
+                let split = if action == PaneCommand::SideBySide {
+                    PaneSplit::SideBySide
+                } else {
+                    PaneSplit::Stacked
+                };
+                if let Some(pair) = &mut self.pair {
+                    pair.split = split;
+                } else {
+                    self.pair = Some(Box::new(crate::pane_pair::PanePair {
+                        split,
+                        other: OtherPane::Shared(Box::new(self.document.fork_pane())),
+                        close_window: false,
+                        second: false,
+                        sync: false,
+                        dirty: true,
+                    }));
+                }
+            }
+            PaneCommand::ToggleSync => {
+                if let Some(pair) = &mut self.pair {
+                    pair.sync = !pair.sync;
+                }
+            }
+            PaneCommand::Switch => self.switch_pane(window),
+            PaneCommand::Close => self.close_pane(window),
+            PaneCommand::OpenOther => self.choose_other(window),
+        }
+        self.resized(window);
+    }
+
+    fn open_files_in_windows(&mut self, paths: &[String]) {
+        // 落としたファイルは、どれも新しい窓で開く（今の窓は残る・新しい表と同じ作り・GitHub Issue #243）。
+        for path in paths {
+            #[cfg(windows)]
+            let opened = nene_ledger_adapters_windows::new_window::open_file_window(path.as_ref());
+            #[cfg(not(windows))]
+            let opened = nene_ledger_adapters_x11::new_window::open_file_window(path.as_ref());
+            if let Err(failure) = opened {
+                warn(&failure_text::start(
+                    self.preferences.language(),
+                    FailureStartWord::DroppedWindowFailed,
+                    &[path, &format!("{failure:?}")],
+                ));
+                self.document.notify(Notice::NewWindowFailed);
+            }
+        }
+    }
+
+    fn choose_other(&mut self, window: WindowView) {
+        #[cfg(windows)]
+        if let Some(path) = nene_ledger_ui_win32::desktop::choose_file(self.preferences.language())
+        {
+            self.open_other(&path, window);
+        }
+        #[cfg(not(windows))]
+        {
+            if self.pair.is_none() {
+                self.pane_command(
+                    nene_ledger_core::pane_command::PaneCommand::SideBySide,
+                    window,
+                );
+            }
+            self.document.notify(Notice::NoFileChooser);
+        }
+    }
+
+    fn other_table(&self) -> Option<&Self> {
+        match &self.pair.as_ref()?.other {
+            OtherPane::Separate(other) => Some(other),
+            OtherPane::Shared(_) => None,
+        }
+    }
+
+    fn open_other(&mut self, path: &Path, window: WindowView) {
+        use nene_ledger_core::pane_command::PaneCommand;
+        if let Some(other) = self.other_table() {
+            if crate::file_locations::same_file(other.reader.path(), path) {
+                self.switch_pane(window);
+            } else {
+                self.open_files_in_windows(&[path.to_string_lossy().into_owned()]);
+            }
+            return;
+        }
+        let next = if crate::file_locations::same_file(self.reader.path(), path) {
+            OtherPane::Shared(Box::new(self.document.fork_pane()))
+        } else {
+            match self.prepare_pane(path) {
+                Ok(Some(next)) => OtherPane::Separate(next),
+                Ok(None) => return,
+                Err(message) => {
+                    crate::report(&message);
+                    return;
+                }
+            }
+        };
+        if self.pair.is_none() {
+            self.pane_command(PaneCommand::SideBySide, window);
+        }
+        if let Some(pair) = &mut self.pair {
+            pair.other = next;
+        }
+        self.switch_pane(window);
+        self.resized(window);
+    }
+
+    fn close_pane(&mut self, window: WindowView) {
+        if self.other_table().is_some() {
+            if let Some(pair) = &mut self.pair {
+                pair.close_window = false;
+            }
+            let _ready = self.document.ask_close();
+            self.finish_pane_close();
+        } else {
+            self.switch_pane(window);
+            self.pair = None;
+        }
+    }
+
+    /// 保存完了・破棄後に次の表へ進む。窓全体の終了なら残る表にも確認する。
+    fn finish_pane_close(&mut self) {
+        if self.document.close_state() != CloseState::Finished || self.other_table().is_none() {
+            return;
+        }
+        let Some(window) = self.pane_window else {
+            return;
+        };
+        let close_window = self.pair.as_ref().is_some_and(|pair| pair.close_window);
+        self.switch_pane(window);
+        self.pair = None;
+        self.resized(window);
+        if close_window {
+            self.close();
+        }
+    }
+
+    fn switch_pane(&mut self, window: WindowView) {
+        let Some(mut pair) = self.pair.take() else {
+            return;
+        };
+        let position = self.document.pane_position();
+        match &mut pair.other {
+            OtherPane::Shared(buffer) => self.document.exchange_pane(buffer),
+            OtherPane::Separate(next) => self.swap_table(next),
+        }
+        pair.second = !pair.second;
+        let mut target = self.document.pane_position();
+        if pair.sync {
+            target.follow(&position);
+        }
+        let body = self.document.restore_pane(target, pair.views(window).0);
+        self.pair = Some(pair);
+        self.pane_window = Some(window);
+        self.read_window(self.document.line_of(body));
+        self.refresh_totals();
+    }
+
+    fn fit_other(
+        &mut self,
+        other: WindowView,
+        sync: Option<nene_ledger_application::pane_position::PanePosition>,
+    ) {
+        let mut target = self.document.pane_position();
+        if let Some(position) = sync {
+            target.follow(&position);
+        }
+        let body = self.document.restore_pane(target, other);
+        self.read_window(self.document.line_of(body));
+    }
+
+    fn pane_frame(&mut self, window: WindowView) -> Frame {
+        use nene_ledger_core::draw_command::DrawCommand;
+        let palette = self.preferences.theme().palette();
+        let check = nene_ledger_store::encoding::first_unrepresentable;
+        let Some(mut pair) = self.pair.take() else {
+            return self
+                .document
+                .frame_found(window, palette, (self.found.as_ref(), check));
+        };
+        let (active, gap, other) = pair.views(window);
+        let sync = pair.sync.then(|| self.document.pane_position());
+        let dirty = pair.dirty;
+        let mut commands = match &mut pair.other {
+            OtherPane::Shared(buffer) => {
+                self.document.exchange_pane(buffer);
+                if dirty {
+                    self.fit_other(other, sync);
+                }
+                let result = self.document.pane_commands(other, palette, (None, check));
+                self.document.exchange_pane(buffer);
+                result
+            }
+            OtherPane::Separate(next) => {
+                next.document.set_language(self.preferences.language());
+                if dirty && sync.is_some() {
+                    next.fit_other(other, sync);
+                }
+                next.document.pane_commands(other, palette, (None, check))
+            }
+        };
+        pair.dirty = false;
+        self.pair = Some(pair);
+        commands.extend(
+            self.document
+                .pane_commands(active, palette, (self.found.as_ref(), check)),
+        );
+        commands.push(DrawCommand::Fill {
+            rect: gap,
+            color: palette.cursor(),
+        });
+        self.document.finish_frame(window, palette, commands)
+    }
+
+    fn target_pane(&mut self, intent: Intent, window: WindowView) -> bool {
+        let Some(pair) = &mut self.pair else {
+            return true;
+        };
+        pair.dirty = true;
+        if self.palette.is_some()
+            || self.document.close_state() != CloseState::Open
+            || self.document.outside_question()
+        {
+            return true;
+        }
+        if let Intent::Point { at, .. } | Intent::DoubleClick { at, .. } = intent {
+            let (_, gap, other) = pair.views(window);
+            if gap.local_point(at).is_some() {
+                return false;
+            }
+            if other.client().local_point(at).is_some() {
+                if self.document.editor().is_some() {
+                    self.apply_intent(Intent::Confirm, self.active_view(window));
+                    if self.document.editor().is_some() {
+                        return false;
+                    }
+                }
+                self.switch_pane(window);
+            }
+        }
+        true
+    }
+}
+
 impl Session for Viewer {
     fn palette_open(&self) -> bool {
         self.palette.is_some()
@@ -2859,25 +3181,26 @@ impl Session for Viewer {
         self.cancel_writing_warning();
         // 尋ねる画面はパレットより前に出す。
         self.palette = None;
-        self.document.ask_close()
+        if let Some(pair) = &mut self.pair {
+            pair.close_window = true;
+        }
+        if self.document.ask_close() {
+            self.finish_pane_close();
+        }
+        self.finished()
     }
 
     fn finished(&self) -> bool {
-        self.document.close_state() == CloseState::Finished
+        self.other_table().is_none() && self.document.close_state() == CloseState::Finished
     }
 
     fn window_name(&self) -> String {
         self.document.window_name()
     }
 
-    fn frame_measured(&self, view: WindowView, measure: &dyn Fn(&str) -> Option<u32>) -> Frame {
+    fn frame_measured(&mut self, view: WindowView, measure: &dyn Fn(&str) -> Option<u32>) -> Frame {
         // 検索と置換の欄が開いている間は、打っている問いに当たる見えているセルと字に印を付ける（GitHub Issue #189）。
-        let found = self.found.as_ref();
-        let frame = self.document.frame_found(
-            view,
-            self.preferences.theme().palette(),
-            (found, nene_ledger_store::encoding::first_unrepresentable),
-        );
+        let frame = self.pane_frame(view);
         if let Some(prompt) = &self.startup {
             return prompt.frame(frame, view, self.preferences.theme().palette());
         }
@@ -2923,6 +3246,16 @@ impl Session for Viewer {
     }
 
     fn refresh(&mut self, view: WindowView) {
+        if let Some(pair) = &mut self.pair {
+            let other = pair.views(view).2;
+            if let OtherPane::Separate(next) = &mut pair.other {
+                next.refresh(other);
+            }
+        }
+        if let Some(pair) = &mut self.pair {
+            pair.dirty = true;
+        }
+        let view = self.active_view(view);
         self.refresh_record();
         // 裏の保存の進み具合（見込みは原本の大きさ・列を足せば少し越えるので、割合は 99% で止める・SAVE-02）。
         if let Some(job) = &self.saving {
@@ -2965,12 +3298,13 @@ impl Session for Viewer {
         if let Some(follow) = &self.focus {
             follow.woke(&mut self.document);
         }
-        let ticks = self.ticker.take();
+        let ticks = self.ticker.as_deref().map_or(0, Ticker::take);
         if ticks > 0 {
             let effect = self.document.tick(ticks, view);
             self.effect(effect);
             self.sync_ticker();
         }
+        self.finish_pane_close();
     }
 
     /// 意図を画面の状態に取り込み、求められたことをして、選んだ範囲の集計を作り直す。
@@ -2979,7 +3313,14 @@ impl Session for Viewer {
             self.startup_intent(intent, view);
             return None;
         }
-        let copied = self.apply_intent(intent, view);
+        if !self.target_pane(intent, view) {
+            return None;
+        }
+        let copied = self.apply_intent(intent, self.active_view(view));
+        if let Some(action) = self.pane_requested.take() {
+            self.pane_command(action, view);
+        }
+        self.finish_pane_close();
         self.refresh_record();
         self.sync_found();
         if let Some(follow) = &self.focus {
@@ -3004,6 +3345,10 @@ impl Session for Viewer {
     }
 
     fn commit_text(&mut self, text: &str, view: WindowView) {
+        if let Some(pair) = &mut self.pair {
+            pair.dirty = true;
+        }
+        let view = self.active_view(view);
         if self.vim_normal() || self.startup.is_some() {
             return;
         }
@@ -3015,6 +3360,10 @@ impl Session for Viewer {
     }
 
     fn paste(&mut self, text: &str, view: WindowView) {
+        if let Some(pair) = &mut self.pair {
+            pair.dirty = true;
+        }
+        let view = self.active_view(view);
         if self.startup.is_some() {
             return;
         }
@@ -3027,6 +3376,17 @@ impl Session for Viewer {
     }
 
     fn resized(&mut self, view: WindowView) {
+        self.pane_window = self.pair.as_ref().map(|_| view);
+        if let Some(pair) = &mut self.pair {
+            let other = pair.views(view).2;
+            if let OtherPane::Separate(next) = &mut pair.other {
+                next.resized(other);
+            }
+        }
+        if let Some(pair) = &mut self.pair {
+            pair.dirty = true;
+        }
+        let view = self.active_view(view);
         // 広げて表の右に空きができれば、左へ隠れた列を戻し、窓の行が持たない列なら読み直す（GitHub Issue #265）。
         self.document.fit_columns(view);
         if let Some(body) = self.document.columns_reread() {
@@ -3035,21 +3395,14 @@ impl Session for Viewer {
     }
 
     fn open_files(&mut self, paths: &[String]) {
-        // 落としたファイルは、どれも新しい窓で開く（今の窓は残る・新しい表と同じ作り・GitHub Issue #243）。
-        for path in paths {
-            #[cfg(windows)]
-            let opened = nene_ledger_adapters_windows::new_window::open_file_window(path.as_ref());
-            #[cfg(not(windows))]
-            let opened = nene_ledger_adapters_x11::new_window::open_file_window(path.as_ref());
-            if let Err(failure) = opened {
-                warn(&failure_text::start(
-                    self.preferences.language(),
-                    FailureStartWord::DroppedWindowFailed,
-                    &[path, &format!("{failure:?}")],
-                ));
-                self.document.notify(Notice::NewWindowFailed);
-            }
+        if let [path] = paths
+            && let Some(view) = self.pane_window
+            && self.palette.is_none()
+        {
+            self.open_other(Path::new(path), view);
+            return;
         }
+        self.open_files_in_windows(paths);
     }
 
     fn composition_area(
@@ -3063,7 +3416,7 @@ impl Session for Viewer {
         if let Some(open) = &self.palette {
             return open.state().input_area(view, open.colors(), measure);
         }
-        self.document.composition_area(view)
+        self.document.composition_area(self.active_view(view))
     }
 
     fn typing_area(
@@ -3074,12 +3427,14 @@ impl Session for Viewer {
         if self.startup.is_some() || self.palette.is_some() {
             return self.composition_area(view, measure);
         }
-        self.document.typing_area(view)
+        self.document.typing_area(self.active_view(view))
     }
 
     fn hover(&mut self, at: Option<PixelPoint>, view: WindowView) -> bool {
         // パレットが開いている間は、下の表の見た目を変えない。
-        self.startup.is_none() && self.palette.is_none() && self.document.hover(at, view)
+        self.startup.is_none()
+            && self.palette.is_none()
+            && self.document.hover(at, self.active_view(view))
     }
 
     fn pointer_shape(&self) -> PointerShape {
@@ -5195,6 +5550,157 @@ mod tests {
         viewer.commit_text(command, window());
         viewer.intent(Intent::Confirm, window());
         assert!(viewer.palette.is_none(), "{command}");
+    }
+
+    #[test]
+    fn separate_panes_write_only_the_target_even_after_switching() {
+        use nene_ledger_core::pane_command::PaneCommand;
+        let bytes = b"id,name\n1,one\n2,two\n";
+        let first = fixture("pane-save-first", bytes);
+        let second = fixture("pane-save-second", b"id,name\n3,three\n4,four\n");
+        let mut viewer = edited_viewer(&first);
+        finish_index(&mut viewer);
+        viewer.open_other(&second, window());
+        finish_index(&mut viewer);
+        viewer.paste("005", window());
+        viewer.start_saving_as(&first);
+        assert!(viewer.saving.is_none());
+        assert!(viewer.document.has_unsaved());
+        viewer.start_saving();
+        assert!(viewer.saving.is_some());
+        viewer.intent(
+            Intent::Root(RootCommand::Pane(PaneCommand::Switch)),
+            window(),
+        );
+        for _attempt in 0..1000 {
+            viewer.refresh(window());
+            if viewer
+                .other_table()
+                .is_some_and(|other| other.saving.is_none())
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert_eq!(viewer.reader.path(), Some(first.as_path()));
+        assert!(viewer.document.has_unsaved());
+        assert!(!viewer.other_table().unwrap().document.has_unsaved());
+        drop(viewer);
+        assert_eq!(std::fs::read(&first).unwrap(), bytes);
+        assert_eq!(
+            std::fs::read(&second).unwrap(),
+            b"id,name\n005,three\n4,four\n"
+        );
+        std::fs::remove_file(first).unwrap();
+        std::fs::remove_file(second).unwrap();
+    }
+
+    #[test]
+    fn separate_panes_keep_edits_undo_and_close_prompts_with_their_sources() {
+        use nene_ledger_core::pane_command::PaneCommand;
+        let first = fixture("pane-first", b"id,name\n1,one\n2,two\n");
+        let second = fixture("pane-second", b"id,name\n3,three\n4,four\n");
+        let mut viewer = edited_viewer(&first);
+        finish_index(&mut viewer);
+        viewer.open_other(&second, window());
+        finish_index(&mut viewer);
+        assert_eq!(viewer.reader.path(), Some(second.as_path()));
+        assert!(!viewer.document.has_unsaved());
+        viewer.paste("005", window());
+        assert!(viewer.document.has_unsaved());
+        viewer.intent(Intent::Undo, window());
+        assert!(!viewer.document.has_unsaved());
+        viewer.paste("006", window());
+        viewer.intent(
+            Intent::Root(RootCommand::Pane(PaneCommand::Close)),
+            window(),
+        );
+        assert_eq!(viewer.document.close_state(), CloseState::Asking);
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.other_table().is_some());
+        assert!(!viewer.close());
+        viewer.intent(Intent::Type('d'), window());
+        assert_eq!(viewer.reader.path(), Some(first.as_path()));
+        assert_eq!(viewer.document.close_state(), CloseState::Asking);
+        viewer.intent(Intent::Cancel, window());
+        assert!(!viewer.finished());
+        assert!(viewer.document.has_unsaved());
+        drop(viewer);
+        assert_eq!(
+            std::fs::read(&second).unwrap(),
+            b"id,name\n3,three\n4,four\n"
+        );
+        std::fs::remove_file(first).unwrap();
+        std::fs::remove_file(second).unwrap();
+    }
+
+    #[test]
+    fn split_panes_share_edits_but_keep_independent_selections() {
+        use nene_ledger_core::draw_command::DrawCommand;
+        use nene_ledger_core::pane_command::PaneCommand;
+        let bytes = b"id,name\n1,one\n2,two\n";
+        let path = fixture("split-shared", bytes);
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        viewer
+            .document
+            .set_detail(nene_ledger_application::detail_pane::DetailPane::Closed);
+        let command = |action| Intent::Root(RootCommand::Pane(action));
+        viewer.intent(command(PaneCommand::SideBySide), window());
+        let before = viewer.document.selection();
+        let frame = viewer.frame(window());
+        let cells: Vec<_> = frame
+            .commands()
+            .iter()
+            .filter_map(|item| {
+                if let DrawCommand::Text { text, baseline, .. } = item
+                    && text == "one"
+                {
+                    return Some(*baseline);
+                }
+                None
+            })
+            .collect();
+        assert_eq!(cells.len(), 2);
+        let at = cells.into_iter().max_by_key(|at| at.x()).unwrap();
+        viewer.intent(
+            Intent::Point {
+                at,
+                mode: nene_ledger_application::selection_mode::SelectionMode::Collapse,
+            },
+            window(),
+        );
+        assert!(viewer.pair.as_ref().unwrap().second);
+        assert_ne!(viewer.document.selection(), before);
+        viewer.intent(Intent::Type('z'), window());
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(command(PaneCommand::Switch), window());
+        assert_eq!(viewer.document.selection(), before);
+        let frame = viewer.frame(window());
+        assert_eq!(
+            frame
+                .commands()
+                .iter()
+                .filter(|c| matches!(c, DrawCommand::Text { text, .. } if text == "z"))
+                .count(),
+            2
+        );
+        viewer.intent(Intent::Undo, window());
+        viewer.intent(command(PaneCommand::Stacked), window());
+        let frame = viewer.frame(window());
+        assert_eq!(
+            frame
+                .commands()
+                .iter()
+                .filter(|c| matches!(c, DrawCommand::Text { text, .. } if text == "one"))
+                .count(),
+            2
+        );
+        viewer.intent(command(PaneCommand::Close), window());
+        assert!(viewer.pair.is_none());
+        drop(viewer);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

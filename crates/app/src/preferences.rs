@@ -42,6 +42,17 @@ pub(crate) struct Preferences {
 }
 
 impl Preferences {
+    /// 同じ窓の別の表に現在の見た目を渡す。設定の書き先は操作中の側だけが持つ。
+    pub(crate) fn for_pane(&self) -> Self {
+        Self {
+            settings: self.settings(),
+            theme: self.theme(),
+            language: self.language,
+            observed_language: self.observed_language,
+            store: None,
+        }
+    }
+
     /// 設定を読み、OS の明暗と高コントラストを 1 度観測して配色を決める（ADR 0012 の決定 5・A11Y-02）。`override_theme` は `--theme` の指定で、
     /// この起動の間だけ設定より優先する（設定は変えない）。設定を読めなければ初期値で始め、利用者に知らせる文を返す。
     pub(crate) fn load(override_theme: Option<ThemeState>) -> (Self, Option<String>) {
