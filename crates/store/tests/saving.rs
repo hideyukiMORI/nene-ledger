@@ -1044,6 +1044,95 @@ mod saving {
         keep_concurrent_write("destination-created", false);
     }
 
+    // 同じ試験を子プロセスとして呼ぶ。書き換えるのはこの試験が作った専用フォルダーの原本だけ。
+    const CHILD_ACTION: &str = "NENE_LEDGER_TEST_1401";
+    const EXTERNAL: &[u8] = b"id,name\n9,external\n";
+
+    fn change_from_child(action: &str) {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "saving::outside_process_preserves_concurrent_changes",
+            ])
+            .env(CHILD_ACTION, action)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    fn external_write(action: &str) {
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("store-outside-process");
+        let target = dir.join("t.csv");
+        assert_eq!(std::fs::read(&target).unwrap(), b"id,name\n1,old\n");
+        match action {
+            "write" => std::fs::write(target, EXTERNAL).unwrap(),
+            "replace" => {
+                let incoming = dir.join("incoming.csv");
+                std::fs::write(&incoming, EXTERNAL).unwrap();
+                std::fs::rename(incoming, target).unwrap();
+            }
+            "remove" => std::fs::remove_file(target).unwrap(),
+            _ => panic!("unknown test action"),
+        }
+    }
+
+    struct OutsideWriter(Option<&'static str>);
+
+    impl SourceBytes for OutsideWriter {
+        type Failure = ErrorKind;
+
+        fn read_at(&mut self, _: u64, _: &mut [u8]) -> Result<usize, ErrorKind> {
+            Err(ErrorKind::InvalidInput)
+        }
+
+        fn unchanged(&mut self) -> bool {
+            if let Some(action) = self.0.take() {
+                change_from_child(action);
+            }
+            true
+        }
+    }
+
+    fn verify_external_change(action: &'static str, during_write: bool) {
+        let dir = folder("outside-process");
+        let target = dir.join("t.csv");
+        std::fs::write(&target, b"id,name\n1,old\n").unwrap();
+        let expected = SaveTarget::Existing(stamp_of(&target).unwrap());
+        let mut plan = SavePlan::empty();
+        plan.text("id,name\n1,edited\n");
+        if !during_write {
+            change_from_child(action);
+        }
+        let mut writer = OutsideWriter(during_write.then_some(action));
+        let result = save(
+            &target,
+            (&plan, TextEncoding::Utf8, expected),
+            &mut writer,
+            &RenameReplacing,
+        );
+        if action == "remove" {
+            assert_eq!(result, Err(SaveFailure::Target(ErrorKind::NotFound)));
+            assert!(!target.exists());
+        } else {
+            assert_eq!(result, Err(SaveFailure::ChangedOutside));
+            assert_eq!(std::fs::read(target).unwrap(), EXTERNAL);
+        }
+        assert!(leftovers(&dir).is_empty());
+    }
+
+    #[test]
+    fn outside_process_preserves_concurrent_changes() {
+        if let Ok(action) = std::env::var(CHILD_ACTION) {
+            external_write(&action);
+            return;
+        }
+        for action in ["write", "replace", "remove"] {
+            // 上書き先の確認後と、一時ファイルの書き込み後（置換前の最終確認の直前）。
+            verify_external_change(action, false);
+            verify_external_change(action, true);
+        }
+    }
+
     struct PausedRead {
         entered: std::sync::mpsc::Sender<()>,
         resume: std::sync::mpsc::Receiver<()>,

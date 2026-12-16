@@ -3093,16 +3093,24 @@ impl Viewer {
         let position = self.document.pane_position();
         match &mut pair.other {
             OtherPane::Shared(buffer) => self.document.exchange_pane(buffer),
-            OtherPane::Separate(next) => self.swap_table(next),
+            OtherPane::Separate(next) => {
+                self.swap_table(next);
+                // 窓の再アクティブ化を挟まずに外部で置換された場合も、古い索引で読む前に確認する。
+                self.check_outside();
+            }
         }
         pair.second = !pair.second;
+        self.pane_window = Some(window);
+        if self.document.outside().is_some() {
+            self.pair = Some(pair);
+            return;
+        }
         let mut target = self.document.pane_position();
         if pair.sync {
             target.follow(&position);
         }
         let body = self.document.restore_pane(target, pair.views(window).0);
         self.pair = Some(pair);
-        self.pane_window = Some(window);
         self.read_window(self.document.line_of(body));
         self.refresh_totals();
     }
@@ -3118,6 +3126,9 @@ impl Viewer {
         other: WindowView,
         sync: Option<nene_ledger_application::document::pane_position::PanePosition>,
     ) {
+        if self.document.outside().is_some() {
+            return;
+        }
         let mut target = self.document.pane_position();
         if let Some(position) = sync {
             target.follow(&position);
@@ -3213,6 +3224,8 @@ impl Viewer {
                 return false;
             }
             self.switch_pane(window);
+            // 移動のためのクリックで、切り替え後に初めて見える確認を選ばない。
+            return !self.document.outside_question();
         }
         true
     }
@@ -3233,6 +3246,11 @@ impl Session for Viewer {
 
     fn activated(&mut self, _view: WindowView) {
         self.check_outside();
+        if let Some(pair) = &mut self.pair
+            && let OtherPane::Separate(next) = &mut pair.other
+        {
+            next.check_outside();
+        }
     }
 
     fn close(&mut self) -> bool {
@@ -3904,6 +3922,57 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"id,name\r\nx,Tokyo\r\n");
         drop(viewer);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn another_process_changes_the_open_table_before_save() {
+        const OLD: &[u8] = b"id,n\n1,old\n";
+        const NEW: &[u8] = b"id,n\n9,external\n";
+        const ACTION: &str = "NENE_LEDGER_OPEN_TEST_ACTION";
+        fn verify_open_table(action: &str) {
+            let path = fixture("open-process", OLD);
+            let mut viewer = edited_viewer(&path);
+            finish_index(&mut viewer);
+            let before = viewer.document.edits().clone();
+            assert!(!before.is_empty());
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "viewer::tests::another_process_changes_the_open_table_before_save",
+                ])
+                .current_dir(path.parent().unwrap())
+                .env(ACTION, action)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            viewer.start_saving();
+            assert!(viewer.saving.is_none());
+            assert!(viewer.document.outside_question());
+            assert!(viewer.document.has_unsaved());
+            assert_eq!(viewer.document.edits(), &before);
+            drop(viewer);
+            if action == "remove" {
+                assert!(!path.exists());
+            } else {
+                assert_eq!(std::fs::read(&path).unwrap(), NEW);
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        if let Ok(action) = std::env::var(ACTION) {
+            let path = Path::new("reload-open-process.csv");
+            assert_eq!(std::fs::read(path).unwrap(), OLD);
+            match action.as_str() {
+                "write" => std::fs::write(path, NEW).unwrap(),
+                "replace" => replace(path, NEW),
+                "remove" => std::fs::remove_file(path).unwrap(),
+                _ => panic!("unknown action"),
+            }
+            return;
+        }
+        for action in ["write", "replace", "remove"] {
+            verify_open_table(action);
+        }
     }
 
     #[test]
@@ -5749,6 +5818,87 @@ mod tests {
         drop(viewer);
         std::fs::remove_file(first).unwrap();
         std::fs::remove_file(second).unwrap();
+    }
+
+    #[test]
+    fn switching_to_a_replaced_pane_asks_before_reading_and_keeps_the_edit() {
+        let first = fixture("outside-first", b"id,name\n1,one\n2,two\n");
+        let second = fixture("outside-second", b"id,name\n3,three\n4,four\n");
+        let mut viewer = edited_viewer(&first);
+        finish_index(&mut viewer);
+        viewer.open_other(&second, window());
+        finish_index(&mut viewer);
+        let external = b"id,name\n9,external\n";
+        replace(&first, external);
+        assert!(!viewer.document.outside_question());
+        viewer.switch_pane(window());
+        assert!(viewer.document.outside_question());
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.document.has_unsaved());
+        assert!(!viewer.document.outside_question());
+        assert_eq!(std::fs::read(&first).unwrap(), external);
+        drop(viewer);
+        std::fs::remove_file(first).unwrap();
+        std::fs::remove_file(second).unwrap();
+    }
+
+    #[test]
+    fn activation_protects_a_rewritten_neighbor_during_synchronized_scrolling() {
+        use nene_ledger_core::pane_command::PaneCommand;
+        let first = fixture("outside-sync-first", b"id,name\n1,one\n2,two\n");
+        let second = fixture("outside-sync-second", b"id,name\n3,three\n4,four\n");
+        let mut viewer = edited_viewer(&first);
+        finish_index(&mut viewer);
+        viewer.open_other(&second, window());
+        finish_index(&mut viewer);
+        let external = b"id,name\n9,external\n";
+        std::fs::write(&first, external).unwrap();
+        viewer.activated(window());
+        assert!(viewer.other_table().unwrap().document.outside_question());
+        assert!(!viewer.document.outside_question());
+        viewer.pane_command(PaneCommand::ToggleSync, window());
+        drop(viewer.frame(window()));
+        viewer.switch_pane(window());
+        assert_eq!(viewer.document.view().rows()[0].cells().get(1), Some("one"));
+        assert!(viewer.document.outside_question());
+        assert_eq!(
+            viewer.document.apply(Intent::Confirm, window()),
+            DocumentEffect::Stay
+        );
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&first).unwrap(), external);
+        drop(viewer);
+        std::fs::remove_file(first).unwrap();
+        std::fs::remove_file(second).unwrap();
+    }
+
+    #[test]
+    fn neighbor_save_as_reserves_the_new_path_until_the_job_finishes() {
+        let first = fixture("reserved-first", b"id,name\n1,one\n2,two\n");
+        let second = fixture("reserved-second", b"id,name\n3,three\n4,four\n");
+        let target = first.with_extension("new.csv");
+        assert!(!target.exists());
+        let mut viewer = edited_viewer(&first);
+        finish_index(&mut viewer);
+        viewer.open_other(&second, window());
+        finish_index(&mut viewer);
+        viewer.paste("005", window());
+        viewer.start_saving_as(&target);
+        assert!(viewer.saving.is_some());
+        viewer.switch_pane(window());
+        viewer.start_saving_as(&target);
+        assert!(viewer.saving.is_none());
+        assert!(viewer.document.has_unsaved());
+        wait_for_neighbor_save(&mut viewer);
+        assert!(viewer.reserved_by_other(&target));
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"id,name\n005,three\n4,four\n"
+        );
+        drop(viewer);
+        std::fs::remove_file(first).unwrap();
+        std::fs::remove_file(second).unwrap();
+        std::fs::remove_file(target).unwrap();
     }
 
     fn wait_for_neighbor_save(viewer: &mut Viewer) {
