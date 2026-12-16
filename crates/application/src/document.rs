@@ -1747,6 +1747,38 @@ impl Document {
         self.detail = detail;
     }
 
+    /// 別のペインに移る前に表示位置と選択だけを取り出す（ADR 0050）。
+    #[must_use]
+    pub fn pane_position(&self) -> crate::pane_position::PanePosition {
+        crate::pane_position::PanePosition {
+            first_body: self.view.first_body(),
+            first_column: self.first_column,
+            selection: self.selection,
+            others: self.others.clone(),
+        }
+    }
+
+    /// 表の現在の大きさに合わせて位置を戻し、読み直す本体の先頭を返す。
+    #[must_use]
+    pub fn restore_pane(
+        &mut self,
+        mut position: crate::pane_position::PanePosition,
+        window: WindowView,
+    ) -> u64 {
+        position.fit(self.extent(), self.page_rows(window), self.frozen);
+        self.selection = position.selection;
+        self.others = position.others;
+        self.first_column = position.first_column;
+        self.hold = None;
+        self.hovered = None;
+        self.detail_scroll = None;
+        self.totals = SelectionTotals::Hidden;
+        self.focus.end_entry();
+        self.focus.stop();
+        self.fit_columns(window);
+        position.first_body
+    }
+
     /// 選択。
     #[must_use]
     pub fn selection(&self) -> Selection {
@@ -11203,6 +11235,23 @@ mod tests {
         assert_eq!(number.origin().y(), 28);
         let (_, cell) = text_at(&frame, "a");
         assert_eq!(cell.origin().y(), 28 + 25);
+    }
+
+    #[test]
+    fn restoring_a_pane_keeps_the_shared_edit_and_undo_history() {
+        let mut table = editable();
+        let first = table.pane_position();
+        typed(&mut table, "13");
+        table.apply(Intent::Confirm, normal());
+        let second = table.pane_position();
+        assert_ne!(first, second);
+        assert_eq!(table.restore_pane(first, normal()), 0);
+        assert_eq!(table.selection().cursor(), CellPosition::new(0, 0));
+        text_at(&table.frame(normal(), palette()), "13");
+        table.apply(Intent::Undo, normal());
+        assert_eq!(table.restore_pane(second, normal()), 0);
+        assert_eq!(table.selection().cursor(), CellPosition::new(1, 0));
+        assert!(!table.has_unsaved());
     }
 
     #[test]
