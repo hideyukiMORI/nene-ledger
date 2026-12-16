@@ -597,6 +597,9 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::NameMissing => "No column is headed “{0}”",
+        ValidationWord::NameAmbiguous => "More than one column is headed “{0}”",
+        ValidationWord::Moved => "Column {0} → column {1}",
         ValidationWord::Preset => "Bundled rules",
         ValidationWord::Verified => "Review date in file",
         ValidationWord::Duplicate => "Duplicate value",

@@ -132,7 +132,7 @@ impl ColumnCheck {
     }
 }
 
-fn parse_name(text: &str) -> Option<(String, &str)> {
+pub(crate) fn parse_name(text: &str) -> Option<(String, &str)> {
     let (name, rest) = if let Some(mut part) = text.strip_prefix('"') {
         let mut label = String::new();
         loop {

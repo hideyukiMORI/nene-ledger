@@ -12169,6 +12169,89 @@ mod tests {
         cell.origin().x() + cell.size().width() / 2
     }
 
+    fn checks_table(names: &[&str]) -> Document {
+        let values: Vec<&str> = names.iter().map(|_| "1").collect();
+        closed(Document::open(
+            String::from("t"),
+            summary(),
+            Some(HeaderRows::single(0)),
+            table(&[names, &values]),
+        ))
+    }
+
+    #[test]
+    fn check_columns_follow_headers_after_columns_move() {
+        use crate::check_columns::{reapply, with_names};
+        let saved = checks_table(&["id", "price", "date"]);
+        let editor = ":checks 1 required; check 2 digits=3; check 3 date";
+        let named = with_names(editor, &saved);
+        assert_eq!(
+            named,
+            ":checks 1 name=id required; check 2 name=price digits=3; check 3 name=date date"
+        );
+        // 列の順が変わった翌月の表でも、同じ見出しの列に当てる。
+        let next = checks_table(&["date", "memo", "id", "price"]);
+        let moved = reapply(&named, &next).unwrap();
+        assert_eq!(
+            moved.editor,
+            ":checks 3 name=id required; check 4 name=price digits=3; check 1 name=date date"
+        );
+        assert_eq!(
+            moved.moves,
+            alloc::vec![
+                (1, 3, String::from("id")),
+                (2, 4, String::from("price")),
+                (3, 1, String::from("date"))
+            ]
+        );
+        // 名前の無い従来の規則は番号のまま。
+        assert_eq!(reapply(editor, &next).unwrap().editor, editor);
+        assert!(reapply(editor, &next).unwrap().moves.is_empty());
+    }
+
+    #[test]
+    fn check_columns_refuse_missing_repeated_or_headerless_columns() {
+        use crate::check_columns::{reapply, with_names};
+        use nene_ledger_core::validation_word::ValidationWord;
+        let named = ":checks 1 name=id required; check 2 name=\"unit price\" num";
+        let missing = checks_table(&["id", "price"]);
+        assert_eq!(
+            reapply(named, &missing),
+            Err((ValidationWord::NameMissing, String::from("unit price")))
+        );
+        let repeated = checks_table(&["id", "unit price", "id"]);
+        assert_eq!(
+            reapply(named, &repeated),
+            Err((ValidationWord::NameAmbiguous, String::from("id")))
+        );
+        let plain = closed(Document::open(
+            String::from("t"),
+            summary(),
+            None,
+            table(&[&["id", "unit price"], &["1", "2"]]),
+        ));
+        assert_eq!(
+            reapply(named, &plain),
+            Err((ValidationWord::NameMissing, String::from("id")))
+        );
+        // 見出しの無い表・同じ見出しが複数ある列・書けない見出しには名前を足さない。
+        let editor = ":checks 1 required; check 2 required; check 3 trim";
+        assert_eq!(with_names(editor, &plain), editor);
+        let odd = checks_table(&["a;b", "x", "x"]);
+        assert_eq!(with_names(editor, &odd), editor);
+        let spaced = checks_table(&["Unit \"Price\"", "b", "c"]);
+        assert_eq!(
+            with_names(":checks 1 num", &spaced),
+            ":checks 1 name=\"Unit \"\"Price\"\"\" num"
+        );
+        assert_eq!(
+            reapply(&with_names(":checks 1 num", &spaced), &spaced)
+                .unwrap()
+                .editor,
+            ":checks 1 name=\"Unit \"\"Price\"\"\" num"
+        );
+    }
+
     #[test]
     fn column_check_header_raw_multirow_and_cut() {
         let (mut doc, _) = two_header_rows();

@@ -212,6 +212,63 @@ fn choose_path(
     }
 }
 
+/// 規則を読み、`name=` の列を現在の表の見出しで読み替えてから、対象の表の幅で形を確かめる（GitHub #1406）。
+/// 読み替えた規則は旧・新の列番号を一覧に出す。見出しが無い・複数あるときは検査欄を変えない。
+fn open_rules(
+    state: &mut CommandPalette,
+    (doc, encoder): (&Document, &Cp932),
+    path: &Path,
+    language: Language,
+) {
+    use nene_ledger_core::{palette_word::PaletteWord, word::Word, wording};
+    let width = doc.widths().columns().len();
+    let (input, origin) = match read(path, usize::MAX, Some(encoder)) {
+        Ok(read) => read,
+        Err(error) => {
+            notify(state, language, failure(error, false), Some(path));
+            return;
+        }
+    };
+    let reapplied = match nene_ledger_application::check_columns::reapply(&input, doc) {
+        Ok(reapplied) => reapplied,
+        Err((key, name)) => {
+            let label = wording::fill(
+                language,
+                Word::Palette(PaletteWord::Validation(key)),
+                &[&name],
+            );
+            state.query_note(format!("⚠  {label}"));
+            return;
+        }
+    };
+    let command = reapplied.editor.replacen(":checks ", ":check ", 1);
+    if nene_ledger_application::row_query::RowQuery::parse_with_cp932(
+        &command,
+        width,
+        Some(encoder),
+    )
+    .is_none()
+    {
+        notify(state, language, ValidationWord::BadFile, Some(path));
+        return;
+    }
+    state.edit_checks(reapplied.editor);
+    notify(state, language, ValidationWord::Review, Some(path));
+    let mut lines = state.preview().to_vec();
+    for (old, new, name) in reapplied.moves {
+        let moved = wording::fill(
+            language,
+            Word::Palette(PaletteWord::Validation(ValidationWord::Moved)),
+            &[&format!("{old}"), &format!("{new}")],
+        );
+        lines.push(format!("{moved}   {name}"));
+    }
+    state.set_preview(lines);
+    if let Some(origin) = origin {
+        show_origin(state, language, &origin);
+    }
+}
+
 pub(crate) fn handle(
     state: &mut CommandPalette,
     (doc, encoder): (&Document, &Cp932),
@@ -236,25 +293,18 @@ pub(crate) fn handle(
     let Some(path) = choose_path(state, current, language, save) else {
         return true;
     };
-    let mut source = None;
-    let outcome = if let Some(input) = editor {
-        create(&path, &input, width, Some(encoder)).map(|()| ValidationWord::Saved)
-    } else {
-        read(&path, width, Some(encoder)).map(|(input, origin)| {
-            source = origin;
-            state.edit_checks(input);
-            ValidationWord::Review
-        })
+    let Some(input) = editor else {
+        open_rules(state, (doc, encoder), &path, language);
+        return true;
     };
+    let named = nene_ledger_application::check_columns::with_names(&input, doc);
+    let outcome = create(&path, &named, width, Some(encoder)).map(|()| ValidationWord::Saved);
     notify(
         state,
         language,
-        outcome.unwrap_or_else(|error| failure(error, save)),
+        outcome.unwrap_or_else(|error| failure(error, true)),
         Some(&path),
     );
-    if let Some(origin) = source {
-        show_origin(state, language, &origin);
-    }
     true
 }
 

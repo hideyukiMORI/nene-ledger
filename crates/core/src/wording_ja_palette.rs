@@ -567,6 +567,9 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::NameMissing => "見出し「{0}」の列がありません",
+        ValidationWord::NameAmbiguous => "見出し「{0}」の列が複数あります",
+        ValidationWord::Moved => "列 {0} → 列 {1}",
         ValidationWord::Preset => "同梱規則",
         ValidationWord::Verified => "規則に記載の確認日",
         ValidationWord::Duplicate => "同じ値が複数の行にあります",

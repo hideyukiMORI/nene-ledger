@@ -21,6 +21,7 @@ pub mod cell_patch;
 pub mod cell_position;
 pub mod cell_restore;
 pub mod cell_row;
+pub mod check_columns;
 pub mod check_file;
 pub mod check_source;
 mod chrome_icon;

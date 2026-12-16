@@ -535,6 +535,9 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::NameMissing => "没有表头为“{0}”的列",
+        ValidationWord::NameAmbiguous => "有多个表头为“{0}”的列",
+        ValidationWord::Moved => "第 {0} 列 → 第 {1} 列",
         ValidationWord::Preset => "内置规则",
         ValidationWord::Verified => "文件标注的核对日期",
         ValidationWord::Duplicate => "值重复",

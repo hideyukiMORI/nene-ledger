@@ -6223,6 +6223,72 @@ mod tests {
         viewer
     }
 
+    fn run_palette_line(viewer: &mut Viewer, command: &str) -> Vec<String> {
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(command, window());
+        viewer.intent(Intent::Confirm, window());
+        viewer
+            .palette
+            .as_ref()
+            .map(|open| open.state().preview().to_vec())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn check_rules_follow_header_names_into_reordered_tables() {
+        let first = fixture("checks-saved", b"id,price\n1,10\n2,x\n");
+        let rules = first.with_file_name("reload-checks-saved.checks.txt");
+        let _stale: std::io::Result<()> = std::fs::remove_file(&rules);
+        let mut viewer = edited_viewer(&first);
+        finish_index(&mut viewer);
+        run_palette_line(&mut viewer, ":check 2 num");
+        finish_query_table(&mut viewer);
+        let saved = run_palette_line(&mut viewer, ":save-checks");
+        assert!(
+            rules.exists(),
+            "{saved:?} {:?}",
+            viewer.document.check_editor()
+        );
+        let stored = std::fs::read_to_string(&rules).unwrap();
+        assert!(stored.contains("field 2 name=price num"), "{stored}");
+        drop(viewer);
+        let next = fixture("checks-next", b"price,memo,id\nx,a,1\n20,b,2\n");
+        let target = next.with_file_name("reload-checks-next.checks.txt");
+        std::fs::rename(&rules, &target).unwrap();
+        let mut reordered = edited_viewer(&next);
+        finish_index(&mut reordered);
+        let preview = run_palette_line(&mut reordered, ":open-checks");
+        let state = reordered.palette.as_ref().unwrap().state();
+        assert_eq!(state.query(), ":checks 1 name=price num");
+        assert!(
+            preview
+                .iter()
+                .any(|line| line.contains('2') && line.contains('→') && line.contains("price")),
+            "{preview:?}"
+        );
+        reordered.intent(Intent::Confirm, window());
+        finish_query_table(&mut reordered);
+        assert_eq!(
+            reordered.document.check_editor().as_deref(),
+            Some(":checks 1 name=price num")
+        );
+        // 見出しが無くなった表では検査欄を変えずに止める。
+        std::fs::write(&next, b"cost,memo,id\nx,a,1\n").unwrap();
+        drop(reordered);
+        let mut renamed = edited_viewer(&next);
+        finish_index(&mut renamed);
+        let refused = run_palette_line(&mut renamed, ":open-checks");
+        assert!(refused[0].contains("price"), "{refused:?}");
+        assert_eq!(
+            renamed.palette.as_ref().unwrap().state().query(),
+            ":open-checks"
+        );
+        drop(renamed);
+        for path in [first, next, target] {
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
     fn prepare_rule(viewer: &mut Viewer, command: &str) {
         viewer.intent(Intent::OpenPalette, window());
         viewer.commit_text(command, window());

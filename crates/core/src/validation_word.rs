@@ -83,10 +83,16 @@ pub enum ValidationWord {
     Verified,
     /// 同梱規則。
     Preset,
+    /// 見出し「{0}」の列がありません（規則を見出しで当てる・GitHub #1406）。
+    NameMissing,
+    /// 見出し「{0}」の列が複数あります。
+    NameAmbiguous,
+    /// 列 {0} → 列 {1}（見出しで読み替えた規則）。
+    Moved,
 }
 impl ValidationWord {
     /// 列検査の全語。
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 43] = [
         Self::Check,
         Self::Required,
         Self::Digits,
@@ -127,5 +133,8 @@ impl ValidationWord {
         Self::Duplicate,
         Self::Verified,
         Self::Preset,
+        Self::NameMissing,
+        Self::NameAmbiguous,
+        Self::Moved,
     ];
 }
