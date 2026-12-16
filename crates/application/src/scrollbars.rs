@@ -87,6 +87,23 @@ impl Scrollbars {
         }
     }
 
+    /// 横のバーの溝を、表の右の端が区切りに接する所で `gap`（100% の画素）だけ短くする。つまみが区切りの線に付いて
+    /// 一つの形に見えるのを防ぐ（GitHub #1436）。縦のバーがあれば、右下の角が間に入るので変えない。
+    #[must_use]
+    pub(crate) fn short_of_divider(self, gap: u32) -> Self {
+        if self.vertical.is_some() {
+            return self;
+        }
+        let gap = self.fixed.scale().px(gap);
+        Self {
+            horizontal: self
+                .horizontal
+                .map(|scrollbar| scrollbar.shortened(gap))
+                .filter(|scrollbar| scrollbar.length() > 0),
+            ..self
+        }
+    }
+
     /// 表の所の全体。
     #[must_use]
     pub fn area(self) -> PixelRect {
@@ -146,6 +163,19 @@ impl Scrollbars {
                 PixelPoint::new(left, bottom),
                 PixelSize::new(self.fixed.gutter().min(width), bar_space),
             ));
+        }
+        if let Some(scrollbar) = self.horizontal {
+            let end = scrollbar
+                .track()
+                .origin()
+                .x()
+                .saturating_add(scrollbar.track().size().width());
+            if end < right {
+                corners.push(PixelRect::new(
+                    PixelPoint::new(end, bottom),
+                    PixelSize::new(right - end, bar_space),
+                ));
+            }
         }
         if self.vertical.is_some() && self.horizontal.is_some() {
             corners.push(PixelRect::new(
@@ -220,6 +250,25 @@ mod tests {
         assert_eq!(scrollbar.orientation(), ScrollOrientation::Vertical);
         assert_eq!(hit, BarHit::Thumb { grab: 7 });
         assert!(both.hit(PixelPoint::new(100, 100)).is_none());
+    }
+
+    #[test]
+    fn a_horizontal_bar_stops_short_of_the_divider_and_leaves_no_hole() {
+        let bars = fit(2, 1000);
+        let short = bars.short_of_divider(4);
+        let width = |placed: Scrollbars| {
+            placed
+                .bar(ScrollOrientation::Horizontal)
+                .map(ScrollBar::length)
+        };
+        assert_eq!((width(bars), width(short)), (Some(360), Some(356)));
+        assert_eq!(short.body(), bars.body());
+        assert!(short.corners().contains(&PixelRect::new(
+            PixelPoint::new(397, 261),
+            PixelSize::new(4, 17)
+        )));
+        let both = fit(100, 1000);
+        assert_eq!(both.short_of_divider(4), both);
     }
 
     #[test]

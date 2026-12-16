@@ -91,6 +91,24 @@ impl ScrollBar {
         }
     }
 
+    /// 溝の終わりを `by` 画素だけ手前にしたもの（向きに沿って）。
+    #[must_use]
+    pub(crate) fn shortened(self, by: u32) -> Self {
+        let size = self.track.size();
+        let size = match self.orientation {
+            ScrollOrientation::Vertical => {
+                PixelSize::new(size.width(), size.height().saturating_sub(by))
+            }
+            ScrollOrientation::Horizontal => {
+                PixelSize::new(size.width().saturating_sub(by), size.height())
+            }
+        };
+        Self {
+            track: PixelRect::new(self.track.origin(), size),
+            ..self
+        }
+    }
+
     /// 溝の長さ（向きに沿って）。
     #[must_use]
     pub fn length(self) -> u32 {

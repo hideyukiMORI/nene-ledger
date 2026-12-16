@@ -3562,7 +3562,7 @@ impl Viewer {
         } else {
             (current, neighbor, other.client())
         };
-        let commands = stack_panes([first, second], back, palette, (gap, divider, window));
+        let commands = stack_panes([first, second], back, palette, (gap, divider));
         self.document.finish_frame(window, palette, commands)
     }
 
@@ -3983,10 +3983,9 @@ fn stack_panes(
     [mut first, mut second]: [Vec<nene_ledger_core::draw_command::DrawCommand>; 2],
     back: PixelRect,
     palette: nene_ledger_core::palette::Palette,
-    (gap, divider, window): (
+    (gap, divider): (
         PixelRect,
         nene_ledger_application::pane_divider::DividerState,
-        WindowView,
     ),
 ) -> Vec<nene_ledger_core::draw_command::DrawCommand> {
     first.push(nene_ledger_core::draw_command::DrawCommand::Fill {
@@ -3995,10 +3994,7 @@ fn stack_panes(
     });
     first.append(&mut second);
     first.extend(nene_ledger_application::pane_divider::commands(
-        gap,
-        divider,
-        palette,
-        window.metrics().scale(),
+        gap, divider, palette,
     ));
     first
 }

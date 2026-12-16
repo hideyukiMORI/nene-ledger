@@ -66,6 +66,8 @@ pub(crate) struct DetailPainter {
     advances: CharAdvances,
     /// 文言の言語（案内・断り書き・補助の情報）。
     language: Language,
+    /// 左の端が 2 つの表の区切りに接している。
+    beside_divider: bool,
 }
 
 impl DetailPainter {
@@ -86,6 +88,16 @@ impl DetailPainter {
             caret: None,
             advances: CharAdvances::uniform(metrics.half_width()),
             language: Language::Japanese,
+            beside_divider: false,
+        }
+    }
+
+    /// 左の端が区切りに接していれば、本文の左の帯を、直している間だけ描く（区切りの線が太って見えないように・
+    /// GitHub #1436）。
+    pub(crate) fn beside_divider(self, beside_divider: bool) -> Self {
+        Self {
+            beside_divider,
+            ..self
         }
     }
 
@@ -137,6 +149,8 @@ impl DetailPainter {
             ),
             if self.caret.is_some() {
                 self.palette.cursor()
+            } else if self.beside_divider {
+                self.palette.background()
             } else {
                 self.palette.chrome_rule()
             },
