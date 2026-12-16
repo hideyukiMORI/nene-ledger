@@ -23,6 +23,7 @@ mod focus_follow;
 mod formula_files;
 mod guessed;
 mod match_output;
+mod match_rule_file;
 mod open_failure;
 mod open_palette;
 mod opening;

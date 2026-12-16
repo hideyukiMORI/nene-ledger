@@ -135,6 +135,7 @@ pub mod match_kind;
 pub mod match_record;
 pub mod match_report;
 pub mod match_review;
+pub mod match_rule;
 pub mod match_spec;
 pub mod matching_rows;
 pub mod motion_clock;

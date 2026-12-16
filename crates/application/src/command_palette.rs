@@ -1011,7 +1011,8 @@ impl CommandPalette {
         true
     }
 
-    fn template_error(&mut self, reason: crate::column_template_error::ColumnTemplateError) {
+    /// 列名による対応付けを中止した理由。
+    pub fn template_error(&mut self, reason: crate::column_template_error::ColumnTemplateError) {
         use crate::column_template_error::ColumnTemplateError;
         use nene_ledger_core::{
             palette_export_word::PaletteExportWord as Key, palette_word::PaletteWord, word::Word,
@@ -1023,7 +1024,12 @@ impl CommandPalette {
             ColumnTemplateError::Repeated(n) => (Key::TemplateRepeated, n),
             ColumnTemplateError::Unavailable => (Key::TemplateWait, 0),
             ColumnTemplateError::Invalid => {
-                self.query_note(String::from("⚠  :template id,name"));
+                let hint = if self.query.starts_with(":match") {
+                    "⚠  :match-save 1=2 | file.nlmatch   ·   :match-load file.nlmatch"
+                } else {
+                    "⚠  :template id,name"
+                };
+                self.query_note(String::from(hint));
                 return;
             }
         };
@@ -1041,6 +1047,9 @@ impl CommandPalette {
                 nene_ledger_core::palette_export_word::PaletteExportWord::MatchHelp,
             );
             self.preview.push(String::from(help));
+            self.preview.push(String::from(
+                ":match-save 1=2 | file.nlmatch   ·   :match-load file.nlmatch",
+            ));
             self.preview
                 .push(String::from(":match 1=2   ·   :match 1=2,3=4 5=6"));
             return;
