@@ -47,11 +47,23 @@ pub enum PaletteExportWord {
     TemplateMissing,
     /// 見出し・表示行・索引の完了を確認してください。
     TemplateWait,
+    /// 出力 {0}行   追加 {1}   削除 {2}。
+    SaveCount,
+    /// 原本行の順序を変更。
+    SaveOrder,
+    /// 列構成を変更。
+    SaveSchema,
+    /// 変更 {0}行（非表示 {1}行）  {2}セル。
+    SaveCells,
+    /// 原本の行・列  {0}。
+    SaveExamples,
+    /// 原本の改行 {0}   追加行 {1}。
+    SaveBreaks,
 }
 
 impl PaletteExportWord {
     /// 全部の語。
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 28] = [
         Self::Tab,
         Self::Semicolon,
         Self::Pipe,
@@ -74,5 +86,11 @@ impl PaletteExportWord {
         Self::TemplateAmbiguous,
         Self::TemplateMissing,
         Self::TemplateWait,
+        Self::SaveCount,
+        Self::SaveOrder,
+        Self::SaveSchema,
+        Self::SaveCells,
+        Self::SaveExamples,
+        Self::SaveBreaks,
     ];
 }

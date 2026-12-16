@@ -4262,3 +4262,22 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - make lint・make conformance（823ファイル）成功。画面と保存動作は未変更。
   表示行出力のセル比較は未対応として失敗を返す。表示への接続、形式と列の表示、再編集時の破棄、
   実ファイル計測、Windows 確認は #1400 に残る。
+
+## 494. #1400 保存前サマリー（DIFF-04・SAVE-01・04・11、FR-028・034、QLT-013・014）
+
+- パレットで `:save-summary` は全行・保存順、`:save-summary visible` は `:save-visible` と同じ見出し・表示順。
+  保存先を受け取らず、上書き許可も保持しない。未確定・失敗・中断時に部分件数は出さない。
+  行と列の構成変更は残存原本セルの値の変更とは別に扱う。例は原本の行・列の1始まりの位置を最大3件。
+  UTF系のBOMはバイト数、改行は原本で使う種類と新規行の方式を分けて示す。
+- Linux で cargo test -j1 --offline --locked の対象を限定。application の save_summary_ と save_rows_ で
+  表示順・見出しと選択列、挿入後の位置、非表示判定を確認。アプリの save_summary_palette で取消と
+  原本不変、表示範囲と再編集後の結果破棄、visible_copy_ で既存の出力を確認。
+- Linux の開発用ビルドで単回計測。UTF-8・LFの見出し `id,name` と
+  `123456789,abcdefghijklmnopqrstuvwxyz0123456789` を100万行（計47,000,008バイト、2列）。
+  索引完了後、先頭データ行の第1列を x に変更。パレットを開いてコマンドを入力してから
+  集計結果の最初の frame 生成まで2.594 ms。前後の /proc/self/status の VmRSS 差は +464 KiB。
+  第2列に upper を適用し、再集計開始30 ms後の Esc から frame 生成まで2.594 ms。
+  OSの画面転送、索引作成、最大常駐量、並べ替えと抽出の併用はこの計測に含めない。
+  この計測後に表示範囲の逆引きを変更。計測した全行・表示条件なしの分岐に逆引きはない。
+- Windows で bash tools/windows-tests.sh save_summary_ save_rows_ visible_copy_ を実行。
+  アプリ6件・application 10件成功。Linux でも save_summary_commands_are_discoverable が成功。

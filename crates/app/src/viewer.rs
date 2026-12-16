@@ -162,6 +162,8 @@ pub(crate) struct Viewer {
     pending_export: Option<(ExportFormat, WriteDestination)>,
     pending_save: Option<SaveRequest>,
     vim_search: Option<(bool, u64)>,
+    summary_job: Option<EncodingCheckJob<Vec<String>>>,
+    summary_key: Option<(u64, String)>,
     row_job: Option<EncodingCheckJob<QueryResults>>,
     // 中止済みの結果は表示しない。次の走査・書込み・読み直しまでに必ず回収する。
     stopping_query: Option<EncodingCheckJob<QueryResults>>,
@@ -228,6 +230,8 @@ impl Viewer {
             pending_save: None,
             vim_search: None,
             row_job: None,
+            summary_job: None,
+            summary_key: None,
             stopping_query: None,
             cp932: nene_ledger_application::cp932::Cp932::new(
                 nene_ledger_store::encoding::cp932_encodable,
@@ -1056,7 +1060,11 @@ impl Viewer {
     /// 画面の状態が時計の刻みを必要なときだけ刻ませる（溝を押し続けている間）。
     fn sync_ticker(&self) {
         let Some(ticker) = &self.ticker else { return };
-        if self.row_job.is_some() || self.stopping_query.is_some() || self.document.wants_ticks() {
+        if self.summary_job.is_some()
+            || self.row_job.is_some()
+            || self.stopping_query.is_some()
+            || self.document.wants_ticks()
+        {
             ticker.start();
         } else {
             ticker.stop();
@@ -1699,6 +1707,10 @@ impl Viewer {
     }
 
     fn cancel_row_query(&mut self) {
+        self.summary_key = None;
+        if self.summary_job.take().is_some() {
+            self.sync_ticker();
+        }
         if let Some(job) = self.row_job.take() {
             job.cancel();
             self.stopping_query = Some(job);
@@ -1930,6 +1942,109 @@ impl Viewer {
         )
     }
 
+    fn save_summary_command(&mut self) -> bool {
+        let Some(open) = self.palette.as_mut() else {
+            return false;
+        };
+        let state = open.state_mut();
+        let shown = match state.query() {
+            ":save-summary" => false,
+            ":save-summary visible" => true,
+            _ => return false,
+        };
+        if self.summary_job.is_some() {
+            return true;
+        }
+        let scope = self.document.export_view();
+        if self.saving.is_some()
+            || self.document.outside().is_some()
+            || self.document.editor().is_some()
+            || !matches!(
+                self.document.index(),
+                nene_ledger_application::job_state::JobState::Finished(_)
+            )
+        {
+            state.query_note(String::from("⚠  …   Esc"));
+            return true;
+        }
+        if shown
+            && self
+                .document
+                .export_counts()
+                .and_then(|counts| ExportFormat::visible_copy(self.reader.format(), counts))
+                .is_none()
+        {
+            state.visible_copy_unavailable();
+            return true;
+        }
+        let language = self.preferences.language();
+        let target = EncodingTarget::new(WriteKind::Save, self.reader.format().encoding());
+        let (output, visible) = if shown { (scope, None) } else { (None, scope) };
+        let changes = self.document.changes().with_export_view(output.as_ref());
+        let job = EncodingSnapshot::capture(&self.reader, changes, (target, language)).and_then(
+            |snapshot| {
+                EncodingCheckJob::spawn(
+                    move |control| snapshot.save_summary(visible.as_ref(), control),
+                    self.reader.wakeup(),
+                )
+            },
+        );
+        match job {
+            Ok(job) => {
+                self.summary_job = Some(job);
+                self.summary_key =
+                    Some((self.document.content_revision(), state.query().to_owned()));
+                state.query_note(String::from("…   Esc"));
+                self.sync_ticker();
+            }
+            Err(error) => {
+                state.query_note(crate::encoding_inspection::failure_message(error, language));
+            }
+        }
+        true
+    }
+
+    fn refresh_save_summary(&mut self) {
+        let Some((revision, command)) = &self.summary_key else {
+            return;
+        };
+        let state = self
+            .palette
+            .as_mut()
+            .map(OpenPalette::state_mut)
+            .filter(|s| s.querying() && s.query() == command);
+        if state.is_none()
+            || self.document.outside().is_some()
+            || *revision != self.document.content_revision()
+        {
+            if let Some(state) = state {
+                state.query_note(String::from("⚠  ↵"));
+            }
+            self.summary_key = None;
+            self.summary_job = None;
+            self.sync_ticker();
+            return;
+        }
+        let Some(result) = self
+            .summary_job
+            .as_mut()
+            .and_then(EncodingCheckJob::take_result)
+        else {
+            return;
+        };
+        self.summary_job = None;
+        if let Some(state) = state {
+            match result {
+                Ok(lines) => state.set_preview(lines),
+                Err(error) => state.query_note(crate::encoding_inspection::failure_message(
+                    error,
+                    self.preferences.language(),
+                )),
+            }
+        }
+        self.sync_ticker();
+    }
+
     fn save_visible(&mut self, view: WindowView) -> bool {
         let Some(open) = self.palette.as_mut() else {
             return false;
@@ -1998,6 +2113,7 @@ impl Viewer {
                 && !self.calculation_command()
                 && !self.fault_command(view)
                 && !self.check_file_command()
+                && !self.save_summary_command()
                 && !self.save_visible(view)
                 && !self.counted_insert(view)
                 && !self.vim_command(view)
@@ -3350,6 +3466,7 @@ impl Session for Viewer {
         self.refresh_totals();
         self.refresh_structure();
         self.refresh_encoding();
+        self.refresh_save_summary();
         self.refresh_row_query();
         if let Some(open) = self.palette.as_mut() {
             open.state_mut()
@@ -5657,6 +5774,70 @@ mod tests {
             assert!(std::time::Instant::now() < deadline);
             std::thread::yield_now();
         }
+    }
+
+    fn summary_lines(viewer: &mut Viewer, command: &str) -> Vec<String> {
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(command, window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.summary_job.is_some());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while viewer.summary_job.is_some() {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        viewer.palette.as_ref().unwrap().state().preview().to_vec()
+    }
+
+    #[test]
+    fn save_summary_palette_visible_excludes_hidden_and_rejects_stale_results() {
+        let bytes = b"id,name\n1,one\n2,two\n";
+        let path = fixture("summary-filter", bytes);
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        query_table(&mut viewer, ":filter 2 text = two");
+        let all = summary_lines(&mut viewer, ":save-summary");
+        assert!(all.iter().any(|s| s.contains("(2,1)")), "{all:?}");
+        viewer.intent(Intent::Cancel, window());
+        let visible = summary_lines(&mut viewer, ":save-summary visible");
+        assert!(!visible.iter().any(|s| s.contains("(2,1)")), "{visible:?}");
+        assert!(visible.iter().any(|s| s.contains("UTF-8")));
+        viewer.document.apply(Intent::Type('z'), window());
+        viewer.document.apply(Intent::Confirm, window());
+        viewer.refresh(window());
+        assert!(viewer.summary_key.is_none());
+        assert!(
+            !viewer
+                .palette
+                .as_ref()
+                .unwrap()
+                .state()
+                .preview()
+                .iter()
+                .any(|s| s.contains("UTF-8"))
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn save_summary_palette_keeps_edits_and_cancels_without_writing() {
+        let bytes = b"id,name\n1,one\n2,two\n";
+        let path = fixture("summary-save", bytes);
+        let mut viewer = edited_viewer(&path);
+        finish_index(&mut viewer);
+        let lines = summary_lines(&mut viewer, ":save-summary");
+        assert!(lines.iter().any(|s| s.contains("(2,1)")), "{lines:?}");
+        assert!(lines.iter().any(|s| s.contains("UTF-8")));
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.summary_job.is_none());
+        assert!(viewer.document.has_unsaved());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     fn palette_command(viewer: &mut Viewer, command: &str) {

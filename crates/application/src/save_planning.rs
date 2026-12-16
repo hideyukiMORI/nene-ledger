@@ -574,12 +574,12 @@ pub fn visit_written<L: RecordLookup, V: FnMut(u64, usize, &str)>(
     Ok(())
 }
 
-/// 通常保存で残る原本行・原本列の値の変更を、原本行ごとに連続して渡す。
+/// 保存・書き出し対象に残る原本行・原本列の値の変更を、原本行ごとに連続して渡す。
 /// 引数は原本行・原本列・変更前・変更後。追加削除した行や列は構成変更として別に数える。
 /// 途中で失敗した場合、呼び出し側は集計を破棄する。
 ///
 /// # Errors
-/// 表示行の書き出し、原本の読取・復号失敗、中止のとき。
+/// 対象行の欠落、原本の読取・復号失敗、中止のとき。
 pub(crate) fn visit_cell_changes<
     L: RecordLookup,
     V: FnMut(u64, usize, Option<&str>, Option<&str>),
@@ -589,9 +589,6 @@ pub(crate) fn visit_cell_changes<
     stopped: &dyn Fn() -> bool,
     mut visit: V,
 ) -> Result<(), SavePlanFailure<L::Failure>> {
-    if changes.export_view().is_some() {
-        return Err(SavePlanFailure::Unsupported);
-    }
     if stopped() {
         return Err(SavePlanFailure::Stopped);
     }
@@ -603,14 +600,56 @@ pub(crate) fn visit_cell_changes<
             (stopped, &mut visit),
         )
     };
-    if changes
+    let transformed = changes
         .edits()
         .transformed_columns()
-        .any(|id| matches!(id, ColumnId::Source(_)) && changes.columns().position_of(id).is_some())
-    {
+        .any(|id| matches!(id, ColumnId::Source(_)) && included_column(changes, id));
+    if let Some(view) = changes.export_view() {
+        return visit_export_sources((changes, view, transformed), lookup, stopped, compare);
+    }
+    if transformed {
         return visit_sources(changes, lookup, stopped, compare);
     }
     visit_edited_sources(changes, lookup, stopped, &mut compare)
+}
+
+fn included_column(changes: TableChanges<'_>, id: ColumnId) -> bool {
+    changes.columns().position_of(id).is_some_and(|position| {
+        changes
+            .export_view()
+            .and_then(crate::export_view::ExportView::columns)
+            .is_none_or(|columns| columns.contains(&position))
+    })
+}
+
+fn visit_export_sources<L: RecordLookup>(
+    (changes, view, transformed): (TableChanges<'_>, &crate::export_view::ExportView, bool),
+    lookup: &mut L,
+    stopped: &dyn Fn() -> bool,
+    mut visit: impl FnMut(&L, u64, &LocatedRecord) -> Result<(), SavePlanFailure<L::Failure>>,
+) -> Result<(), SavePlanFailure<L::Failure>> {
+    if !transformed && changes.edits().is_empty() {
+        return Ok(());
+    }
+    for line in 0..view.lines() {
+        if stopped() {
+            return Err(SavePlanFailure::Stopped);
+        }
+        let row = view
+            .original(line)
+            .and_then(|position| changes.order().row_at(position))
+            .ok_or(SavePlanFailure::Missing(line))?;
+        let RowId::Source(number) = row else { continue };
+        if !transformed && !changes.edits().touches_row(row) {
+            continue;
+        }
+        let located = lookup
+            .record(number)
+            .map_err(SavePlanFailure::Lookup)?
+            .ok_or(SavePlanFailure::Missing(number))?;
+        visit(lookup, number, &located)?;
+    }
+    Ok(())
 }
 
 fn visit_edited_sources<L: RecordLookup>(
@@ -664,7 +703,7 @@ fn compare_record<L: RecordLookup>(
         }
         let column = ColumnId::Source(index);
         if (edits.get(row, column).is_none() && !edits.has_transform(row, column))
-            || changes.columns().position_of(column).is_none()
+            || !included_column(changes, column)
         {
             continue;
         }
@@ -1082,6 +1121,56 @@ mod tests {
             },
         );
         assert_eq!(result, Err(SavePlanFailure::Stopped));
+    }
+
+    #[test]
+    fn save_summary_export_uses_output_order_header_and_selected_columns() {
+        use crate::{
+            export_view::ExportView, query_results::QueryResults, save_cell_counts::SaveCellCounts,
+        };
+        use nene_ledger_core::header_rows::HeaderRows;
+        let mut source = InMemory {
+            input: b"h,i\na,b\nc,d\ne,f\n",
+            lookups: 0,
+        };
+        let mut rows = RowOrder::whole();
+        rows.insert(1, 1);
+        let mut columns = ColumnOrder::whole();
+        columns.insert(0, 1);
+        let mut edits = CellEdits::empty();
+        for row in 0..4 {
+            for column in 0..2 {
+                edits.set(RowId::Source(row), ColumnId::Source(column), text("new"));
+            }
+        }
+        let changes = TableChanges::new((&rows, &columns), &edits, shape());
+        let results = QueryResults::new(String::new(), alloc::vec![4, 1, 2], 0, None);
+        let header = Some(HeaderRows::single(0));
+        let projection = ExportView::new(&results, header);
+        let shown = projection
+            .visibility(5, &|| false)
+            .continue_value()
+            .unwrap();
+        assert!(shown(0) && shown(1) && shown(2) && !shown(3) && shown(4));
+        assert!(projection.visibility(5, &|| true).is_break());
+        let mut summarize = |view: &ExportView| {
+            SaveCellCounts::summarize(
+                changes.with_export_view(Some(view)),
+                (&mut source, Dialect::rfc4180()),
+                &|| false,
+                |_| true,
+            )
+            .unwrap()
+        };
+        let all = summarize(&projection);
+        assert_eq!((all.rows, all.cells), (3, 6));
+        assert_eq!(all.examples, [Some((0, 0)), Some((0, 1)), Some((3, 0))]);
+        let selected =
+            ExportView::selected(Some(&results), (header, false), (0, 2), alloc::vec![2]);
+        let subset = summarize(&selected);
+        assert_eq!((subset.rows, subset.cells), (1, 1));
+        assert_eq!(subset.examples, [Some((3, 1)), None, None]);
+        assert_eq!(source.lookups, 4);
     }
 
     fn apply(input: &[u8], plan: &SavePlan) -> Vec<u8> {

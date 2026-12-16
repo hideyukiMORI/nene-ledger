@@ -221,6 +221,51 @@ impl EncodingSnapshot {
             .with_export_view(self.export_view.as_ref())
     }
 
+    pub(crate) fn save_summary(
+        &self,
+        visible: Option<&nene_ledger_application::export_view::ExportView>,
+        control: &EncodingCheckControl,
+    ) -> Result<Vec<String>, EncodingCheckFailure> {
+        use nene_ledger_application::{
+            format_summary::FormatSummary, save_cell_counts::SaveCellCounts, save_rows::SaveRows,
+        };
+        self.check_source()?;
+        let stopped = || control.stopped();
+        let changes = self.changes();
+        let rows = SaveRows::summarize(changes, Some(self.index.records()), &stopped)
+            .continue_value()
+            .ok_or(EncodingCheckFailure::Cancelled)?;
+        let visible = match visible {
+            Some(view) => Some(
+                view.visibility(self.rows.len(self.index.records()), &stopped)
+                    .continue_value()
+                    .ok_or(EncodingCheckFailure::Cancelled)?,
+            ),
+            None => None,
+        };
+        let cells = SaveCellCounts::summarize(
+            changes,
+            (&mut self.lookup(&stopped), self.format.dialect()),
+            &stopped,
+            |number| {
+                visible.as_ref().is_none_or(|view| {
+                    self.rows
+                        .position_of(nene_ledger_core::row_id::RowId::Source(number))
+                        .is_some_and(view)
+                })
+            },
+        )
+        .map_err(|failure| inspection_failure(&failure, self.language))?;
+        self.check_source()?;
+        let format = FormatSummary::new(self.format, self.index.line_endings());
+        Ok(nene_ledger_application::save_summary::lines(
+            self.language,
+            changes,
+            format,
+            (rows, cells),
+        ))
+    }
+
     fn inspect_edits(
         &self,
         collector: &mut EncodingPageCollector,
