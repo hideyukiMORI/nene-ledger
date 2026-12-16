@@ -1,6 +1,6 @@
 # Microsoft Store · es
 
-> Microsoft Store listing for NeNe Ledger 1.4.0 (published 2026-12-15).
+> Microsoft Store listing draft for NeNe Ledger 1.5.0 (not submitted).
 
 ## Product name
 
@@ -30,12 +30,15 @@ La licencia NeNe Ledger 1.0 permite el uso gratuito. Las versiones modificadas d
 - Las columnas calculadas admiten tablas de hasta 100 000 filas, incluidos los encabezados y el preámbulo. Tras editar los datos de origen, hay que volver a calcular manualmente.
 - Algunas estadísticas de tablas grandes se marcan como estimaciones.
 
-## What's new (1.4.0)
+## What's new (1.5.0)
 
-Ahora puedes ocultar filas, comparar la suma de las filas visibles con la de toda la columna y guardar los resultados del filtro por separado. Comprueba los códigos de producto, encuentra duplicados y revisa los cambios antes de transformar una columna. Pulsa F11 para alternar la pantalla completa.
+Compara filas distantes de una tabla o abre dos archivos CSV en paralelo o uno encima del otro. Puedes sincronizar el desplazamiento y seleccionar celdas distintas en cada panel. Si abres dos archivos, se guarda el del panel marcado con ▶.
+
+Pulsa F11 para ver más filas. Los encabezados de columna se sitúan en la parte superior de la pantalla. Mueve el puntero al borde superior para mostrar el menú. Un punto (●) en la barra de estado indica que hay cambios sin guardar.
 
 ## Product features (up to 20, 200 characters each)
 
+- Compara dos vistas en paralelo o una encima de otra y sincroniza el desplazamiento si lo deseas
 - Conserva los ceros iniciales y el texto original
 - Filtra, ordena y suma por columnas
 - Guarda las filas visibles en un archivo independiente
@@ -55,7 +58,7 @@ Productivity
 
 ## Screenshot captions
 
-- Consulta los códigos de producto con sus ceros iniciales.
-- Oculta dos filas y selecciona la columna Cantidad. Las diez filas visibles suman 219.
-- Elige la suma o la media en el panel de cálculos para copiarla.
-- Revisa un ejemplo y el número de cambios antes de convertir las fechas a ocho dígitos. Se incluyen las filas ocultas.
+- Consulta las existencias sin perder los ceros iniciales de los códigos.
+- Mantén la primera fila a la vista a la izquierda y desplázate por la derecha.
+- Sincroniza el desplazamiento para comparar las existencias del artículo 000003 en diciembre y noviembre.
+- En la vista vertical, los detalles muestran 63 unidades en diciembre y 51 en noviembre.

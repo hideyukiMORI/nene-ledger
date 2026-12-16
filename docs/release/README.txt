@@ -21,6 +21,9 @@ Microsoft Store からも入れられます（そちらは署名されていて�
      Ctrl+S は非表示の行も保存します。表示中の行だけを別に残すには :save-visible を使います。
   5. 取り込み前の検査には F1 で :preset と入力して Enter。上下で規則を選び、Enter で確認画面へ。
      確認後、Enter で検査、Esc で中止します。見出しや対象列などの制限は checks/README.md にあります。
+  6. F1 で「左右に分割する」か「上下に分割する」を選ぶと、同じ表の別の位置を見比べられます。
+     「別のファイルを隣のペインで開く…」で別の表も開けます。▶ が付いた側が操作対象です。
+     F11 で全画面と元の表示を切り替えます。全画面では上端にポインターを動かすとメニューが出ます。
 
 ■ 最初に開くとき
   この exe には電子署名がありません。Windows が「Windows によって PC が保護されました」と
@@ -65,3 +68,9 @@ updates is on Microsoft Store: https://apps.microsoft.com/detail/9NWL80964HVB
   modified versions, redistribution only free of charge, no sale, no warranty.
   Third-party notices are in THIRD-PARTY-NOTICES.txt.
 - Issues: https://github.com/hideyukiMORI/nene-ledger/issues
+
+
+Compare two views with F1 > Split side by side or Split top and bottom.
+Choose Open another file in the other pane to compare two files. Click a pane
+to make it active (▶). Ctrl+S saves the active file. Press F11 to toggle full
+screen. Move the pointer to the top edge to reveal the menu.

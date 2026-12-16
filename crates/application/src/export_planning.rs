@@ -1,7 +1,7 @@
 //! 原本 ＋ 差分の表を、別の方言で全部の行を組み立て直して書く（方言を変えた書き出し・ADR 0036 の決定 4）。
 //!
 //! 保存（[`crate::save_planning`]）は触っていないセルを原本のバイト列のまま写すが、書き出しは全部のセルを値から
-//! 書き直す。行の 1 行の書き方の正本は core の [`exported_row_checked`]。
+//! 書き直す。行の 1 行の書き方の正本は core の [`nene_ledger_core::row_export::exported_row_checked`]。
 
 use alloc::string::String;
 use alloc::vec::Vec;

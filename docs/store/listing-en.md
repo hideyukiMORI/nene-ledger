@@ -1,6 +1,6 @@
 # Store listing (English) (ADR 0035 / GitHub Issue #342)
 
-> Microsoft Store listing for NeNe Ledger 1.4.0 (published 2026-12-15).
+> Microsoft Store listing draft for NeNe Ledger 1.5.0 (not submitted).
 
 ## Product name
 
@@ -40,12 +40,15 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 - Replacement suggestions are not available for every encoding problem.
 - The interface is available in Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish (it follows the Windows language and can be changed from the command palette). Text other than Japanese has not yet been checked by native speakers. In file dialogs, the title and file type names follow the display language; the rest follows the Windows language.
 
-## What's new (1.4.0)
+## What's new (1.5.0)
 
-Click the quantity column to total the visible rows. Hide rows, compare the result with the full column and save just the visible rows to a separate file. Check product codes for length or duplicates, and preview how many dates will change before you reformat a column.
+Compare distant rows in one table or open two CSV files side by side or one above the other. Synchronize scrolling while keeping separate cell selections. When comparing two files, Save applies to the pane marked ▶.
+
+Press F11 to give your table more space. Column headers move to the top of the screen. Move the pointer to the top edge to reveal the menu. A dot (●) in the status bar indicates unsaved changes.
 
 ## Product features (up to 20, 200 characters each)
 
+- Compare two views side by side or stacked, with optional synchronized scrolling
 - Sort and filter by column, including multiple values, text matches and numeric conditions
 - Optional Vim keys with an offline guide and interactive practice table
 - Jump to any visible cell with two keys, using labels on row numbers and column headings
@@ -63,8 +66,7 @@ Click the quantity column to total the visible rows. Hide rows, compare the resu
 - Marks rows whose column count differs from the header and jumps to them
 - Compare visible and full column totals and save visible rows separately
 - Command palette (find every command by its name in the language shown)
-- 125 color themes; follows the OS light/dark setting and high contrast
-- Interface in 6 languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish)
+- 125 color themes, OS light and dark modes, high contrast and an interface in Japanese, English, Simplified Chinese, Traditional Chinese, Korean and Spanish
 - No network access, no account required
 
 ## Keywords (up to 7)
@@ -77,7 +79,7 @@ Productivity
 
 ## Screenshot captions
 
-- Review product codes with leading zeros intact.
-- Hide two rows and select the quantity column. The ten visible rows add up to 219.
-- Choose a total or average to copy from the calculation panel.
-- Preview the change count and an example before formatting dates as eight digits, including hidden rows.
+- Check stock levels while keeping the leading zeros in product IDs.
+- Keep the first row in view on the left while scrolling on the right.
+- Synchronize scrolling to compare December and November stock for product 000003.
+- Stack the files to see 63 units in December and 51 in November in the detail panes.

@@ -4221,3 +4221,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - `bash tools/windows-tests.sh separate_panes split_panes_share startup_file_failure pane_split:: stacked_panes_keep` で当時の対象9件成功。別表の起動・保存と窓の位置計算を含む。式と投影、読み方の追加試験は Linux で実行。
 - debug 版の窓を Windows 120 DPI と X11（JWM）で操作。F1 から左右分割、右側をクリックして PageDown、同期後に PageDown、F11 往復、上下分割と解除を画像で確認。Windows は 1450×900 → 3840×2160 → 元の位置と寸法。X11 は初回 1024×640 の上下分割で詳細欄が大きく本文が1行になった。分割時の詳細欄を状態の行を除く高さの4割以内にし、各表の本文5行、ファイル名、操作対象と同期の印を確認。
 - `cargo fmt --all --check`、`make conformance`、`make lint`、`make lint-windows` 成功。`make doc-check` は既存の export_planning.rs から exported_row_checked への参照を解決できず失敗。リリース準備で別途対応する。
+
+## 491. #1397 1.5.0 の配布候補（ADR 0032・0035・0050、QLT-013）
+
+- 機能の区切りは 74cb653。Cargo.toml と Cargo.lock の10件を1.5.0に統一。第490節で見つけた書き出し処理の文書リンクを完全修飾し、`make doc-check` 成功。書き出し処理の変更はない。
+- `make msix-check` の版28例・引数2例と 1.5.0 → 1.5.99.0、`bash tools/dist.sh`、`bash tools/msix.sh` 成功。著作権表示を照合。Python zipfile と hashlib で ZIP の11ファイル、MSIX の16ファイルを元と照合し、MSIX の18項目のブロックマップと格納ファイル一覧を検証。両方の exe は同一。[ハッシュと掲載原稿](../store/README.md)。
+- MSIX から展開した exe を Windows で専用の設定とともに実行。初回の撮影ではファイル選択画面に同じ番号の一覧項目とボタンがあり選択が完了しなかった。UI Automation の対象を起動したプロセスの編集欄とボタンに絞り、6言語で実際に2ファイルを開いて各4枚を撮影。PNG 24枚の寸法・重複、見本12ファイルの不変、説明数・機能数を検査。日英は機能21項目を20項目に整理。
+- 英語表示で左右の表を別々に編集。初回は試験が左側の11月を選び、12月を期待した照合で不一致。対象を確認して右側の12月も独立に試験。11月は51を64に、12月は63を64に変更。両試験とも編集後に F11 を往復し画面が一致。保存後に対象の1セル以外と隣のファイルが元のバイト列と一致。12月は UTF-8 BOM、混在する CRLF と LF、末尾改行なしを保持。
+- ZIP を Windows で展開し、同梱の keep-values.csv を開いてアプリ情報の1.5.0と F11 前後の画面一致を確認。既存の Store 版は1.4.99.0。管理者権限がないため WACK 未実施。開発登録、インストール版の更新、提出、公開、タグ作成は行っていない。
