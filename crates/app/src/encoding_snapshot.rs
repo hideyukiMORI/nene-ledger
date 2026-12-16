@@ -221,6 +221,64 @@ impl EncodingSnapshot {
             .with_export_view(self.export_view.as_ref())
     }
 
+    pub(crate) fn match_rows(
+        &self,
+        (right, header): (bool, Option<nene_ledger_core::header_rows::HeaderRows>),
+        (requested, builder): (
+            &[usize],
+            &mut nene_ledger_application::match_builder::MatchBuilder,
+        ),
+        control: &EncodingCheckControl,
+    ) -> Result<usize, EncodingCheckFailure> {
+        use nene_ledger_application::{export_planning::visit_rows, match_failure::MatchFailure};
+        self.check_source()?;
+        let stopped = || control.stopped();
+        let mut lookup = self.lookup(&stopped);
+        let mut columns = requested.to_vec();
+        columns.sort_unstable();
+        let decode = |bytes: &[u8]| {
+            let mut text = String::new();
+            decode_into(self.format.encoding(), bytes, &mut text);
+            text
+        };
+        let mut failed = None;
+        let result = visit_rows(
+            self.changes(),
+            (&mut lookup, self.format.dialect(), decode),
+            &columns,
+            |line, cells| {
+                if stopped() {
+                    return false;
+                }
+                if header.is_some_and(|h| h.contains(line)) {
+                    return true;
+                }
+                let Some(row) = self.rows.row_at(line) else {
+                    failed = Some(MatchFailure::Invalid);
+                    return false;
+                };
+                let fields = requested
+                    .iter()
+                    .map(|&i| cells.get(i).cloned().flatten())
+                    .collect::<Vec<_>>();
+                failed = builder.push(right, (line, row), &fields).err();
+                control.examined();
+                failed.is_none()
+            },
+        );
+        if let Some(error) = failed {
+            return Err(crate::table_match::failure(self.language, error));
+        }
+        result.map_err(|error| inspection_failure(&error, self.language))?;
+        self.check_source()?;
+        let count = self
+            .rows
+            .len(self.index.records())
+            .saturating_sub(header.map_or(0, nene_ledger_core::header_rows::HeaderRows::count));
+        usize::try_from(count)
+            .map_err(|_error| crate::table_match::failure(self.language, MatchFailure::Limit))
+    }
+
     pub(crate) fn save_summary(
         &self,
         visible: Option<&nene_ledger_application::export_view::ExportView>,

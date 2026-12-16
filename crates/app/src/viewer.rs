@@ -162,6 +162,7 @@ pub(crate) struct Viewer {
     pending_export: Option<(ExportFormat, WriteDestination)>,
     pending_save: Option<SaveRequest>,
     vim_search: Option<(bool, u64)>,
+    table_match: Option<crate::table_match::TableMatch>,
     summary_job: Option<EncodingCheckJob<Vec<String>>>,
     summary_key: Option<(u64, String)>,
     row_job: Option<EncodingCheckJob<QueryResults>>,
@@ -230,6 +231,7 @@ impl Viewer {
             pending_save: None,
             vim_search: None,
             row_job: None,
+            table_match: None,
             summary_job: None,
             summary_key: None,
             stopping_query: None,
@@ -1060,7 +1062,11 @@ impl Viewer {
     /// 画面の状態が時計の刻みを必要なときだけ刻ませる（溝を押し続けている間）。
     fn sync_ticker(&self) {
         let Some(ticker) = &self.ticker else { return };
-        if self.summary_job.is_some()
+        if self
+            .table_match
+            .as_ref()
+            .is_some_and(crate::table_match::TableMatch::running)
+            || self.summary_job.is_some()
             || self.row_job.is_some()
             || self.stopping_query.is_some()
             || self.document.wants_ticks()
@@ -1707,6 +1713,9 @@ impl Viewer {
     }
 
     fn cancel_row_query(&mut self) {
+        if self.table_match.take().is_some() {
+            self.sync_ticker();
+        }
         self.summary_key = None;
         if self.summary_job.take().is_some() {
             self.sync_ticker();
@@ -1942,6 +1951,111 @@ impl Viewer {
         )
     }
 
+    fn match_tables(&self) -> Option<[(&Document, &Reader); 2]> {
+        let next = self.other_table()?;
+        for table in [self, next] {
+            if table.saving.is_some()
+                || table.document.editor().is_some()
+                || table.document.outside().is_some()
+                || !matches!(
+                    table.document.index(),
+                    nene_ledger_application::job_state::JobState::Finished(_)
+                )
+            {
+                return None;
+            }
+        }
+        let active = (&self.document, &self.reader);
+        let other = (&next.document, &next.reader);
+        Some(if self.pair.as_ref()?.second {
+            [other, active]
+        } else {
+            [active, other]
+        })
+    }
+
+    fn match_command(&mut self) -> bool {
+        let Some(state) = self.palette.as_ref().map(OpenPalette::state) else {
+            return false;
+        };
+        if state.query().split_ascii_whitespace().next() != Some(":match") {
+            return false;
+        }
+        if self
+            .table_match
+            .as_ref()
+            .is_some_and(crate::table_match::TableMatch::running)
+        {
+            return true;
+        }
+        let language = self.preferences.language();
+        let result = self
+            .match_tables()
+            .ok_or_else(|| {
+                crate::table_match::failure(
+                    language,
+                    nene_ledger_application::match_failure::MatchFailure::Invalid,
+                )
+            })
+            .and_then(|tables| {
+                crate::table_match::TableMatch::start(tables, state.query(), language)
+            });
+        let Some(open) = self.palette.as_mut() else {
+            return true;
+        };
+        self.table_match = None;
+        match result {
+            Ok(job) => {
+                self.table_match = Some(job);
+                open.state_mut().query_note(String::from("…   Esc"));
+                self.sync_ticker();
+            }
+            Err(error) => open
+                .state_mut()
+                .query_note(crate::encoding_inspection::failure_message(error, language)),
+        }
+        true
+    }
+
+    fn refresh_match(&mut self) {
+        let Some(active) = self.table_match.as_ref() else {
+            return;
+        };
+        if self.palette.is_none()
+            || !self
+                .match_tables()
+                .is_some_and(|tables| active.current(tables))
+        {
+            self.table_match = None;
+            if let Some(open) = self.palette.as_mut() {
+                open.state_mut().query_note(String::from("⚠  ↵"));
+            }
+            self.sync_ticker();
+            return;
+        }
+        let Some(result) = self
+            .table_match
+            .as_mut()
+            .and_then(crate::table_match::TableMatch::poll)
+        else {
+            return;
+        };
+        if let Some(open) = self.palette.as_mut() {
+            match result {
+                Ok(lines) => open.state_mut().set_preview(lines),
+                Err(error) => {
+                    self.table_match = None;
+                    open.state_mut()
+                        .query_note(crate::encoding_inspection::failure_message(
+                            error,
+                            self.preferences.language(),
+                        ));
+                }
+            }
+        }
+        self.sync_ticker();
+    }
+
     fn save_summary_command(&mut self) -> bool {
         let Some(open) = self.palette.as_mut() else {
             return false;
@@ -2113,6 +2227,7 @@ impl Viewer {
                 && !self.calculation_command()
                 && !self.fault_command(view)
                 && !self.check_file_command()
+                && !self.match_command()
                 && !self.save_summary_command()
                 && !self.save_visible(view)
                 && !self.counted_insert(view)
@@ -3466,6 +3581,7 @@ impl Session for Viewer {
         self.refresh_totals();
         self.refresh_structure();
         self.refresh_encoding();
+        self.refresh_match();
         self.refresh_save_summary();
         self.refresh_row_query();
         if let Some(open) = self.palette.as_mut() {
@@ -5838,6 +5954,78 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn match_tables_reject_missing_source_and_clear_on_external_change() {
+        let left = fixture("match-discard-left", b"id,value\n1,a\n2,b\n");
+        let right = fixture("match-discard-right", b"id,value\n1,c\n2,d\n");
+        let mut viewer = edited_viewer(&left);
+        finish_index(&mut viewer);
+        viewer.open_other(&right, window());
+        finish_index(&mut viewer);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":match 1=1", window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.table_match.is_some());
+        std::fs::remove_file(&left).unwrap();
+        viewer.activated(window());
+        viewer.refresh(window());
+        assert!(viewer.table_match.is_none());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.table_match.is_none());
+        assert_eq!(std::fs::read(&right).unwrap(), b"id,value\n1,c\n2,d\n");
+        drop(viewer);
+        std::fs::remove_file(right).unwrap();
+    }
+
+    #[test]
+    fn match_tables_include_unsaved_edits_and_keep_left_when_right_active() {
+        use nene_ledger_application::match_kind::MatchKind;
+        let left = fixture("match-left", b"id,value\n1,one\n2,two\n3,three\n");
+        let right = fixture("match-right", b"value,id\none,x\nchanged,2\nfour,4\n");
+        let mut viewer = edited_viewer(&left);
+        finish_index(&mut viewer);
+        viewer.open_other(&right, window());
+        finish_index(&mut viewer);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":match 1=2 2=1", window());
+        viewer.intent(Intent::Confirm, window());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while viewer
+            .table_match
+            .as_ref()
+            .is_some_and(crate::table_match::TableMatch::running)
+        {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        let entries = viewer.table_match.as_ref().unwrap().entries();
+        assert_eq!(entries.len(), 4, "{entries:?}");
+        for kind in [
+            MatchKind::Equal,
+            MatchKind::Changed,
+            MatchKind::LeftOnly,
+            MatchKind::RightOnly,
+        ] {
+            assert_eq!(
+                entries.iter().filter(|e| e.kind == kind).count(),
+                1,
+                "{entries:?}"
+            );
+        }
+        let lone = entries
+            .iter()
+            .find(|e| e.kind == MatchKind::LeftOnly)
+            .unwrap();
+        assert_eq!(lone.key.first().and_then(Option::as_deref), Some("3"));
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.table_match.is_none());
+        assert!(viewer.other_table().unwrap().document.has_unsaved());
+        drop(viewer);
+        std::fs::remove_file(left).unwrap();
+        std::fs::remove_file(right).unwrap();
     }
 
     fn palette_command(viewer: &mut Viewer, command: &str) {

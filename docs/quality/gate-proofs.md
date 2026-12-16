@@ -4281,3 +4281,15 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
   この計測後に表示範囲の逆引きを変更。計測した全行・表示条件なしの分岐に逆引きはない。
 - Windows で bash tools/windows-tests.sh save_summary_ save_rows_ visible_copy_ を実行。
   アプリ6件・application 10件成功。Linux でも save_summary_commands_are_discoverable が成功。
+
+## 495. #1402 左右のキー照合（DIFF-01・FR-028・034、ADR 0050・0051）
+
+- Linux の cargo test -j1 --offline --locked -p nene-ledger-application --lib -- match_builder_ match_spec_ --test-threads=1 が4件成功。
+  先頭ゼロ・空白・複合キー内の区切り、欠損優先、片側重複、比較列なし、上限・中断・入力件数の不一致、
+  対応列の範囲と重複を検査。左右各1万件の同一キーは一組に左右各1万行を保持する。
+- パレットで `:match 1=2` は存在検査、`:match 1=2,3=4 5=6` は複合キーと比較列。
+  6言語の件数表示は左と右を独立に集計し、両入力の総数を検算した後だけ表示する。
+  キー列も比較列も保存順。追加行の行IDと原本行の行IDを区別する。
+- Linux の cargo test -j1 --offline --locked -p nene-ledger --bin nene-ledger -- match_tables_ --test-threads=1 が2件成功。
+  右側を操作しながら左の未保存セルを照合し、一致・変更・左のみ・右のみ各1件を確認。
+  左原本を外部削除すると結果を破棄して再実行を拒み、右原本は不変。Windows 実務例は #1405 で確認する。
