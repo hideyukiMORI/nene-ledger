@@ -132,6 +132,20 @@ const fn view(word: ViewCommandWord) -> &'static str {
         ViewCommandWord::ZoomIn => "Aumentar el tamaño del texto",
         ViewCommandWord::ZoomOut => "Reducir el tamaño del texto",
         ViewCommandWord::ZoomReset => "Restablecer el tamaño del texto",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::SideBySide) => {
+            "Dividir en izquierda y derecha"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Stacked) => {
+            "Dividir en superior e inferior"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::OpenOther) => {
+            "Abrir otro archivo en el otro panel…"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Switch) => "Cambiar de panel",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::ToggleSync) => {
+            "Alternar desplazamiento sincronizado"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Close) => "Cerrar este panel",
         ViewCommandWord::ToggleFullscreen => "Alternar pantalla completa",
         ViewCommandWord::ToggleFocusMotion => "Activar o desactivar la animación del cursor",
         ViewCommandWord::ChooseTheme => "Elegir tema de color…",

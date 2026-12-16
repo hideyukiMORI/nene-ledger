@@ -19,11 +19,13 @@ pub enum NoticeViewWord {
     NewWindowFailed,
     /// ファイルを選ぶ画面が無い。
     NoFileChooser,
+    /// ファイルを窓に落として隣のペインで開く。
+    DropInPane,
 }
 
 impl NoticeViewWord {
     /// 全部の語。
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Zoom,
         Self::FocusMotionOn,
         Self::FocusMotionOff,
@@ -32,5 +34,6 @@ impl NoticeViewWord {
         Self::Frozen,
         Self::NewWindowFailed,
         Self::NoFileChooser,
+        Self::DropInPane,
     ];
 }

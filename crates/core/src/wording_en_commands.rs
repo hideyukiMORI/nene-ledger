@@ -128,6 +128,16 @@ const fn view(word: ViewCommandWord) -> &'static str {
         ViewCommandWord::ZoomIn => "Make text larger",
         ViewCommandWord::ZoomOut => "Make text smaller",
         ViewCommandWord::ZoomReset => "Reset text size",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::SideBySide) => "Split side by side",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Stacked) => "Split top and bottom",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::OpenOther) => {
+            "Open another file in the other pane…"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Switch) => "Switch panes",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::ToggleSync) => {
+            "Toggle synchronized scrolling"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Close) => "Close this pane",
         ViewCommandWord::ToggleFullscreen => "Toggle full screen",
         ViewCommandWord::ToggleFocusMotion => "Toggle cursor animation",
         ViewCommandWord::ChooseTheme => "Choose color theme…",

@@ -131,6 +131,7 @@ const fn view(word: NoticeViewWord) -> &'static str {
         NoticeViewWord::FrozenOff => "열 고정을 해제했습니다",
         NoticeViewWord::Frozen => "왼쪽 열 {0}개를 고정했습니다(가로로 스크롤해도 그대로 보입니다)",
         NoticeViewWord::NewWindowFailed => "새 표 창을 열지 못했습니다",
+        NoticeViewWord::DropInPane => "파일을 이 창에 놓으면 옆 창에서 열립니다",
         NoticeViewWord::NoFileChooser => {
             "여기서는 파일 선택 대화 상자를 열 수 없습니다. 열 파일을 창에 끌어다 놓거나 실행할 때 인수로 지정해 주세요"
         }

@@ -133,6 +133,7 @@ const fn view(word: NoticeViewWord) -> &'static str {
         NoticeViewWord::FrozenOff => "列の固定を外しました",
         NoticeViewWord::Frozen => "左の {0} 列を固定しました（横に動いても残ります）",
         NoticeViewWord::NewWindowFailed => "新しい表の窓を開けませんでした",
+        NoticeViewWord::DropInPane => "ファイルをこの窓にドロップすると隣のペインで開きます",
         NoticeViewWord::NoFileChooser => {
             "ここではファイルを選ぶ画面を出せません。開くファイルは窓に落とすか、起動のときに渡してください"
         }

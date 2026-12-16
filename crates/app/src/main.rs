@@ -25,6 +25,8 @@ mod guessed;
 mod open_failure;
 mod open_palette;
 mod opening;
+mod other_pane;
+mod pane_pair;
 mod preferences;
 mod prepared_edits;
 mod reader;

@@ -1,5 +1,8 @@
 //! 開いたファイルの画面の状態。
 
+pub mod pane_buffer;
+use pane_buffer::PaneBuffer;
+pub mod pane_position;
 use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
 use alloc::format;
@@ -9,6 +12,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 use core::ops::{Range, RangeInclusive};
+use pane_position::PanePosition;
 
 use crate::access::Access;
 use crate::added_row_shape::AddedRowShape;
@@ -1058,6 +1062,29 @@ impl Document {
             return DocumentEffect::Stay;
         }
         DocumentEffect::Save
+    }
+
+    /// 分割時に今見えている行と選択を出発点にする。編集中の入力は複製しない。
+    #[must_use]
+    pub fn fork_pane(&self) -> PaneBuffer {
+        PaneBuffer::capture(self)
+    }
+
+    /// 同じ原本の別領域と表示状態だけを交換する。再描画時は描き終えてから元に戻す。
+    pub fn exchange_pane(&mut self, other: &mut PaneBuffer) {
+        PaneBuffer::exchange_pane(self, other);
+    }
+
+    /// 別のペインに移る前に表示位置と選択だけを取り出す（ADR 0050）。
+    #[must_use]
+    pub fn pane_position(&self) -> PanePosition {
+        PanePosition::capture(self)
+    }
+
+    /// 表の現在の大きさに合わせて位置を戻し、読み直す本体の先頭を返す。
+    #[must_use]
+    pub fn restore_pane(&mut self, position: PanePosition, window: WindowView) -> u64 {
+        PanePosition::restore_pane(self, position, window)
     }
 
     /// 題名（タイトルバーに書く）。
@@ -7009,7 +7036,7 @@ impl Document {
         if self.detail != DetailPane::Open {
             return None;
         }
-        let client = window.chrome().client();
+        let client = window.client();
         let bands = ClientBands::split(
             client.size().height(),
             window,
@@ -7250,7 +7277,7 @@ impl Document {
         if self.detail != DetailPane::Open {
             return false;
         }
-        let client = window.chrome().client();
+        let client = window.client();
         let bands = ClientBands::split(
             client.size().height(),
             window,
@@ -7276,7 +7303,7 @@ impl Document {
         let dy = i64::from(press_y) - i64::from(at.y());
         let wanted = (i64::from(start) + (dy + line / 2).div_euclid(line))
             .clamp(i64::from(MIN_DETAIL_LINES), i64::from(MAX_DETAIL_LINES));
-        let client = window.chrome().client();
+        let client = window.client();
         let room = client
             .size()
             .height()
@@ -9272,11 +9299,8 @@ impl Document {
     /// 窓の中の位置 `at` の、本体のセル。見出しの行・行番号の列・見えている行と列の外なら `None`。
     fn cell_at(&self, at: PixelPoint, window: WindowView) -> Option<CellPosition> {
         let area = self.bars(window).body();
-        let x = at.x().checked_sub(area.origin().x())?;
-        let y = at.y().checked_sub(area.origin().y())?;
-        if x >= area.size().width() || y >= area.size().height() {
-            return None;
-        }
+        let local = area.local_point(at)?;
+        let (x, y) = (local.x(), local.y());
         let layout = self.layout(self.first_column, window.content_metrics());
         let slot = layout.row_at(y);
         // 上の行は上に固定した行（見出しか列の番号）。
@@ -9291,7 +9315,7 @@ impl Document {
 
     /// 窓 `window` の表の所（中身から詳細ペインと下の状態の行を除いた所）。
     fn table_area(&self, window: WindowView) -> PixelRect {
-        let client = window.chrome().client();
+        let client = window.client();
         let bands = ClientBands::split(
             client.size().height(),
             window,
@@ -9472,14 +9496,35 @@ impl Document {
         palette: Palette,
         (found, check): (Option<&FindQuery>, CheckEncoding),
     ) -> Frame {
-        let client = view.chrome().client();
+        let commands = self.pane_commands(view, palette, (found, check));
+        self.finish_frame(view, palette, commands)
+    }
+
+    /// 一つの表の描画命令。隣の表と同じ窓の座標で返す。
+    #[must_use]
+    pub fn pane_commands(
+        &self,
+        view: WindowView,
+        palette: Palette,
+        (found, check): (Option<&FindQuery>, CheckEncoding),
+    ) -> Vec<DrawCommand> {
+        let client = view.client();
         let (dx, dy) = (client.origin().x(), client.origin().y());
         let found = found.or_else(|| self.replacing.as_ref().map(ReplaceRun::query));
-        let mut commands: Vec<DrawCommand> = self
-            .client_commands(view, (palette, found), check)
+        self.client_commands(view, (palette, found), check)
             .into_iter()
             .map(|command| command.offset(dx, dy))
-            .collect();
+            .collect()
+    }
+
+    /// 表を描き終えた後、操作中の表の題名と確認欄を窓に一度だけ重ねる。
+    #[must_use]
+    pub fn finish_frame(
+        &self,
+        view: WindowView,
+        palette: Palette,
+        mut commands: Vec<DrawCommand>,
+    ) -> Frame {
         if view.chrome().title_bar().size().height() != 0 {
             commands.extend(
                 ChromePainter::new(view, palette)
@@ -9513,7 +9558,7 @@ impl Document {
         (palette, found): (Palette, Option<&FindQuery>),
         check: CheckEncoding,
     ) -> Vec<DrawCommand> {
-        let size = view.chrome().client().size();
+        let size = view.client().size();
         let content = view.content_metrics();
         let bands = ClientBands::split(size.height(), view, self.detail, self.detail_lines);
         let table_height = bands.table();
@@ -9992,8 +10037,8 @@ impl Document {
             start = status_item(&mut commands, bounds, line, label)
                 .saturating_add(metrics.half_width().saturating_mul(gap));
         };
-        if view.chrome().placement().is_fullscreen() && self.has_unsaved() {
-            append((String::from("●"), palette.text()), 1);
+        if let Some(label) = self.pane_label(view, palette) {
+            append(label, 1);
         }
         if self.vim.enabled {
             append(self.mode_label(palette), 2);
@@ -10025,6 +10070,32 @@ impl Document {
             role: TextRole::Chrome,
         });
         commands
+    }
+    fn pane_label(
+        &self,
+        view: WindowView,
+        palette: Palette,
+    ) -> Option<(String, nene_ledger_core::color::Color)> {
+        if !view.is_pane() {
+            return (view.chrome().placement().is_fullscreen() && self.has_unsaved())
+                .then(|| (String::from("●"), palette.text()));
+        }
+        let (active, sync) = view.pane_state();
+        let marker = if active { "▶" } else { "▷" };
+        let dirty = if self.has_unsaved() { "●" } else { "" };
+        let link = if sync { "↕ " } else { "" };
+        let name = self
+            .title
+            .strip_suffix(" — NeNe Ledger")
+            .unwrap_or(&self.title);
+        let short: String = name.chars().take(16).collect();
+        let tail = if short.len() < name.len() { "…" } else { "" };
+        let color = if active {
+            palette.cursor()
+        } else {
+            palette.gutter_text()
+        };
+        Some((format!("{marker}{dirty} {link}{short}{tail}"), color))
     }
 
     fn right_status_color(&self, right: &str, palette: Palette) -> nene_ledger_core::color::Color {
@@ -10076,7 +10147,7 @@ impl Document {
     }
 
     fn status_band(&self, window: WindowView) -> PixelRect {
-        let client = window.chrome().client();
+        let client = window.client();
         let bands = ClientBands::split(
             client.size().height(),
             window,
@@ -11203,6 +11274,23 @@ mod tests {
         assert_eq!(number.origin().y(), 28);
         let (_, cell) = text_at(&frame, "a");
         assert_eq!(cell.origin().y(), 28 + 25);
+    }
+
+    #[test]
+    fn restoring_a_pane_keeps_the_shared_edit_and_undo_history() {
+        let mut table = editable();
+        let first = table.pane_position();
+        typed(&mut table, "13");
+        table.apply(Intent::Confirm, normal());
+        let second = table.pane_position();
+        assert_ne!(first, second);
+        assert_eq!(table.restore_pane(first, normal()), 0);
+        assert_eq!(table.selection().cursor(), CellPosition::new(0, 0));
+        text_at(&table.frame(normal(), palette()), "13");
+        table.apply(Intent::Undo, normal());
+        assert_eq!(table.restore_pane(second, normal()), 0);
+        assert_eq!(table.selection().cursor(), CellPosition::new(1, 0));
+        assert!(!table.has_unsaved());
     }
 
     #[test]
@@ -12406,6 +12494,27 @@ mod tests {
         Intent::Point {
             at: PixelPoint::new(x, y),
             mode,
+        }
+    }
+
+    #[test]
+    fn both_panes_draw_and_hit_test_in_window_coordinates() {
+        use nene_ledger_core::pane_split::PaneSplit;
+        let window = view(801, 601, WindowPlacement::Normal);
+        let table = document();
+        for direction in [PaneSplit::SideBySide, PaneSplit::Stacked] {
+            let (first, divider, second) = window.split(direction);
+            for (pane, other) in [(first, second), (second, first)] {
+                let frame = table.frame(pane, palette());
+                let (point, _) = text_at(&frame, "a");
+                assert_eq!(table.cell_at(point, pane), Some(CellPosition::new(0, 0)));
+                assert_eq!(table.cell_at(point, other), None);
+                assert_eq!(table.cell_at(divider.origin(), pane), None);
+                assert_eq!(
+                    table.status_band(pane).origin().x(),
+                    pane.client().origin().x()
+                );
+            }
         }
     }
 
@@ -13852,7 +13961,7 @@ mod tests {
     fn the_pane_border_can_be_dragged_reset_and_cancelled() {
         let window = view(400, 600, WindowPlacement::Normal);
         let mut document = opened_with(&table(&[&["h"], &["1"]]));
-        let client = window.chrome().client();
+        let client = window.client();
         let bands = |shown: &Document| {
             ClientBands::split(
                 client.size().height(),
@@ -14210,9 +14319,9 @@ mod tests {
         assert_eq!(document.pointer_shape(), PointerShape::Text);
         document.apply(Intent::Release, window);
         assert_eq!(document.pointer_shape(), PointerShape::Arrow);
-        let header = window.chrome().client().origin().y()
+        let header = window.client().origin().y()
             + ClientBands::split(
-                window.chrome().client().size().height(),
+                window.client().size().height(),
                 window,
                 document.detail,
                 document.detail_lines,

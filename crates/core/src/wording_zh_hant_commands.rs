@@ -124,6 +124,14 @@ const fn view(word: ViewCommandWord) -> &'static str {
         ViewCommandWord::ZoomIn => "放大文字",
         ViewCommandWord::ZoomOut => "縮小文字",
         ViewCommandWord::ZoomReset => "還原文字大小",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::SideBySide) => "左右分割",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Stacked) => "上下分割",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::OpenOther) => {
+            "在另一個窗格開啟其他檔案…"
+        }
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Switch) => "切換窗格",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::ToggleSync) => "切換同步捲動",
+        ViewCommandWord::Pane(crate::pane_command::PaneCommand::Close) => "關閉目前窗格",
         ViewCommandWord::ToggleFullscreen => "切換全螢幕",
         ViewCommandWord::ToggleFocusMotion => "切換游標動畫",
         ViewCommandWord::ChooseTheme => "選擇配色…",

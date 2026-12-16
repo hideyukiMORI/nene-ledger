@@ -147,6 +147,7 @@ const fn view(word: NoticeViewWord) -> &'static str {
             "Columnas inmovilizadas a la izquierda: {0} (permanecen al desplazarse en horizontal)"
         }
         NoticeViewWord::NewWindowFailed => "No se pudo abrir la ventana de la tabla nueva",
+        NoticeViewWord::DropInPane => "Suelta un archivo aquí para abrirlo en el otro panel",
         NoticeViewWord::NoFileChooser => {
             "Aquí no se puede mostrar el cuadro para elegir archivos. Arrastre el archivo a la ventana o indíquelo al iniciar la aplicación"
         }

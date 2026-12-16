@@ -2,6 +2,8 @@
 
 use nene_ledger_core::chrome_button::ChromeButton;
 use nene_ledger_core::glyph_metrics::GlyphMetrics;
+use nene_ledger_core::pane_split::PaneSplit;
+use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
 use nene_ledger_core::window_chrome::WindowChrome;
 use nene_ledger_core::window_placement::WindowPlacement;
@@ -12,6 +14,8 @@ pub struct WindowView {
     size: PixelSize,
     metrics: GlyphMetrics,
     content: GlyphMetrics,
+    pane: Option<PixelRect>,
+    pane_state: (bool, bool),
     placement: WindowPlacement,
     hovered: Option<ChromeButton>,
 }
@@ -29,6 +33,8 @@ impl WindowView {
             size,
             metrics,
             content: metrics,
+            pane: None,
+            pane_state: (false, false),
             placement,
             hovered,
         }
@@ -62,6 +68,42 @@ impl WindowView {
     #[must_use]
     pub fn hovered(self) -> Option<ChromeButton> {
         self.hovered
+    }
+
+    /// 表と状態の行を置く領域。座標は分割後も窓の左上から数える。
+    #[must_use]
+    pub fn client(self) -> PixelRect {
+        self.pane.unwrap_or_else(|| self.chrome().client())
+    }
+
+    /// 窓の飾りを共有する二つの表と区切り。分割方向の変更でも窓全体を基準にする。
+    #[must_use]
+    pub fn split(self, split: PaneSplit) -> (Self, PixelRect, Self) {
+        let [first, divider, second] = split.regions(self.chrome().client(), self.metrics.scale());
+        let pane = |area| Self {
+            pane: Some(area),
+            ..self
+        };
+        (pane(first), divider, pane(second))
+    }
+
+    /// 分割中の操作対象とスクロール同期の有無。
+    #[must_use]
+    pub fn with_pane_state(self, active: bool, synchronized: bool) -> Self {
+        Self {
+            pane_state: (active, synchronized),
+            ..self
+        }
+    }
+
+    pub(crate) fn pane_state(self) -> (bool, bool) {
+        self.pane_state
+    }
+
+    /// 分割した表か。
+    #[must_use]
+    pub fn is_pane(self) -> bool {
+        self.pane.is_some()
     }
 
     /// 窓の飾りの配置と当たり判定（core）。

@@ -30,4 +30,6 @@ pub enum RootCommand {
     ToggleFocusMotion,
     /// 全画面を切り替える（F11・WIN-10）。
     ToggleFullscreen,
+    /// 表の分割とペインの操作（ADR 0050）。
+    Pane(nene_ledger_core::pane_command::PaneCommand),
 }

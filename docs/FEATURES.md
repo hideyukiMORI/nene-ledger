@@ -321,7 +321,7 @@
 | A11Y-02 | フォーカスがいつも見える・高コントラストのテーマ | 1 | 確認済み | FR-032 | 無 | 討議 I・カーソルは色に加えて枠でも見せる（Issue #32・gate-proofs 第 23 節）。全配色でカーソルの枠と背景の 3.0 以上をテストで求め、高コントラストの組み込み配色もある（Issue #34・第 25 節）。OS の高コントラストが有効なら起動時にその明暗の高コントラストの配色で開き、保存した配色より優先する（GitHub Issue #275・core の `ThemeChoice::resolve` のテスト。X11 は GTK の `HighContrast` / `HighContrastInverse` を Xvfb で、Windows は施主の実機で確かめた・gate-proofs 第 98 節） |
 | A11Y-03 | OS の文字の大きさ・拡大率に従う | 1 | 確認済み | FR-021 | 少 | 討議 I・Windows の拡大率に従う（Issue #58・gate-proofs 第 45 節）。OS の文字の大きさは起動時に読み、表と詳細ペインの文字の大きさ（利用者の段）に掛けていちばん近い段で描く（施主の判断 2026-11-08・Windows は「テキストを大きくする」の `TextScaleFactor`・X11 は `Xft.dpi`・GitHub Issue #263・application の `os_text_scale_picks_the_nearest_step`・Xvfb で `Xft.dpi: 144` のとき表が 150%）。X11 の窓の倍率（画面の dpi）は当面 100%。施主の Windows の実機で「テキストのサイズ」を大きくして表の字が大きくなることを確かめた（gate-proofs 第 96 節）。アプリの中の拡大は VIEW-12 |
 | A11Y-04 | スクリーンリーダー（Windows の UI Automation の Grid） | 2 | 未着手 | FR-032 | 無 | 討議 I・ADR 0002 の残る穴 |
-| A11Y-05 | 複数のファイルをタブで開く・ウィンドウを分ける | 2 | 未着手 | FR-032 | 一部 | 競合 |
+| A11Y-05 | 複数のファイルをタブで開く・ウィンドウを分ける | 2 | 未着手 | FR-032 | 一部 | #881 で2ペインと別窓を併用（ADR 0050・gate-proofs 第490節）。タブは未実装 |
 | A11Y-06 | 最近のファイル・作業状態（列の幅・絞り込み）の復元 | 2 | 未着手 | FR-024 | 一部 | 競合 |
 | A11Y-07 | スクリーンリーダー（Linux の AT-SPI） | 3 | 未着手 | FR-032 | 無 | 討議 I |
 
