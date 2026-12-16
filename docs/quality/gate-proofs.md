@@ -4359,7 +4359,8 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 修正した不具合：左右の分割で、先のペインの列の塗りが区切りの向こうへはみ出し、後のペインの行番号と最初の列を隠していた（修正前の画面で 住所 の列が x≈597 まで塗られていた）。先のペインから描き、後のペインの地を塗ってから重ねるように直した。
 - 試験：core の `pane_split` 6 件（1 点は 1 つの領域にだけ属する・窓の大きさを変えても割合を保ち最小で止まる・指の位置と吸い付き・5% の段階と最小・つかめる範囲）、application の `pane_divider` 2 件（帯の外に描かない・強調の色はドラッグ中だけ・点 3 つが中央）、app の `dragging_the_divider_resizes_panes_without_touching_cells` と `pane_size_commands_replace_dragging_for_the_active_pane`。`make lint lint-windows conformance doc-check` 成功。`cargo test --workspace --no-fail-fast` では、本変更と関係のない `document::tests::a_table_without_a_header_gets_a_row_of_column_numbers_to_press` 1 件だけが落ちる。この 1 件は origin/main `a9ff5cc` でも同じく落ちる。同じく main で落ちていたパレットの総数の試験 2 件（66 と書かれていたが実際は 73）は、3 件足した 76 に合わせた。
 - 画面：Xvfb（1024×640）で、修正前後の左右・上下の分割、ドラッグ途中（github-light・150%）、ドラッグ後（35:65）、指が乗った状態を撮った。xdotool の押す・動かす・離すで、配置がその場で変わり、セルの選択が変わらないことを確かめた。設定は一時フォルダーの `XDG_CONFIG_HOME` に置き、開発機の設定は変えていない。
-- 確かめていないこと：Windows の実機でのドラッグの手応え・カーソルの形・高 DPI と倍率の異なる画面の間の移動。割合を次回の起動まで覚えること（今回は同じ窓の間だけ保つ）。押している間のホバーの遅延表示（指が乗ればすぐ変わる）。
+- Windows（追記）：main `ffe2ad9` を `make build-windows` で作った exe を Windows の一時フォルダーに置き、`tools/winui.ps1` で操作した（窓へのメッセージで送るので、ほかの窓とマウスのカーソルは動かない）。日本語の画面で F1 → `sayuu` → Enter で左右に分割し、区切り（x=551）で down・move・up を送った。ドラッグ途中は帯が強調色になり、離すと配置は約35:65 で止まり、両ペインが並べ直された。PrintWindow で4枚撮影。
+- 確かめていないこと：人の手で触ったときの手応え・カーソルの形（メッセージでは見えない）・高 DPI と倍率の異なる画面の間の移動。割合を次回の起動まで覚えること（今回は同じ窓の間だけ保つ）。押している間のホバーの遅延表示（指が乗ればすぐ変わる）。
 
 ## 501. #1428 検査規則を見出しの名前で再適用する（#1406 の1段目、VALD-02・05、FR-027）
 
