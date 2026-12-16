@@ -587,6 +587,26 @@ impl CommandId {
         }
     }
 
+    fn pane_aliases(action: PaneCommand) -> &'static [&'static str] {
+        match action {
+            PaneCommand::OpenOther | PaneCommand::Switch | PaneCommand::Close => &["画面分割"],
+            PaneCommand::SideBySide | PaneCommand::Stacked | PaneCommand::ToggleSync => {
+                &["ペイン", "画面分割"]
+            }
+        }
+    }
+
+    fn pane_reading(action: PaneCommand) -> &'static str {
+        match action {
+            PaneCommand::SideBySide => "さゆうにぶんかつする",
+            PaneCommand::Stacked => "じょうげにぶんかつする",
+            PaneCommand::OpenOther => "べつのふぁいるをとなりのぺいんでひらく",
+            PaneCommand::Switch => "となりのぺいんにうつる",
+            PaneCommand::ToggleSync => "すくろーるのどうきをきりかえる",
+            PaneCommand::Close => "このぺいんをとじる",
+        }
+    }
+
     /// 切り替えの操作の意図（全画面・詳細ペインの開閉・カーソルの枠の動き）。
     fn toggle_intent(self) -> Intent {
         if self == Self::ToggleFullscreen {
@@ -596,6 +616,22 @@ impl CommandId {
         } else {
             Intent::Detail(DetailKey::Toggle)
         }
+    }
+
+    fn move_column_key(self) -> &'static str {
+        if self == Self::MoveColumnsLeft {
+            "Ctrl+Shift+PageUp"
+        } else {
+            "Ctrl+Shift+PageDown"
+        }
+    }
+
+    fn duplicate_intent(self) -> Intent {
+        Intent::Root(if self == Self::DuplicateRows {
+            RootCommand::DuplicateRows
+        } else {
+            RootCommand::DuplicateColumns
+        })
     }
 
     fn edge_intent(self) -> Intent {
@@ -922,14 +958,7 @@ impl CommandId {
             Self::ToggleReadOnly => "よみとりせんようをきりかえる",
             Self::ZoomIn | Self::ZoomOut | Self::ZoomReset => self.zoom_words().0,
             Self::ToggleFullscreen => "ぜんがめんをきりかえる",
-            Self::Pane(action) => match action {
-                PaneCommand::SideBySide => "さゆうにぶんかつする",
-                PaneCommand::Stacked => "じょうげにぶんかつする",
-                PaneCommand::OpenOther => "べつのふぁいるをとなりのぺいんでひらく",
-                PaneCommand::Switch => "となりのぺいんにうつる",
-                PaneCommand::ToggleSync => "すくろーるのどうきをきりかえる",
-                PaneCommand::Close => "このぺいんをとじる",
-            },
+            Self::Pane(action) => Self::pane_reading(action),
             Self::ToggleFocusMotion => "かーそるのわくのうごきをきりかえる",
             Self::ChooseTheme | Self::ChooseLanguage => self.look_reading(),
             Self::ChooseDialect => "はんべつのこうほからえらんでひらきなおす",
@@ -1056,12 +1085,7 @@ impl CommandId {
             Self::ToggleReadOnly => &["ロック", "保護", "閲覧"],
             Self::ZoomIn | Self::ZoomOut | Self::ZoomReset => self.zoom_words().2,
             Self::ToggleFullscreen => &["フルスクリーン"],
-            Self::Pane(PaneCommand::OpenOther | PaneCommand::Switch | PaneCommand::Close) => {
-                &["画面分割"]
-            }
-            Self::Pane(
-                PaneCommand::SideBySide | PaneCommand::Stacked | PaneCommand::ToggleSync,
-            ) => &["ペイン", "画面分割"],
+            Self::Pane(action) => Self::pane_aliases(action),
             Self::ToggleFocusMotion => &["アニメーション", "キャレット", "なめらか", "フォーカス"],
             Self::ChooseTheme | Self::ChooseLanguage => self.look_aliases(),
             Self::ChooseDialect => &["判定", "自動"],
@@ -1127,13 +1151,12 @@ impl CommandId {
             Self::SelectRows => Some("Shift+Space"),
             Self::SelectColumns => Some("Ctrl+Space"),
             Self::InsertRowsBelow => Some("Ctrl+Shift+Insert"),
-            Self::Pane(_) => None,
             Self::ToggleFullscreen | Self::ToggleDetail => Some(self.toggle_key()),
             Self::ZoomReset => Some("Ctrl+0"),
-            Self::MoveColumnsLeft => Some("Ctrl+Shift+PageUp"),
-            Self::MoveColumnsRight => Some("Ctrl+Shift+PageDown"),
+            Self::MoveColumnsLeft | Self::MoveColumnsRight => Some(self.move_column_key()),
             // 文字の大きさのキーは Ctrl+ホイール（キーの一覧の WheelZoom）と Ctrl+0（ADR 0020 の施主の判断）。
-            Self::ToggleReadOnly
+            Self::Pane(_)
+            | Self::ToggleReadOnly
             | Self::ExportAs
             | Self::ZoomIn
             | Self::ZoomOut
@@ -1272,8 +1295,7 @@ impl CommandId {
             Self::InsertRowsAbove => Some(Intent::InsertRows(RowPlace::Above)),
             Self::InsertRowsBelow => Some(Intent::InsertRows(RowPlace::Below)),
             Self::AppendRow => Some(Intent::InsertRows(RowPlace::End)),
-            Self::DuplicateRows => Some(Intent::Root(RootCommand::DuplicateRows)),
-            Self::DuplicateColumns => Some(Intent::Root(RootCommand::DuplicateColumns)),
+            Self::DuplicateRows | Self::DuplicateColumns => Some(self.duplicate_intent()),
             Self::ExportFormulas | Self::ImportFormulas => Some(self.sheet_intent()),
             Self::RenameColumn => Some(Intent::Edit(EditTarget::Header)),
             Self::RemoveRows => Some(Intent::RemoveRows),

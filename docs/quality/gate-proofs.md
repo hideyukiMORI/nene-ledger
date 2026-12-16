@@ -4212,3 +4212,12 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - Windows の debug 版で 120 DPI と左の負座標の 144 DPI、各通常・最大化から F11 を往復。全画面は各画面の 3840×2160、復帰後の GetWindowRect・IsZoomed・GetDpiForWindow は4例とも元と一致。各倍率で窓にマウスとキーのメッセージを送り、PrintWindow で上端の帯、操作の一覧から Esc で列見出しが戻ること、先頭データ行の2列目を押して同じセルが選ばれることを確認。
 - X11 の debug 版を Xvfb 1440×900 と JWM で起動。通常・最大化からの F11 往復、wmctrl による全画面解除で元の配置に戻る。上端から一覧に移り Esc で閉じた直後の画面が全画面に入った直後と画素単位で一致。先頭データ行の2列目を押して編集し、状態の行の「●」と復帰後の題名の「●」、編集値と選択位置を画像で確認。
 - `make conformance`、`make lint`、`make lint-windows` 成功。分割表示との組み合わせは #881 で確認する。
+
+## 490. #881 同じ表と別の表の2ペイン（ADR 0050・ARC-011・FR-025・FR-026・FR-032・QLT-013）
+
+- `cargo test --locked --offline -j1 -p nene-ledger-core --lib -- pane_split:: wording::tests:: --test-threads=1` 10件成功。小さい窓でも分割した領域と境界が重ならず、タイトルバーを除く。6言語の文言を検査。
+- application の `client_bands:: pane_position:: restoring_a_pane command_id:: palette_search::` で位置の復帰、短い表の上限、詳細欄と表の配分、検索を検査。初回26成功・日本語の別名重複1失敗。表示名に「ペイン」がある操作から同じ別名を外し、command_id と palette_search の22件成功。
+- `cargo test --locked --offline -j1 -p nene-ledger --bin nene-ledger` で `split_panes_` と `separate_panes_` の計8件を対象ごとに実行。クリックと選択、共有編集と取り消し、並べ替え・絞り込みと解除、読み方の確定、150行と40行の同期と解除、式の対象と履歴、別表への貼り付けとF11、閉じる順と取消、保存先の衝突と保存中の切替を確認。初回コピー試験では入力確定後の選択移動と末尾の改行を期待値に反映しておらず修正。8件成功。
+- `bash tools/windows-tests.sh separate_panes split_panes_share startup_file_failure pane_split:: stacked_panes_keep` で当時の対象9件成功。別表の起動・保存と窓の位置計算を含む。式と投影、読み方の追加試験は Linux で実行。
+- debug 版の窓を Windows 120 DPI と X11（JWM）で操作。F1 から左右分割、右側をクリックして PageDown、同期後に PageDown、F11 往復、上下分割と解除を画像で確認。Windows は 1450×900 → 3840×2160 → 元の位置と寸法。X11 は初回 1024×640 の上下分割で詳細欄が大きく本文が1行になった。分割時の詳細欄を状態の行を除く高さの4割以内にし、各表の本文5行、ファイル名、操作対象と同期の印を確認。
+- `cargo fmt --all --check`、`make conformance`、`make lint`、`make lint-windows` 成功。`make doc-check` は既存の export_planning.rs から exported_row_checked への参照を解決できず失敗。リリース準備で別途対応する。

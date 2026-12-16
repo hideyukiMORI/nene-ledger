@@ -1,5 +1,8 @@
 //! 開いたファイルの画面の状態。
 
+pub mod pane_buffer;
+use pane_buffer::PaneBuffer;
+pub mod pane_position;
 use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
 use alloc::format;
@@ -9,6 +12,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 use core::ops::{Range, RangeInclusive};
+use pane_position::PanePosition;
 
 use crate::access::Access;
 use crate::added_row_shape::AddedRowShape;
@@ -1060,6 +1064,29 @@ impl Document {
         DocumentEffect::Save
     }
 
+    /// 分割時に今見えている行と選択を出発点にする。編集中の入力は複製しない。
+    #[must_use]
+    pub fn fork_pane(&self) -> PaneBuffer {
+        PaneBuffer::capture(self)
+    }
+
+    /// 同じ原本の別領域と表示状態だけを交換する。再描画時は描き終えてから元に戻す。
+    pub fn exchange_pane(&mut self, other: &mut PaneBuffer) {
+        PaneBuffer::exchange_pane(self, other);
+    }
+
+    /// 別のペインに移る前に表示位置と選択だけを取り出す（ADR 0050）。
+    #[must_use]
+    pub fn pane_position(&self) -> PanePosition {
+        PanePosition::capture(self)
+    }
+
+    /// 表の現在の大きさに合わせて位置を戻し、読み直す本体の先頭を返す。
+    #[must_use]
+    pub fn restore_pane(&mut self, position: PanePosition, window: WindowView) -> u64 {
+        PanePosition::restore_pane(self, position, window)
+    }
+
     /// 題名（タイトルバーに書く）。
     #[must_use]
     pub fn title(&self) -> &str {
@@ -1745,78 +1772,6 @@ impl Document {
     /// 詳細ペインの開閉を、残した設定のとおりにする（開いた直後）。
     pub fn set_detail(&mut self, detail: DetailPane) {
         self.detail = detail;
-    }
-
-    /// 分割時に今見えている行と選択を出発点にする。編集中の入力は複製しない。
-    #[must_use]
-    pub fn fork_pane(&self) -> crate::pane_buffer::PaneBuffer {
-        crate::pane_buffer::PaneBuffer {
-            view: self.view.clone(),
-            first_column: self.first_column,
-            selection: self.selection,
-            others: self.others.clone(),
-            cuts: self.cuts.clone(),
-            totals: SelectionTotals::Hidden,
-            detail_scroll: self.detail_scroll,
-            hovered: None,
-            hold: None,
-            editor: None,
-            focus: FocusTrack::still(),
-            window: None,
-            notice: None,
-            record_reread: false,
-        }
-    }
-
-    /// 同じ原本の別領域と表示状態だけを交換する。再描画時は描き終えてから元に戻す。
-    pub fn exchange_pane(&mut self, other: &mut crate::pane_buffer::PaneBuffer) {
-        use core::mem::swap;
-        swap(&mut self.view, &mut other.view);
-        swap(&mut self.first_column, &mut other.first_column);
-        swap(&mut self.selection, &mut other.selection);
-        swap(&mut self.others, &mut other.others);
-        swap(&mut self.cuts, &mut other.cuts);
-        swap(&mut self.totals, &mut other.totals);
-        swap(&mut self.detail_scroll, &mut other.detail_scroll);
-        swap(&mut self.hovered, &mut other.hovered);
-        swap(&mut self.hold, &mut other.hold);
-        swap(&mut self.editor, &mut other.editor);
-        swap(&mut self.focus, &mut other.focus);
-        swap(&mut self.window, &mut other.window);
-        swap(&mut self.notice, &mut other.notice);
-        swap(&mut self.record_reread, &mut other.record_reread);
-    }
-
-    /// 別のペインに移る前に表示位置と選択だけを取り出す（ADR 0050）。
-    #[must_use]
-    pub fn pane_position(&self) -> crate::pane_position::PanePosition {
-        crate::pane_position::PanePosition {
-            first_body: self.view.first_body(),
-            first_column: self.first_column,
-            selection: self.selection,
-            others: self.others.clone(),
-        }
-    }
-
-    /// 表の現在の大きさに合わせて位置を戻し、読み直す本体の先頭を返す。
-    #[must_use]
-    pub fn restore_pane(
-        &mut self,
-        mut position: crate::pane_position::PanePosition,
-        window: WindowView,
-    ) -> u64 {
-        position.fit(self.extent(), self.page_rows(window), self.frozen);
-        self.selection = position.selection;
-        self.others = position.others;
-        self.first_column = position.first_column;
-        self.hold = None;
-        self.hovered = None;
-        self.detail_scroll = None;
-        self.totals = SelectionTotals::Hidden;
-        self.focus.end_entry();
-        self.focus.stop();
-        self.fit_columns(window);
-        position.first_body
     }
 
     /// 選択。
@@ -10082,8 +10037,8 @@ impl Document {
             start = status_item(&mut commands, bounds, line, label)
                 .saturating_add(metrics.half_width().saturating_mul(gap));
         };
-        if (view.is_pane() || view.chrome().placement().is_fullscreen()) && self.has_unsaved() {
-            append((String::from("●"), palette.text()), 1);
+        if let Some(label) = self.pane_label(view, palette) {
+            append(label, 1);
         }
         if self.vim.enabled {
             append(self.mode_label(palette), 2);
@@ -10115,6 +10070,32 @@ impl Document {
             role: TextRole::Chrome,
         });
         commands
+    }
+    fn pane_label(
+        &self,
+        view: WindowView,
+        palette: Palette,
+    ) -> Option<(String, nene_ledger_core::color::Color)> {
+        if !view.is_pane() {
+            return (view.chrome().placement().is_fullscreen() && self.has_unsaved())
+                .then(|| (String::from("●"), palette.text()));
+        }
+        let (active, sync) = view.pane_state();
+        let marker = if active { "▶" } else { "▷" };
+        let dirty = if self.has_unsaved() { "●" } else { "" };
+        let link = if sync { "↕ " } else { "" };
+        let name = self
+            .title
+            .strip_suffix(" — NeNe Ledger")
+            .unwrap_or(&self.title);
+        let short: String = name.chars().take(16).collect();
+        let tail = if short.len() < name.len() { "…" } else { "" };
+        let color = if active {
+            palette.cursor()
+        } else {
+            palette.gutter_text()
+        };
+        Some((format!("{marker}{dirty} {link}{short}{tail}"), color))
     }
 
     fn right_status_color(&self, right: &str, palette: Palette) -> nene_ledger_core::color::Color {

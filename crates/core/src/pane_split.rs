@@ -52,22 +52,26 @@ impl PaneSplit {
 mod tests {
     use super::*;
 
+    fn verify_regions(area: PixelRect, regions: [PixelRect; 3]) {
+        for x in 0..18 {
+            for y in 27..46 {
+                let at = PixelPoint::new(x, y);
+                let count = regions
+                    .iter()
+                    .filter(|r| r.local_point(at).is_some())
+                    .count();
+                assert_eq!(count, usize::from(area.local_point(at).is_some()));
+            }
+        }
+    }
+
     #[test]
     fn a_click_belongs_to_exactly_one_region_even_in_a_tiny_window() {
         for split in [PaneSplit::SideBySide, PaneSplit::Stacked] {
             for n in 0..16 {
                 let area = PixelRect::new(PixelPoint::new(1, 28), PixelSize::new(n, n));
                 let regions = split.regions(area, DisplayScale::of_percent(150));
-                for x in 0..18 {
-                    for y in 27..46 {
-                        let at = PixelPoint::new(x, y);
-                        let count = regions
-                            .iter()
-                            .filter(|r| r.local_point(at).is_some())
-                            .count();
-                        assert_eq!(count, usize::from(area.local_point(at).is_some()));
-                    }
-                }
+                verify_regions(area, regions);
             }
         }
     }

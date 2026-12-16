@@ -143,6 +143,7 @@ const fn view(word: NoticeViewWord) -> &'static str {
             "Columns frozen on the left: {0} (they stay when you scroll sideways)"
         }
         NoticeViewWord::NewWindowFailed => "Couldn't open a window for the new table",
+        NoticeViewWord::DropInPane => "Drop a file here to open it in the other pane",
         NoticeViewWord::NoFileChooser => {
             "A file picker isn't available here. Drop a file onto the window, or pass its path when starting the app"
         }

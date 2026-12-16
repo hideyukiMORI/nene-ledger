@@ -15,6 +15,7 @@ pub struct WindowView {
     metrics: GlyphMetrics,
     content: GlyphMetrics,
     pane: Option<PixelRect>,
+    pane_state: (bool, bool),
     placement: WindowPlacement,
     hovered: Option<ChromeButton>,
 }
@@ -33,6 +34,7 @@ impl WindowView {
             metrics,
             content: metrics,
             pane: None,
+            pane_state: (false, false),
             placement,
             hovered,
         }
@@ -83,6 +85,19 @@ impl WindowView {
             ..self
         };
         (pane(first), divider, pane(second))
+    }
+
+    /// 分割中の操作対象とスクロール同期の有無。
+    #[must_use]
+    pub fn with_pane_state(self, active: bool, synchronized: bool) -> Self {
+        Self {
+            pane_state: (active, synchronized),
+            ..self
+        }
+    }
+
+    pub(crate) fn pane_state(self) -> (bool, bool) {
+        self.pane_state
     }
 
     /// 分割した表か。

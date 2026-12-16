@@ -32,6 +32,19 @@ impl ClientBands {
         let status = TableLayout::row_height_for(view.metrics()).min(height);
         let rest = height.saturating_sub(status);
         let detail = match pane {
+            DetailPane::Open if view.is_pane() => {
+                // 分割時は表に少なくとも 6 割を残す。本文の最低行数が入らなければ一時的に畳む。
+                let budget = rest.saturating_mul(2) / 5;
+                let limit = Self::pane_height(
+                    view.content_metrics(),
+                    Self::body_lines(budget, view.content_metrics()),
+                );
+                if limit > budget {
+                    0
+                } else {
+                    Self::detail_height(view, lines).min(limit)
+                }
+            }
             DetailPane::Open => Self::detail_height(view, lines).min(rest),
             DetailPane::Closed => 0,
         };
@@ -138,6 +151,18 @@ mod tests {
         assert_eq!((open.table(), open.detail(), open.status()), (217, 158, 25));
         let tiny = ClientBands::split(100, view(), DetailPane::Open, DETAIL_LINES);
         assert_eq!((tiny.table(), tiny.detail(), tiny.status()), (0, 75, 25));
+    }
+
+    #[test]
+    fn stacked_panes_keep_the_table_visible() {
+        let pane = view()
+            .split(nene_ledger_core::pane_split::PaneSplit::Stacked)
+            .0;
+        let normal = ClientBands::split(285, pane, DetailPane::Open, DETAIL_LINES);
+        assert!(normal.table() >= 156);
+        assert!(normal.detail() > 0);
+        let tiny = ClientBands::split(110, pane, DetailPane::Open, DETAIL_LINES);
+        assert_eq!((tiny.table(), tiny.detail()), (85, 0));
     }
 
     #[test]

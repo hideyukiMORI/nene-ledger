@@ -381,6 +381,7 @@ pub fn notice_status(language: Language, notice: Notice) -> String {
         Notice::StillSaving => NoticeWord::Save(NoticeSaveWord::StillSaving),
         Notice::SaveFailed(problem) => return save_problem_status(language, problem),
         Notice::NewWindowFailed => NoticeWord::View(NoticeViewWord::NewWindowFailed),
+        Notice::DropInPane => NoticeWord::View(NoticeViewWord::DropInPane),
         Notice::NoFileChooser => NoticeWord::View(NoticeViewWord::NoFileChooser),
         Notice::ReadOnly(read_only) => read_only_word(read_only),
         Notice::Paste(paste) => return paste_status(language, paste),

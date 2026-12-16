@@ -111,6 +111,7 @@ const fn view(word: NoticeViewWord) -> &'static str {
         NoticeViewWord::FrozenOff => "已取消冻结列",
         NoticeViewWord::Frozen => "已冻结左侧 {0} 列（横向滚动时保留）",
         NoticeViewWord::NewWindowFailed => "无法打开新表格的窗口",
+        NoticeViewWord::DropInPane => "将文件拖放到此窗口，在另一窗格中打开",
         NoticeViewWord::NoFileChooser => {
             "此处无法显示文件选择对话框。请将要打开的文件拖放到窗口，或在启动时指定"
         }

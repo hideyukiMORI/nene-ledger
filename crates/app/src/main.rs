@@ -25,6 +25,8 @@ mod guessed;
 mod open_failure;
 mod open_palette;
 mod opening;
+mod other_pane;
+mod pane_pair;
 mod preferences;
 mod prepared_edits;
 mod reader;
@@ -41,8 +43,6 @@ mod structure_inspection;
 #[cfg(test)]
 mod structure_tests;
 mod totals_fold;
-mod other_pane;
-mod pane_pair;
 mod viewer;
 mod workers;
 mod write_destination;

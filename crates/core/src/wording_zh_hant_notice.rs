@@ -113,6 +113,7 @@ const fn view(word: NoticeViewWord) -> &'static str {
         NoticeViewWord::FrozenOff => "已取消凍結欄",
         NoticeViewWord::Frozen => "已凍結左側 {0} 欄（水平捲動時保持顯示）",
         NoticeViewWord::NewWindowFailed => "無法開啟新表格的視窗",
+        NoticeViewWord::DropInPane => "將檔案拖放到此視窗，在另一個窗格中開啟",
         NoticeViewWord::NoFileChooser => {
             "此處無法顯示選擇檔案的畫面。請將要開啟的檔案拖放到視窗，或在啟動時指定"
         }
