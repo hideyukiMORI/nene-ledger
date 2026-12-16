@@ -162,6 +162,7 @@ pub(crate) struct Viewer {
     pending_export: Option<(ExportFormat, WriteDestination)>,
     pending_save: Option<SaveRequest>,
     vim_search: Option<(bool, u64)>,
+    pending_rule: Option<crate::match_rule_file::MatchRuleFile>,
     table_match: Option<crate::table_match::TableMatch>,
     summary_job: Option<EncodingCheckJob<Vec<String>>>,
     summary_key: Option<(u64, String)>,
@@ -232,6 +233,7 @@ impl Viewer {
             vim_search: None,
             row_job: None,
             table_match: None,
+            pending_rule: None,
             summary_job: None,
             summary_key: None,
             stopping_query: None,
@@ -1713,6 +1715,7 @@ impl Viewer {
     }
 
     fn cancel_row_query(&mut self) {
+        self.pending_rule = None;
         if self.table_match.take().is_some() {
             self.sync_ticker();
         }
@@ -1978,9 +1981,38 @@ impl Viewer {
         let Some(state) = self.palette.as_ref().map(OpenPalette::state) else {
             return false;
         };
-        if state.query().split_ascii_whitespace().next() != Some(":match") {
+        let command = state.query().to_owned();
+        let mode = command.split_ascii_whitespace().next();
+        if matches!(mode, Some(":match-save" | ":match-load")) {
+            return self.rule_command(&command);
+        }
+        if mode != Some(":match") {
             return false;
         }
+        self.start_match(&command)
+    }
+
+    fn rule_command(&mut self, input: &str) -> bool {
+        let mut pending = self.pending_rule.take();
+        let Some(mut open) = self.palette.take() else {
+            return false;
+        };
+        let docs = self.match_tables().map(|tables| tables.map(|(doc, _)| doc));
+        let command = crate::match_rule_file::MatchRuleFile::handle(
+            input,
+            docs,
+            self.preferences.language(),
+            (open.state_mut(), &mut pending),
+        );
+        self.palette = Some(open);
+        self.pending_rule = pending;
+        if let Some(command) = command {
+            return self.start_match(&command);
+        }
+        true
+    }
+
+    fn start_match(&mut self, command: &str) -> bool {
         if self
             .table_match
             .as_ref()
@@ -1997,9 +2029,7 @@ impl Viewer {
                     nene_ledger_application::match_failure::MatchFailure::Invalid,
                 )
             })
-            .and_then(|tables| {
-                crate::table_match::TableMatch::start(tables, state.query(), language)
-            });
+            .and_then(|tables| crate::table_match::TableMatch::start(tables, command, language));
         let Some(open) = self.palette.as_mut() else {
             return true;
         };
@@ -6060,6 +6090,136 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
+    }
+
+    fn rules_viewer(left: &Path, right: &Path) -> Viewer {
+        let mut viewer = edited_viewer(left);
+        viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+        finish_index(&mut viewer);
+        viewer.open_other(right, window());
+        finish_index(&mut viewer);
+        viewer
+    }
+
+    fn prepare_rule(viewer: &mut Viewer, command: &str) {
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(command, window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.table_match.is_none());
+        assert!(
+            viewer.pending_rule.is_some(),
+            "{:?}",
+            viewer.palette.as_ref().unwrap().state().preview()
+        );
+    }
+
+    #[test]
+    fn match_rule_reorders_next_month_and_requires_confirmation() {
+        let left = fixture("rule-left", b"id,name\n001,old\n002,two\n");
+        let right = fixture("rule-right", b"code,label\n001,new\n002,two\n");
+        let rule = left.with_extension("nlmatch");
+        let mut first = rules_viewer(&left, &right);
+        let save = format!(":match-save 1=1 2=2 | {}", rule.display());
+        prepare_rule(&mut first, &save);
+        first.intent(Intent::Cancel, window());
+        assert!(!rule.exists());
+        prepare_rule(&mut first, &save);
+        first.intent(Intent::Confirm, window());
+        let stored = std::fs::read_to_string(&rule).unwrap();
+        assert!(!stored.contains("001") && !stored.contains("rule-left"));
+        drop(first);
+        let a = fixture("next-left", b"name,id\nold,001\ntwo,002\n");
+        let b = fixture("next-right", b"label,code\nnew,001\ntwo,002\n");
+        let mut viewer = rules_viewer(&a, &b);
+        prepare_rule(&mut viewer, &format!(":match-load {}", rule.display()));
+        assert!(
+            viewer
+                .palette
+                .as_ref()
+                .unwrap()
+                .state()
+                .preview()
+                .iter()
+                .any(|s| s == ":match 2=2 1=1")
+        );
+        viewer.intent(Intent::Confirm, window());
+        wait_match(&mut viewer);
+        let automatic = viewer.palette.as_ref().unwrap().state().preview().to_vec();
+        assert_eq!(viewer.table_match.as_ref().unwrap().entries().len(), 2);
+        viewer.intent(Intent::Cancel, window());
+        run_match(&mut viewer, ":match 2=2 1=1");
+        assert_eq!(
+            automatic,
+            viewer.palette.as_ref().unwrap().state().preview()
+        );
+        assert_eq!(std::fs::read_to_string(&rule).unwrap(), stored);
+        drop(viewer);
+        for file in [left, right, rule, a, b] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn match_rule_preserves_existing_and_rechecks_before_execution() {
+        let left = fixture("rule-safe-left", b"id,name\n1,a\n2,b\n");
+        let right = fixture("rule-safe-right", b"code,label\n1,b\n2,c\n");
+        let rule = left.with_extension("nlmatch");
+        let mut viewer = rules_viewer(&left, &right);
+        let save = format!(":match-save 1=1 | {}", rule.display());
+        prepare_rule(&mut viewer, &save);
+        std::fs::write(&rule, b"existing").unwrap();
+        viewer.intent(Intent::Confirm, window());
+        assert_eq!(std::fs::read(&rule).unwrap(), b"existing");
+        viewer.intent(Intent::Cancel, window());
+        std::fs::remove_file(&rule).unwrap();
+        prepare_rule(&mut viewer, &save);
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(Intent::Cancel, window());
+        prepare_rule(&mut viewer, &format!(":match-load {}", rule.display()));
+        std::fs::write(&rule, b"unknown").unwrap();
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.table_match.is_none());
+        assert!(viewer.pending_rule.is_none());
+        assert_eq!(std::fs::read(&left).unwrap(), b"id,name\n1,a\n2,b\n");
+        assert_eq!(std::fs::read(&right).unwrap(), b"code,label\n1,b\n2,c\n");
+        drop(viewer);
+        for file in [left, right, rule] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn match_rule_rejects_missing_duplicate_unknown_and_headerless() {
+        use nene_ledger_application::match_rule::MatchRule;
+        let left = fixture("bad-rule-left", b"id,name\n1,A\n2,B\n");
+        let right = fixture("bad-rule-right", b"code,label\n1,A\n2,B\n");
+        let mut viewer = rules_viewer(&left, &right);
+        let docs = [&viewer.other_table().unwrap().document, &viewer.document];
+        let valid = MatchRule::capture(":match 1=1", docs).unwrap();
+        assert!(MatchRule::load(&valid.text.replace("Match 1", "Match 2"), docs).is_err());
+        assert!(MatchRule::load(&valid.text.replace("code", "missing"), docs).is_err());
+        viewer.document = document_from(&viewer.reader, None);
+        assert!(
+            MatchRule::load(
+                &valid.text,
+                [&viewer.other_table().unwrap().document, &viewer.document]
+            )
+            .is_err()
+        );
+        drop(viewer);
+        let duplicate = fixture("rule-ambiguous", b"code,code\n1,A\n2,B\n");
+        let v = rules_viewer(&left, &duplicate);
+        assert!(
+            MatchRule::load(
+                &valid.text,
+                [&v.other_table().unwrap().document, &v.document]
+            )
+            .is_err()
+        );
+        drop(v);
+        for file in [left, right, duplicate] {
+            std::fs::remove_file(file).unwrap();
+        }
     }
 
     fn wait_match(viewer: &mut Viewer) {
