@@ -1080,6 +1080,18 @@ impl CommandPalette {
         self.preview_table_command();
     }
 
+    fn preview_save_command(&mut self) {
+        if self.query.starts_with(":save-visible") {
+            self.preview.push(String::from(crate::column_menu::message(
+                self.language,
+                nene_ledger_core::column_menu_word::ColumnMenuWord::SaveVisible,
+            )));
+        } else {
+            self.preview
+                .push(String::from(":save-summary   ·   :save-summary visible"));
+        }
+    }
+
     fn preview_table_command(&mut self) {
         if self.query.starts_with(":as") {
             self.preview.push(String::from(crate::column_menu::message(
@@ -1088,11 +1100,8 @@ impl CommandPalette {
             )));
             self.preview
                 .push(String::from(":as 2 num   ·   :as 2 date   ·   :as 2 text"));
-        } else if self.query.starts_with(":save-visible") {
-            self.preview.push(String::from(crate::column_menu::message(
-                self.language,
-                nene_ledger_core::column_menu_word::ColumnMenuWord::SaveVisible,
-            )));
+        } else if self.query.starts_with(":save") {
+            self.preview_save_command();
         } else if self.query.starts_with(":delete-filtered") {
             self.preview.push(self.deletion_preview());
         } else if self.query.starts_with(":apply-sort") {
@@ -2304,6 +2313,18 @@ mod tests {
             step: CursorStep::Down,
             mode: SelectionMode::Collapse,
         }
+    }
+
+    #[test]
+    fn save_summary_commands_are_discoverable() {
+        let mut palette = CommandPalette::open();
+        typed(&mut palette, ":save");
+        assert!(
+            palette
+                .preview()
+                .iter()
+                .any(|line| line.contains(":save-summary visible"))
+        );
     }
 
     fn typed(palette: &mut CommandPalette, text: &str) {

@@ -53,6 +53,69 @@ impl ExportView {
         self.columns().map(<[usize]>::len)
     }
 
+    /// 全行保存のための表示判定。並べ替えと絞り込みが重なるときだけ逆引き用に1行1ビットを使う。
+    /// 確保できないときは通常の逆引きに戻る。表全体の表示条件を渡す。
+    pub fn visibility(
+        &self,
+        total: u64,
+        stopped: &dyn Fn() -> bool,
+    ) -> core::ops::ControlFlow<(), impl Fn(u64) -> bool + '_> {
+        let map = if self.rows.as_ref().is_some_and(|rows| !rows.in_save_order())
+            && self.lines() < total
+        {
+            self.visible_bits(total, stopped)?
+        } else {
+            None
+        };
+        core::ops::ControlFlow::Continue(move |line| {
+            if self.lines() == total {
+                return line < total;
+            }
+            match &map {
+                Some(bits) => usize::try_from(line / 64)
+                    .ok()
+                    .and_then(|word| bits.get(word))
+                    .is_some_and(|word| word & (1_u64 << (line % 64)) != 0),
+                None => self
+                    .rows
+                    .as_ref()
+                    .is_some_and(|rows| rows.visible_line(line, self.header).is_some()),
+            }
+        })
+    }
+
+    fn visible_bits(
+        &self,
+        total: u64,
+        stopped: &dyn Fn() -> bool,
+    ) -> core::ops::ControlFlow<(), Option<Vec<u64>>> {
+        use core::ops::ControlFlow;
+        let Ok(size) = usize::try_from(total.div_ceil(64)) else {
+            return ControlFlow::Continue(None);
+        };
+        let mut bits = Vec::new();
+        if bits.try_reserve_exact(size).is_err() {
+            return ControlFlow::Continue(None);
+        }
+        bits.resize(size, 0_u64);
+        for index in 0..self.lines() {
+            if stopped() {
+                return ControlFlow::Break(());
+            }
+            let Some(line) = self.original(index) else {
+                return ControlFlow::Continue(None);
+            };
+            let Some(word) = usize::try_from(line / 64)
+                .ok()
+                .and_then(|i| bits.get_mut(i))
+            else {
+                return ControlFlow::Continue(None);
+            };
+            *word |= 1_u64 << (line % 64);
+        }
+        ControlFlow::Continue(Some(bits))
+    }
+
     fn fixed(&self) -> Option<HeaderRows> {
         self.header.filter(|_| self.include_header)
     }

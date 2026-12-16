@@ -181,6 +181,7 @@ pub mod save_plan_failure;
 pub mod save_planning;
 pub mod save_problem;
 pub mod save_rows;
+pub mod save_summary;
 pub mod save_target;
 pub mod scroll;
 pub mod scroll_bar;
