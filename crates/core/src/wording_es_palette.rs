@@ -630,6 +630,9 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::NameMissing => "Ninguna columna tiene el encabezado «{0}»",
+        ValidationWord::NameAmbiguous => "Varias columnas tienen el encabezado «{0}»",
+        ValidationWord::Moved => "Columna {0} → columna {1}",
         ValidationWord::Preset => "Reglas incluidas",
         ValidationWord::Verified => "Fecha de revisión indicada",
         ValidationWord::Duplicate => "Valor duplicado",

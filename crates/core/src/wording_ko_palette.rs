@@ -565,6 +565,9 @@ const fn column_menu(word: ColumnMenuWord) -> &'static str {
 
 const fn validation(word: ValidationWord) -> &'static str {
     match word {
+        ValidationWord::NameMissing => "머리글이 ‘{0}’인 열이 없습니다",
+        ValidationWord::NameAmbiguous => "머리글이 ‘{0}’인 열이 여러 개입니다",
+        ValidationWord::Moved => "열 {0} → 열 {1}",
         ValidationWord::Preset => "제공된 규칙",
         ValidationWord::Verified => "파일에 기재된 확인일",
         ValidationWord::Duplicate => "중복된 값",

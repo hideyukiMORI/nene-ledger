@@ -4360,3 +4360,12 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験：core の `pane_split` 6 件（1 点は 1 つの領域にだけ属する・窓の大きさを変えても割合を保ち最小で止まる・指の位置と吸い付き・5% の段階と最小・つかめる範囲）、application の `pane_divider` 2 件（帯の外に描かない・強調の色はドラッグ中だけ・点 3 つが中央）、app の `dragging_the_divider_resizes_panes_without_touching_cells` と `pane_size_commands_replace_dragging_for_the_active_pane`。`make lint lint-windows conformance doc-check` 成功。`cargo test --workspace --no-fail-fast` では、本変更と関係のない `document::tests::a_table_without_a_header_gets_a_row_of_column_numbers_to_press` 1 件だけが落ちる。この 1 件は origin/main `a9ff5cc` でも同じく落ちる。同じく main で落ちていたパレットの総数の試験 2 件（66 と書かれていたが実際は 73）は、3 件足した 76 に合わせた。
 - 画面：Xvfb（1024×640）で、修正前後の左右・上下の分割、ドラッグ途中（github-light・150%）、ドラッグ後（35:65）、指が乗った状態を撮った。xdotool の押す・動かす・離すで、配置がその場で変わり、セルの選択が変わらないことを確かめた。設定は一時フォルダーの `XDG_CONFIG_HOME` に置き、開発機の設定は変えていない。
 - 確かめていないこと：Windows の実機でのドラッグの手応え・カーソルの形・高 DPI と倍率の異なる画面の間の移動。割合を次回の起動まで覚えること（今回は同じ窓の間だけ保つ）。押している間のホバーの遅延表示（指が乗ればすぐ変わる）。
+
+## 501. #1428 検査規則を見出しの名前で再適用する（#1406 の1段目、VALD-02・05、FR-027）
+
+- 経路：既存の `:save-checks`・`:open-checks`・`:preset` と規則ファイル（版1・2）の形を変えず、`name=`（#1306 で入れた見出しの照合）を列の読み替えに使う。新しい `application::check_columns` が、保存の前に名前を足す `with_names` と、読み込みの後に列を読み替える `reapply` を受け持つ。読み込みは列の幅を問わずに規則を読み、読み替えた後に対象の表の幅で形を確かめる。
+- 保存：見出しのある表なら、`name=` の無い規則に現在の見出しを足す。空白や `"` を含む見出しは引用して書く。見出しの無い表、`;`・制御文字を含む見出し、同じ見出しが複数ある列には足さず、番号のまま保存する。
+- 読み込み：`name=` の規則は、現在の表で見出しが完全に一致する列へ当て、「列 2 → 列 4  見出し」を一覧に出す。見出しが無い・複数ある・表に見出しが無いときは、元の番号へ戻さず検査欄を変えずに止め、その見出しを示す。`name=` の無い従来の規則は番号のまま読む（範囲外は従来どおり「規則または列番号が不正です」）。同梱の Shopify 顧客の規則は `name=` を持つので、列の順が違う書き出しにも当たる。弥生の規則は番号だけなので変わらない。
+- 語：`NameMissing`・`NameAmbiguous`・`Moved` を6言語で足した。
+- 試験：application の `check_columns_follow_headers_after_columns_move`・`check_columns_refuse_missing_repeated_or_headerless_columns`、app の `check_rules_follow_header_names_into_reordered_tables`（`:check 2 num` → `:save-checks` → 列の順が違う表で `:open-checks` → `:checks 1 name=price num` と移動の一覧 → Enter で検査 → 見出しを変えた表では止まる）。`make lint lint-windows conformance` 成功。`cargo test --workspace --no-fail-fast` は既存の #1427 の1件を除き成功。
+- 残り：全行／表示行の区別と対象件数の表示（#1406 の2つ目のチェック）。複数行の見出しは `checked_column_name` の連結名（「n / 円」）で照合する。Windows の実機の画面は未確認。
