@@ -6222,6 +6222,95 @@ mod tests {
         }
     }
 
+    #[test]
+    fn release_160_reuses_rules_reviews_sources_exports_and_checks_save() {
+        use nene_ledger_application::match_kind::MatchKind;
+        for (a, b, pairs, kind) in [
+            (
+                "invoice,due\n001,100\n002,30\n",
+                "invoice,paid\n001,60\n001,40\n002,30\n",
+                "1=1 2=2",
+                MatchKind::Duplicate,
+            ),
+            (
+                "warehouse,sku,qty\nA,01,8\nB,01,9\n",
+                "warehouse,sku,qty\nA,01,7\nB,01,9\n",
+                "1=1,2=2 3=3",
+                MatchKind::Changed,
+            ),
+            (
+                "sample,value\n001,8\n1,9\n",
+                "sample,value\n1,9\n",
+                "1=1 2=2",
+                MatchKind::LeftOnly,
+            ),
+        ] {
+            verify_match_workflow(a, b, pairs, kind);
+        }
+    }
+
+    fn verify_match_workflow(
+        a: &str,
+        b: &str,
+        pairs: &str,
+        kind: nene_ledger_application::match_kind::MatchKind,
+    ) {
+        use nene_ledger_application::{cursor_step::CursorStep, match_kind::MatchKind};
+        let left = fixture("workflow-left", a.as_bytes());
+        let right = fixture("workflow-right", b.as_bytes());
+        let rule = left.with_extension("nlmatch");
+        let target = left.with_extension("exceptions.csv");
+        let mut first = rules_viewer(&left, &right);
+        prepare_rule(
+            &mut first,
+            &format!(":match-save {pairs} | {}", rule.display()),
+        );
+        first.intent(Intent::Confirm, window());
+        drop(first);
+        let mut viewer = rules_viewer(&left, &right);
+        let load = format!(":match-load {}", rule.display());
+        prepare_rule(&mut viewer, &load);
+        viewer.intent(Intent::Confirm, window());
+        wait_match(&mut viewer);
+        verify_match_kinds(&viewer, kind);
+        summary_move(&mut viewer, CursorStep::Down);
+        summary_move(&mut viewer, CursorStep::Left);
+        assert_eq!(viewer.reader.path(), Some(left.as_path()));
+        assert_eq!(viewer.document.selection().cursor().body(), 0);
+        prepare_rule(&mut viewer, &load);
+        viewer.intent(Intent::Confirm, window());
+        wait_match(&mut viewer);
+        viewer.intent(Intent::SaveAs, window());
+        viewer.intent(Intent::Confirm, window());
+        wait_match(&mut viewer);
+        verify_exception_csv(&target, kind == MatchKind::Duplicate);
+        viewer.intent(Intent::Cancel, window());
+        assert!(!summary_lines(&mut viewer, ":save-summary").is_empty());
+        drop(viewer);
+        assert_eq!(std::fs::read_to_string(&left).unwrap(), a);
+        assert_eq!(std::fs::read_to_string(&right).unwrap(), b);
+        for file in [left, right, rule, target] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    fn verify_exception_csv(target: &Path, split: bool) {
+        let csv = std::fs::read_to_string(target).unwrap();
+        assert!(csv.contains("left_source_row"));
+        assert!(csv.contains("01"));
+        if split {
+            assert!(csv.contains("60") && csv.contains("40"));
+        }
+    }
+
+    fn verify_match_kinds(viewer: &Viewer, kind: nene_ledger_application::match_kind::MatchKind) {
+        use nene_ledger_application::match_kind::MatchKind;
+        let entries = viewer.table_match.as_ref().unwrap().entries();
+        assert_eq!(entries.len(), 2);
+        assert!(entries.iter().any(|entry| entry.kind == kind));
+        assert!(entries.iter().any(|entry| entry.kind == MatchKind::Equal));
+    }
+
     fn wait_match(viewer: &mut Viewer) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while viewer

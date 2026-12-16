@@ -1,6 +1,6 @@
 # Microsoft Store · es
 
-> Microsoft Store listing draft for NeNe Ledger 1.5.0 (not submitted).
+> Microsoft Store listing draft for NeNe Ledger 1.6.0 (not submitted).
 
 ## Product name
 
@@ -30,11 +30,11 @@ La licencia NeNe Ledger 1.0 permite el uso gratuito. Las versiones modificadas d
 - Las columnas calculadas admiten tablas de hasta 100 000 filas, incluidos los encabezados y el preámbulo. Tras editar los datos de origen, hay que volver a calcular manualmente.
 - Algunas estadísticas de tablas grandes se marcan como estimaciones.
 
-## What's new (1.5.0)
+## What's new (1.6.0)
 
-Compara filas distantes de una tabla o abre dos archivos CSV en paralelo o uno encima del otro. Puedes sincronizar el desplazamiento y seleccionar celdas distintas en cada panel. Si abres dos archivos, se guarda el del panel marcado con ▶.
+Compara dos CSV mediante una o varias columnas clave. Desde las excepciones puedes ir a las filas originales o exportar las excepciones a un CSV nuevo. Guarda las reglas por nombre de encabezado y revisa las columnas antes de reutilizarlas. Consulta el recuento de cambios antes de guardar.
 
-Pulsa F11 para ver más filas. Los encabezados de columna se sitúan en la parte superior de la pantalla. Mueve el puntero al borde superior para mostrar el menú. Un punto (●) en la barra de estado indica que hay cambios sin guardar.
+Se compara el texto exacto. Los límites para ambos archivos en conjunto son 250 000 filas, 1 000 000 de celdas seleccionadas y 64 MiB en UTF-8. Las claves duplicadas se marcan para revisión sin emparejarlas automáticamente.
 
 ## Product features (up to 20, 200 characters each)
 

@@ -1,6 +1,6 @@
 # Microsoft Store · zh-hans
 
-> Microsoft Store listing draft for NeNe Ledger 1.5.0 (not submitted).
+> Microsoft Store listing draft for NeNe Ledger 1.6.0 (not submitted).
 
 ## Product name
 
@@ -30,11 +30,11 @@ NeNe Ledger License 1.0 允许免费使用。修改后须保留署名，仅可�
 - 公式列适用于包含表头和前置行在内不超过 100,000 行的表格。修改原始值后需手动重新计算。
 - 大型表格中的部分统计结果会标为估算值。
 
-## What's new (1.5.0)
+## What's new (1.6.0)
 
-可以左右或上下分屏，对比同一张表中相隔较远的行，也可以对比两个 CSV 文件。同步滚动时，仍可在两个窗格中分别选择单元格。打开两个文件时，保存操作只会保存标有 ▶ 的窗格中的文件。
+使用一个或多个键列核对两个 CSV 文件。从异常记录跳转到原始行，或仅将异常导出到新 CSV 文件。按表头名称保存条件，再次使用前可确认列的对应关系。保存前还可查看更改数量。
 
-按 F11 进入全屏模式，列标题会移到屏幕顶部，表格的显示空间更大。将指针移到屏幕上边缘即可显示菜单。状态栏中的 ● 表示有尚未保存的更改。
+按文本完全匹配。两个文件合计最多 25 万行、100 万个选定单元格，按 UTF-8 计算最多 64 MiB。重复键会标为待检查，不会自动配对。
 
 ## Product features (up to 20, 200 characters each)
 
