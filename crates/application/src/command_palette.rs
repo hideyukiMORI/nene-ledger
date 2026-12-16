@@ -1035,6 +1035,16 @@ impl CommandPalette {
     }
 
     fn preview_row_query(&mut self) {
+        if self.query.starts_with(":match") {
+            let help = crate::match_report::name(
+                self.language,
+                nene_ledger_core::palette_export_word::PaletteExportWord::MatchHelp,
+            );
+            self.preview.push(String::from(help));
+            self.preview
+                .push(String::from(":match 1=2   ·   :match 1=2,3=4 5=6"));
+            return;
+        }
         if self.query.starts_with(":template") {
             use nene_ledger_core::{
                 palette_export_word::PaletteExportWord, palette_word::PaletteWord, word::Word,

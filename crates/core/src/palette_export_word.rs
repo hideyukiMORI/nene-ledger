@@ -59,11 +59,31 @@ pub enum PaletteExportWord {
     SaveExamples,
     /// 原本の改行 {0}   追加行 {1}。
     SaveBreaks,
+    /// 全行・未保存の編集を含む   左 / 右。
+    MatchScope,
+    /// 一致。
+    MatchEqual,
+    /// 変更。
+    MatchChanged,
+    /// 左のみ。
+    MatchLeft,
+    /// 右のみ。
+    MatchRight,
+    /// 重複・候補を確認。
+    MatchDuplicate,
+    /// キー欠損。
+    MatchMissing,
+    /// 照合の上限を超えました。
+    MatchLimit,
+    /// 別の表を開き、保存順の列番号を指定してください。
+    MatchHelp,
+    /// 入力行数。
+    MatchTotal,
 }
 
 impl PaletteExportWord {
     /// 全部の語。
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 38] = [
         Self::Tab,
         Self::Semicolon,
         Self::Pipe,
@@ -92,5 +112,15 @@ impl PaletteExportWord {
         Self::SaveCells,
         Self::SaveExamples,
         Self::SaveBreaks,
+        Self::MatchScope,
+        Self::MatchEqual,
+        Self::MatchChanged,
+        Self::MatchLeft,
+        Self::MatchRight,
+        Self::MatchDuplicate,
+        Self::MatchMissing,
+        Self::MatchLimit,
+        Self::MatchHelp,
+        Self::MatchTotal,
     ];
 }

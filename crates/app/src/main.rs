@@ -42,6 +42,7 @@ mod structure_fold;
 mod structure_inspection;
 #[cfg(test)]
 mod structure_tests;
+mod table_match;
 mod totals_fold;
 mod viewer;
 mod workers;
