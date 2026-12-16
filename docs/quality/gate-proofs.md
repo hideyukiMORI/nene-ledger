@@ -4345,3 +4345,9 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 | NeNeLedger_1.6.99.0_x64.msix | `bd07aff1819a8e3ea8e51730c5dcf2e399565ec12fcf9eb4c1ea330be1dfd7f7` |
 | nene-ledger-1.6.0-windows-x86_64.zip | `432aa11878b51ce851d1d94d4353e578a46a4b81c5c411b9d87413a8006d1ed0` |
 | nene-ledger.exe | `295ef0d85e10b87cd784cd5ba70318cdf42fd5eadbb17e5158ca10729ff719fb` |
+
+## 499. #1423 1.6.0 の管理者検査（QLT-013、ADR 0035）
+
+- 第498節の MSIX と同じ SHA-256 を検査前後に確認。初回の昇格では報告なし。絶対パスで管理者 PowerShell から `tools/wack.ps1 -Package NeNeLedger_1.6.99.0_x64.msix` を再実行し、XML の REPORT 属性 OVERALL_RESULT は WARNING。TEST の OPTIONAL と RESULT の集計は [Store 記録](../store/README.md) を参照。XML はローカル保管、SHA-256 は `747fd085569c227384071209c88bcd2308323615ad715192fa77f0d4d052edae`。
+- 同一ハッシュの ZIP 内 exe で keep-values.csv を開いた。GetDpiForWindow は120。GetWindowDpiAwarenessContext の戻り値と Per-Monitor V2 を AreDpiAwarenessContextsEqual で比較して真。異なる倍率間の移動は今回未検査。
+- `grep -abo DnX` と `objdump -h` で exe の唯一の該当位置 0x567364 が .pdata（先頭 0x565a00）の12バイトのエントリーの末尾4バイト 44 6e 58 00 に当たると確認。例外処理情報の RVA 0x586e44 は .xdata 内で、文字列の誤検出の可能性が高い。新規ウィンドウは adapters-windows の new_window.rs で自分の exe を起動する。crates 配下の Rust コードに cmd.exe の直接記述は見つからなかった。WACK の判定自体は変更しない。
