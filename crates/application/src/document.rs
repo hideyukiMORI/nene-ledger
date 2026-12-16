@@ -15147,7 +15147,7 @@ mod tests {
         document.refresh_totals();
         assert_eq!(
             document.right_status(),
-            "件数 2 · 合計 30 · 平均 15 · 範囲 10〜20 · 数でない 0"
+            "2 列目（全行） · 数値 2 · 合計 30 · 平均 15 · 範囲 10〜20 · 数でない 0"
         );
         // 本体の最初の行は列の番号の行の下。
         document.apply(pointing(47, 58, SelectionMode::Collapse), window);
