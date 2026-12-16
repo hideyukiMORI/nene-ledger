@@ -24,7 +24,10 @@ pub(crate) struct TableMatch {
     sources: [Arc<EncodingSnapshot>; 2],
     revisions: [u64; 2],
     job: Option<EncodingCheckJob<ResultRows>>,
-    entries: Vec<MatchEntry>,
+    review: nene_ledger_application::match_review::MatchReview,
+    entries: Arc<Vec<MatchEntry>>,
+    destination_path: Option<std::path::PathBuf>,
+    output: Option<EncodingCheckJob<()>>,
 }
 
 impl TableMatch {
@@ -48,6 +51,10 @@ impl TableMatch {
             EncodingSnapshot::capture(reader, doc.changes(), (target, language)).map(Arc::new)
         };
         let sources = [capture(left)?, capture(right)?];
+        let review = nene_ledger_application::match_review::MatchReview::new(
+            spec.clone(),
+            [left.0, right.0],
+        );
         let worker = sources.clone();
         let headers = [left.0.file_header(), right.0.file_header()];
         let job = EncodingCheckJob::spawn(
@@ -55,15 +62,18 @@ impl TableMatch {
             left.1.wakeup(),
         )?;
         Ok(Self {
+            review,
             sources,
             revisions: [left.0.content_revision(), right.0.content_revision()],
             job: Some(job),
-            entries: Vec::new(),
+            entries: Arc::new(Vec::new()),
+            destination_path: None,
+            output: None,
         })
     }
 
     pub(crate) const fn running(&self) -> bool {
-        self.job.is_some()
+        self.job.is_some() || self.output.is_some()
     }
 
     pub(crate) fn current(&self, tables: [Input<'_>; 2]) -> bool {
@@ -76,15 +86,112 @@ impl TableMatch {
         )
     }
 
+    pub(crate) fn unchanged(&self) -> bool {
+        self.sources
+            .iter()
+            .all(|source| source.check_source().is_ok())
+    }
+
+    pub(crate) fn destination(
+        &self,
+        right: bool,
+    ) -> Option<(nene_ledger_core::row_id::RowId, usize)> {
+        self.review.destination(&self.entries, right)
+    }
+
+    pub(crate) fn review(
+        &mut self,
+        step: nene_ledger_application::cursor_step::CursorStep,
+        language: Language,
+    ) -> Option<Vec<String>> {
+        use nene_ledger_application::cursor_step::CursorStep;
+        match step {
+            CursorStep::Up | CursorStep::Down => {
+                self.review.advance(&self.entries, step == CursorStep::Down);
+            }
+            CursorStep::Left | CursorStep::Right => self.review.next_field(),
+            CursorStep::PageUp
+            | CursorStep::PageDown
+            | CursorStep::Top
+            | CursorStep::Bottom
+            | CursorStep::RowStart
+            | CursorStep::RowEnd => return None,
+        }
+        Some(self.review.lines(&self.entries, language))
+    }
+
+    pub(crate) fn exporting(&self) -> bool {
+        self.output.is_some()
+    }
+    pub(crate) fn confirming(&self) -> bool {
+        self.destination_path.is_some() && !self.exporting()
+    }
+
+    pub(crate) fn ask_export(&mut self, left: &Reader) -> Vec<String> {
+        let language = self.sources[0].language();
+        let Some(path) = left.path() else {
+            return vec![String::from(match_report::name(
+                language,
+                Label::MatchFailed,
+            ))];
+        };
+        let destination = path.with_extension("exceptions.csv");
+        let lines = vec![
+            String::from(match_report::name(language, Label::MatchSave)),
+            destination.display().to_string(),
+        ];
+        self.destination_path = Some(destination);
+        lines
+    }
+
+    pub(crate) fn export(&mut self, left: &Reader) -> Result<(), EncodingCheckFailure> {
+        let path = self
+            .destination_path
+            .clone()
+            .ok_or(EncodingCheckFailure::ChangedOutside)?;
+        let sources = self.sources.clone();
+        let entries = self.entries.clone();
+        let (spec, labels) = self.review.columns();
+        let spec = spec.clone();
+        let labels = labels.to_vec();
+        self.output = Some(EncodingCheckJob::spawn(
+            move |control| {
+                crate::match_output::write(&path, &sources, (&entries, &spec, &labels), control)
+            },
+            left.wakeup(),
+        )?);
+        Ok(())
+    }
+
+    fn output_result(&mut self) -> Option<Result<Vec<String>, EncodingCheckFailure>> {
+        let result = self.output.as_mut()?.take_result()?;
+        self.output = None;
+        let path = self.destination_path.take()?;
+        Some(result.map(|()| {
+            vec![
+                String::from(match_report::name(
+                    self.sources[0].language(),
+                    Label::MatchSaved,
+                )),
+                path.display().to_string(),
+            ]
+        }))
+    }
+
     pub(crate) fn poll(&mut self) -> Option<Result<Vec<String>, EncodingCheckFailure>> {
+        if self.output.is_some() {
+            return self.output_result();
+        }
         let result = self.job.as_mut()?.take_result()?;
         self.job = None;
         Some(result.and_then(|(entries, lines)| {
             for source in &self.sources {
                 source.check_source()?;
             }
-            self.entries = entries;
-            Ok(lines)
+            self.entries = Arc::new(entries);
+            let language = self.sources[0].language();
+            self.review.ready(&self.entries, lines, language);
+            Ok(self.review.lines(&self.entries, language))
         }))
     }
 }

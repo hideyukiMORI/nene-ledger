@@ -4258,6 +4258,29 @@ impl Document {
         self.reveal_found(line, column, window)
     }
 
+    /// 照合の元行へ移る。抽出から外れた場合に限り表示条件を解除し、同じ行IDを引き直す。
+    pub fn reveal_match(
+        &mut self,
+        row: RowId,
+        column: usize,
+        window: WindowView,
+    ) -> DocumentEffect {
+        if self.editor().is_some()
+            || self.is_saving()
+            || self.outside().is_some()
+            || self.rows.position_of(row).is_none()
+        {
+            return DocumentEffect::Stay;
+        }
+        if self.shown_position(row).is_none() {
+            let _refresh = self.set_projection(None, crate::hidden_rows::HiddenRows::empty());
+        }
+        let Some(line) = self.shown_position(row) else {
+            return DocumentEffect::Stay;
+        };
+        self.reveal_found(line, self.display_column(column), window)
+    }
+
     /// 見つけたセル（行の並びの位置 `line`・表示の列 `column`）へカーソルを動かし、見えるように表示を動かす。
     /// 表に重なった面（`cover`）の下に入るなら、面の下へ出るまで表を送る（GitHub Issue #286）。表の先頭で送れないことは
     /// [`Self::cover_hides_cursor`] で分かる。

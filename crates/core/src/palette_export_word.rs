@@ -79,11 +79,25 @@ pub enum PaletteExportWord {
     MatchHelp,
     /// 入力行数。
     MatchTotal,
+    /// ↓ 例外   Ctrl+Shift+S 例外CSV。
+    MatchKeys,
+    /// ↑↓ 例外   ← 左の行   → 右の行   Tab 列。
+    MatchJump,
+    /// 例外CSVを新規作成   Enter / Esc。
+    MatchSave,
+    /// 出力完了。
+    MatchSaved,
+    /// 出力できません。既存ファイルは変更しません。
+    MatchFailed,
+    /// 追加行。
+    MatchAdded,
+    /// セルなし。
+    MatchAbsent,
 }
 
 impl PaletteExportWord {
     /// 全部の語。
-    pub const ALL: [Self; 38] = [
+    pub const ALL: [Self; 45] = [
         Self::Tab,
         Self::Semicolon,
         Self::Pipe,
@@ -122,5 +136,12 @@ impl PaletteExportWord {
         Self::MatchLimit,
         Self::MatchHelp,
         Self::MatchTotal,
+        Self::MatchKeys,
+        Self::MatchJump,
+        Self::MatchSave,
+        Self::MatchSaved,
+        Self::MatchFailed,
+        Self::MatchAdded,
+        Self::MatchAbsent,
     ];
 }
