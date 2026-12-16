@@ -33,6 +33,10 @@ Version 1.4.0 supports column summaries and checks for individual columns. Isola
 
 Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issues).
 
+## 1.5.0 release candidate
+
+[Release notes in Japanese](docs/release/1.5.0.md) cover split views, comparing files and the updated full-screen layout. The download links above still point to 1.4.0.
+
 ## New in 1.4.0
 
 Both Windows downloads include the same editor features. See the [Japanese release notes](docs/release/1.4.0.md) for examples.

@@ -388,3 +388,26 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 [正式版 v1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0) は [Release ワークフロー](https://github.com/hideyukiMORI/nene-ledger/actions/runs/49565284314) がタグから構築した。公開 ZIP の SHA-256 は `108ce35539a1fe42aef95310058d714176429903d47581006e512dfc386bce11`。上の候補作成時のハッシュは手元の ZIP 用。
 
 公開 ZIP を取得し、配布した SHA-256 との一致と ZIP の整合性を確認した。候補と同じ11ファイルを収録し、実行ファイル以外の10ファイルはバイト単位で一致した。実行ファイルは候補とバイト列が異なり、公開版の PE ヘッダーで x64 を確認した。
+
+## 1.5.0 更新候補（2026-12-16、GitHub Issue #1397）
+
+[変更点](../release/1.5.0.md)と[照合記録](../quality/gate-proofs.md)第491節。未提出。MSIX は Store 用の未署名パッケージ。ZIP はローカルの候補であり、タグから作る公開 ZIP のハッシュは公開時に別途確認する。
+
+| 候補 | SHA-256 |
+|---|---|
+| `out/msix/NeNeLedger_1.5.99.0_x64.msix` | `6c522c9712036df790ad40d692f2077ad904c88e9ed2f81cd65cd083e5ddc07a` |
+| `dist/nene-ledger-1.5.0-windows-x86_64.zip` | `f59d2134a9f566f08263e6b1931f082f6aa8b17c1383ad9b5159fe1c241b3b68` |
+| 両方の `nene-ledger.exe` | `ccf95a31f40a49e85585c45503d81f3527496ff034cb8f85a4ecf27f173ea124` |
+
+| 言語 | 原稿 | 画像 01〜04 | 設定 |
+|---|---|---|---|
+| ja-JP | [日本語](listing-ja.md) | [4枚](screenshots/1.5.0/ja/) | ja |
+| en-US | [English](listing-en.md) | [4枚](screenshots/1.5.0/en/) | en |
+| zh-CN | [简体中文](listing-zh-hans.md) | [4枚](screenshots/1.5.0/zh-hans/) | zh-hans |
+| zh-TW | [繁體中文](listing-zh-hant.md) | [4枚](screenshots/1.5.0/zh-hant/) | zh-hant |
+| ko-KR | [한국어](listing-ko.md) | [4枚](screenshots/1.5.0/ko/) | ko |
+| es-ES | [Español](listing-es.md) | [4枚](screenshots/1.5.0/es/) | es |
+
+各言語の画像と同じ場所に架空の在庫表2か月分を収録。Windows 120 DPI、1560×940、neutral-light、110%、詳細4行。01 は11月の表、02 は同じ表の左右分割、03 は12月と11月の同期、04 は上下分割。日本語以外の掲載文は母語話者による校閲前。
+
+WACK は管理者権限がなく未実施。提出前に対象のハッシュを確認し、管理者 PowerShell で `tools/wack.ps1 -Package <MSIXのパス>` を実行して XML の総合結果と項目別結果を確認する。インストール済みの Store 版からの更新は未確認。
