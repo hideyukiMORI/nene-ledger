@@ -1,4 +1,5 @@
 //! 操作欄の並べ替えと絞り込み。表の列番号は 1 始まりで受け取る（ADR 0040）。
+use crate::check_tally::CheckTally;
 use crate::matching_rows::MatchingRows;
 use crate::query_results::QueryResults;
 use alloc::collections::BTreeSet;
@@ -33,6 +34,10 @@ pub struct RowQuery {
     /// 検査の規則をまとめた条件の位置と、ほかの条件を満たして検査した行数（GitHub #1406）。
     check_slot: Option<usize>,
     examined: u64,
+    /// 検査のときに渡された行の数（対象外を含む）。
+    visited: u64,
+    /// 検査のときに違反のあった行の数。
+    flagged: u64,
     ordered_limit: Option<u64>,
     matches: Option<MatchingRows>,
     out_of_order: bool,
@@ -343,6 +348,8 @@ impl RowQuery {
             unique_slot: None,
             check_slot: None,
             examined: 0,
+            visited: 0,
+            flagged: 0,
             ordered_limit: None,
             matches: None,
             out_of_order: false,
@@ -569,6 +576,7 @@ impl RowQuery {
         let (Some(slot), Filter::All(clauses)) = (self.check_slot, &self.filter) else {
             return self.filter.matches(&get);
         };
+        self.visited = self.visited.saturating_add(1);
         let scoped = clauses
             .iter()
             .enumerate()
@@ -577,17 +585,22 @@ impl RowQuery {
             return false;
         }
         self.examined = self.examined.saturating_add(1);
-        clauses.get(slot).is_none_or(|clause| clause.matches(&get))
+        let flagged = clauses.get(slot).is_none_or(|clause| clause.matches(&get));
+        self.flagged = self.flagged.saturating_add(u64::from(flagged));
+        flagged
     }
 
-    /// 検査した行数と、ほかの条件で絞った中だけを検査したか。検査でなければ `None`。
-    fn scope(&self) -> Option<(u64, bool)> {
+    /// 検査した件数の内訳。検査でなければ `None`。
+    fn tally(&self) -> Option<CheckTally> {
         let slot = self.check_slot?;
         let narrowed = match &self.filter {
             Filter::All(clauses) => clauses.len() > 1 || slot != 0,
             Filter::Any(_) | Filter::Not(_) | Filter::Condition(_) => true,
         };
-        Some((self.examined, narrowed))
+        Some(CheckTally::new(
+            (self.visited, self.examined, self.flagged),
+            narrowed,
+        ))
     }
 
     /// 保存順で1行ずつ渡す走査に限り、密な一致をビット列で保持できるようにする。
@@ -663,11 +676,11 @@ impl RowQuery {
     #[must_use]
     pub fn finish(mut self) -> QueryResults {
         let checks = core::mem::take(&mut self.checks);
-        let scope = self.scope();
+        let tally = self.tally();
         if let Some(rows) = self.matches.take() {
             return QueryResults::matches(self.input, rows)
                 .with_checks(checks)
-                .with_scope(scope);
+                .with_tally(tally);
         }
         let distinct = self.distinct.take();
         let unreadable = self.unreadable;
@@ -678,7 +691,7 @@ impl RowQuery {
             distinct.map(|(_, values)| values.finish()),
         )
         .with_checks(checks)
-        .with_scope(scope)
+        .with_tally(tally)
     }
 }
 
@@ -1294,7 +1307,7 @@ mod tests {
         assert_eq!(RowQuery::distinct(2).required_columns(), vec![1]);
     }
 
-    fn checked(input: &str) -> (u64, Option<(u64, bool)>) {
+    fn checked(input: &str) -> (u64, Option<CheckTally>) {
         let mut query = RowQuery::parse(input, 2).unwrap();
         for (position, (code, area)) in (0..).zip([("1", "a"), ("x", "b"), ("2", "b"), ("y", "a")])
         {
@@ -1304,19 +1317,33 @@ mod tests {
             ));
         }
         let results = query.finish();
-        (results.len(), results.scope())
+        let tally = results.tally();
+        if let Some(counts) = tally {
+            // 全体 ＝ 対象外 ＋ 正常 ＋ 要確認。
+            let outside = counts.input() - counts.examined();
+            assert_eq!(counts.input(), outside + counts.passed() + results.len());
+        }
+        (results.len(), tally)
     }
 
     #[test]
     fn row_query_check_scope_counts_rows_examined_inside_other_filters() {
-        assert_eq!(checked(":check 1 num"), (2, Some((4, false))));
+        assert_eq!(
+            checked(":check 1 num"),
+            (2, Some(CheckTally::new((4, 4, 2), false)))
+        );
         assert_eq!(
             checked(":filter 2 text = a; check 1 num"),
-            (1, Some((2, true)))
+            (1, Some(CheckTally::new((4, 2, 1), true)))
         );
         assert_eq!(
             checked(":check 1 num; filter 2 text = b"),
-            (1, Some((2, true)))
+            (1, Some(CheckTally::new((4, 2, 1), true)))
+        );
+        // 1 行に違反が 2 つあっても、要確認は 1 行。
+        assert_eq!(
+            checked(":check 1 num; check 2 num"),
+            (4, Some(CheckTally::new((4, 4, 4), false)))
         );
         assert_eq!(checked(":filter 2 text = a"), (2, None));
     }

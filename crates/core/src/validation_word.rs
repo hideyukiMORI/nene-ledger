@@ -83,9 +83,9 @@ pub enum ValidationWord {
     Verified,
     /// 同梱規則。
     Preset,
-    /// 全 {0} 行を検査（GitHub #1406）。
+    /// {0} 行を検査・正常 {1}（GitHub #1406・#1449）。
     CheckedAll,
-    /// 絞り込み後の {0} 行を検査。
+    /// 全 {2} 行のうち {0} 行を検査・正常 {1}。
     CheckedFiltered,
     /// 見出し「{0}」の列がありません（規則を見出しで当てる・GitHub #1406）。
     NameMissing,

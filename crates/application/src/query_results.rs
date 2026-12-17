@@ -1,4 +1,5 @@
 //! 保存順の位置を表示順に持つ。見出しは固定領域に置き、位置の列には含めない。
+use crate::check_tally::CheckTally;
 use crate::hidden_rows::HiddenRows;
 use crate::query_positions::QueryPositions;
 use crate::row_visibility::RowVisibility;
@@ -24,8 +25,8 @@ pub struct QueryResults {
     skipped: HiddenRows,
     unreadable: u64,
     scan_revision: Option<u64>,
-    /// 検査した行数と、ほかの条件で絞った中だけを検査したか（GitHub #1406）。
-    scope: Option<(u64, bool)>,
+    /// 検査した件数の内訳（GitHub #1406・#1449）。
+    tally: Option<CheckTally>,
 }
 
 impl QueryResults {
@@ -46,7 +47,7 @@ impl QueryResults {
             skipped: HiddenRows::empty(),
             unreadable,
             scan_revision: None,
-            scope: None,
+            tally: None,
         }
     }
 
@@ -61,14 +62,14 @@ impl QueryResults {
         self
     }
 
-    pub(crate) const fn with_scope(mut self, scope: Option<(u64, bool)>) -> Self {
-        self.scope = scope;
+    pub(crate) const fn with_tally(mut self, tally: Option<CheckTally>) -> Self {
+        self.tally = tally;
         self
     }
 
-    /// 検査した行数と、絞り込みの中だけを検査したか。
-    pub(crate) const fn scope(&self) -> Option<(u64, bool)> {
-        self.scope
+    /// 検査した件数の内訳。
+    pub(crate) const fn tally(&self) -> Option<CheckTally> {
+        self.tally
     }
 
     pub(crate) fn check(&self) -> Option<&crate::column_check::ColumnCheck> {
