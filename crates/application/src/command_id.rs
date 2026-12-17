@@ -600,16 +600,16 @@ impl CommandId {
     }
 
     fn pane_aliases(action: PaneCommand) -> &'static [&'static str] {
+        // 「比較」は 2 つの表を並べて見比べる入口（GitHub Issue #1442）。
         match action {
-            PaneCommand::OpenOther
-            | PaneCommand::Switch
-            | PaneCommand::Close
+            PaneCommand::Switch
             | PaneCommand::Enlarge
             | PaneCommand::Shrink
             | PaneCommand::Equalize => &["画面分割"],
-            PaneCommand::SideBySide | PaneCommand::Stacked | PaneCommand::ToggleSync => {
-                &["ペイン", "画面分割"]
-            }
+            PaneCommand::OpenOther => &["画面分割", "比較"],
+            PaneCommand::Close => &["画面分割", "分割解除"],
+            PaneCommand::SideBySide => &["ペイン", "画面分割", "比較"],
+            PaneCommand::Stacked | PaneCommand::ToggleSync => &["ペイン", "画面分割"],
         }
     }
 
@@ -1132,7 +1132,7 @@ impl CommandId {
             Self::OpenFile => &["読み込み", "オープン"],
             Self::Save => &["上書き保存", "書き出し"],
             Self::Reload => &["再読み込み", "リロード", "更新", "外で変わった"],
-            Self::SaveAs => &["別名"],
+            Self::SaveAs => &["別名", "名前をつけて"],
             Self::ExportAs => &[
                 "エクスポート",
                 "書き出し",
