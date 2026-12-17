@@ -120,6 +120,12 @@ impl WindowView {
         self.pane_state
     }
 
+    /// 分割した表のうち、操作していない側か（GitHub #1438）。
+    #[must_use]
+    pub fn is_resting(self) -> bool {
+        self.is_pane() && !self.pane_state.0
+    }
+
     /// 分割した表か。
     #[must_use]
     pub fn is_pane(self) -> bool {

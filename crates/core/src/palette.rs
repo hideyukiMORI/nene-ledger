@@ -1,7 +1,12 @@
 //! 画面の色（配色）。
 
 use crate::color::Color;
+use crate::contrast::meets;
 use crate::palette_role::PaletteRole;
+use crate::theme_derivation::TEXT_RATIO;
+
+/// 操作していない表の選んだ所の地: 背景 → 字。字が読めなければ、題名の帯より少し濃い所まで戻す。
+const REST_SELECTION: [u8; 4] = [12, 11, 10, 9];
 
 /// 画面の色。役割（`PaletteRole`）ごとに 1 色。製品では導出（`theme_derivation::derive`）が作る（ADR 0012）。
 /// UI と application に色のリテラルは無く、役割から色を引く（ARC-011）。
@@ -26,6 +31,29 @@ impl Palette {
             .get(role.index())
             .copied()
             .unwrap_or(Color::new(0, 0, 0))
+    }
+
+    /// 操作していない表の配色（GitHub #1438）。強調の色が付くのを操作中の表だけにするため、カーソルの枠と印は補助の字の
+    /// 色、選んだ所の地は背景に字を少し混ぜた無彩色に替え、行と列の帯は背景にして消す。字・注意・検索の色は変えない。
+    #[must_use]
+    pub fn at_rest(self) -> Self {
+        let (background, text) = (self.background(), self.text());
+        let selection = REST_SELECTION
+            .map(|percent| background.mixed(text, percent))
+            .into_iter()
+            .find(|&ground| meets(text, ground, TEXT_RATIO))
+            .unwrap_or(self.title_bar());
+        Self::from_roles(|role| {
+            if role == PaletteRole::Cursor {
+                self.gutter_text()
+            } else if role == PaletteRole::Selection {
+                selection
+            } else if role == PaletteRole::Band {
+                background
+            } else {
+                self.color(role)
+            }
+        })
     }
 
     /// 背景。

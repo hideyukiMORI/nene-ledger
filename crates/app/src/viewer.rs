@@ -7212,6 +7212,39 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    /// 区切りの（前, 後）で、強調の色で塗った所があるか。タイトルバーは除く。
+    fn accented_sides(viewer: &mut Viewer) -> (bool, bool) {
+        let accent = viewer.preferences.theme().palette().cursor();
+        let pair = viewer.pair.as_ref().unwrap();
+        let line = window().split(pair.split, pair.ratio).1.origin();
+        let frame = viewer.frame(window());
+        let (mut before, mut after) = (false, false);
+        for command in frame.commands() {
+            if let nene_ledger_core::draw_command::DrawCommand::Fill { rect, color } = command
+                && *color == accent
+                && rect.origin().y() >= line.y()
+            {
+                before |= rect.origin().x() < line.x();
+                after |= rect.origin().x() >= line.x();
+            }
+        }
+        (before, after)
+    }
+
+    #[test]
+    fn only_the_active_pane_carries_the_accent_colour() {
+        use nene_ledger_core::pane_command::PaneCommand;
+        let (mut viewer, path) = split_viewer("split-accent");
+        assert_eq!(accented_sides(&mut viewer), (true, false));
+        viewer.intent(
+            Intent::Root(RootCommand::Pane(PaneCommand::Switch)),
+            window(),
+        );
+        assert_eq!(accented_sides(&mut viewer), (false, true));
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn pane_size_commands_replace_dragging_for_the_active_pane() {
         use nene_ledger_core::pane_command::PaneCommand;
