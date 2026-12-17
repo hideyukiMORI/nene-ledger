@@ -75,14 +75,19 @@ Choose Open another file in the other pane to compare two files. Click a pane
 to make it active (▶). Ctrl+S saves the active file. Press F11 to toggle full
 screen. Move the pointer to the top edge to reveal the menu.
 
-1.6.0
-左右に別の表を開き、F1 で :match 1=1 2=2 を実行すると、列1をキーに
-列2を文字列で照合します。上下で例外を選び、左右で元行に移動します。
-Ctrl+Shift+S で例外の出力先を確認し、Enter で新規作成します。
-:save-summary で保存前に変更を確認できます。照合は両表計25万行までです。
+1.7.0
+F1 で :group by 3; sum 6 を実行すると、列3の値ごとに行数と列6の合計を出します。
+Enter で組の明細に移り、Esc で集計に戻ります。
+検査の後に「検査の結果を2つのファイルに書き出す…」を選ぶと、正常な行と
+要確認の行を分けて新規作成します。
+「今の手順を保存する…」で保存した手順は、翌月の表で「手順を読み込んで当てる…」
+から使えます。内容と件数を確認し、もう一度 Enter で当てます。
+2つの表の照合は :match 1=1 2=2、保存前の確認は :save-summary です。
 
-With different files in two panes, enter :match 1=1 2=2 in F1 to match on
-column 1 and compare column 2 as text (250,000 rows combined at most).
-Use Up/Down for exceptions and Left/Right to visit a source row.
-Ctrl+Shift+S previews exception export. Enter creates a new file.
-Run :save-summary to review changes before saving.
+In F1, :group by 3; sum 6 counts rows for each value in column 3 and totals
+column 6. Press Enter to see the rows in a group and Esc to go back.
+After running checks, choose the command that writes the results to two files to
+separate OK rows from rows that need review.
+Save the current procedure and load it next month. Review the steps and
+row counts, then press Enter again to apply them.
+Use :match 1=1 2=2 to match two files and :save-summary to review changes.

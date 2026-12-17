@@ -2,7 +2,7 @@
 
 A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files, and it never changes your data on its own.
 
-> **Windows downloads (2026-12-15)** — [Microsoft Store **1.4.0**](https://apps.microsoft.com/detail/9NWL80964HVB) (free) · [GitHub ZIP **1.4.0**](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)
+> **Windows downloads (2026-12-16)** — [Microsoft Store **1.6.0**](https://apps.microsoft.com/detail/9NWL80964HVB) (free) · [GitHub ZIP **1.4.0**](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)
 >
 > The interface supports six languages. Version 1.4.0 adds row hiding, totals for visible rows, column checks and full screen. See [feature status](docs/FEATURES.md) for remaining work on statistics, transforms and validation, and [quality gates](docs/QUALITY_GATES.md) for the checks in effect.
 
@@ -14,7 +14,7 @@ A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files,
 
 For a portable installation, download the [Windows x64 ZIP and SHA-256 checksum](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0). Extract the ZIP and run `nene-ledger.exe`. The ZIP build is unsigned, so Windows may show a SmartScreen warning.
 
-Release notes (Japanese): [1.4.0](docs/release/1.4.0.md) (visible rows, totals and column checks), [1.3.0](docs/release/1.3.0.md) (calculated columns and reusable formulas), [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13. Versions 1.3.0 and 1.4.0 followed on 2026-12-15.
+Release notes (Japanese): [1.4.0](docs/release/1.4.0.md) (visible rows, totals and column checks), [1.3.0](docs/release/1.3.0.md) (calculated columns and reusable formulas), [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13. Versions 1.3.0 and 1.4.0 followed on 2026-12-15, and [1.6.0](docs/release/1.6.0.md) on 2026-12-16 (Store only; 1.5.0 was not released separately).
 
 ## Core features
 
@@ -33,9 +33,9 @@ Version 1.4.0 supports column summaries and checks for individual columns. Isola
 
 Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issues).
 
-## 1.6.0 release candidate
+## 1.7.0 release candidate
 
-[Release notes in Japanese](docs/release/1.6.0.md) cover pre-save summaries, exact CSV matching, exception export and reusable matching rules. The download links above still point to 1.4.0.
+The [release notes in Japanese](docs/release/1.7.0.md) cover grouped totals, splitting checked rows into two files with a run record, and procedures you can save and apply to next month's table. The [1.6.0 notes](docs/release/1.6.0.md) cover CSV matching and pre-save summaries. Version 1.6.0 is on the Microsoft Store only; the GitHub ZIP is still 1.4.0.
 
 ## New in 1.4.0
 
