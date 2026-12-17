@@ -891,6 +891,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
             "화면의 {0}은(는) 절차로 쓸 수 없습니다. 저장하지 않았습니다"
         }
         PaletteProcedureFaultWord::FormulaRows => "수식 열을 추가할 수 없습니다. {0}",
+        PaletteProcedureFaultWord::NoRowsLeft => {
+            "행 조건을 적용한 뒤 남은 행이 없어 열 순서를 적용할 수 없습니다"
+        }
     }
 }
 

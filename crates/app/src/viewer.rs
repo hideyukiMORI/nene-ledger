@@ -2552,7 +2552,19 @@ impl Viewer {
         if let Some((step, input)) = plan.template()
             && self.document.select_template(input, view).is_err()
         {
-            self.stop_at(step, None);
+            // 行の条件で表示する行が 0 行なら、列の並べ方を当てられない理由を言う（手の `:template` も同じく断る・#1480）。
+            let empty = self
+                .document
+                .export_counts()
+                .is_some_and(|(_, shown)| shown == 0);
+            let reason = empty.then(|| {
+                nene_ledger_application::procedure_refusal::fault(
+                    self.preferences.language(),
+                    nene_ledger_core::palette_procedure_fault_word::PaletteProcedureFaultWord::NoRowsLeft,
+                    &[],
+                )
+            });
+            self.stop_at(step, reason);
             return;
         }
         if let Some((step, command)) = plan.matching() {
@@ -12333,6 +12345,30 @@ mod tests {
             assert_eq!(applied.document.widths().columns().len(), 3);
             drop(applied);
             for path in [over, fits, recipe] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 行の条件で 0 行になる表では、列の並べ方の段で止め、残る行が無いという理由を示して表を戻す（#1480）。
+        #[test]
+        fn a_template_step_after_no_rows_says_why_it_stopped() {
+            let a = fixture("procedure-empty-filter", MONTH_A);
+            let recipe = recipe_path(&a, "procedure-empty-filter");
+            let text = "NeNe Ledger procedure 1\nrole main\n\
+                step filter main \"amount\" num >= 999999\n\
+                step template main \"date\",\"amount\"\n";
+            std::fs::write(&recipe, text).unwrap();
+            let mut viewer = headed_viewer(&a);
+            let before = state(&viewer);
+            let checked = recipe_command(&mut viewer, &load_command(&recipe));
+            let shown = format!("  {}", fill(language(), Said::Shown, &["0", "5", "5"]));
+            assert!(checked.contains(&shown), "{checked:?}");
+            let reason = fault(language(), Fault::NoRowsLeft, &[]);
+            let stopped = fill(language(), Said::Stopped, &["2", &reason]);
+            assert_eq!(again(&mut viewer), wrapped(&stopped));
+            assert_eq!(state(&viewer), before);
+            drop(viewer);
+            for path in [a, recipe] {
                 std::fs::remove_file(path).unwrap();
             }
         }
