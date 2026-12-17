@@ -246,7 +246,7 @@ mod cases {
         assert!(viewer.document.has_unsaved());
         viewer.intent(Intent::Cancel, window());
         let lines = viewer.palette.as_ref().unwrap().state().preview().to_vec();
-        assert_eq!(lines, [group_word(PaletteGroupWord::Stale, &[])]);
+        assert_eq!(lines, wrapped(&group_word(PaletteGroupWord::Stale, &[])));
         assert_eq!(entry(&viewer), None);
         // Enter で今の表を数え直す。
         viewer.intent(Intent::Confirm, window());
@@ -453,7 +453,9 @@ mod cases {
         let path = fixture("group-many", many.as_bytes());
         let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
         let lines = group_command(&mut viewer, ":group by 1");
-        assert_eq!(lines, [group_word(PaletteGroupWord::TooManyGroups, &[])]);
+        let sentence = group_word(PaletteGroupWord::TooManyGroups, &[]);
+        assert!(wrapped(&sentence).len() > 1);
+        assert_eq!(lines, wrapped(&sentence));
         assert!(viewer.group.as_ref().unwrap().tally().is_none());
         drop(viewer);
         std::fs::remove_file(path).unwrap();
@@ -468,7 +470,7 @@ mod cases {
         let refused = group_command(&mut units_viewer, ":group by 1; sum 2 by 3");
         assert_eq!(
             refused,
-            [group_word(PaletteGroupWord::TooManyUnits, &["金額"])]
+            wrapped(&group_word(PaletteGroupWord::TooManyUnits, &["金額"]))
         );
         drop(units_viewer);
         std::fs::remove_file(units_path).unwrap();
@@ -487,6 +489,15 @@ mod cases {
         viewer.commit_text(":group by 2", window());
         viewer.intent(Intent::Confirm, window());
         assert!(viewer.group.as_ref().unwrap().running());
+        // 数えている間は、見た行の数が箱に出る。
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let mut line = String::new();
+        while line.is_empty() || line == "… 0   Esc" {
+            assert!(std::time::Instant::now() < deadline);
+            viewer.refresh(window());
+            line = viewer.palette.as_ref().unwrap().state().preview().concat();
+        }
+        assert!(line.starts_with("… ") && line.ends_with("   Esc"), "{line}");
         viewer.intent(Intent::Cancel, window());
         assert!(viewer.palette.is_some());
         let cancelled = crate::encoding_inspection::failure_message(
@@ -503,10 +514,16 @@ mod cases {
     fn mistakes_in_the_command_are_refused_with_the_syntax() {
         let (mut viewer, path) = trades("group-refused");
         let lines = group_command(&mut viewer, ":group by 9");
-        assert_eq!(lines, [group_word(PaletteGroupWord::NoColumn, &["9", "4"])]);
+        assert_eq!(
+            lines,
+            wrapped(&group_word(PaletteGroupWord::NoColumn, &["9", "4"]))
+        );
         viewer.intent(Intent::Cancel, window());
         let syntax = group_command(&mut viewer, ":group 1");
-        assert_eq!(syntax, [group_word(PaletteGroupWord::Syntax, &["4"])]);
+        assert_eq!(
+            syntax,
+            wrapped(&group_word(PaletteGroupWord::Syntax, &["4"]))
+        );
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }

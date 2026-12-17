@@ -146,6 +146,16 @@ impl GroupTask {
         self.counting.is_some() || self.showing.is_some() || self.writing.is_some()
     }
 
+    /// 数えている間・明細を集めている間に箱に出す、見た行の数。走っていなければ `None`。
+    pub(crate) fn progress(&self) -> Option<GroupView> {
+        let checked = match (&self.counting, &self.showing) {
+            (Some(job), _) => job.checked(),
+            (None, Some(job)) => job.checked(),
+            (None, None) => return self.writing.as_ref().map(|_| sentence("…   Esc")),
+        };
+        Some(sentence(&format!("… {checked}   Esc")))
+    }
+
     /// 走っている裏の仕事をやめさせる（結果は出さない）。
     pub(crate) fn cancel(&self) {
         if let Some(job) = &self.counting {
@@ -170,11 +180,7 @@ impl GroupTask {
             return (Vec::new(), Vec::new(), 0);
         };
         if self.revision != revision {
-            return (
-                vec![word(self.language, PaletteGroupWord::Stale, &[])],
-                Vec::new(),
-                0,
-            );
+            return sentence(&word(self.language, PaletteGroupWord::Stale, &[]));
         }
         let name = self.path.as_deref().map(crate::group_output::shown);
         let (mut shown, starts) = lines(tally, self.language, self.scope(tally), name.as_deref());
@@ -299,11 +305,7 @@ impl GroupTask {
                     self.tally = Some(Arc::new(tally));
                     self.page(revision)
                 }
-                Ok(_) => (
-                    vec![word(self.language, PaletteGroupWord::Stale, &[])],
-                    Vec::new(),
-                    0,
-                ),
+                Ok(_) => sentence(&word(self.language, PaletteGroupWord::Stale, &[])),
                 Err(error) => self.failed(error),
             });
         }
@@ -336,14 +338,10 @@ impl GroupTask {
 
     /// 失敗の文だけの箱。
     fn failed(&self, error: EncodingCheckFailure) -> GroupView {
-        (
-            vec![crate::encoding_inspection::failure_message(
-                error,
-                self.language,
-            )],
-            Vec::new(),
-            0,
-        )
+        sentence(&crate::encoding_inspection::failure_message(
+            error,
+            self.language,
+        ))
     }
 
     /// 明細を取る仕事が終わっていれば、その結果（失敗なら文）。失敗したら取っておいた表示を捨てる。
@@ -363,6 +361,15 @@ impl GroupTask {
     pub(crate) fn leave(&mut self) -> Option<(Option<QueryResults>, PanePosition)> {
         self.detail.take()
     }
+}
+
+/// 文 `text` だけの箱（選べる項目は無い）。箱の幅で折り返す。
+pub(crate) fn sentence(text: &str) -> GroupView {
+    (
+        nene_ledger_application::run_comparison::wrapped(text),
+        Vec::new(),
+        0,
+    )
 }
 
 /// 上限を超えた文。
