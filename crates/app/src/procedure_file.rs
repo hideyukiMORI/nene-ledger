@@ -6,6 +6,7 @@
 use nene_ledger_adapters_windows::check_text;
 #[cfg(not(windows))]
 use nene_ledger_adapters_x11::check_text;
+use nene_ledger_application::applied_recipe::AppliedRecipe;
 use nene_ledger_application::cp932::Cp932;
 use nene_ledger_application::document::Document;
 use nene_ledger_application::encoding_target::EncodingTarget;
@@ -149,6 +150,13 @@ impl ProcedureFile {
     /// 確かめた結果の画面の行。
     pub(crate) fn lines(&self) -> &[String] {
         &self.lines
+    }
+
+    /// 当てる手順のファイルの名前（フォルダを含まない）と、確かめるために読んだ中身の版と SHA-256（後で読み直さない・
+    /// ADR 0054 の追記 #1410）。
+    pub(crate) fn recipe(&self) -> AppliedRecipe {
+        let name = crate::check_split_output::shown(&self.path);
+        AppliedRecipe::read(name, &self.text)
     }
 
     /// 当てる手順（保存の段なら `None`）。

@@ -618,6 +618,8 @@ const fn split(word: PaletteSplitWord) -> &'static str {
         PaletteSplitWord::Undecodable => "第 {0} 列有無法以此編碼讀取的位元組。未寫入任何內容",
         PaletteSplitWord::ConfirmRecord => "在原檔案所在資料夾寫入三個檔案   Enter 寫入 / Esc 取消",
         PaletteSplitWord::RecordFile => "執行記錄 → {0}",
+        PaletteSplitWord::RecordRecipe => "記錄的步驟：{0}",
+        PaletteSplitWord::RecordFormula => "記錄的公式：「{0}」= {1}",
         PaletteSplitWord::RecordConditions => "記錄的條件：{0}",
         PaletteSplitWord::RecordUnsaved => "原始檔案的 SHA-256 為已儲存的內容，不含未儲存的編輯",
         PaletteSplitWord::DoneRecord => "已寫入三個檔案",
@@ -676,6 +678,7 @@ const fn compare(word: PaletteCompareWord) -> &'static str {
         PaletteCompareWord::UnsavedBefore => "差異可能來自產生記錄時未儲存的編輯",
         PaletteCompareWord::UnsavedBoth => "差異可能來自產生記錄時與現在都有的未儲存編輯",
         PaletteCompareWord::Unexplained => "相同的輸入與條件卻得到不同的結果",
+        PaletteCompareWord::MadeDifferently => "之前與現在的步驟或公式不同，結果的差異可能由此造成",
         PaletteCompareWord::Versions => "應用程式版本：之前 {0} → 現在 {1}",
         PaletteCompareWord::OtherConditions => "依記錄中的條件比較，而非畫面上的檢查",
         PaletteCompareWord::Conditions => "記錄的條件：{0}",
@@ -700,6 +703,11 @@ const fn compare(word: PaletteCompareWord) -> &'static str {
 /// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
 const fn run_item(word: PaletteRunItemWord) -> &'static str {
     match word {
+        PaletteRunItemWord::RecipeName => "所套用步驟的名稱",
+        PaletteRunItemWord::RecipeVersion => "所套用步驟的格式版本",
+        PaletteRunItemWord::RecipeSha256 => "所套用步驟的 SHA-256",
+        PaletteRunItemWord::RecipeChanged => "套用步驟後的變更",
+        PaletteRunItemWord::Formula => "第 {0} 個公式欄「{1}」的公式",
         PaletteRunItemWord::SourceName => "原始檔案名稱",
         PaletteRunItemWord::SourceBytes => "原始檔案大小（位元組）",
         PaletteRunItemWord::Unsaved => "未儲存的編輯",

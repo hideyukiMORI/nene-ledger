@@ -2,13 +2,14 @@
 
 use crate::check_split_output::shown;
 use crate::encoding_snapshot::EncodingSnapshot;
+use nene_ledger_application::made_by::MadeBy;
 use nene_ledger_application::recorded_file::RecordedFile;
 use nene_ledger_application::run_record::{RunRecord, confirm_lines};
 use nene_ledger_core::language::Language;
 use nene_ledger_store::encoding_check_failure::EncodingCheckFailure;
 use std::path::{Path, PathBuf};
 
-/// 実行の記録の書き出す先と、書く時点の表から決まる事実（条件の文・未保存の編集の有無・対象の範囲）。
+/// 実行の記録の書き出す先と、書く時点の表から決まる事実（条件の文・未保存の編集の有無・対象の範囲・作り方）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SplitRecord {
     path: PathBuf,
@@ -17,6 +18,8 @@ pub(crate) struct SplitRecord {
     conditions: String,
     unsaved: bool,
     filtered: bool,
+    /// 結果の作り方（当てた手順と式で作った列・ADR 0054 の追記 #1410）。
+    made: MadeBy,
 }
 
 impl SplitRecord {
@@ -32,7 +35,13 @@ impl SplitRecord {
             conditions,
             unsaved,
             filtered,
+            made: MadeBy::none(),
         }
+    }
+
+    /// 結果の作り方 `made`（表の [`nene_ledger_application::document::Document::made_by`]）を足す。
+    pub(crate) fn with_made(self, made: MadeBy) -> Self {
+        Self { made, ..self }
     }
 
     /// 記録の書き出す先。
@@ -46,6 +55,7 @@ impl SplitRecord {
             language,
             &shown(&self.path),
             (&self.conditions, self.unsaved),
+            &self.made,
         )
     }
 
@@ -60,6 +70,7 @@ impl SplitRecord {
             RecordedFile::new(self.source.clone(), bytes, sha256),
             self.unsaved,
             (self.conditions.clone(), self.filtered),
-        ))
+        )
+        .with_made(self.made.clone()))
     }
 }

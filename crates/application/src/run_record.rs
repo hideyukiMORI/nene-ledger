@@ -22,6 +22,7 @@ use nene_ledger_core::wording;
 use crate::check_split_counts::CheckSplitCounts;
 use crate::check_split_form::CheckSplitForm;
 use crate::column_totals::ColumnTotals;
+use crate::made_by::MadeBy;
 use crate::recorded_file::RecordedFile;
 use crate::sum_tally::SumTally;
 
@@ -30,6 +31,9 @@ pub const RECORD_VERSION: &str = "1";
 
 /// 計算の規則のある集計を含む記録の版（規則の項目を足した形・ADR 0055 の追記）。規則が無ければ版 1 のまま書く。
 pub const RULES_RECORD_VERSION: &str = "2";
+
+/// 当てた手順か式で作った列の項目を含む記録の版（ADR 0054 の追記 #1410）。どちらも無ければ版 1 か 2 のまま書く。
+pub const MADE_RECORD_VERSION: &str = "3";
 
 /// 項目と値の 1 行。
 pub type Entry = (String, String);
@@ -41,6 +45,7 @@ pub struct RunRecord {
     unsaved: bool,
     conditions: String,
     filtered: bool,
+    made: MadeBy,
 }
 
 impl RunRecord {
@@ -57,7 +62,14 @@ impl RunRecord {
             unsaved,
             conditions,
             filtered,
+            made: MadeBy::none(),
         }
+    }
+
+    /// 結果の作り方（当てた手順と式で作った列）を足す。無ければ記録の版と項目は今までと同じ。
+    #[must_use]
+    pub fn with_made(self, made: MadeBy) -> Self {
+        Self { made, ..self }
     }
 
     /// 記録の全文（先頭の BOM と、各行の CRLF を含む）。件数・違反・集計は `counts`、列の名前は `form` から、
@@ -87,7 +99,7 @@ impl RunRecord {
         Ok(text)
     }
 
-    /// 出力のファイルより前の全部の項目と値（版・アプリ・元のファイル・条件・範囲・件数・違反・集計）。記録を書くときと、
+    /// 出力のファイルより前の全部の項目と値（版・アプリ・元のファイル・条件・範囲・集計の指定・作り方・件数・違反・集計）。記録を書くときと、
     /// 前の記録と比べるときに今の表の側を作るときの、ただ 1 つの道（ADR 0054 の決定 7）。
     #[must_use]
     pub fn entries(&self, counts: &CheckSplitCounts, form: &CheckSplitForm) -> Vec<Entry> {
@@ -112,7 +124,9 @@ impl RunRecord {
             .totals()
             .iter()
             .any(|totals| !totals.sum().rules().is_empty());
-        let version = if ruled {
+        let version = if !self.made.is_empty() {
+            MADE_RECORD_VERSION
+        } else if ruled {
             RULES_RECORD_VERSION
         } else {
             RECORD_VERSION
@@ -127,6 +141,9 @@ impl RunRecord {
             entry("conditions", &self.conditions),
             entry("scope", scope),
             entry("totals", &sums.join("; ")),
+        ]);
+        entries.extend(self.made.entries());
+        entries.extend([
             entry("rows_total", &counts.total().to_string()),
             entry("rows_out_of_scope", &counts.outside().to_string()),
             entry("rows_ok", &counts.passed().to_string()),
@@ -136,13 +153,15 @@ impl RunRecord {
     }
 }
 
-/// 確認の画面に足す行：記録のファイルの名前 `name`、記録にそのまま書く条件の文 `conditions`、未保存の編集が
-/// あれば（`unsaved`）元のファイルのハッシュが編集の前の中身であること（ADR 0054 の決定 4・5）。
+/// 確認の画面に足す行：記録のファイルの名前 `name`、記録にそのまま書く条件の文 `conditions`、当てた手順の名前と
+/// 式の列（`made`・利用者が打った値を含みうる・ADR 0054 の追記 #1410）、未保存の編集があれば（`unsaved`）元の
+/// ファイルのハッシュが編集の前の中身であること（ADR 0054 の決定 4・5）。どの行も折り返し、1 文字も省かない。
 #[must_use]
 pub fn confirm_lines(
     language: Language,
     name: &str,
     (conditions, unsaved): (&str, bool),
+    made: &MadeBy,
 ) -> Vec<String> {
     let fill = |word, arguments: &[&str]| {
         wording::fill(language, Word::Palette(PaletteWord::Split(word)), arguments)
@@ -154,6 +173,9 @@ pub fn confirm_lines(
         } else {
             alloc::format!("{CONTINUED}{piece}")
         });
+    }
+    for line in made.confirm_lines(language) {
+        lines.extend(crate::run_comparison::wrapped(&line));
     }
     if unsaved {
         lines.push(fill(PaletteSplitWord::RecordUnsaved, &[]));
@@ -343,7 +365,12 @@ mod tests {
                 "check 4 required num; check 5 digits=3"
             ]
         );
-        let shown = confirm_lines(Language::Japanese, "a.run.csv", (texts[1], false));
+        let shown = confirm_lines(
+            Language::Japanese,
+            "a.run.csv",
+            (texts[1], false),
+            &MadeBy::none(),
+        );
         assert_eq!(shown.len(), 3);
         assert!(shown[2].ends_with("check 5 digits=3"));
     }
@@ -433,6 +460,130 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("faults["), "{text}");
+    }
+
+    /// 手順も式の列も無い記録は、作り方を足しても版 1 と版 2 のバイト列が今までと同じ（ADR 0054 の追記 #1410）。
+    #[test]
+    fn a_record_without_recipe_or_formulas_keeps_its_bytes() {
+        let form = form();
+        let counts = CheckSplitCounts::with_totals(form.totals()).with_faults();
+        let run = RunRecord::new(
+            RecordedFile::new(String::from("a.csv"), 1, "a".repeat(64)),
+            false,
+            (String::from(":check 1 required"), false),
+        );
+        let file = RecordedFile::new(String::from("o.csv"), 1, "b".repeat(64));
+        let plain = run.text((&counts, &form), [&file, &file]).unwrap();
+        let made = run.clone().with_made(MadeBy::none());
+        assert_eq!(made.text((&counts, &form), [&file, &file]).unwrap(), plain);
+        assert!(plain.starts_with("\u{FEFF}record_version,1\r\n"));
+        let (_, ruled_form, ruled) = ruled_counts();
+        let before = run.entries(&ruled, &ruled_form);
+        assert_eq!(
+            run.clone()
+                .with_made(MadeBy::none())
+                .entries(&ruled, &ruled_form),
+            before
+        );
+        assert_eq!(before.first().map(|(_, v)| v.as_str()), Some("2"));
+    }
+
+    /// 手順と式の列は版 3 の記録に、集計の指定の後・件数の前に書く。列の名前に `:`・`]`・`=`・カンマがあっても、同じ
+    /// 名前が 2 つあっても項目は重ならず、読み戻すと同じ項目で、画面の呼び名も名前を崩さない。
+    #[test]
+    fn recipe_and_formula_entries_are_unambiguous_for_awkward_names() {
+        let form = form();
+        let counts = CheckSplitCounts::with_totals(form.totals()).with_faults();
+        let recipe = crate::applied_recipe::AppliedRecipe::read(
+            String::from("月次,A.nlrecipe"),
+            "NeNe Ledger procedure 1\n",
+        );
+        let formulas = [
+            ("a:b]", "[x]*2"),
+            ("税込=合計,\"円\"", "ROUNDDOWN([金額]*110%, 0)"),
+            ("a:b]", "[y]"),
+        ]
+        .map(|(name, text)| (String::from(name), String::from(text)))
+        .to_vec();
+        let run = RunRecord::new(
+            RecordedFile::new(String::from("a.csv"), 1, "a".repeat(64)),
+            true,
+            (String::from(":check 1 required"), false),
+        )
+        .with_made(MadeBy::new(Some((recipe.clone(), true)), formulas));
+        let entries = run.entries(&counts, &form);
+        let keys: Vec<&str> = entries.iter().map(|(key, _)| key.as_str()).collect();
+        let start = keys.iter().position(|key| *key == "totals").unwrap() + 1;
+        assert_eq!(
+            keys.get(start..start + 8).unwrap(),
+            [
+                "recipe_name",
+                "recipe_version",
+                "recipe_sha256",
+                "recipe_changed_after",
+                "formula[1:a:b]]",
+                "formula[2:税込=合計,\"円\"]",
+                "formula[3:a:b]]",
+                "rows_total",
+            ]
+        );
+        assert_eq!(
+            entries.first().map(|(_, v)| v.as_str()),
+            Some(MADE_RECORD_VERSION)
+        );
+        let file = RecordedFile::new(String::from("o.csv"), 1, "b".repeat(64));
+        let text = run.text((&counts, &form), [&file, &file]).unwrap();
+        let read = crate::recorded_entries::RecordedEntries::parse(&text).unwrap();
+        assert_eq!(
+            read.entries().get(..entries.len()).unwrap(),
+            entries.as_slice()
+        );
+        assert_eq!(read.get("recipe_sha256"), Some(recipe.sha256()));
+        assert_eq!(read.get("recipe_changed_after"), Some("yes"));
+        assert_eq!(
+            read.get("formula[2:税込=合計,\"円\"]"),
+            Some("ROUNDDOWN([金額]*110%, 0)")
+        );
+        let item = crate::run_item::RunItem::of("formula[3:a:b]]");
+        assert_eq!(
+            item.label(Language::Japanese, ""),
+            "3 番目の式の列「a:b]」の式"
+        );
+    }
+
+    /// 確認の画面には手順の名前と式を、折り返して全文で出す（利用者が打った値を含みうる）。
+    #[test]
+    fn the_confirm_page_shows_the_recipe_and_whole_formulas() {
+        let recipe = crate::applied_recipe::AppliedRecipe::read(
+            String::from("月次,A.nlrecipe"),
+            "NeNe Ledger procedure 1\n",
+        );
+        let made = MadeBy::new(
+            Some((recipe, false)),
+            alloc::vec![(String::from("税込"), "1".repeat(120))],
+        );
+        let shown = confirm_lines(
+            Language::Japanese,
+            "a.run.csv",
+            (":check 1 required", false),
+            &made,
+        );
+        assert!(
+            shown.contains(&String::from("記録する手順: 月次,A.nlrecipe")),
+            "{shown:?}"
+        );
+        let formula: String = shown
+            .iter()
+            .skip_while(|line| !line.starts_with("記録する式"))
+            .map(|line| line.strip_prefix(CONTINUED).unwrap_or(line))
+            .collect();
+        assert_eq!(
+            formula,
+            alloc::format!("記録する式: 「税込」= {}", "1".repeat(120))
+        );
+        for line in &shown {
+            assert!(display_columns(line) <= 58, "{line}");
+        }
     }
 
     /// 規則の無い節と規則のある節で同じ列を集計した形と件数（0.1 箱 = 1.2 個、3 個、空欄（0 とみなす）、ND、x、0）。

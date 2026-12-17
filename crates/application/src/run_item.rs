@@ -45,6 +45,13 @@ pub enum RunItem {
         /// 規則のある集計の、集計の指定の何番目か（1 始まり）。規則が無ければ `None`。
         clause: Option<String>,
     },
+    /// 式で作った列の式（`formula[作った順の番号:列の名前]`・ADR 0054 の追記 #1410）。
+    Formula {
+        /// 作った順の番号（1 始まり）。
+        number: String,
+        /// 列の名前。
+        label: String,
+    },
     /// このアプリの知らない項目（版 1 の後の版が足した項目など）。
     Unknown,
 }
@@ -59,7 +66,10 @@ impl RunItem {
         if UNLISTED.contains(&key) {
             return Self::Unlisted;
         }
-        fault(key).or_else(|| sum(key)).unwrap_or(Self::Unknown)
+        fault(key)
+            .or_else(|| sum(key))
+            .or_else(|| formula(key))
+            .unwrap_or(Self::Unknown)
     }
 
     /// 件数・違反・集計の項目か（判定で「結果が違う」と数える項目）。
@@ -74,7 +84,23 @@ impl RunItem {
                     | PaletteRunItemWord::RowsReview
             ),
             Self::Fault { .. } | Self::Sum { .. } => true,
-            Self::Unlisted | Self::Unknown => false,
+            Self::Formula { .. } | Self::Unlisted | Self::Unknown => false,
+        }
+    }
+
+    /// 結果の作り方の項目か（式の列の式と、当てた手順の版・SHA-256・当てた後の変更）。違えば、同じ入力と条件で結果が
+    /// 違う理由になりうる。手順の名前だけの違いは、作り方の違いに数えない（中身は SHA-256 が言う）。
+    #[must_use]
+    pub const fn is_method(&self) -> bool {
+        match self {
+            Self::Named(word) => matches!(
+                word,
+                PaletteRunItemWord::RecipeVersion
+                    | PaletteRunItemWord::RecipeSha256
+                    | PaletteRunItemWord::RecipeChanged
+            ),
+            Self::Formula { .. } => true,
+            Self::Fault { .. } | Self::Sum { .. } | Self::Unlisted | Self::Unknown => false,
         }
     }
 
@@ -108,6 +134,9 @@ impl RunItem {
                 unit,
                 (*class, clause.as_deref()),
             ),
+            Self::Formula { number, label } => {
+                fill(language, PaletteRunItemWord::Formula, &[number, label])
+            }
             Self::Unlisted | Self::Unknown => String::from(key),
         }
     }
@@ -116,8 +145,14 @@ impl RunItem {
     #[must_use]
     pub fn shown(&self, language: Language, raw: &str) -> String {
         let word = match (self, raw) {
-            (Self::Named(PaletteRunItemWord::Unsaved), "yes") => PaletteRunItemWord::Yes,
-            (Self::Named(PaletteRunItemWord::Unsaved), "no") => PaletteRunItemWord::No,
+            (
+                Self::Named(PaletteRunItemWord::Unsaved | PaletteRunItemWord::RecipeChanged),
+                "yes",
+            ) => PaletteRunItemWord::Yes,
+            (
+                Self::Named(PaletteRunItemWord::Unsaved | PaletteRunItemWord::RecipeChanged),
+                "no",
+            ) => PaletteRunItemWord::No,
             (Self::Named(PaletteRunItemWord::Scope), "all") => PaletteRunItemWord::ScopeAll,
             (Self::Named(PaletteRunItemWord::Scope), "filtered") => {
                 PaletteRunItemWord::ScopeFiltered
@@ -154,13 +189,17 @@ const UNLISTED: [&str; 9] = [
 ];
 
 /// 呼び名の決まった項目の名前と語。
-const NAMED: [(&str, PaletteRunItemWord); 10] = [
+const NAMED: [(&str, PaletteRunItemWord); 14] = [
     ("source_name", PaletteRunItemWord::SourceName),
     ("source_bytes", PaletteRunItemWord::SourceBytes),
     ("unsaved_edits", PaletteRunItemWord::Unsaved),
     ("conditions", PaletteRunItemWord::Conditions),
     ("scope", PaletteRunItemWord::Scope),
     ("totals", PaletteRunItemWord::Totals),
+    ("recipe_name", PaletteRunItemWord::RecipeName),
+    ("recipe_version", PaletteRunItemWord::RecipeVersion),
+    ("recipe_sha256", PaletteRunItemWord::RecipeSha256),
+    ("recipe_changed_after", PaletteRunItemWord::RecipeChanged),
     ("rows_total", PaletteRunItemWord::RowsTotal),
     ("rows_out_of_scope", PaletteRunItemWord::RowsOutside),
     ("rows_ok", PaletteRunItemWord::RowsOk),
@@ -196,6 +235,16 @@ fn fault(key: &str) -> Option<RunItem> {
         column,
         label: String::from(label),
         reason: String::from(reason),
+    })
+}
+
+/// 式の列の項目 `formula[作った順の番号:列の名前]`。番号は頭にあり、名前は残り全部（`:`・`]` を含んでよい）。
+fn formula(key: &str) -> Option<RunItem> {
+    let inner = key.strip_prefix("formula[")?.strip_suffix(']')?;
+    let (number, label) = number_head(inner)?;
+    Some(RunItem::Formula {
+        number,
+        label: String::from(label),
     })
 }
 

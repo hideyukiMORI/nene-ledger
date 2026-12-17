@@ -42,6 +42,10 @@ pub enum PaletteSplitWord {
     RecordFile,
     /// `記録する条件: {0}`（{0} は記録にそのまま書く検査の条件の文）。
     RecordConditions,
+    /// `記録する手順: {0}`（{0} は当てた手順のファイルの名前・ADR 0054 の追記 #1410）。
+    RecordRecipe,
+    /// `記録する式: 「{0}」= {1}`（式の列の名前と式）。
+    RecordFormula,
     /// `元のファイルの SHA-256 は保存した中身のもので、保存していない編集を含みません`。
     RecordUnsaved,
     /// `3つのファイルを書き出しました`。
@@ -52,7 +56,7 @@ pub enum PaletteSplitWord {
 
 impl PaletteSplitWord {
     /// 全部の語。
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 24] = [
         Self::Confirm,
         Self::Counts,
         Self::OkFile,
@@ -72,6 +76,8 @@ impl PaletteSplitWord {
         Self::ConfirmRecord,
         Self::RecordFile,
         Self::RecordConditions,
+        Self::RecordRecipe,
+        Self::RecordFormula,
         Self::RecordUnsaved,
         Self::DoneRecord,
         Self::ListJoin,

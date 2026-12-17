@@ -71,12 +71,15 @@ impl RunComparison {
         let results_differ = changes
             .iter()
             .any(|(key, _, _)| RunItem::of(key).is_result());
+        let made_differ = changes
+            .iter()
+            .any(|(key, _, _)| RunItem::of(key).is_method());
         let fact = |key| current.get(key).copied().unwrap_or_default();
         let version = |key| String::from(previous.get(key).unwrap_or_default());
         Self {
             verdict: verdict(
                 previous.get("source_sha256") == Some(fact("source_sha256")),
-                results_differ,
+                (results_differ, made_differ),
                 [
                     previous.unsaved() == Some(true),
                     fact("unsaved_edits") == "yes",
@@ -90,7 +93,7 @@ impl RunComparison {
         }
     }
 
-    /// 判定の文の語（同じ・元のファイルが変わった・未保存の編集のせいかもしれない・説明できない違い）。
+    /// 判定の文の語（同じ・元のファイルが変わった・作り方が違う・未保存の編集のせいかもしれない・説明できない違い）。
     #[must_use]
     pub const fn verdict(&self) -> PaletteCompareWord {
         self.verdict
@@ -138,11 +141,11 @@ impl RunComparison {
     }
 }
 
-/// 判定。元のファイルが同じか `same_source`、結果の項目が違うか `results_differ`、前と今に未保存の編集があるか
-/// `[before, now]`。
+/// 判定。元のファイルが同じか `same_source`、結果の項目が違うか `results_differ`、作り方（式・手順）が違うか
+/// `made_differ`、前と今に未保存の編集があるか `[before, now]`。作り方が違えば「同じ入力と条件なのに」とは言わない。
 const fn verdict(
     same_source: bool,
-    results_differ: bool,
+    (results_differ, made_differ): (bool, bool),
     [before, now]: [bool; 2],
 ) -> PaletteCompareWord {
     if !same_source {
@@ -150,6 +153,9 @@ const fn verdict(
     }
     if !results_differ {
         return PaletteCompareWord::Same;
+    }
+    if made_differ {
+        return PaletteCompareWord::MadeDifferently;
     }
     match (before, now) {
         (true, true) => PaletteCompareWord::UnsavedBoth,
@@ -450,6 +456,97 @@ mod tests {
                 ja(PaletteCompareWord::Unknown, &["formula_version", "3"]),
             ]
         );
+    }
+
+    /// 手順と式の列の項目を足した前の記録の項目。
+    fn made_base() -> Vec<Entry> {
+        let mut previous = base();
+        previous.extend(
+            [
+                ("recipe_name", "月次.nlrecipe"),
+                ("recipe_version", "1"),
+                ("recipe_sha256", "cc"),
+                ("recipe_changed_after", "no"),
+                ("formula[1:税込]", "[金額]*1.1"),
+            ]
+            .map(|(key, item)| (String::from(key), String::from(item))),
+        );
+        previous
+    }
+
+    /// [`made_base`] の記録と、`changes` の項目を替えた今の側を比べる（値が `None` なら今の側から除く）。
+    fn made_compared(changes: &[(&str, Option<&str>)]) -> RunComparison {
+        let previous = made_base();
+        let mut now: Vec<Entry> = previous
+            .iter()
+            .filter(|(key, _)| !key.starts_with("ok_"))
+            .cloned()
+            .collect();
+        for (key, item) in changes {
+            now.retain(|(known, _)| known != key);
+            now.extend(item.map(|item| (String::from(*key), String::from(item))));
+        }
+        RunComparison::new(&recorded(&previous), &now, Some(CONDITIONS))
+    }
+
+    /// 式が違って結果も違えば、「同じ入力と条件なのに」とは言わず、作り方の違いと式を `前 → 今` で並べる
+    /// （ADR 0054 の追記 #1410）。
+    #[test]
+    fn a_different_formula_is_named_as_the_way_the_result_was_made() {
+        let made = made_compared(&[
+            ("formula[1:税込]", Some("[金額]*1.08")),
+            ("rows_ok", Some("1")),
+        ]);
+        assert_eq!(made.verdict(), PaletteCompareWord::MadeDifferently);
+        assert_eq!(
+            made.lines(Language::Japanese),
+            [
+                ja(PaletteCompareWord::MadeDifferently, &[]),
+                ja(PaletteCompareWord::Change, &["正常な行", "2", "1"]),
+                ja(
+                    PaletteCompareWord::Change,
+                    &["1 番目の式の列「税込」の式", "[金額]*1.1", "[金額]*1.08"]
+                ),
+            ]
+        );
+        // 前に無かった式の列で結果が違っても、作り方の違い。
+        let added = made_compared(&[
+            ("formula[2:税抜]", Some("[金額]/1.1")),
+            ("rows_ok", Some("1")),
+        ]);
+        assert_eq!(added.verdict(), PaletteCompareWord::MadeDifferently);
+        // 当てた後の変更の有無の違いも作り方の違い。値は言語の語で出す。
+        let edited = made_compared(&[
+            ("recipe_changed_after", Some("yes")),
+            ("rows_ok", Some("1")),
+        ]);
+        assert_eq!(edited.verdict(), PaletteCompareWord::MadeDifferently);
+        let change = ja(
+            PaletteCompareWord::Change,
+            &["手順を当てた後の変更", "なし", "あり"],
+        );
+        assert!(edited.lines(Language::Japanese).contains(&change));
+    }
+
+    /// 手順の名前だけが違うなら、結果は同じと言い、名前の違いを並べる。結果が違っても、名前だけの違いは作り方の
+    /// 違いに数えない（中身は SHA-256 が言う）。
+    #[test]
+    fn only_the_recipe_name_is_a_listed_fact_not_a_cause() {
+        let same = made_compared(&[("recipe_name", Some("月次_コピー.nlrecipe"))]);
+        assert_eq!(same.verdict(), PaletteCompareWord::Same);
+        assert_eq!(
+            same.lines(Language::Japanese),
+            [
+                ja(PaletteCompareWord::Same, &[]),
+                ja(
+                    PaletteCompareWord::Change,
+                    &["当てた手順の名前", "月次.nlrecipe", "月次_コピー.nlrecipe"]
+                ),
+            ]
+        );
+        let only_name =
+            made_compared(&[("recipe_name", Some("別.nlrecipe")), ("rows_ok", Some("1"))]);
+        assert_eq!(only_name.verdict(), PaletteCompareWord::Unexplained);
     }
 
     #[test]

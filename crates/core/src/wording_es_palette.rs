@@ -731,6 +731,8 @@ const fn split(word: PaletteSplitWord) -> &'static str {
             "Escribir tres archivos junto al original   Enter escribir / Esc cancelar"
         }
         PaletteSplitWord::RecordFile => "Registro de ejecución → {0}",
+        PaletteSplitWord::RecordRecipe => "Procedimiento registrado: {0}",
+        PaletteSplitWord::RecordFormula => "Fórmula registrada: «{0}» = {1}",
         PaletteSplitWord::RecordConditions => "Condiciones registradas: {0}",
         PaletteSplitWord::RecordUnsaved => {
             "El SHA-256 del original corresponde al archivo guardado, sin las ediciones no guardadas"
@@ -805,6 +807,9 @@ const fn compare(word: PaletteCompareWord) -> &'static str {
         PaletteCompareWord::Unexplained => {
             "La misma entrada y las mismas condiciones dieron resultados distintos"
         }
+        PaletteCompareWord::MadeDifferently => {
+            "El procedimiento o una fórmula difiere de antes, lo que puede explicar los resultados distintos"
+        }
         PaletteCompareWord::Versions => "Versión de la aplicación: antes {0} → ahora {1}",
         PaletteCompareWord::OtherConditions => {
             "Se comparó con las condiciones del registro, no con la validación en pantalla"
@@ -845,6 +850,11 @@ const fn compare(word: PaletteCompareWord) -> &'static str {
 /// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
 const fn run_item(word: PaletteRunItemWord) -> &'static str {
     match word {
+        PaletteRunItemWord::RecipeName => "Nombre del procedimiento aplicado",
+        PaletteRunItemWord::RecipeVersion => "Versión del formato del procedimiento aplicado",
+        PaletteRunItemWord::RecipeSha256 => "SHA-256 del procedimiento aplicado",
+        PaletteRunItemWord::RecipeChanged => "Cambios tras aplicar el procedimiento",
+        PaletteRunItemWord::Formula => "Fórmula de la columna de fórmula {0} «{1}»",
         PaletteRunItemWord::SourceName => "Nombre del archivo de origen",
         PaletteRunItemWord::SourceBytes => "Tamaño del archivo de origen (bytes)",
         PaletteRunItemWord::Unsaved => "Ediciones sin guardar",

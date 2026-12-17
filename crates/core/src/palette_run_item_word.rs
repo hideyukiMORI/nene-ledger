@@ -72,11 +72,21 @@ pub enum PaletteRunItemWord {
     SumUnreadable,
     /// `{0}（{1} 番目の sum）`（規則のある集計の項目・集計の指定の何番目か）。
     SumClause,
+    /// `当てた手順の名前`（ADR 0054 の追記 #1410）。
+    RecipeName,
+    /// `当てた手順の形の版`。
+    RecipeVersion,
+    /// `当てた手順の SHA-256`。
+    RecipeSha256,
+    /// `手順を当てた後の変更`。
+    RecipeChanged,
+    /// `{0} 番目の式の列「{1}」の式`（作った順の番号・列の名前）。
+    Formula,
 }
 
 impl PaletteRunItemWord {
     /// 全部の語。
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 39] = [
         Self::SourceName,
         Self::SourceBytes,
         Self::Unsaved,
@@ -111,5 +121,10 @@ impl PaletteRunItemWord {
         Self::SumUnmeasured,
         Self::SumUnreadable,
         Self::SumClause,
+        Self::RecipeName,
+        Self::RecipeVersion,
+        Self::RecipeSha256,
+        Self::RecipeChanged,
+        Self::Formula,
     ];
 }

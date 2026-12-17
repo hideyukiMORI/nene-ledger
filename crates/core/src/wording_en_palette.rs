@@ -694,6 +694,8 @@ const fn split(word: PaletteSplitWord) -> &'static str {
             "Write three files next to the original   Enter write / Esc cancel"
         }
         PaletteSplitWord::RecordFile => "Run record → {0}",
+        PaletteSplitWord::RecordRecipe => "Recorded recipe: {0}",
+        PaletteSplitWord::RecordFormula => "Recorded formula: “{0}” = {1}",
         PaletteSplitWord::RecordConditions => "Recorded conditions: {0}",
         PaletteSplitWord::RecordUnsaved => {
             "The original's SHA-256 covers the saved file, not the unsaved edits"
@@ -766,6 +768,9 @@ const fn compare(word: PaletteCompareWord) -> &'static str {
             "The difference may come from unsaved edits, both when the record was made and now"
         }
         PaletteCompareWord::Unexplained => "The same input and conditions gave different results",
+        PaletteCompareWord::MadeDifferently => {
+            "The recipe or a formula differs from before, which may explain the different results"
+        }
         PaletteCompareWord::Versions => "App version: before {0} → now {1}",
         PaletteCompareWord::OtherConditions => {
             "Compared with the record's conditions, not the check on screen"
@@ -806,6 +811,11 @@ const fn compare(word: PaletteCompareWord) -> &'static str {
 /// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
 const fn run_item(word: PaletteRunItemWord) -> &'static str {
     match word {
+        PaletteRunItemWord::RecipeName => "Applied recipe name",
+        PaletteRunItemWord::RecipeVersion => "Applied recipe format version",
+        PaletteRunItemWord::RecipeSha256 => "Applied recipe SHA-256",
+        PaletteRunItemWord::RecipeChanged => "Changes after applying the recipe",
+        PaletteRunItemWord::Formula => "Formula of formula column {0} “{1}”",
         PaletteRunItemWord::SourceName => "Source file name",
         PaletteRunItemWord::SourceBytes => "Source file size (bytes)",
         PaletteRunItemWord::Unsaved => "Unsaved edits",
