@@ -42,4 +42,8 @@ pub enum PaletteItem {
     Preview(usize),
     /// 何も打っていない操作の一覧の見出し（選べない・GitHub Issue #420）。
     Heading(PaletteHeading),
+    /// 最初の画面の分類の行（選ぶとその分類の操作だけの段へ進む・右に件数と `›`・GitHub Issue #1448）。
+    Section(PaletteHeading),
+    /// 分類の段の最初の行（`‹ 戻る`・選ぶと最初の画面へ戻る・GitHub Issue #1448）。
+    Back,
 }

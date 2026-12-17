@@ -62,6 +62,7 @@ const fn heading(word: PaletteHeadingWord) -> &'static str {
         PaletteHeadingWord::Reading => "읽는 방식·인코딩(글자가 깨질 때)",
         PaletteHeadingWord::View => "보기",
         PaletteHeadingWord::Help => "도움말",
+        PaletteHeadingWord::Categories => "분류에서 선택",
     }
 }
 
@@ -235,6 +236,7 @@ const fn row(word: PaletteRowWord) -> &'static str {
         PaletteRowWord::RoundtripSaveStop => "저장 취소",
         PaletteRowWord::RoundtripExport => "글자가 바뀔 수 있음을 확인하고 내보내기",
         PaletteRowWord::RoundtripExportStop => "내보내기 취소",
+        PaletteRowWord::Back => "뒤로",
     }
 }
 

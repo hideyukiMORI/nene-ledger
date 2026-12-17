@@ -39,11 +39,13 @@ pub enum PaletteRowWord {
     RoundtripExport,
     /// `書き出しをやめる`。
     RoundtripExportStop,
+    /// `戻る`（分類の段の最初の行・GitHub Issue #1448）。
+    Back,
 }
 
 impl PaletteRowWord {
     /// 全部の語。
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Command,
         Self::Key,
         Self::Line,
@@ -62,5 +64,6 @@ impl PaletteRowWord {
         Self::RoundtripSaveStop,
         Self::RoundtripExport,
         Self::RoundtripExportStop,
+        Self::Back,
     ];
 }

@@ -62,6 +62,7 @@ const fn heading(word: PaletteHeadingWord) -> &'static str {
         PaletteHeadingWord::Reading => "Reading and encoding (if text looks garbled)",
         PaletteHeadingWord::View => "View",
         PaletteHeadingWord::Help => "Help",
+        PaletteHeadingWord::Categories => "Browse by category",
     }
 }
 
@@ -249,6 +250,7 @@ const fn row(word: PaletteRowWord) -> &'static str {
         PaletteRowWord::RoundtripSaveStop => "Cancel saving",
         PaletteRowWord::RoundtripExport => "Export anyway (characters may change)",
         PaletteRowWord::RoundtripExportStop => "Cancel exporting",
+        PaletteRowWord::Back => "Back",
     }
 }
 

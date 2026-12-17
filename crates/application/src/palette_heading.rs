@@ -30,6 +30,8 @@ pub enum PaletteHeading {
     View,
     /// ヘルプ。
     Help,
+    /// 分類の行の上の見出し（「分類から選ぶ」・GitHub Issue #1448）。分類そのものではない。
+    Categories,
 }
 
 impl PaletteHeading {
@@ -59,6 +61,7 @@ impl PaletteHeading {
             Self::Reading => PaletteHeadingWord::Reading,
             Self::View => PaletteHeadingWord::View,
             Self::Help => PaletteHeadingWord::Help,
+            Self::Categories => PaletteHeadingWord::Categories,
         };
         wording::text(language, Word::Palette(PaletteWord::Heading(word)))
     }

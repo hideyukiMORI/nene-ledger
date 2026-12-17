@@ -62,6 +62,7 @@ const fn heading(word: PaletteHeadingWord) -> &'static str {
         PaletteHeadingWord::Reading => "读取方式和字符编码（出现乱码时）",
         PaletteHeadingWord::View => "视图",
         PaletteHeadingWord::Help => "帮助",
+        PaletteHeadingWord::Categories => "按分类选择",
     }
 }
 
@@ -221,6 +222,7 @@ const fn row(word: PaletteRowWord) -> &'static str {
         PaletteRowWord::RoundtripSaveStop => "取消保存",
         PaletteRowWord::RoundtripExport => "已了解字符可能改变，继续导出",
         PaletteRowWord::RoundtripExportStop => "取消导出",
+        PaletteRowWord::Back => "返回",
     }
 }
 

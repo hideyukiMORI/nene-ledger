@@ -88,9 +88,12 @@ fn sorted(ranked: impl Iterator<Item = (u8, usize, CommandId)>) -> Vec<CommandId
     list.into_iter().map(|(_, _, command)| command).collect()
 }
 
-/// 操作の候補。何も打っていなければ、見出しを付けて「最近使った操作」（新しい順）→「よく使う」（固定・最近と同じ操作は
-/// 除く）→ 分類ごとの全部の操作（分類の中は決まった順）と並べる。初めての人が何ができるかを一目で分かり、最初の数行に
-/// 開く・保存・探す・置換が入る（GitHub Issue #309・#420）。打てば [`commands`] のまま（合う度合いの順・見出し無し）。
+/// 最初の画面に出す最近使った操作の数（覚えるのは `RECENT` 個・GitHub Issue #1448）。
+pub const RECENT_SHOWN: usize = 3;
+
+/// 操作の候補。何も打っていなければ最初の画面：見出しを付けて「最近使った操作」（新しい順に 3 つまで）→「よく使う」
+/// （固定・最近と同じ操作は除く）→「分類から選ぶ」と分類の行（決まった順）。ほぼ 1 画面に収まり、分類を選ぶと、その分類の
+/// 操作だけの段へ進む（GitHub Issue #309・#420・#1448）。打てば [`commands`] のまま（合う度合いの順・見出し無し）。
 #[must_use]
 pub fn commands_with_recent(
     language: Language,
@@ -100,30 +103,49 @@ pub fn commands_with_recent(
     if !query.trim().is_empty() {
         return commands(language, query);
     }
+    let shown: Vec<CommandId> = recent.iter().copied().take(RECENT_SHOWN).collect();
     let mut items = Vec::new();
-    if !recent.is_empty() {
+    if !shown.is_empty() {
         items.push(PaletteItem::Heading(PaletteHeading::Recent));
-        items.extend(recent.iter().map(|&command| PaletteItem::Command(command)));
+        items.extend(shown.iter().map(|&command| PaletteItem::Command(command)));
     }
     let frequent: Vec<PaletteItem> = CommandId::FREQUENT
         .iter()
-        .filter(|command| !recent.contains(command))
+        .filter(|command| !shown.contains(command))
         .map(|&command| PaletteItem::Command(command))
         .collect();
     if !frequent.is_empty() {
         items.push(PaletteItem::Heading(PaletteHeading::Frequent));
         items.extend(frequent);
     }
-    for section in PaletteHeading::SECTIONS {
-        items.push(PaletteItem::Heading(section));
-        items.extend(
-            CommandId::ALL
-                .iter()
-                .filter(|command| command.section() == section)
-                .map(|&command| PaletteItem::Command(command)),
-        );
-    }
+    items.push(PaletteItem::Heading(PaletteHeading::Categories));
+    items.extend(PaletteHeading::SECTIONS.map(PaletteItem::Section));
     items
+}
+
+/// 分類 `section` の段の候補：最初に「戻る」の行、分類の名前の見出し、その分類の操作（決まった順・GitHub Issue #1448）。
+#[must_use]
+pub fn section_items(section: PaletteHeading) -> Vec<PaletteItem> {
+    let mut items = vec![PaletteItem::Back, PaletteItem::Heading(section)];
+    items.extend(
+        CommandId::ALL
+            .iter()
+            .filter(|command| command.section() == section)
+            .map(|&command| PaletteItem::Command(command)),
+    );
+    items
+}
+
+/// 分類の段で最初に選ぶ候補の番目（「戻る」と見出しの次の、最初の操作）。
+pub const SECTION_FIRST: usize = 2;
+
+/// 分類 `section` の操作の数（分類の行の右と、分類の段の欄の右に出す）。
+#[must_use]
+pub fn section_size(section: PaletteHeading) -> usize {
+    CommandId::ALL
+        .iter()
+        .filter(|command| command.section() == section)
+        .count()
 }
 
 /// 表の問い合わせを見つけるための検索語。
@@ -482,6 +504,8 @@ mod tests {
                 | PaletteItem::Export(_)
                 | PaletteItem::Preview(_)
                 | PaletteItem::Heading(_)
+                | PaletteItem::Section(_)
+                | PaletteItem::Back
                 | PaletteItem::Candidate(_) => None,
             })
             .collect()
@@ -642,44 +666,84 @@ mod tests {
         assert!(candidates(Language::Japanese, &list, "xyz").is_empty());
     }
 
-    /// 何も打っていない一覧は「最近使った操作」→「よく使う」（最近と重ねない）→ 分類ごとの全部（どの操作も 1 度ずつ）。
-    /// 打てば見出しの無い、合う度合いの順のまま（GitHub Issue #309・#420）。
+    /// 何も打っていない最初の画面は「よく使う」の 7 つ →「分類から選ぶ」と分類の 8 行（GitHub Issue #1448・
+    /// #420 の分類ごとの全部の一覧から変えた）。
     #[test]
-    fn an_empty_list_is_a_catalogue_with_headings() {
-        let recent = [CommandId::Replace, CommandId::ChooseTheme];
-        let listed = commands_with_recent(Language::Japanese, "", &recent);
-        assert_eq!(listed[0], PaletteItem::Heading(PaletteHeading::Recent));
-        assert_eq!(&ids(&listed[1..3]), &recent);
-        assert_eq!(listed[3], PaletteItem::Heading(PaletteHeading::Frequent));
-        assert_eq!(
-            ids(&listed[4..9]),
+    fn the_first_screen_is_frequent_commands_and_sections() {
+        use PaletteItem::{Command, Heading, Section};
+        let mut wanted = vec![Heading(PaletteHeading::Frequent)];
+        wanted.extend(
             [
                 CommandId::OpenFile,
                 CommandId::Save,
+                CommandId::SaveAs,
+                CommandId::Find,
+                CommandId::Replace,
+                CommandId::Undo,
+                CommandId::ChooseEncoding,
+            ]
+            .map(Command),
+        );
+        wanted.push(Heading(PaletteHeading::Categories));
+        wanted.extend(PaletteHeading::SECTIONS.map(Section));
+        assert_eq!(commands_with_recent(Language::Japanese, "", &[]), wanted);
+        assert_eq!(wanted.len(), 17);
+        // Vim のガイドは「よく使う」を出て、「ヘルプ」の分類にある。
+        assert_eq!(CommandId::VimHelp.section(), PaletteHeading::Help);
+    }
+
+    /// 最近使った操作は 3 つまで、いちばん上に。「よく使う」からは最近と同じ操作を除く。
+    #[test]
+    fn the_first_screen_shows_three_recent_commands_on_top() {
+        use PaletteItem::{Command, Heading, Section};
+        let recent = [
+            CommandId::Replace,
+            CommandId::ChooseTheme,
+            CommandId::Save,
+            CommandId::Copy,
+        ];
+        let mut wanted = vec![
+            Heading(PaletteHeading::Recent),
+            Command(CommandId::Replace),
+            Command(CommandId::ChooseTheme),
+            Command(CommandId::Save),
+            Heading(PaletteHeading::Frequent),
+        ];
+        wanted.extend(
+            [
+                CommandId::OpenFile,
+                CommandId::SaveAs,
                 CommandId::Find,
                 CommandId::Undo,
-                CommandId::VimHelp
+                CommandId::ChooseEncoding,
             ]
+            .map(Command),
         );
-        let sections = &listed[9..];
-        let headings: Vec<PaletteItem> = sections
-            .iter()
-            .copied()
-            .filter(|item| matches!(item, PaletteItem::Heading(_)))
-            .collect();
+        wanted.push(Heading(PaletteHeading::Categories));
+        wanted.extend(PaletteHeading::SECTIONS.map(Section));
         assert_eq!(
-            headings,
-            PaletteHeading::SECTIONS.map(PaletteItem::Heading).to_vec()
+            commands_with_recent(Language::Japanese, "", &recent),
+            wanted
         );
-        let mut every = ids(sections);
+    }
+
+    /// 分類の段は「戻る」・分類の名前・その分類の操作（決まった順）。どの操作も、ちょうど 1 つの分類から行ける。
+    #[test]
+    fn every_command_is_in_exactly_one_section() {
+        let mut every = Vec::new();
+        for section in PaletteHeading::SECTIONS {
+            let items = section_items(section);
+            assert_eq!(items[0], PaletteItem::Back);
+            assert_eq!(items[1], PaletteItem::Heading(section));
+            assert!(matches!(items[SECTION_FIRST], PaletteItem::Command(_)));
+            let listed = ids(&items);
+            assert_eq!(listed.len(), section_size(section), "{section:?}");
+            assert!(!listed.is_empty(), "{section:?}");
+            every.extend(listed);
+        }
         assert_eq!(every.len(), CommandId::ALL.len());
         every.sort_by_key(|command| CommandId::ALL.iter().position(|other| other == command));
         assert_eq!(every, CommandId::ALL.to_vec());
-        // 最近の履歴が無くても、最初の行は「よく使う」。
-        assert_eq!(
-            commands_with_recent(Language::Japanese, "", &[])[0],
-            PaletteItem::Heading(PaletteHeading::Frequent)
-        );
     }
 
     /// Excel の言葉でまだ無い機能を打てば、その名前が分かり、ほかの操作に取り違えて当たらない（GitHub Issue #426）。
@@ -743,6 +807,8 @@ mod tests {
                     | PaletteItem::Export(_)
                     | PaletteItem::Preview(_)
                     | PaletteItem::Heading(_)
+                    | PaletteItem::Section(_)
+                    | PaletteItem::Back
                     | PaletteItem::Candidate(_) => None,
                 })
                 .collect()

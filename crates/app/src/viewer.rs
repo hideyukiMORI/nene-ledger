@@ -5581,6 +5581,51 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    /// F1 で開いた操作の一覧で、分類の行を押すと分類の段へ、「戻る」を押すと最初の画面へ。キーで分類に入って操作を決めれば、
+    /// その操作が走る（GitHub Issue #1448）。
+    #[test]
+    fn f1_leads_through_a_section_to_a_command() {
+        use nene_ledger_application::palette_heading::PaletteHeading;
+        use nene_ledger_application::palette_item::PaletteItem;
+        let path = fixture("palette-section", b"id,name\n1,Tokyo\n");
+        let mut viewer = edited_viewer(&path);
+        let press = |target: &mut Viewer, wanted: PaletteItem| {
+            let state = target.palette.as_ref().unwrap().state();
+            let index = state
+                .items()
+                .iter()
+                .position(|item| *item == wanted)
+                .unwrap();
+            let layout = PaletteLayout::new(window(), state);
+            let row = layout.row(index - layout.first());
+            let at = PixelPoint::new(row.origin().x() + 4, row.origin().y() + 4);
+            target.intent(
+                Intent::Point {
+                    at,
+                    mode: SelectionMode::Collapse,
+                },
+                window(),
+            );
+            target.intent(Intent::Release, window());
+        };
+        let state = |target: &Viewer| target.palette.as_ref().unwrap().state().clone();
+        viewer.intent(Intent::OpenPalette, window());
+        press(&mut viewer, PaletteItem::Section(PaletteHeading::Find));
+        assert_eq!(state(&viewer).section(), Some(PaletteHeading::Find));
+        press(&mut viewer, PaletteItem::Back);
+        let back = state(&viewer);
+        assert_eq!(back.section(), None);
+        assert_eq!(
+            back.items()[back.selected()],
+            PaletteItem::Section(PaletteHeading::Find)
+        );
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(Intent::Confirm, window());
+        assert_eq!(state(&viewer).mode(), PaletteMode::Find);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn formula_header_click_keeps_the_palette_open_but_a_body_click_closes_it() {
         let path = fixture("formula-header", b"id,name\n1,Tokyo\n");

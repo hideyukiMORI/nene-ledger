@@ -30,6 +30,8 @@ const MAX_ROWS: u32 = 10;
 /// 選んだ候補をその場で試す段（配色・読み方・判別の候補）で一度に見せる候補の数の上限。箱を低くして、試した表の上を
 /// 見せる（GitHub Issue #311）。
 const TRIAL_ROWS: u32 = 6;
+/// 操作の一覧を何も打たずに見ている間（最初の画面と分類の段）に見せる行の数の上限（GitHub Issue #1448）。
+const BROWSE_ROWS: u32 = 17;
 /// 条件の札の内側の左右の余白と、札の間の空き。
 pub const CHIP_PAD: u32 = 6;
 const CHIP_GAP: u32 = 6;
@@ -173,6 +175,8 @@ impl PaletteLayout {
         } else if palette.choosing_column_query() && !palette.choosing_values() {
             // 見出しの操作は窓に収まるだけ並べ、最後の列要約まで最初から見せる。
             u32::MAX
+        } else if palette.browsing() {
+            BROWSE_ROWS
         } else {
             MAX_ROWS
         };
@@ -534,7 +538,8 @@ mod tests {
         assert_eq!(layout.panel().size().width(), 512);
         assert_eq!(layout.field(), rect(268, 55, 488, 36));
         assert_eq!(layout.hint(), None);
-        assert_eq!(layout.visible(), 10);
+        // 何も打っていない最初の画面は 17 行まで（GitHub Issue #1448）。
+        assert_eq!(layout.visible(), 17);
         assert_eq!(layout.row(0), rect(268, 97, 488, 28));
     }
 
@@ -673,10 +678,19 @@ mod tests {
             step,
             mode: SelectionMode::Collapse,
         };
+        // 最初の画面は 1 画面に収まるので、17 行より長い「行と列」の分類の段で確かめる（GitHub Issue #1448）。
         let mut palette = CommandPalette::open();
+        let rows_columns = palette
+            .items()
+            .iter()
+            .position(|item| {
+                *item == PaletteItem::Section(crate::palette_heading::PaletteHeading::RowsColumns)
+            })
+            .unwrap();
+        palette.click(rows_columns, 0);
         let first = |open: &CommandPalette| PaletteLayout::new(view(1024, 640), open).first();
         assert_eq!(first(&palette), 0);
-        for _ in 0..12_u32 {
+        for _ in 0..20_u32 {
             palette.handle(moving(CursorStep::Down), 0);
         }
         let scrolled = first(&palette);
@@ -712,5 +726,51 @@ mod tests {
             chips[2].size().width()
         };
         assert!(width_in(Language::English) < width_in(Language::Japanese));
+    }
+
+    /// 何も打っていない最初の画面と分類の段は 17 行まで、打って探した結果は今までどおり 10 行まで、その場で試す段は 6 行。
+    /// 低い窓では入るだけに減らし、押した位置の候補も見せている行に従う（GitHub Issue #1448）。
+    #[test]
+    fn browsing_shows_up_to_seventeen_rows() {
+        use crate::palette_heading::PaletteHeading;
+        let mut rows_columns = CommandPalette::open();
+        let row = rows_columns
+            .items()
+            .iter()
+            .position(|item| *item == PaletteItem::Section(PaletteHeading::RowsColumns))
+            .unwrap();
+        rows_columns.click(row, 0);
+        let mut searching = CommandPalette::open();
+        searching.handle(Intent::Type('e'), 0);
+        let mut trying = CommandPalette::open();
+        for character in "theme".chars() {
+            trying.handle(Intent::Type(character), 0);
+        }
+        trying.handle(Intent::Confirm, 0);
+        let first_screen = CommandPalette::open();
+        let visible = |height: u32, palette: &CommandPalette| {
+            PaletteLayout::new(view(1024, height), palette).visible()
+        };
+        assert_eq!(visible(1200, &first_screen), 17);
+        assert_eq!(visible(1200, &rows_columns), 17);
+        assert_eq!(visible(1200, &searching), 10);
+        assert_eq!(visible(1200, &trying), 6);
+        assert_eq!(visible(400, &first_screen), 9);
+        assert_eq!(visible(400, &rows_columns), 9);
+        // 低い窓で分類の段を下まで送ると、押した位置の候補も送った先の行。
+        rows_columns.handle(
+            Intent::Move {
+                step: crate::cursor_step::CursorStep::Bottom,
+                mode: crate::selection_mode::SelectionMode::Collapse,
+            },
+            0,
+        );
+        let layout = PaletteLayout::new(view(1024, 400), &rows_columns);
+        let last = layout.row(layout.visible() - 1);
+        let center = PixelPoint::new(
+            last.origin().x() + 4,
+            last.origin().y() + last.size().height() / 2,
+        );
+        assert_eq!(layout.item_at(center), Some(rows_columns.items().len() - 1));
     }
 }
