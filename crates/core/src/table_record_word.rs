@@ -11,6 +11,10 @@ pub enum TableRecordWord {
     PreviewExpected,
     /// セルの数の範囲（{0} から {1}）。
     CellRange,
+    /// 直した字の閉じない引用符は、保存でその字の終わりに閉じ、次の行は変わらない（GitHub Issue #1443）。
+    ClosedOnSave,
+    /// 文字として読む方言では、閉じない引用符は字のまま保存し、次の行は変わらない（GitHub Issue #1443）。
+    KeptAsText,
     /// 切り詰めた行（{0} は行の全体の大きさ）。
     CutWithTotal,
     /// 切り詰めた行（全体の大きさは分からない）。
@@ -31,11 +35,13 @@ pub enum TableRecordWord {
 
 impl TableRecordWord {
     /// 全部の語。
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::PreviewOne,
         Self::PreviewSplit,
         Self::PreviewExpected,
         Self::CellRange,
+        Self::ClosedOnSave,
+        Self::KeptAsText,
         Self::CutWithTotal,
         Self::CutUnknown,
         Self::NoSource,

@@ -154,6 +154,8 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::PreviewSplit => "{0} 行に分割 · {1} セル",
         TableRecordWord::PreviewExpected => "{0}（見出し {1} セル）",
         TableRecordWord::CellRange => "{0}〜{1}",
+        TableRecordWord::ClosedOnSave => "保存時に末尾で閉じる（次の行は変わらない）",
+        TableRecordWord::KeptAsText => "引用符は文字のまま保存（次の行は変わらない）",
         TableRecordWord::CutWithTotal => "1 MiB で切り詰め（行の全体 {0}）",
         TableRecordWord::CutUnknown => "1 MiB で切り詰め（行は 1 MiB を超える）",
         TableRecordWord::NoSource => {

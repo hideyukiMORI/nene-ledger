@@ -22585,28 +22585,23 @@ mod tests {
         editor.insert(text);
     }
 
-    struct Original<'a>(&'a [u8]);
+    struct Original<'a>(&'a [u8], nene_ledger_core::dialect::Dialect);
     impl crate::record_lookup::RecordLookup for Original<'_> {
         type Failure = ();
         fn record(
             &mut self,
             number: u64,
         ) -> Result<Option<crate::located_record::LocatedRecord>, ()> {
-            let Some(record) = nene_ledger_core::records::Records::new(
-                self.0,
-                nene_ledger_core::dialect::Dialect::rfc4180(),
-            )
-            .nth(usize::try_from(number).map_err(|_overflow| ())?) else {
+            let Some(record) = nene_ledger_core::records::Records::new(self.0, self.1)
+                .nth(usize::try_from(number).map_err(|_overflow| ())?)
+            else {
                 return Ok(None);
             };
             let start = record.raw().start();
             let bytes = self.0[start..].to_vec();
-            let again = nene_ledger_core::records::Records::new(
-                &bytes,
-                nene_ledger_core::dialect::Dialect::rfc4180(),
-            )
-            .next()
-            .ok_or(())?;
+            let again = nene_ledger_core::records::Records::new(&bytes, self.1)
+                .next()
+                .ok_or(())?;
             Ok(Some(crate::located_record::LocatedRecord::new(
                 u64::try_from(start).map_err(|_overflow| ())?,
                 bytes,
@@ -22618,13 +22613,25 @@ mod tests {
 
     /// 保存計画を原本のバイト列に適用し、コピー区間も含めて検証する。
     fn raw_saved(document: &Document, input: &[u8]) -> Vec<u8> {
-        use nene_ledger_core::dialect::Dialect;
+        raw_saved_in(
+            document,
+            input,
+            nene_ledger_core::dialect::Dialect::rfc4180(),
+        )
+    }
+
+    /// 方言 `dialect` で読んだ原本へ保存計画を適用する。
+    fn raw_saved_in(
+        document: &Document,
+        input: &[u8],
+        dialect: nene_ledger_core::dialect::Dialect,
+    ) -> Vec<u8> {
         use nene_ledger_core::save_step::SaveStep;
         let plan = crate::save_planning::save_plan(
             document.changes(),
-            &mut Original(input),
+            &mut Original(input, dialect),
             u64::try_from(input.len()).unwrap(),
-            Dialect::rfc4180(),
+            dialect,
         )
         .unwrap();
         let mut bytes = Vec::new();
@@ -22724,6 +22731,68 @@ mod tests {
         assert_eq!(raw_saved(&document, original), original);
         document.apply(Intent::Redo, normal());
         assert_eq!(raw_saved(&document, original), b"name\r\n\"ab\"\n\"keep\"");
+    }
+
+    #[test]
+    fn raw_record_preview_unclosed_edit_closes_at_its_end_and_keeps_the_next_row() {
+        let original = b"name\r\nab\n\"x\ny\"\nkeep";
+        let mut document = opened_with(&table(&[&["name"], &["ab"], &["x\ny"], &["keep"]]));
+        document.report(JobReport::Finished(IndexSummary::new(4, None)));
+        document.edit_record(1, "ab");
+        replace_record_field(&mut document, "\"a,b\nc");
+        document.apply(Intent::Confirm, normal());
+        // 直した行の引用符だけが字の終わりで閉じ、セル内改行のある次の行と残りのバイトは原本のまま。
+        assert_eq!(
+            raw_saved(&document, original),
+            b"name\r\n\"a,b\nc\"\n\"x\ny\"\nkeep"
+        );
+        assert_eq!(document.history.undo_count(), 1);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(raw_saved(&document, original), original);
+        assert!(!document.has_unsaved());
+        document.edit_record(1, "ab");
+        replace_record_field(&mut document, "\"ab");
+        document.apply(Intent::Cancel, normal());
+        assert_eq!(document.history.undo_count(), 0);
+        assert_eq!(raw_saved(&document, original), original);
+    }
+
+    #[test]
+    fn raw_record_preview_unclosed_source_to_the_end_stays_one_row() {
+        let original = b"name\r\nok\n\"ab\nkeep\n";
+        let mut document = opened_with(&table(&[&["name"], &["ok"], &["ab\nkeep\n"]]));
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        document.selection = Selection::at(CellPosition::new(1, 0));
+        document.edit_record(2, "\"ab\nkeep\n");
+        replace_record_field(&mut document, "\"abc\nkeep\n");
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(
+            raw_saved(&document, original),
+            b"name\r\nok\n\"abc\nkeep\n\""
+        );
+    }
+
+    #[test]
+    fn raw_record_preview_literal_unclosed_quote_is_saved_as_a_character() {
+        use nene_ledger_core::dialect::Dialect;
+        use nene_ledger_core::text_encoding::TextEncoding;
+        use nene_ledger_core::text_format::TextFormat;
+        use nene_ledger_core::unclosed_quote::UnclosedQuote;
+        let dialect = Dialect::rfc4180().with_unclosed_quote(UnclosedQuote::Literal);
+        let original = b"name\r\nab\n\"x\ny\"\nkeep";
+        let mut document = opened_with(&table(&[&["name"], &["ab"], &["x\ny"], &["keep"]]));
+        document.format = FormatSummary::new(
+            TextFormat::new(TextEncoding::Utf8, dialect),
+            summary().line_endings(),
+        );
+        document.report(JobReport::Finished(IndexSummary::new(4, None)));
+        document.edit_record(1, "ab");
+        replace_record_field(&mut document, "\"a,b");
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(
+            raw_saved_in(&document, original, dialect),
+            b"name\r\n\"\"\"a\",b\n\"x\ny\"\nkeep"
+        );
     }
 
     #[test]

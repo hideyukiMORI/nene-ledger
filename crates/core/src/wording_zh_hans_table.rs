@@ -146,6 +146,8 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::PreviewSplit => "拆分为 {0} 行 · {1} 个单元格",
         TableRecordWord::PreviewExpected => "{0}（表头 {1} 个单元格）",
         TableRecordWord::CellRange => "{0}～{1}",
+        TableRecordWord::ClosedOnSave => "保存时在末尾闭合，下一行不变",
+        TableRecordWord::KeptAsText => "引号按字符保存，下一行不变",
         TableRecordWord::CutWithTotal => "在 1 MiB 处截断（整行 {0}）",
         TableRecordWord::CutUnknown => "在 1 MiB 处截断（此行超过 1 MiB）",
         TableRecordWord::NoSource => "新增的行没有原始文本。请保存后再修改",

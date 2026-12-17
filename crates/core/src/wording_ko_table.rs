@@ -150,6 +150,8 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::PreviewSplit => "{0}행으로 나뉨 · 셀 {1}개",
         TableRecordWord::PreviewExpected => "{0}(머리글 셀 {1}개)",
         TableRecordWord::CellRange => "{0}~{1}",
+        TableRecordWord::ClosedOnSave => "저장할 때 끝에서 닫힘 · 다음 행은 그대로",
+        TableRecordWord::KeptAsText => "따옴표는 문자로 저장 · 다음 행은 그대로",
         TableRecordWord::CutWithTotal => "1 MiB에서 잘림(행 전체 {0})",
         TableRecordWord::CutUnknown => "1 MiB에서 잘림(행이 1 MiB를 넘음)",
         TableRecordWord::NoSource => {

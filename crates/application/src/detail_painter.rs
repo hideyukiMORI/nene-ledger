@@ -28,6 +28,7 @@ use crate::cell_display::mark_legend;
 use crate::client_bands::{ClientBands, DETAIL_PADDING, DETAIL_RULE};
 use crate::detail_content::DetailContent;
 use crate::detail_place::DetailPlace;
+use crate::record_preview::RecordPreview;
 use crate::shown_body::ShownBody;
 use crate::status_line::{byte_encoding_name, group_digits};
 use crate::text_wrap::{caret_piece, caret_place, char_at, index_at, wrap};
@@ -200,10 +201,7 @@ impl DetailPainter {
             .saturating_add(name_width)
             .saturating_add(self.metrics.half_width().saturating_mul(4));
 
-        let aux_color = if place
-            .record_preview()
-            .is_some_and(crate::record_preview::RecordPreview::differs)
-        {
+        let aux_color = if place.record_preview().is_some_and(RecordPreview::warns) {
             self.palette.danger()
         } else {
             self.palette.gutter_text()
@@ -722,14 +720,14 @@ fn aux_text(
     content: DetailContent<'_>,
     (column, encoding, fits): HeaderSpace<'_>,
 ) -> String {
-    if let Some(preview) = place.record_preview() {
-        return preview.text(language);
-    }
     let number = wording::fill(
         language,
         Word::Table(TableWord::RowNumber),
         &[&group_digits(place.record().saturating_add(1))],
     );
+    if let Some(preview) = place.record_preview() {
+        return preview_text(language, (&number, preview), fits);
+    }
     // 列の数が見出しと違う行は、そう言う（GitHub Issue #317・専門家ペルソナの 4 巡目）。
     let row = match place.shape() {
         Some((cells, expected)) => {
@@ -766,6 +764,45 @@ fn aux_text(
             None => String::new(),
         },
     }
+}
+
+/// 元の行を直している間の補助の情報。行の番号 `number`・引用符の誤り・切り直した形・保存したときの動きの順に
+/// 全角の空きで並べ、幅に入らなければ保存したときの動き、切り直した形の順に落とす。行の番号と誤りは残す。
+/// 引用符の誤りが無ければ、注意の理由になる切り直した形だけは残す（GitHub Issue #1443）。
+fn preview_text(
+    language: Language,
+    (number, preview): (&str, RecordPreview),
+    fits: &dyn Fn(&str) -> bool,
+) -> String {
+    let shape = preview.text(language);
+    let (problem, effects) = preview.quote_text(language).unzip();
+    let effect = effects.flatten();
+    let parts = [
+        Some(number),
+        problem,
+        Some(shape.as_str()),
+        effect.as_deref(),
+    ];
+    let join = |kept: usize| {
+        parts
+            .iter()
+            .take(kept)
+            .flatten()
+            .copied()
+            .collect::<Vec<_>>()
+            .join("　")
+    };
+    [4_usize, 3_usize]
+        .into_iter()
+        .map(join)
+        .find(|text| fits(text))
+        .unwrap_or_else(|| {
+            if problem.is_some() {
+                join(2_usize)
+            } else {
+                shape.clone()
+            }
+        })
 }
 
 /// 左端 `left`・上端 `top`・幅 `width`・高さ `height` の矩形。
@@ -888,6 +925,50 @@ mod tests {
         assert_eq!(
             aux(Language::English, "Column 3"),
             "Row 1,200 (columns: 4 · header: 3 · delete them with Ctrl+Shift+P “extra cell”)　Column 3　Characters: 3　Bytes in UTF-8: 5　→ tab 1　Width 4"
+        );
+    }
+
+    #[test]
+    fn raw_record_preview_keeps_the_row_number_at_wide_and_narrow_widths() {
+        use nene_ledger_core::dialect::Dialect;
+        let preview = RecordPreview::new("a,\"b", Dialect::rfc4180(), Some(2));
+        let place = DetailPlace::new(1_199, 0, Some("元の行")).with_record_preview(Some(preview));
+        let aux = |language, limit: usize| {
+            aux_text(
+                language,
+                place,
+                DetailContent::Value("a,\"b"),
+                ("1 列目", count(TextEncoding::Utf8), &|text: &str| {
+                    text.chars().count() <= limit
+                }),
+            )
+        };
+        assert_eq!(
+            aux(Language::Japanese, usize::MAX),
+            "1,200 行目　引用符が閉じていない　この行は 2 セル（見出し 2 セル）　保存時に末尾で閉じる（次の行は変わらない）"
+        );
+        assert_eq!(
+            aux(Language::Japanese, 40),
+            "1,200 行目　引用符が閉じていない　この行は 2 セル（見出し 2 セル）"
+        );
+        assert_eq!(
+            aux(Language::Japanese, 10),
+            "1,200 行目　引用符が閉じていない"
+        );
+        assert_eq!(
+            aux(Language::English, 60),
+            "Row 1,200　Unclosed quote　Cells in this row: 2 (header: 2)"
+        );
+        let clean =
+            place.with_record_preview(Some(RecordPreview::new("a,b", Dialect::rfc4180(), Some(2))));
+        assert_eq!(
+            aux_text(
+                Language::Japanese,
+                clean,
+                DetailContent::Value("a,b"),
+                ("1 列目", count(TextEncoding::Utf8), &|_| false),
+            ),
+            "この行は 2 セル（見出し 2 セル）"
         );
     }
 
