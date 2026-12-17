@@ -68,6 +68,8 @@ pub(crate) struct FramePainter<'view> {
     /// 選んだ行の帯を描くか。列全体を選んだときは、どの行も選んだ行なので帯を描かない（表が一面に染まり、どの列を
     /// 選んだか分からなくなる・GitHub Issue #325）。
     row_bands: bool,
+    /// カーソルの枠の太さ（操作していない表では細い・GitHub #1438）。
+    cursor_line: u32,
     /// 編集中のセルを右へ広げて描いたなら、その欄（カーソルの枠をその外周に描く・GitHub Issue #321）。
     editing_wide: Option<PixelRect>,
     /// 固定した見出しの行の位置（これより上の本体の行は前書き・OPEN-11）。
@@ -88,6 +90,8 @@ pub(crate) struct FramePainter<'view> {
 
 /// カーソルの枠の太さ（画素・100% のとき）。
 const CURSOR_LINE: u32 = 2;
+/// 操作していない表のカーソルの枠の太さ（画素・100% のとき・GitHub #1438）。
+const REST_CURSOR_LINE: u32 = 1;
 /// 書き換えたセルの左の端の帯の幅（画素・100% のとき・GitHub Issue #323・#331）。
 const EDITED_MARK: u32 = 3;
 /// 列の数が見出しと違う行の番号の左の帯の幅（画素・100% のとき・GitHub Issue #317）。
@@ -141,6 +145,7 @@ impl<'view> FramePainter<'view> {
             cut_records: &[],
             editing_wide: None,
             row_bands: true,
+            cursor_line: CURSOR_LINE,
             header_line: None,
             preamble: false,
             motion: None,
@@ -167,6 +172,18 @@ impl<'view> FramePainter<'view> {
     /// 枠のドラッグで落とす先の範囲 `drop` の外周を、実線で囲う（EDIT-17）。
     pub(crate) fn with_drop(self, drop: Option<Selection>) -> Self {
         Self { drop, ..self }
+    }
+
+    /// 操作していない表（`resting`）では、カーソルの枠を細くする。色の差が小さい配色でも太さで見分ける（GitHub #1438）。
+    pub(crate) fn at_rest(self, resting: bool) -> Self {
+        Self {
+            cursor_line: if resting {
+                REST_CURSOR_LINE
+            } else {
+                CURSOR_LINE
+            },
+            ..self
+        }
     }
 
     /// カーソルの枠の動きの途中を描く（動いていなければ `None`・ADR 0045）。
@@ -583,7 +600,7 @@ impl<'view> FramePainter<'view> {
                 .zip(self.width_of_row(row))
                 .is_some_and(|(expected, width)| width != expected);
         let gutter_ink = match row.row() {
-            RowId::Added(_) => self.palette.cursor(),
+            RowId::Added(_) => self.added_ink(),
             RowId::Source(_) if self.preamble => gutter_ink.mixed(gutter_fill, MARK_FADE),
             RowId::Source(_) if ragged => self.palette.danger(),
             RowId::Source(_) => gutter_ink,
@@ -1214,11 +1231,20 @@ impl<'view> FramePainter<'view> {
         }
     }
 
-    /// カーソルのセルの枠（セルの内側に `CURSOR_LINE` の太さで 4 辺）。
+    /// 足した行の番号の色。操作していない表では強調の色が補助の字と同じになるので、本文の字の色で見分ける。
+    fn added_ink(&self) -> nene_ledger_core::color::Color {
+        if self.cursor_line == REST_CURSOR_LINE {
+            self.palette.text()
+        } else {
+            self.palette.cursor()
+        }
+    }
+
+    /// カーソルのセルの枠（セルの内側に 4 辺）。
     fn outline(&mut self, rect: PixelRect) {
         let (left, top) = (rect.origin().x(), rect.origin().y());
         let (width, height) = (rect.size().width(), rect.size().height());
-        let line = self.metrics.px(CURSOR_LINE).min(width).min(height);
+        let line = self.metrics.px(self.cursor_line).min(width).min(height);
         let right = left.saturating_add(width).saturating_sub(line);
         let bottom = top.saturating_add(height).saturating_sub(line);
         for edge in [

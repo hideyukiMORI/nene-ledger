@@ -9584,6 +9584,8 @@ impl Document {
         (palette, found): (Palette, Option<&FindQuery>),
         check: CheckEncoding,
     ) -> Vec<DrawCommand> {
+        let resting = view.is_resting();
+        let palette = if resting { palette.at_rest() } else { palette };
         let size = view.client().size();
         let content = view.content_metrics();
         let bands = ClientBands::split(size.height(), view, self.detail, self.detail_lines);
@@ -9594,7 +9596,7 @@ impl Document {
             PixelSize::new(size.width(), table_height),
         );
         let bars = divided(self.bars_in(area, content), view);
-        let marks = (palette, found, self.drop_range(view));
+        let marks = (palette, found, self.drop_range(view), resting);
         let mut commands = self.table_commands(bars.body().size(), content, marks);
         commands.extend(self.bar_commands(bars, view, palette));
         commands.extend(self.drop_line(bars, view, palette));
@@ -10069,7 +10071,11 @@ impl Document {
             .min(width);
         let hint_width = width.saturating_sub(hint_left);
         let mut commands = status_background(band, metrics, palette);
-        switch.paint(&mut commands, palette, (self.vim.enabled, baseline_y));
+        switch.paint(
+            &mut commands,
+            palette,
+            (self.vim.enabled, baseline_y, view.is_resting()),
+        );
         let mut start = switch.end();
         let mut append = |label, gap| {
             let bounds = (start, hint_left);
@@ -10381,7 +10387,7 @@ impl Document {
         &self,
         size: PixelSize,
         metrics: GlyphMetrics,
-        (palette, found, drop): (Palette, Option<&FindQuery>, Option<Selection>),
+        (palette, found, drop, resting): (Palette, Option<&FindQuery>, Option<Selection>, bool),
     ) -> Vec<DrawCommand> {
         let layout = self.layout(self.first_column, metrics);
         let editing = self.editing_cell();
@@ -10394,6 +10400,7 @@ impl Document {
             .with_ranges(self.ranges())
             .with_cut(self.live_cut())
             .with_drop(drop)
+            .at_rest(resting)
             .with_order(&self.order)
             .with_projection(
                 self.projection.as_ref(),

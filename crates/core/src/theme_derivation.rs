@@ -369,6 +369,29 @@ mod tests {
     }
 
     #[test]
+    fn every_builtin_theme_keeps_the_resting_pane_readable_without_its_accent() {
+        for seed in &SEEDS {
+            let (active, rest) = (derive(seed), derive(seed).at_rest());
+            let (name, ground) = (seed.name(), rest.selection());
+            assert!(meets(rest.text(), ground, TEXT_RATIO), "{name}: 字");
+            for surface in [rest.background(), rest.gutter(), ground] {
+                assert!(meets(rest.cursor(), surface, LINE_RATIO), "{name}: 枠");
+            }
+            assert!(
+                ![rest.background(), rest.gutter(), rest.grid()].contains(&ground),
+                "{name}: 選んだ所の地"
+            );
+            assert_eq!(rest.band(), rest.background(), "{name}");
+            assert_ne!(rest.cursor(), active.cursor(), "{name}: 強調の色");
+            assert_eq!(
+                (rest.text(), rest.danger(), rest.found()),
+                (active.text(), active.danger(), active.found()),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn every_builtin_theme_has_visible_scrollbars() {
         for seed in &SEEDS {
             let palette = derive(seed);
