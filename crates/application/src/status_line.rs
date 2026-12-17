@@ -624,13 +624,7 @@ fn columns_status(language: Language, notice: ColumnsNotice) -> String {
         ColumnsNotice::FormulaView => {
             return plain_columns(language, NoticeColumnsWord::FormulaView);
         }
-        ColumnsNotice::FormulaLimit(rows) => {
-            return say(
-                language,
-                NoticeWord::Columns(NoticeColumnsWord::FormulaLimit),
-                &[&group_digits(rows), &group_digits(MAX_COPY_ROWS)],
-            );
-        }
+        ColumnsNotice::FormulaLimit(rows) => return formula_limit(language, rows),
         ColumnsNotice::AwaitIndex => return plain_columns(language, NoticeColumnsWord::AwaitIndex),
         ColumnsNotice::SplitNeedsOne => {
             return plain_columns(language, NoticeColumnsWord::SplitNeedsOne);
@@ -1071,6 +1065,16 @@ fn line_ending_name(language: Language, counts: LineEndingCounts) -> String {
     } else {
         status(language, StatusWord::NoLineEnding, &[])
     }
+}
+
+/// 式の列の行の上限の知らせ（表の行の数 `rows` と上限。見出しと前書きを含む）。状態の行と、手順の確かめ（#1476）が使う。
+#[must_use]
+pub fn formula_limit(language: Language, rows: u64) -> String {
+    say(
+        language,
+        NoticeWord::Columns(NoticeColumnsWord::FormulaLimit),
+        &[&group_digits(rows), &group_digits(MAX_COPY_ROWS)],
+    )
 }
 
 /// 3 桁ごとにカンマで区切る（1,234,567）。

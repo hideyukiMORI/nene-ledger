@@ -4588,3 +4588,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 見つけたもの：`core::split_kind::SplitKind::name()`（「文字どおり」「正規表現」「固定幅」）はどこからも呼ばれていなかった（名前を変えて `cargo check --workspace --all-targets` が通ることで確かめた）。画面は `Word::Split` で 6 言語に訳している。消した後は 26 ファイル・421 個。
 - 検査：lint・lint-windows・conformance、core 448 件。
 - 限界：ASCII だけの英語の固定の文（`format!` で組んだ文など）は、この方法では見つからない。画面を 6 言語で全部見た確認ではないので、LANG-01 の状態は変えない。
+
+## 525. #1476 式の列の上限を超える表で、手順の確かめが通り当てるときに理由なく止まった（ADR 0052 の決定 5）
+
+- 見つけた経緯：1.7.0 の大きいファイルでの所要時間を測る一時の計測（release の試験の実行ファイル・実際の Viewer と裏の仕事）。本文 100,000 行の表に式の段を含む手順を当てると、1 回目の Enter は「全 100000 行に列を足します」と通り、2 回目は「段階 1 で止めました: 表に当てられませんでした」とだけ出た。式の列の上限（見出しを含めて 100,000 行）を確かめが見ていなかった。
+- 直し：上限の判定を `Document::column_lines_over_limit` の 1 か所にし、式の列を足す道（`column_span`）と `ProcedurePlan` の式の段が使う。断る理由 `FormulaRows`（6 言語）は、状態の行と同じ上限の文（`status_line::formula_limit`）を中に入れる。
+- 試験（app `a_formula_step_over_the_row_limit_is_refused_when_checked`）：本文 100,000 行で段階 1・`FormulaRows` で断り、表の版・行の条件・列の数が変わらない。本文 99,999 行（見出しを含めて 100,000 行）には当てられ、列が 3 になる。直しを外すと、この試験は確かめが通って落ちることを確かめた。
+- 検査：lint・lint-windows・conformance、Linux の core 448・application 1032・app 360 件。`tools/windows-tests.sh procedure formula_limit status_line` で Windows の app 12・application 38 件。
+- 同じ計測で分かったこと（不具合ではない）：検査の段と `group` の段を同じ手順に書くと、数えるのは要確認の行だけ（ADR 0052 の追記 24）。

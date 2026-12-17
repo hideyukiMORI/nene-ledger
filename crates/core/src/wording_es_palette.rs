@@ -985,6 +985,7 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Unsupported => {
             "{0} en pantalla no se puede escribir como procedimiento. No se guardó nada"
         }
+        PaletteProcedureFaultWord::FormulaRows => "No se puede añadir la columna de fórmula. {0}",
     }
 }
 

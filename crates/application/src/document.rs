@@ -312,6 +312,11 @@ pub const FIRST_HELD_COLUMNS: usize = 1_024;
 
 /// 一度にコピーする行の上限。
 pub const MAX_COPY_ROWS: u64 = 100_000;
+
+/// 全行を読む列操作の行の数 `lines`（見出し・前書き・追加行を含む）が上限を超えるか。
+const fn over_column_limit(lines: u64) -> bool {
+    lines > MAX_COPY_ROWS
+}
 /// 見出しの列の境目として押せる、境目の左右の画素（100% のとき・Issue #64）。
 const COLUMN_GRIP: u32 = 4;
 /// 選んだ範囲の枠として掴める、枠の内と外の画素（100% のとき・EDIT-17・GitHub Issue #498）。広いと、セルの端から範囲を
@@ -5196,6 +5201,14 @@ impl Document {
         self.column_span(false)
     }
 
+    /// 全行を読む列操作（式の列・複製・分割・結合）の行の数が上限を超えていれば、その行の数（見出し・前書き・追加行を
+    /// 含む）。索引を作り終える前と、上限に収まるときは `None`。手順の確かめ（ADR 0052 の決定 5・#1476）も同じ判定を使う。
+    #[must_use]
+    pub fn column_lines_over_limit(&self) -> Option<u64> {
+        let lines = self.rows.len(self.records()?);
+        over_column_limit(lines).then_some(lines)
+    }
+
     // 全行を読む列操作の上限は見出し・前書き・追加行も含めて判定する。
     fn column_span(&mut self, formula: bool) -> Option<(u64, u64)> {
         if self.chosen_columns().is_none() {
@@ -5211,7 +5224,7 @@ impl Document {
             return None;
         };
         let lines = self.rows.len(records);
-        if lines > MAX_COPY_ROWS {
+        if over_column_limit(lines) {
             self.notice = Some(if formula {
                 Notice::Columns(ColumnsNotice::FormulaLimit(lines))
             } else {
