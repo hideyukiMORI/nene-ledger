@@ -667,6 +667,32 @@ mod tests {
         assert_eq!(layout.toggle_at(field.origin()), None);
     }
 
+    /// 2 つのファイルへの書き出しの確認は、集計の行が見せる行より多ければ、ほかの段と同じく ↓ で送れる（GitHub Issue #1454）。
+    #[test]
+    fn a_long_check_split_page_scrolls_like_other_pages() {
+        use crate::cursor_step::CursorStep;
+        use crate::intent::Intent;
+        use crate::selection_mode::SelectionMode;
+        let mut palette = CommandPalette::open();
+        palette.edit_checks(alloc::string::String::from(":check-split sum 2 by 3"));
+        palette.set_preview((0..30_u32).map(|line| alloc::format!("{line}")).collect());
+        let first = |open: &CommandPalette| PaletteLayout::new(view(1024, 640), open).first();
+        assert_eq!(first(&palette), 0);
+        let visible = PaletteLayout::new(view(1024, 640), &palette).visible();
+        assert!(visible < 30, "{visible}");
+        for _ in 0..29_u32 {
+            palette.handle(
+                Intent::Move {
+                    step: CursorStep::Down,
+                    mode: SelectionMode::Collapse,
+                },
+                0,
+            );
+        }
+        assert_eq!(palette.selected(), 29);
+        assert_eq!(first(&palette), 30 - visible);
+    }
+
     /// 選びが見せている所の中にある間は、表示を動かさない。下に張り付いた後に ↑ で戻っても、選びだけが上へ動く。上へ
     /// 出れば、すぐ上の見出しも見えるように送る（施主・GitHub Issue #434）。
     #[test]

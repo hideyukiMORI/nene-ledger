@@ -9,24 +9,54 @@ use nene_ledger_core::word::Word;
 use nene_ledger_core::wording;
 
 use crate::check_verdict::CheckVerdict;
+use crate::column_totals::ColumnTotals;
 
-/// 見出しを除く全部の行の内訳。全体 ＝ 対象外 ＋ 正常 ＋ 要確認 が、組み立て方から必ず成り立つ。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 見出しを除く全部の行の内訳と、指定した列の正常・要確認の集計（ADR 0053 の追記）。全体 ＝ 対象外 ＋ 正常 ＋ 要確認 が、
+/// 組み立て方から必ず成り立つ。確認の画面と書く時点で比べるので、件数と集計のどちらが違っても等しくない。
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckSplitCounts {
     outside: u64,
     passed: u64,
     flagged: u64,
+    totals: Vec<ColumnTotals>,
 }
 
 impl CheckSplitCounts {
-    /// 1 行も数えていない。
+    /// 1 行も数えていない（集計の列は無い）。
     #[must_use]
     pub const fn none() -> Self {
+        Self::with_totals(Vec::new())
+    }
+
+    /// 1 行も数えていない。集計の列ごとの空の合計 `totals` を持つ。
+    #[must_use]
+    pub const fn with_totals(totals: Vec<ColumnTotals>) -> Self {
         Self {
             outside: 0,
             passed: 0,
             flagged: 0,
+            totals,
         }
+    }
+
+    /// 正常（`flagged` が偽）か要確認の 1 行 `row` を、集計の列ごとに足す。単位の種類が上限を超えた列があれば、その列の名前。
+    ///
+    /// # Errors
+    ///
+    /// 単位の種類が上限を超えた列の名前。
+    pub fn add_amounts(&mut self, flagged: bool, row: &[Option<String>]) -> Result<(), String> {
+        for totals in &mut self.totals {
+            if !totals.add(flagged, row) {
+                return Err(String::from(totals.label()));
+            }
+        }
+        Ok(())
+    }
+
+    /// 集計の列ごとの合計（指定の順）。
+    #[must_use]
+    pub fn totals(&self) -> &[ColumnTotals] {
+        &self.totals
     }
 
     /// 判定 `verdict` の 1 行を数える。
@@ -41,7 +71,7 @@ impl CheckSplitCounts {
 
     /// 見出しを除く全部の行の数。
     #[must_use]
-    pub const fn total(self) -> u64 {
+    pub const fn total(&self) -> u64 {
         self.outside
             .saturating_add(self.passed)
             .saturating_add(self.flagged)
@@ -49,26 +79,27 @@ impl CheckSplitCounts {
 
     /// 対象外の行の数。
     #[must_use]
-    pub const fn outside(self) -> u64 {
+    pub const fn outside(&self) -> u64 {
         self.outside
     }
 
     /// 正常な行の数。
     #[must_use]
-    pub const fn passed(self) -> u64 {
+    pub const fn passed(&self) -> u64 {
         self.passed
     }
 
     /// 要確認の行の数。
     #[must_use]
-    pub const fn flagged(self) -> u64 {
+    pub const fn flagged(&self) -> u64 {
         self.flagged
     }
 
-    /// 確認・完了・数え直しの画面の行。先頭の文 `first`、件数、正常と要確認の書き出す先 `[ok, review]`。
+    /// 確認・完了・数え直しの画面の行。先頭の文 `first`、件数、集計の列ごと単位ごとの合計、正常と要確認の書き出す先
+    /// `[ok, review]`。
     #[must_use]
     pub fn lines(
-        self,
+        &self,
         language: Language,
         first: PaletteSplitWord,
         [ok, review]: [&str; 2],
@@ -77,17 +108,22 @@ impl CheckSplitCounts {
         let fill = |label, args: &[&str]| {
             wording::fill(language, Word::Palette(PaletteWord::Split(label)), args)
         };
-        alloc::vec![
+        [
             String::from(wording::text(
                 language,
-                Word::Palette(PaletteWord::Split(first))
+                Word::Palette(PaletteWord::Split(first)),
             )),
             fill(
                 PaletteSplitWord::Counts,
-                &[&counts[0], &counts[1], &counts[2], &counts[3]]
+                &[&counts[0], &counts[1], &counts[2], &counts[3]],
             ),
+        ]
+        .into_iter()
+        .chain(self.totals.iter().flat_map(|totals| totals.lines(language)))
+        .chain([
             fill(PaletteSplitWord::OkFile, &[ok]),
             fill(PaletteSplitWord::ReviewFile, &[review]),
-        ]
+        ])
+        .collect()
     }
 }

@@ -2224,10 +2224,10 @@ impl Viewer {
         true
     }
 
-    /// パレットの欄が書き出しの命令か。
+    /// パレットの欄が書き出しの命令（`:check-split` と、続く集計の指定）か。
     fn on_check_split(&self) -> bool {
         self.palette.as_ref().is_some_and(|open| {
-            open.state().query() == nene_ledger_application::check_split::COMMAND
+            nene_ledger_application::sum_column::SumColumn::is_command(open.state().query())
         })
     }
 
@@ -2250,17 +2250,26 @@ impl Viewer {
         busy.then(|| String::from("⚠  …   Esc"))
     }
 
-    /// 確認を出していれば書き始め、そうでなければ数え始める。
+    /// 同じ命令で確認を出していれば書き始め、そうでなければ（命令を打ち替えたときも）数え始める。
     fn advance_check_split(&mut self) -> Result<(), String> {
+        let input = self
+            .palette
+            .as_ref()
+            .map(|open| String::from(open.state().query()))
+            .unwrap_or_default();
         let table = (&self.document, &self.reader);
-        if let Some(task) = self.check_split.as_mut().filter(|task| task.confirming()) {
+        if let Some(task) = self
+            .check_split
+            .as_mut()
+            .filter(|task| task.confirming() && task.input() == input)
+        {
             return task.write(table, &self.cp932);
         }
         let language = self.preferences.language();
         self.check_split = Some(crate::check_split_task::CheckSplitTask::start(
             table,
             &self.cp932,
-            language,
+            (&input, language),
         )?);
         Ok(())
     }
@@ -6540,6 +6549,176 @@ mod tests {
         for file in [path, ok, review] {
             std::fs::remove_file(file).unwrap();
         }
+    }
+
+    /// 集計の文 `word` を、画面と同じ言語で `arguments` で埋める。
+    fn sum_word(
+        word: nene_ledger_core::palette_sum_word::PaletteSumWord,
+        arguments: &[&str],
+    ) -> String {
+        nene_ledger_core::wording::fill(
+            Preferences::load(None).0.language(),
+            nene_ledger_core::word::Word::Palette(
+                nene_ledger_core::palette_word::PaletteWord::Sum(word),
+            ),
+            arguments,
+        )
+    }
+
+    /// 金額の列を単位の列ごとに集計した、確認の画面の集計の行（`flagged` は JPY の要確認の合計）。
+    fn split_sum_lines(flagged: &str) -> Vec<String> {
+        use nene_ledger_core::palette_sum_word::PaletteSumWord;
+        let jpy = sum_word(
+            PaletteSumWord::Both,
+            &[
+                &sum_word(PaletteSumWord::Passed, &["100", "1"]),
+                &sum_word(PaletteSumWord::Flagged, &[flagged, "1"]),
+            ],
+        );
+        let no_unit_part = sum_word(PaletteSumWord::PassedExcluded, &["0", "0", "1"]);
+        let blank = sum_word(PaletteSumWord::NoUnit, &[]);
+        let yen = sum_word(PaletteSumWord::UnitMarked, &[&blank, "¥"]);
+        vec![
+            sum_word(PaletteSumWord::Line, &["amount", "JPY", &jpy]),
+            sum_word(PaletteSumWord::Line, &["amount", &blank, &no_unit_part]),
+            sum_word(
+                PaletteSumWord::Line,
+                &[
+                    "amount",
+                    &yen,
+                    &sum_word(PaletteSumWord::Passed, &["5", "1"]),
+                ],
+            ),
+        ]
+    }
+
+    /// 要確認の行（2 行目）の金額を 7 に打ち替える。
+    fn retype_flagged_amount(viewer: &mut Viewer) {
+        let effect = viewer.document.reveal_match(
+            nene_ledger_core::row_id::RowId::Source(2),
+            1,
+            viewer.active_view(window()),
+        );
+        drop(viewer.effect(effect));
+        viewer.document.apply(Intent::Type('7'), window());
+        viewer.document.apply(Intent::Confirm, window());
+    }
+
+    /// 2 つのファイルは集計の指定が無いときと同じ形。
+    fn assert_summed_files(ok: &Path, review: &Path) {
+        assert_eq!(
+            std::fs::read(ok).unwrap(),
+            "id,amount,unit\n1,100,JPY\n3,,\n4,¥5,\n".as_bytes()
+        );
+        let blank = nene_ledger_core::wording::text(
+            Preferences::load(None).0.language(),
+            nene_ledger_core::word::Word::Palette(
+                nene_ledger_core::palette_word::PaletteWord::Validation(
+                    nene_ledger_core::validation_word::ValidationWord::Blank,
+                ),
+            ),
+        );
+        assert_eq!(
+            std::fs::read_to_string(review).unwrap(),
+            format!(
+                "\u{FEFF}source_row,table_row,violations,reasons,id,amount,unit\r\n3,3,1,id: {blank},,7,JPY\r\n"
+            )
+        );
+    }
+
+    const SUMMED: &[u8] = "id,amount,unit\n1,100,JPY\n,200,JPY\n3,,\n4,¥5,\n".as_bytes();
+
+    /// 集計の確認の画面の行（先頭の文 `first`・JPY の要確認の合計 `flagged`）。
+    fn summed_page(
+        first: nene_ledger_core::palette_split_word::PaletteSplitWord,
+        flagged: &str,
+        [ok, review]: [&Path; 2],
+    ) -> Vec<String> {
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let names = [ok, review].map(crate::check_split_output::shown);
+        [
+            split_sentence(first, &[]),
+            split_sentence(PaletteSplitWord::Counts, &["4", "0", "3", "1"]),
+        ]
+        .into_iter()
+        .chain(split_sum_lines(flagged))
+        .chain([
+            split_sentence(PaletteSplitWord::OkFile, &[&names[0]]),
+            split_sentence(PaletteSplitWord::ReviewFile, &[&names[1]]),
+        ])
+        .collect()
+    }
+
+    /// 集計の表を開いて検査し、`:check-split` の確認の後に集計の指定を打ち足して Enter を押した窓と、出た行。
+    fn summed_confirm(name: &str) -> (Viewer, PathBuf, Vec<String>) {
+        let path = fixture(name, SUMMED);
+        let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        query_table(&mut viewer, ":check 1 required");
+        let plain = split_command(&mut viewer, ":check-split");
+        assert_eq!(plain.len(), 4);
+        viewer.commit_text(" sum 2 by 3", window());
+        viewer.intent(Intent::Confirm, window());
+        let lines = split_lines(&mut viewer);
+        (viewer, path, lines)
+    }
+
+    #[test]
+    fn check_split_counts_again_with_sums_typed_after_the_plain_confirm() {
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let (viewer, path, confirm) = summed_confirm("split-sums-typed");
+        let [ok, review] = split_paths(&path);
+        // 打ち替えた命令は書かずに数え直し、件数の下・ファイルの名前の上に集計を出す。
+        assert_eq!(
+            confirm,
+            summed_page(PaletteSplitWord::Confirm, "200", [&ok, &review])
+        );
+        assert_eq!([&ok, &review].map(|file| file.exists()), [false; 2]);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn check_split_asks_again_when_only_an_amount_changes() {
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let (mut viewer, path, _) = summed_confirm("split-sums-edited");
+        let [ok, review] = split_paths(&path);
+        // 要確認の行の金額だけを直す。件数は同じでも、集計が違うので書かずに確かめ直す。
+        retype_flagged_amount(&mut viewer);
+        viewer.intent(Intent::Confirm, window());
+        let recounted = split_lines(&mut viewer);
+        assert_eq!(
+            recounted,
+            summed_page(PaletteSplitWord::Recounted, "7", [&ok, &review])
+        );
+        assert_eq!([&ok, &review].map(|file| file.exists()), [false; 2]);
+        viewer.intent(Intent::Confirm, window());
+        let done = split_lines(&mut viewer);
+        assert_eq!(done[0], split_sentence(PaletteSplitWord::Done, &[]));
+        assert_eq!(done[1..], recounted[1..]);
+        assert_summed_files(&ok, &review);
+        assert_eq!(std::fs::read(&path).unwrap(), SUMMED);
+        drop(viewer);
+        let removed = [path, ok, review].map(std::fs::remove_file);
+        assert!(removed.iter().all(Result::is_ok));
+    }
+
+    #[test]
+    fn check_split_refuses_a_bad_sum_column_with_the_right_form() {
+        use nene_ledger_core::palette_sum_word::PaletteSumWord;
+        let bytes = b"id,amount\n1,100\n,200\n";
+        let path = fixture("split-bad-sum", bytes);
+        let [ok, review] = split_paths(&path);
+        let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        query_table(&mut viewer, ":check 1 required");
+        let missing = split_command(&mut viewer, ":check-split sum 9");
+        assert_eq!(missing, [sum_word(PaletteSumWord::NoColumn, &["9", "2"])]);
+        assert!(viewer.check_split.is_none());
+        viewer.intent(Intent::Cancel, window());
+        let malformed = split_command(&mut viewer, ":check-split sum 2 by");
+        assert_eq!(malformed, [sum_word(PaletteSumWord::Syntax, &["2"])]);
+        assert!(!ok.exists() && !review.exists());
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
     }
 
     /// 一つ前の段を Esc で閉じ、命令を打ち直して出た行。

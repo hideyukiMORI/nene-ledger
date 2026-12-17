@@ -57,6 +57,8 @@ struct Splitting<'s, 'k> {
     undecodable: Option<u64>,
     /// 規則で判定できない行があった。
     unevaluable: bool,
+    /// 単位の種類が上限を超えた集計の列の名前。
+    too_many_units: Option<String>,
 }
 
 /// 原本に差分 `changes` を重ねた表の全部の行を、検査 `query` で対象外・正常・要確認に分け、`sinks`（正常・要確認）へ書く。
@@ -93,11 +95,12 @@ where
         sinks,
         stopped,
         malformed: &malformed,
-        counts: CheckSplitCounts::none(),
+        counts: CheckSplitCounts::with_totals(form.totals()),
         written: 0,
         terminate_last: false,
         undecodable: None,
         unevaluable: false,
+        too_many_units: None,
     };
     state.begin().map_err(CheckSplitFailure::Plan)?;
     let result = each_optional_row(
@@ -155,6 +158,17 @@ impl Splitting<'_, '_> {
             return Err(SavePlanFailure::Stopped);
         };
         self.counts.add(&verdict);
+        let class = match &verdict {
+            CheckVerdict::Outside => None,
+            CheckVerdict::Passed => Some(false),
+            CheckVerdict::Flagged(_) => Some(true),
+        };
+        if let Some(flagged) = class
+            && let Err(label) = self.counts.add_amounts(flagged, cells)
+        {
+            self.too_many_units = Some(label);
+            return Err(SavePlanFailure::Stopped);
+        }
         match verdict {
             CheckVerdict::Outside => Ok(()),
             CheckVerdict::Passed => self.write_ok(cells, traits),
@@ -236,6 +250,9 @@ impl Splitting<'_, '_> {
         if self.unevaluable {
             return Err(CheckSplitFailure::Unevaluable);
         }
+        if let Some(label) = self.too_many_units.take() {
+            return Err(CheckSplitFailure::TooManyUnits(label));
+        }
         result.map_err(CheckSplitFailure::Plan)?;
         let line_break = self.form.shape().line_break();
         if let Some([ok, _]) = self.sinks.as_mut()
@@ -281,12 +298,14 @@ mod tests {
     use crate::export_planning::visit_rows;
     use crate::export_shape::ExportShape;
     use crate::located_record::LocatedRecord;
+    use crate::sum_column::SumColumn;
     use nene_ledger_core::cell_edits::CellEdits;
     use nene_ledger_core::cell_value::CellValue;
     use nene_ledger_core::column_id::ColumnId;
     use nene_ledger_core::column_order::ColumnOrder;
     use nene_ledger_core::header_rows::HeaderRows;
     use nene_ledger_core::language::Language;
+    use nene_ledger_core::palette_split_word::PaletteSplitWord;
     use nene_ledger_core::records::Records;
 
     /// 入力を記憶に持ち、参照実装で切って引く。
@@ -388,18 +407,32 @@ mod tests {
 
     /// 書き分けた結果（件数・正常・要確認）。書かずに数えた件数と同じで、全体は対象外・正常・要確認の和。
     fn split(input: &str, table: &Table, query: &str) -> (CheckSplitCounts, String, String) {
+        split_with(input, table, (query, ""))
+    }
+
+    /// 集計の指定 `sums`（`sum 2 by 3` など）を付けて書き分けた結果。
+    fn split_with(
+        input: &str,
+        table: &Table,
+        (query, sums): (&str, &str),
+    ) -> (CheckSplitCounts, String, String) {
         let parsed = prepared(input, table, query);
+        let command = alloc::format!("{COMMAND} {sums}");
+        let columns = SumColumn::parse_command(command.trim_end(), 3)
+            .unwrap()
+            .unwrap();
+        let shape = form(false).with_sums(columns);
         let (mut ok, mut review) = (Collected(String::new()), Collected(String::new()));
         let written = split_rows(
             table.changes(),
             (&mut InMemory(input.as_bytes()), Dialect::rfc4180(), decode),
-            (&parsed, &form(false)),
+            (&parsed, &shape),
             (Some([&mut ok, &mut review]), &|| false),
         );
         let counted = split_rows(
             table.changes(),
             (&mut InMemory(input.as_bytes()), Dialect::rfc4180(), decode),
-            (&parsed, &form(false)),
+            (&parsed, &shape),
             (None, &|| false),
         );
         assert_eq!(counted, written);
@@ -563,5 +596,182 @@ mod tests {
         .unwrap();
         assert_eq!(counts.passed(), 2);
         assert_eq!(ok.0, ["\u{FEFF}", input].concat());
+    }
+
+    /// 集計の指定を付けても 2 つのファイルは変わらず、件数・集計の行を返す。
+    fn summed(input: &str, table: &Table, (query, sums): (&str, &str)) -> CheckSplitCounts {
+        let (counts, ok, review) = split_with(input, table, (query, sums));
+        let (plain, plain_ok, plain_review) = split(input, table, query);
+        assert_eq!((ok, review), (plain_ok, plain_review));
+        assert_eq!(
+            [counts.outside(), counts.passed(), counts.flagged()],
+            [plain.outside(), plain.passed(), plain.flagged()]
+        );
+        // どの集計の列でも、区分ごとに集計した件数と除外した件数の和は、その区分の行数。
+        for totals in counts.totals() {
+            for (class, rows) in [counts.passed(), counts.flagged()].into_iter().enumerate() {
+                let counted: u64 = totals
+                    .groups()
+                    .iter()
+                    .map(|(_, classes)| crate::column_totals::class_rows(classes[class]))
+                    .sum();
+                assert_eq!(counted, rows);
+            }
+        }
+        counts
+    }
+
+    fn sum_lines(counts: &CheckSplitCounts) -> Vec<String> {
+        counts
+            .totals()
+            .iter()
+            .flat_map(|totals| totals.lines(Language::Japanese))
+            .collect()
+    }
+
+    #[test]
+    fn sums_are_kept_per_class_and_left_out_values_are_counted() {
+        // 2 行目は違反が 2 つでも 1 行。空・数でない・セルが無いは除外。
+        let input = "id,amount,memo\n1,100,a\n2,,\n3,x,b\n4\n5,\"1,250\",c\n";
+        let counts = summed(
+            input,
+            &Table::whole(),
+            (":check 2 required; check 3 required", "sum 2"),
+        );
+        assert_eq!((counts.passed(), counts.flagged()), (3, 2));
+        assert_eq!(
+            sum_lines(&counts),
+            ["amount  正常 1,350（2 件・除外 1）· 要確認 0（0 件・除外 2）"]
+        );
+        let lines = counts.lines(
+            Language::Japanese,
+            PaletteSplitWord::Confirm,
+            ["a.ok.csv", "a.review.csv"],
+        );
+        assert_eq!(lines[2], sum_lines(&counts)[0]);
+        assert_eq!(lines[3], "正常な行 → a.ok.csv");
+    }
+
+    #[test]
+    fn signs_scales_and_overflow_are_summed_exactly() {
+        let input = "id,amount,memo\n1,▲100,a\n2,(2.5),a\n3,1.25,a\n4,-0.125,a\n";
+        let counts = summed(input, &Table::whole(), (":check 3 required", "sum 2"));
+        assert_eq!(sum_lines(&counts), ["amount  正常 -101.375（4 件）"]);
+        let nines = "9".repeat(38);
+        let huge = alloc::format!("id,amount,memo\n1,{nines},a\n2,{nines},a\n3,1,\n");
+        let overflowed = summed(&huge, &Table::whole(), (":check 3 required", "sum 2"));
+        assert_eq!(
+            sum_lines(&overflowed),
+            ["amount  正常 計算できない（2 件）· 要確認 1（1 件）"]
+        );
+    }
+
+    #[test]
+    fn currency_marks_are_never_mixed() {
+        let input = "id,amount,memo\n1,¥100,a\n2,200円,a\n3,$3.5,a\n4,4,a\n5,￥1,\n";
+        let counts = summed(input, &Table::whole(), (":check 3 required", "sum 2"));
+        assert_eq!(
+            sum_lines(&counts),
+            [
+                "amount [¥]  正常 300（2 件）· 要確認 1（1 件）",
+                "amount [$]  正常 3.5（1 件）",
+                "amount  正常 4（1 件）",
+            ]
+        );
+    }
+
+    #[test]
+    fn units_come_from_the_by_column_in_order_of_appearance() {
+        let input = "id,amount,memo\n1,10,JPY\n2,20, JPY \n3,30,\n4,40\n5,¥50,JPY\n6,6,USD\n";
+        let counts = summed(input, &Table::whole(), (":check 1 required", "sum 2 by 3"));
+        assert_eq!(
+            sum_lines(&counts),
+            [
+                "amount [JPY]  正常 30（2 件）",
+                "amount [単位なし]  正常 70（2 件）",
+                "amount [JPY ¥]  正常 50（1 件）",
+                "amount [USD]  正常 6（1 件）",
+            ]
+        );
+        // 同じ列を単位なしでも集計できる。
+        let both = summed(
+            input,
+            &Table::whole(),
+            (":check 1 required", "sum 2; sum 1 by 3"),
+        );
+        assert_eq!(both.totals().len(), 2);
+        assert_eq!(
+            sum_lines(&both)[..3],
+            [
+                "amount  正常 106（5 件）",
+                "amount [¥]  正常 50（1 件）",
+                "id [JPY]  正常 8（3 件）",
+            ]
+        );
+    }
+
+    #[test]
+    fn twenty_units_are_summed_and_a_twenty_first_refuses() {
+        let rows = |count: u32| {
+            let body: String = (1..=count)
+                .flat_map(|unit| {
+                    let number = unit.to_string();
+                    [
+                        number.clone(),
+                        String::from(",1,u"),
+                        number,
+                        String::from("\n"),
+                    ]
+                })
+                .collect();
+            alloc::format!("id,amount,memo\n{body}")
+        };
+        let twenty = rows(20);
+        let counts = summed(
+            &twenty,
+            &Table::whole(),
+            (":check 1 required", "sum 2 by 3"),
+        );
+        assert_eq!(sum_lines(&counts).len(), 20);
+        let many = rows(21);
+        let parsed = prepared(&many, &Table::whole(), ":check 1 required");
+        let columns = SumColumn::parse_command(":check-split sum 2 by 3", 3)
+            .unwrap()
+            .unwrap();
+        let refused = split_rows(
+            Table::whole().changes(),
+            (&mut InMemory(many.as_bytes()), Dialect::rfc4180(), decode),
+            (&parsed, &form(false).with_sums(columns)),
+            (None, &|| false),
+        );
+        assert_eq!(
+            refused,
+            Err(CheckSplitFailure::TooManyUnits(String::from("amount")))
+        );
+    }
+
+    #[test]
+    fn out_of_scope_rows_are_not_summed_and_edits_change_the_totals() {
+        let input = "id,amount,memo\n1,100,a\n2,200,\n5,999,a\n";
+        let query = ":check 3 required; filter 1 text not = 5";
+        let counts = summed(input, &Table::whole(), (query, "sum 2"));
+        assert_eq!(counts.outside(), 1);
+        assert_eq!(
+            sum_lines(&counts),
+            ["amount  正常 100（1 件）· 要確認 200（1 件）"]
+        );
+        // 金額だけを直すと、件数は同じでも等しくない（書く時点で確認し直す）。
+        let mut table = Table::whole();
+        table.edits.set(
+            RowId::Source(1),
+            ColumnId::Source(1),
+            CellValue::Text(String::from("150")),
+        );
+        let edited = summed(input, &table, (query, "sum 2"));
+        assert_eq!(
+            [edited.outside(), edited.passed(), edited.flagged()],
+            [counts.outside(), counts.passed(), counts.flagged()]
+        );
+        assert_ne!(edited, counts);
     }
 }

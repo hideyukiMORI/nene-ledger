@@ -19,6 +19,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
+use crate::palette_sum_word::PaletteSumWord;
 use crate::palette_word::PaletteWord;
 use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
@@ -48,6 +49,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Repair(word) => repair(word),
         PaletteWord::Structure(word) => structure(word),
         PaletteWord::Split(word) => split(word),
+        PaletteWord::Sum(word) => sum(word),
     }
 }
 
@@ -714,6 +716,29 @@ const fn split(word: PaletteSplitWord) -> &'static str {
         }
         PaletteSplitWord::Undecodable => {
             "La fila {0} tiene bytes que no se pueden leer con esta codificación. No se escribió nada"
+        }
+    }
+}
+
+/// 書き出しの段の集計の文。
+const fn sum(word: PaletteSumWord) -> &'static str {
+    match word {
+        PaletteSumWord::Line => "{0} [{1}]  {2}",
+        PaletteSumWord::LineBare => "{0}  {1}",
+        PaletteSumWord::UnitMarked => "{0} {1}",
+        PaletteSumWord::NoUnit => "sin unidad",
+        PaletteSumWord::Passed => "Correctas {0} (filas: {1})",
+        PaletteSumWord::PassedExcluded => "Correctas {0} (filas: {1}, excluidas: {2})",
+        PaletteSumWord::Flagged => "A revisar {0} (filas: {1})",
+        PaletteSumWord::FlaggedExcluded => "A revisar {0} (filas: {1}, excluidas: {2})",
+        PaletteSumWord::Both => "{0} · {1}",
+        PaletteSumWord::Uncountable => "no se puede calcular",
+        PaletteSumWord::Syntax => "Escríbalo así: :check-split sum 4; sum 6 by 5 (columnas 1…{0})",
+        PaletteSumWord::NoColumn => {
+            "No hay columna {0}. Las columnas son 1…{1} (:check-split sum 4; sum 6 by 5)"
+        }
+        PaletteSumWord::TooManyUnits => {
+            "{0} tiene más de 20 unidades. Revise la columna de by. No se escribió nada"
         }
     }
 }

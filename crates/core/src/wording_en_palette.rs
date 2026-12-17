@@ -19,6 +19,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
+use crate::palette_sum_word::PaletteSumWord;
 use crate::palette_word::PaletteWord;
 use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
@@ -48,6 +49,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Repair(word) => repair(word),
         PaletteWord::Structure(word) => structure(word),
         PaletteWord::Split(word) => split(word),
+        PaletteWord::Sum(word) => sum(word),
     }
 }
 
@@ -677,6 +679,29 @@ const fn split(word: PaletteSplitWord) -> &'static str {
         }
         PaletteSplitWord::Undecodable => {
             "Row {0} has bytes that cannot be read in this encoding. Nothing was written"
+        }
+    }
+}
+
+/// 書き出しの段の集計の文。
+const fn sum(word: PaletteSumWord) -> &'static str {
+    match word {
+        PaletteSumWord::Line => "{0} [{1}]  {2}",
+        PaletteSumWord::LineBare => "{0}  {1}",
+        PaletteSumWord::UnitMarked => "{0} {1}",
+        PaletteSumWord::NoUnit => "no unit",
+        PaletteSumWord::Passed => "OK {0} (rows: {1})",
+        PaletteSumWord::PassedExcluded => "OK {0} (rows: {1}, left out: {2})",
+        PaletteSumWord::Flagged => "Needs review {0} (rows: {1})",
+        PaletteSumWord::FlaggedExcluded => "Needs review {0} (rows: {1}, left out: {2})",
+        PaletteSumWord::Both => "{0} · {1}",
+        PaletteSumWord::Uncountable => "cannot be calculated",
+        PaletteSumWord::Syntax => "Write it as :check-split sum 4; sum 6 by 5 (columns 1…{0})",
+        PaletteSumWord::NoColumn => {
+            "There is no column {0}. Columns are 1…{1} (:check-split sum 4; sum 6 by 5)"
+        }
+        PaletteSumWord::TooManyUnits => {
+            "{0} has more than 20 units. Check the by column. Nothing was written"
         }
     }
 }

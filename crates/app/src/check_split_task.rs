@@ -11,6 +11,7 @@ use nene_ledger_application::document::Document;
 use nene_ledger_application::encoding_target::EncodingTarget;
 use nene_ledger_application::export_shape::ExportShape;
 use nene_ledger_application::row_query::RowQuery;
+use nene_ledger_application::sum_column::SumColumn;
 use nene_ledger_application::write_kind::WriteKind;
 use nene_ledger_core::language::Language;
 use nene_ledger_core::line_ending::LineEnding;
@@ -25,6 +26,10 @@ use std::path::{Path, PathBuf};
 pub(crate) struct CheckSplitTask {
     /// 正常・要確認の書き出す先（原本の隣）。
     paths: [PathBuf; 2],
+    /// 打った命令（`:check-split` と集計の指定）。打ち替えたら数え直す。
+    input: String,
+    /// 正常と要確認を別に集計する列。
+    sums: Vec<SumColumn>,
     /// 確認の画面に出した件数（Enter で書くときに照らす）。
     confirmed: Option<CheckSplitCounts>,
     job: Option<EncodingCheckJob<SplitOutcome>>,
@@ -34,19 +39,27 @@ pub(crate) struct CheckSplitTask {
 }
 
 impl CheckSplitTask {
-    /// 画面の検査の結果を数え始める。検査の結果が無い・ファイルの無い表なら、その文を返す。
+    /// 命令 `input` で、画面の検査の結果を数え始める。検査の結果が無い・ファイルの無い表・集計の指定の誤りなら、その文を返す。
     pub(crate) fn start(
         table: (&Document, &Reader),
         cp932: &Cp932,
-        language: Language,
+        (input, language): (&str, Language),
     ) -> Result<Self, String> {
         let paths = table
             .1
             .path()
             .map(destinations)
             .ok_or_else(|| sentence(language, PaletteSplitWord::NoFile, &[]))?;
+        let width = table.0.widths().columns().len();
+        let sums = match SumColumn::parse_command(input, width) {
+            Some(Ok(sums)) => sums,
+            Some(Err(refusal)) => return Err(refusal.sentence(language, width)),
+            None => Vec::new(),
+        };
         let mut task = Self {
             paths,
+            input: String::from(input),
+            sums,
             confirmed: None,
             job: None,
             writing: false,
@@ -80,12 +93,13 @@ impl CheckSplitTask {
         let input = document.check_query().ok_or_else(no_check)?;
         let width = document.widths().columns().len();
         let query = RowQuery::parse_with_cp932(&input, width, Some(cp932)).ok_or_else(no_check)?;
-        let form = form_of(document, reader, language);
+        let form = form_of(document, reader, language).with_sums(self.sums.clone());
         let target = EncodingTarget::new(WriteKind::Export, reader.format().encoding());
         let failed = |error| crate::encoding_inspection::failure_message(error, language);
         let snapshot = EncodingSnapshot::capture(reader, document.changes(), (target, language))
             .map_err(failed)?;
         let paths = self.paths.clone();
+        let writing = expected.is_some();
         let job = EncodingCheckJob::spawn(
             move |control| match expected {
                 None => count(&snapshot, (query, &form), &paths, control),
@@ -95,8 +109,13 @@ impl CheckSplitTask {
         )
         .map_err(failed)?;
         self.job = Some(job);
-        self.writing = expected.is_some();
+        self.writing = writing;
         Ok(())
+    }
+
+    /// 数えた命令（打ち替えたかを比べる）。
+    pub(crate) fn input(&self) -> &str {
+        &self.input
     }
 
     /// 裏の仕事が走っているか。
@@ -135,9 +154,10 @@ impl CheckSplitTask {
         } else {
             PaletteSplitWord::Confirm
         };
-        self.confirmed = (!written).then_some(counts);
         let [ok, review] = self.paths.each_ref().map(|path| shown(path));
-        counts.lines(self.language, first, [&ok, &review])
+        let lines = counts.lines(self.language, first, [&ok, &review]);
+        self.confirmed = (!written).then_some(counts);
+        lines
     }
 
     /// 失敗の文。取り消しと原本の変化は、何も書いていないことを添えた文にする。

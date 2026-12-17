@@ -11,4 +11,6 @@ pub enum CheckSplitFailure<F> {
     Undecodable(u64),
     /// 一意の先行調査を終えていないなど、規則で判定できない。
     Unevaluable,
+    /// 集計の列（名前）の単位の種類が上限を超えた（列の指定の誤りとみなす・ADR 0053 の追記 4）。
+    TooManyUnits(alloc::string::String),
 }

@@ -19,6 +19,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
+use crate::palette_sum_word::PaletteSumWord;
 use crate::palette_word::PaletteWord;
 use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
@@ -48,6 +49,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Repair(word) => repair(word),
         PaletteWord::Structure(word) => structure(word),
         PaletteWord::Split(word) => split(word),
+        PaletteWord::Sum(word) => sum(word),
     }
 }
 
@@ -647,6 +649,29 @@ const fn split(word: PaletteSplitWord) -> &'static str {
         }
         PaletteSplitWord::Undecodable => {
             "{0} 行目に文字コードで読めないバイトがあるため、何も書いていません"
+        }
+    }
+}
+
+/// 書き出しの段の集計の文。
+const fn sum(word: PaletteSumWord) -> &'static str {
+    match word {
+        PaletteSumWord::Line => "{0} [{1}]  {2}",
+        PaletteSumWord::LineBare => "{0}  {1}",
+        PaletteSumWord::UnitMarked => "{0} {1}",
+        PaletteSumWord::NoUnit => "単位なし",
+        PaletteSumWord::Passed => "正常 {0}（{1} 件）",
+        PaletteSumWord::PassedExcluded => "正常 {0}（{1} 件・除外 {2}）",
+        PaletteSumWord::Flagged => "要確認 {0}（{1} 件）",
+        PaletteSumWord::FlaggedExcluded => "要確認 {0}（{1} 件・除外 {2}）",
+        PaletteSumWord::Both => "{0}· {1}",
+        PaletteSumWord::Uncountable => "計算できない",
+        PaletteSumWord::Syntax => "書き方: :check-split sum 4; sum 6 by 5（列は 1…{0}）",
+        PaletteSumWord::NoColumn => {
+            "{0} 列目はありません。列は 1…{1}（:check-split sum 4; sum 6 by 5）"
+        }
+        PaletteSumWord::TooManyUnits => {
+            "{0} の単位が 20 種類を超えました。by の列を確かめてください。何も書いていません"
         }
     }
 }
