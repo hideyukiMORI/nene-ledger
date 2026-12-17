@@ -177,6 +177,7 @@ pub mod save_plan;
 pub mod save_step;
 pub mod scanning;
 pub mod scroll_axis;
+pub mod sha256;
 pub mod shift_jis_extension;
 pub mod shift_jis_roundtrip;
 pub mod sort_column;
