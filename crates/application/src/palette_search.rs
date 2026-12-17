@@ -20,22 +20,72 @@ use crate::reading_choice::ReadingChoice;
 use crate::romaji::{fold, romanize};
 
 /// 操作の候補。何も打たなければ固定の順で全部。打てば合う度合い（名前の読みの頭・英語の検索語の頭・どこかに含む）の順。
+///
+/// 問いの全体で合うものを先に今までの順で出し、その後に、空白（全角も）で区切った語がどれも合う操作と、英語の名前で
+/// だけ合う操作を足す（「行 消す」「split side」・GitHub Issue #1442）。`:` で始まる問いと、表の問い合わせに変わる語は
+/// 足さない。
 #[must_use]
 pub fn commands(language: Language, query: &str) -> Vec<PaletteItem> {
+    let whole = whole_query(language, query);
+    let syntax = query.trim_start().starts_with(':') || query_prefix(query).is_some();
+    let extra = if query.trim().is_empty() || syntax {
+        Vec::new()
+    } else {
+        by_words(language, query, &whole)
+    };
+    whole
+        .into_iter()
+        .chain(extra)
+        .map(PaletteItem::Command)
+        .collect()
+}
+
+/// 問いの全体に合う操作（合う度合いの順・同じなら決まった順）。
+fn whole_query(language: Language, query: &str) -> Vec<CommandId> {
     let raw = query.trim().to_ascii_lowercase();
     let folded = fold(query);
-    let mut ranked: Vec<(u8, usize, CommandId)> = CommandId::ALL
-        .iter()
-        .enumerate()
-        .filter_map(|(order, &command)| {
-            command_rank(language, command, &raw, &folded).map(|rank| (rank, order, command))
-        })
-        .collect();
-    ranked.sort_by_key(|&(rank, order, _)| (rank, order));
-    ranked
-        .into_iter()
-        .map(|(_, _, command)| PaletteItem::Command(command))
-        .collect()
+    sorted(
+        CommandId::ALL
+            .iter()
+            .enumerate()
+            .filter_map(|(order, &command)| {
+                command_rank(language, command, &raw, &folded).map(|rank| (rank, order, command))
+            }),
+    )
+}
+
+/// 問いの全体では合わなかった操作のうち、区切った語がどれも合うもの。順位は一番悪い語の順位で、同じなら決まった順。
+fn by_words(language: Language, query: &str, found: &[CommandId]) -> Vec<CommandId> {
+    let words: Vec<&str> = query.split_whitespace().collect();
+    sorted(
+        CommandId::ALL
+            .iter()
+            .enumerate()
+            .filter(|(_, command)| !found.contains(command))
+            .filter_map(|(order, &command)| {
+                let ranks = words.iter().map(|word| word_rank(language, command, word));
+                let worst = ranks.collect::<Option<Vec<u8>>>()?.into_iter().max()?;
+                Some((worst, order, command))
+            }),
+    )
+}
+
+/// 語 `word` が操作 `command` に合う度合い。表示の言語で合わなければ英語の名前で照らし、表示の言語で合うどれよりも下に置く。
+fn word_rank(language: Language, command: CommandId, word: &str) -> Option<u8> {
+    let raw = word.to_ascii_lowercase();
+    command_rank(language, command, &raw, &fold(word)).or_else(|| {
+        shown_rank(Language::English, command, &raw).map(|rank| rank.saturating_add(ENGLISH_ONLY))
+    })
+}
+
+/// 英語の名前でだけ合う操作の順位に足す数（表示の言語で合う度合いは 0〜2）。
+const ENGLISH_ONLY: u8 = 3;
+
+/// 合う度合いと決まった順で並べ、操作だけを残す。
+fn sorted(ranked: impl Iterator<Item = (u8, usize, CommandId)>) -> Vec<CommandId> {
+    let mut list: Vec<(u8, usize, CommandId)> = ranked.collect();
+    list.sort_by_key(|&(rank, order, _)| (rank, order));
+    list.into_iter().map(|(_, _, command)| command).collect()
 }
 
 /// 操作の候補。何も打っていなければ、見出しを付けて「最近使った操作」（新しい順）→「よく使う」（固定・最近と同じ操作は
@@ -828,5 +878,112 @@ mod tests {
                 assert_eq!(found.first(), Some(&expected), "{language:?} {query}");
             }
         }
+    }
+    /// 空白（全角も）で区切った語がどれも合う操作を、全体で合う操作の後に出す。英語の名前は表示の言語が何でも当たり、
+    /// 言い換えの「比較」「分割解除」「名前をつけて」でも引ける（GitHub Issue #1442）。
+    #[test]
+    fn natural_words_find_commands() {
+        use nene_ledger_core::pane_command::PaneCommand;
+        let first =
+            |language: Language, query: &str| ids(&commands(language, query)).first().copied();
+        for (language, query, wanted) in [
+            (
+                Language::Japanese,
+                "split side",
+                CommandId::Pane(PaneCommand::SideBySide),
+            ),
+            (
+                Language::Japanese,
+                "side",
+                CommandId::Pane(PaneCommand::SideBySide),
+            ),
+            (
+                Language::English,
+                "split side",
+                CommandId::Pane(PaneCommand::SideBySide),
+            ),
+            (
+                Language::English,
+                "side",
+                CommandId::Pane(PaneCommand::SideBySide),
+            ),
+            (
+                Language::Japanese,
+                "分割解除",
+                CommandId::Pane(PaneCommand::Close),
+            ),
+            (Language::Japanese, "名前をつけて", CommandId::SaveAs),
+            (Language::Japanese, "名前を付けて", CommandId::SaveAs),
+            (Language::Japanese, "行 消す", CommandId::RemoveRows),
+            (Language::Japanese, "行\u{3000}消す", CommandId::RemoveRows),
+            (Language::English, "rows delete", CommandId::RemoveRows),
+        ] {
+            assert_eq!(first(language, query), Some(wanted), "{language:?} {query}");
+        }
+        let compare = ids(&commands(Language::Japanese, "比較"));
+        assert_eq!(
+            compare,
+            [
+                CommandId::Pane(PaneCommand::SideBySide),
+                CommandId::Pane(PaneCommand::OpenOther)
+            ]
+        );
+    }
+
+    /// 英語の名前でだけ合う操作は、表示の言語で合う操作より下（決まった順では間に入る列の複製が最後に来る）。
+    #[test]
+    fn english_only_matches_rank_below_the_display_language() {
+        assert_eq!(
+            ids(&commands(Language::Japanese, "列 right")),
+            [
+                CommandId::MoveColumnsRight,
+                CommandId::InsertColumnsRight,
+                CommandId::DuplicateColumns
+            ]
+        );
+    }
+
+    /// `:` で始まる問いと表の問い合わせに変わる語は、語に区切って足さない。
+    #[test]
+    fn syntax_queries_are_not_split_into_words() {
+        for (language, query) in [
+            (Language::Japanese, ":sort 2"),
+            (Language::English, "remove duplicates"),
+            (Language::Korean, "중복 제거"),
+            (Language::Spanish, "quitar duplicados"),
+        ] {
+            assert_eq!(
+                commands(language, query),
+                whole_query(language, query)
+                    .into_iter()
+                    .map(PaletteItem::Command)
+                    .collect::<Vec<PaletteItem>>(),
+                "{language:?} {query}"
+            );
+        }
+    }
+
+    /// どの言語でも、出ている名前をそのまま打てば、全体で合う操作が今までどおりの順で先に出て、その操作が見つかる。
+    /// 日本語の表示言語の名前だけは、括弧の中の英字で読みのローマ字に回るので、今も見つからない（GitHub Issue #1442 の前から）。
+    #[test]
+    fn every_shown_name_keeps_its_place_in_every_language() {
+        let shown = Language::ALL
+            .into_iter()
+            .flat_map(|language| CommandId::ALL.map(|command| (language, command)));
+        let mut missing = Vec::new();
+        for (language, command) in shown {
+            let name = command.name_in(DetailPane::Closed, language);
+            let found = ids(&commands(language, name));
+            let whole = whole_query(language, name);
+            assert_eq!(
+                found.get(..whole.len()),
+                Some(whole.as_slice()),
+                "{language:?} {name}"
+            );
+            if !found.contains(&command) {
+                missing.push((language, command));
+            }
+        }
+        assert_eq!(missing, [(Language::Japanese, CommandId::ChooseLanguage)]);
     }
 }
