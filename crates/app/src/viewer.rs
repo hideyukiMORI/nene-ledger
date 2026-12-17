@@ -164,6 +164,8 @@ pub(crate) struct Viewer {
     vim_search: Option<(bool, u64)>,
     pending_rule: Option<crate::match_rule_file::MatchRuleFile>,
     table_match: Option<crate::table_match::TableMatch>,
+    /// 検査の結果を 2 つのファイルに書き出す段（ADR 0053）。
+    check_split: Option<crate::check_split_task::CheckSplitTask>,
     summary_job: Option<EncodingCheckJob<Vec<String>>>,
     summary_key: Option<(u64, String)>,
     row_job: Option<EncodingCheckJob<QueryResults>>,
@@ -233,6 +235,7 @@ impl Viewer {
             vim_search: None,
             row_job: None,
             table_match: None,
+            check_split: None,
             pending_rule: None,
             summary_job: None,
             summary_key: None,
@@ -1069,6 +1072,10 @@ impl Viewer {
             .as_ref()
             .is_some_and(crate::table_match::TableMatch::running)
             || self.summary_job.is_some()
+            || self
+                .check_split
+                .as_ref()
+                .is_some_and(crate::check_split_task::CheckSplitTask::running)
             || self.row_job.is_some()
             || self.stopping_query.is_some()
             || self.document.wants_ticks()
@@ -2189,6 +2196,107 @@ impl Viewer {
         self.sync_ticker();
     }
 
+    /// 欄が「検査の結果を 2 つのファイルに書き出す」の命令なら、数え始めるか、確認した件数で書き始める（ADR 0053）。
+    fn check_split_command(&mut self) -> bool {
+        if !self.on_check_split() {
+            return false;
+        }
+        if self
+            .check_split
+            .as_ref()
+            .is_some_and(crate::check_split_task::CheckSplitTask::running)
+        {
+            return true;
+        }
+        let started = match self.check_split_blocked() {
+            Some(note) => Err(note),
+            None => self.advance_check_split(),
+        };
+        if let Err(note) = &started {
+            self.check_split = None;
+            if let Some(open) = self.palette.as_mut() {
+                open.state_mut().query_note(note.clone());
+            }
+        } else if let Some(open) = self.palette.as_mut() {
+            open.state_mut().query_note(String::from("…   Esc"));
+        }
+        self.sync_ticker();
+        true
+    }
+
+    /// パレットの欄が書き出しの命令か。
+    fn on_check_split(&self) -> bool {
+        self.palette.as_ref().is_some_and(|open| {
+            open.state().query() == nene_ledger_application::check_split::COMMAND
+        })
+    }
+
+    /// 書き出しを始められない理由（検査の結果が無い・保存中・外で変わった・編集中・索引の途中）。
+    fn check_split_blocked(&self) -> Option<String> {
+        if self.document.check_query().is_none() {
+            return Some(crate::check_split_output::sentence(
+                self.preferences.language(),
+                nene_ledger_core::palette_split_word::PaletteSplitWord::NoCheck,
+                &[],
+            ));
+        }
+        let busy = self.saving.is_some()
+            || self.document.outside().is_some()
+            || self.document.editor().is_some()
+            || !matches!(
+                self.document.index(),
+                nene_ledger_application::job_state::JobState::Finished(_)
+            );
+        busy.then(|| String::from("⚠  …   Esc"))
+    }
+
+    /// 確認を出していれば書き始め、そうでなければ数え始める。
+    fn advance_check_split(&mut self) -> Result<(), String> {
+        let table = (&self.document, &self.reader);
+        if let Some(task) = self.check_split.as_mut().filter(|task| task.confirming()) {
+            return task.write(table, &self.cp932);
+        }
+        let language = self.preferences.language();
+        self.check_split = Some(crate::check_split_task::CheckSplitTask::start(
+            table,
+            &self.cp932,
+            language,
+        )?);
+        Ok(())
+    }
+
+    /// 書き出しの裏の仕事が走っている間は、Esc でやめさせるほかの入力を受けない。
+    fn check_split_intent(&mut self, intent: Intent) -> bool {
+        let Some(task) = self.check_split.as_ref().filter(|task| task.running()) else {
+            return false;
+        };
+        if intent == Intent::Cancel {
+            task.cancel();
+        }
+        true
+    }
+
+    /// 書き出しの裏の仕事の結果を出す。欄が命令でなくなった（閉じた・打ち替えた）ら段を捨てる。
+    fn refresh_check_split(&mut self) {
+        let on_command = self.on_check_split();
+        let Some(task) = self.check_split.as_mut() else {
+            return;
+        };
+        if !task.running() {
+            if !on_command {
+                self.check_split = None;
+            }
+            return;
+        }
+        let Some(lines) = task.poll() else {
+            return;
+        };
+        if let Some(open) = self.palette.as_mut().filter(|_| on_command) {
+            open.state_mut().set_preview(lines);
+        }
+        self.sync_ticker();
+    }
+
     fn save_summary_command(&mut self) -> bool {
         let Some(open) = self.palette.as_mut() else {
             return false;
@@ -2354,6 +2462,7 @@ impl Viewer {
             && self.palette.as_ref().is_some_and(|o| o.state().querying())
         {
             if self.row_job.is_none()
+                && !self.check_split_command()
                 && !self.template_command(view)
                 && !self.transform_command()
                 && !self.choose_column_view()
@@ -2484,6 +2593,7 @@ impl Viewer {
             | PaletteOutcome::SaveAs { .. }
             | PaletteOutcome::ContinueWriting
             | PaletteOutcome::OpenExport
+            | PaletteOutcome::OpenCheckSplit
             | PaletteOutcome::Export(_)
             | PaletteOutcome::InspectEncoding
             | PaletteOutcome::EncodingIssue(_)
@@ -2519,14 +2629,12 @@ impl Viewer {
             | PaletteOutcome::OpenExport
             | PaletteOutcome::Export(_) => self.target_outcome(outcome, view),
             PaletteOutcome::InspectEncoding => self.inspect_encoding(),
+            PaletteOutcome::OpenCheckSplit => {
+                self.check_split_command();
+            }
             PaletteOutcome::EncodingPage(request) => self.encoding_page(request),
             PaletteOutcome::EncodingIssue(issue) => self.reveal_encoding(issue, view),
-            PaletteOutcome::OpenProblems => {
-                let check = self.document.structure_check();
-                if let Some(open) = self.palette.as_mut() {
-                    open.state_mut().enter_problems(check);
-                }
-            }
+            PaletteOutcome::OpenProblems => self.open_problems(),
             PaletteOutcome::Problem(kind) => {
                 self.close_palette();
                 let effect = self.document.select_problem(kind);
@@ -2572,6 +2680,14 @@ impl Viewer {
             | PaletteOutcome::Find { .. }
             | PaletteOutcome::Replace { .. }
             | PaletteOutcome::Run(_) => {}
+        }
+    }
+
+    /// 構造の問題の一覧の段へ入る。
+    fn open_problems(&mut self) {
+        let check = self.document.structure_check();
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut().enter_problems(check);
         }
     }
 
@@ -3788,6 +3904,7 @@ impl Session for Viewer {
         self.refresh_encoding();
         self.refresh_match();
         self.refresh_save_summary();
+        self.refresh_check_split();
         self.refresh_row_query();
         if let Some(open) = self.palette.as_mut() {
             open.state_mut()
@@ -3819,7 +3936,8 @@ impl Session for Viewer {
             self.startup_intent(intent, view);
             return None;
         }
-        if self.match_output_intent(intent)
+        if self.check_split_intent(intent)
+            || self.match_output_intent(intent)
             || self.review_intent(intent, view)
             || !self.target_pane(intent, view)
         {
@@ -6257,6 +6375,236 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
+    }
+
+    /// 文字コード `encoding` で読む、見出しが 1 行の表の窓。
+    fn checked_split_viewer(path: &Path, encoding: TextEncoding) -> Viewer {
+        let stamp = nene_ledger_store::stamping::stamp_of(path).unwrap();
+        let mut reader = Reader::new(
+            (
+                Source::open(path).unwrap(),
+                Some(path.to_path_buf()),
+                Some(stamp),
+            ),
+            TextFormat::new(encoding, Dialect::rfc4180()),
+            Arc::new(Quiet),
+        );
+        let job = reader.reopen_saved(None).unwrap();
+        let document = document_from(&reader, Some(HeaderRows::single(0)));
+        let mut viewer = Viewer::new(
+            document,
+            Workers::new(job, Box::new(Quiet)),
+            reader,
+            Preferences::load(None).0,
+        );
+        finish_index(&mut viewer);
+        viewer
+    }
+
+    /// 書き出しの裏の仕事を待ち、パレットの行を返す。
+    fn split_lines(viewer: &mut Viewer) -> Vec<String> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while viewer
+            .check_split
+            .as_ref()
+            .is_some_and(crate::check_split_task::CheckSplitTask::running)
+        {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        viewer.palette.as_ref().unwrap().state().preview().to_vec()
+    }
+
+    /// パレットの欄に `typed` を打って Enter を押し、書き出しの段の行を返す。
+    fn split_command(viewer: &mut Viewer, typed: &str) -> Vec<String> {
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(typed, window());
+        viewer.intent(Intent::Confirm, window());
+        split_lines(viewer)
+    }
+
+    /// 正常・要確認の書き出す先。
+    fn split_paths(path: &Path) -> [PathBuf; 2] {
+        [
+            path.with_extension("ok.csv"),
+            path.with_extension("review.csv"),
+        ]
+    }
+
+    fn split_sentence(
+        word: nene_ledger_core::palette_split_word::PaletteSplitWord,
+        arguments: &[&str],
+    ) -> String {
+        // 画面の言語は OS に従うので、期待する側も同じ言語で作る。
+        crate::check_split_output::sentence(Preferences::load(None).0.language(), word, arguments)
+    }
+
+    #[test]
+    fn check_split_writes_both_files_from_a_cp932_table_through_the_command() {
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let text = "id,名前,メモ\n1,東京,a\n2,,b\n3,大阪,\n";
+        let bytes = nene_ledger_store::encoding::encoded(text, TextEncoding::ShiftJis).unwrap();
+        let path = fixture("split-cp932", &bytes);
+        let [ok, review] = split_paths(&path);
+        let mut viewer = checked_split_viewer(&path, TextEncoding::ShiftJis);
+        query_table(&mut viewer, ":check 2 required");
+        // 操作の一覧から名前で選ぶと、欄が命令になり、数えて確認を出す。
+        let confirm = split_command(&mut viewer, "write check results");
+        let names = [&ok, &review].map(|output| crate::check_split_output::shown(output));
+        let counts = split_sentence(PaletteSplitWord::Counts, &["3", "0", "2", "1"]);
+        assert_eq!(
+            confirm,
+            [
+                split_sentence(PaletteSplitWord::Confirm, &[]),
+                counts.clone(),
+                split_sentence(PaletteSplitWord::OkFile, &[&names[0]]),
+                split_sentence(PaletteSplitWord::ReviewFile, &[&names[1]]),
+            ]
+        );
+        assert!(!ok.exists() && !review.exists());
+        viewer.intent(Intent::Confirm, window());
+        let done = split_lines(&mut viewer);
+        assert_eq!(done[0], split_sentence(PaletteSplitWord::Done, &[]));
+        assert_eq!(done[1..], confirm[1..]);
+        let expected_ok = nene_ledger_store::encoding::encoded(
+            "id,名前,メモ\n1,東京,a\n3,大阪,\n",
+            TextEncoding::ShiftJis,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(&ok).unwrap(), expected_ok);
+        let blank = nene_ledger_core::wording::text(
+            Preferences::load(None).0.language(),
+            nene_ledger_core::word::Word::Palette(
+                nene_ledger_core::palette_word::PaletteWord::Validation(
+                    nene_ledger_core::validation_word::ValidationWord::Blank,
+                ),
+            ),
+        );
+        assert_eq!(
+            std::fs::read_to_string(&review).unwrap(),
+            format!(
+                "\u{FEFF}source_row,table_row,violations,reasons,id,名前,メモ\r\n3,3,1,名前: {blank},2,,b\r\n"
+            )
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        for file in [path, ok, review] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn check_split_asks_again_when_the_counts_change_before_writing() {
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let bytes = b"id,name\n1,a\n,b\n3,c\n";
+        let path = fixture("split-recount", bytes);
+        let [ok, review] = split_paths(&path);
+        let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        query_table(&mut viewer, ":check 1 required");
+        let confirm = split_command(&mut viewer, ":check-split");
+        assert_eq!(
+            confirm[1],
+            split_sentence(PaletteSplitWord::Counts, &["3", "0", "2", "1"])
+        );
+        // 確認の後に、要確認の行の空の id を埋める。
+        let effect = viewer.document.reveal_match(
+            nene_ledger_core::row_id::RowId::Source(2),
+            0,
+            viewer.active_view(window()),
+        );
+        drop(viewer.effect(effect));
+        viewer.document.apply(Intent::Type('2'), window());
+        viewer.document.apply(Intent::Confirm, window());
+        viewer.intent(Intent::Confirm, window());
+        let recounted = split_lines(&mut viewer);
+        assert_eq!(
+            recounted[0],
+            split_sentence(PaletteSplitWord::Recounted, &[])
+        );
+        assert_eq!(
+            recounted[1],
+            split_sentence(PaletteSplitWord::Counts, &["3", "0", "3", "0"])
+        );
+        assert!(!ok.exists() && !review.exists());
+        viewer.intent(Intent::Confirm, window());
+        let done = split_lines(&mut viewer);
+        assert_eq!(done[0], split_sentence(PaletteSplitWord::Done, &[]));
+        assert_eq!(std::fs::read(&ok).unwrap(), b"id,name\n1,a\n2,b\n3,c\n");
+        assert_eq!(
+            std::fs::read(&review).unwrap(),
+            "\u{FEFF}source_row,table_row,violations,reasons,id,name\r\n".as_bytes()
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        for file in [path, ok, review] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    /// 一つ前の段を Esc で閉じ、命令を打ち直して出た行。
+    fn split_again(viewer: &mut Viewer) -> Vec<String> {
+        viewer.intent(Intent::Cancel, window());
+        split_command(viewer, ":check-split")
+    }
+
+    #[test]
+    fn check_split_needs_a_check_and_refuses_an_existing_destination() {
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let bytes = b"id,name\n1,a\n,b\n";
+        let path = fixture("split-refused", bytes);
+        let [ok, review] = split_paths(&path);
+        let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        let unchecked = split_command(&mut viewer, ":check-split");
+        assert_eq!(unchecked, [split_sentence(PaletteSplitWord::NoCheck, &[])]);
+        assert!(viewer.check_split.is_none());
+        viewer.intent(Intent::Cancel, window());
+        query_table(&mut viewer, ":check 1 required");
+        std::fs::write(&review, b"keep").unwrap();
+        let existing = split_command(&mut viewer, ":check-split");
+        let named = crate::check_split_output::shown(&review);
+        assert_eq!(
+            existing,
+            [split_sentence(PaletteSplitWord::Exists, &[&named])]
+        );
+        assert_eq!(std::fs::read(&review).unwrap(), b"keep");
+        // 確認の後の Esc では、何も書かない。
+        std::fs::remove_file(&review).unwrap();
+        let confirm = split_again(&mut viewer);
+        assert_eq!(confirm[0], split_sentence(PaletteSplitWord::Confirm, &[]));
+        viewer.intent(Intent::Cancel, window());
+        viewer.refresh(window());
+        assert!(viewer.check_split.is_none());
+        assert!(!ok.exists() && !review.exists());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn check_split_writes_nothing_when_a_destination_appears_after_confirming() {
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let bytes = b"id,name\n1,a\n,b\n";
+        let path = fixture("split-appeared", bytes);
+        let [ok, review] = split_paths(&path);
+        let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        query_table(&mut viewer, ":check 1 required");
+        let confirm = split_command(&mut viewer, ":check-split");
+        assert_eq!(confirm[0], split_sentence(PaletteSplitWord::Confirm, &[]));
+        std::fs::write(&ok, b"other").unwrap();
+        viewer.intent(Intent::Confirm, window());
+        let named = crate::check_split_output::shown(&ok);
+        assert_eq!(
+            split_lines(&mut viewer),
+            [split_sentence(PaletteSplitWord::Exists, &[&named])]
+        );
+        assert_eq!(std::fs::read(&ok).unwrap(), b"other");
+        assert!(!review.exists());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        for file in [path, ok] {
+            std::fs::remove_file(file).unwrap();
+        }
     }
 
     fn rules_viewer(left: &Path, right: &Path) -> Viewer {

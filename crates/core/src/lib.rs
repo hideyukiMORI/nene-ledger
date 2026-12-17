@@ -137,6 +137,7 @@ pub mod palette_reading_word;
 pub mod palette_repair_word;
 pub mod palette_role;
 pub mod palette_row_word;
+pub mod palette_split_word;
 pub mod palette_structure_word;
 pub mod palette_word;
 pub mod pane_command;

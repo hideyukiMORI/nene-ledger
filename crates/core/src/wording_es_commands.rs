@@ -85,6 +85,9 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::InsertColumnsRight => "Insertar columna a la derecha",
         RowsColumnsCommandWord::RemoveColumns => "Eliminar columnas",
         RowsColumnsCommandWord::EditRecord => "Editar esta fila como texto sin procesar",
+        RowsColumnsCommandWord::SplitCheckResult => {
+            "Escribir el resultado de la validación en dos archivos…"
+        }
         RowsColumnsCommandWord::TrimExtraCells => {
             "Eliminar las celdas sobrantes de esta fila (más allá del encabezado)"
         }

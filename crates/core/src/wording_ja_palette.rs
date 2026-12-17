@@ -17,6 +17,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
 use crate::validation_word::ValidationWord;
@@ -46,6 +47,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Encoding(word) => encoding(word),
         PaletteWord::Repair(word) => repair(word),
         PaletteWord::Structure(word) => structure(word),
+        PaletteWord::Split(word) => split(word),
     }
 }
 
@@ -614,5 +616,37 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::Corrected => "修正済み",
         ValidationWord::Previous => "前回の検査",
         ValidationWord::Hidden => "非表示",
+    }
+}
+
+/// 検査の結果を 2 つのファイルに書き出す段の文（ADR 0053）。
+const fn split(word: PaletteSplitWord) -> &'static str {
+    match word {
+        PaletteSplitWord::Confirm => {
+            "元のファイルと同じフォルダに2つ書き出す   Enter 書く / Esc やめる"
+        }
+        PaletteSplitWord::Counts => "全体 {0} 行 = 対象外 {1} + 正常 {2} + 要確認 {3}",
+        PaletteSplitWord::OkFile => "正常な行 → {0}",
+        PaletteSplitWord::ReviewFile => "要確認の行 → {0}",
+        PaletteSplitWord::Done => "2つのファイルを書き出しました",
+        PaletteSplitWord::NoCheck => "先に検査を実行してください（:check …）",
+        PaletteSplitWord::NoFile => {
+            "ファイルに保存していない表は書き出せません。先に名前を付けて保存してください"
+        }
+        PaletteSplitWord::Exists => "{0} が既にあります。何も書いていません",
+        PaletteSplitWord::NoSpace => "保存先の空きが足りません。何も書いていません",
+        PaletteSplitWord::Cancelled => "やめました。何も書いていません",
+        PaletteSplitWord::Changed => "原本が外で変わりました。何も書いていません",
+        PaletteSplitWord::Unwritable => "書けませんでした。何も書いていません",
+        PaletteSplitWord::Unrepresentable => {
+            "元の文字コードで表せない値があります。何も書いていません"
+        }
+        PaletteSplitWord::Incomplete => "未完了: {0} はできましたが、{1} はできていません",
+        PaletteSplitWord::Recounted => {
+            "件数が変わりました。何も書いていません。新しい件数を確かめて Enter で書きます"
+        }
+        PaletteSplitWord::Undecodable => {
+            "{0} 行目に文字コードで読めないバイトがあるため、何も書いていません"
+        }
     }
 }

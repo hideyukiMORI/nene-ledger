@@ -2368,6 +2368,10 @@ impl CommandPalette {
         if command == CommandId::ExportAs {
             return PaletteOutcome::OpenExport;
         }
+        if command == CommandId::SplitCheckResult {
+            self.edit_checks(String::from(crate::check_split::COMMAND));
+            return PaletteOutcome::OpenCheckSplit;
+        }
         if command == CommandId::ChooseLanguage {
             return PaletteOutcome::OpenLanguages;
         }

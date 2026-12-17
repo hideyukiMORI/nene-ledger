@@ -17,6 +17,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
 use crate::validation_word::ValidationWord;
@@ -46,6 +47,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Encoding(word) => encoding(word),
         PaletteWord::Repair(word) => repair(word),
         PaletteWord::Structure(word) => structure(word),
+        PaletteWord::Split(word) => split(word),
     }
 }
 
@@ -580,5 +582,27 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::Corrected => "已更正",
         ValidationWord::Previous => "上次檢查",
         ValidationWord::Hidden => "隱藏",
+    }
+}
+
+/// 検査の結果を 2 つのファイルに書き出す段の文（ADR 0053）。
+const fn split(word: PaletteSplitWord) -> &'static str {
+    match word {
+        PaletteSplitWord::Confirm => "在原檔案所在資料夾寫入兩個檔案   Enter 寫入 / Esc 取消",
+        PaletteSplitWord::Counts => "全部 {0} 列 = 範圍外 {1} + 正常 {2} + 需確認 {3}",
+        PaletteSplitWord::OkFile => "正常的列 → {0}",
+        PaletteSplitWord::ReviewFile => "需確認的列 → {0}",
+        PaletteSplitWord::Done => "已寫入兩個檔案",
+        PaletteSplitWord::NoCheck => "請先執行檢查（:check …）",
+        PaletteSplitWord::NoFile => "此表尚無檔案。請先另存新檔",
+        PaletteSplitWord::Exists => "{0} 已存在。未寫入任何內容",
+        PaletteSplitWord::NoSpace => "可用空間不足。未寫入任何內容",
+        PaletteSplitWord::Cancelled => "已取消。未寫入任何內容",
+        PaletteSplitWord::Changed => "原始檔案在外部被變更。未寫入任何內容",
+        PaletteSplitWord::Unwritable => "無法寫入。未寫入任何內容",
+        PaletteSplitWord::Unrepresentable => "有些值無法以原編碼寫入。未寫入任何內容",
+        PaletteSplitWord::Incomplete => "未完成：已建立 {0}，但未建立 {1}",
+        PaletteSplitWord::Recounted => "件數已變更。未寫入任何內容。請確認新件數後按 Enter 寫入",
+        PaletteSplitWord::Undecodable => "第 {0} 列有無法以此編碼讀取的位元組。未寫入任何內容",
     }
 }

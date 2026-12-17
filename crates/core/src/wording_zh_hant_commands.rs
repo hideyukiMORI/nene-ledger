@@ -81,6 +81,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::InsertColumnsRight => "在右側插入欄",
         RowsColumnsCommandWord::RemoveColumns => "刪除欄",
         RowsColumnsCommandWord::EditRecord => "以原始文字編輯此列",
+        RowsColumnsCommandWord::SplitCheckResult => "將檢查結果寫入兩個檔案…",
         RowsColumnsCommandWord::TrimExtraCells => "刪除此列超出標題的儲存格",
         RowsColumnsCommandWord::MoveColumnsLeft => "將選取的欄左移",
         RowsColumnsCommandWord::MoveColumnsRight => "將選取的欄右移",

@@ -115,6 +115,84 @@ impl EncodingSnapshot {
         Ok(results)
     }
 
+    /// 検査 `query` を書く時点の表に当て、対象外・正常・要確認に分けて数える。書き先 `sinks`（正常・要確認）があれば
+    /// 書く（ADR 0053）。一意の規則は、画面の検査と同じ先行の走査で全部の行を見てから判定する。
+    pub(crate) fn split(
+        &self,
+        (mut query, form): (
+            nene_ledger_application::row_query::RowQuery,
+            &nene_ledger_application::check_split_form::CheckSplitForm,
+        ),
+        sinks: Option<[&mut dyn nene_ledger_core::plan_sink::PlanSink; 2]>,
+        control: &EncodingCheckControl,
+    ) -> Result<nene_ledger_application::check_split_counts::CheckSplitCounts, EncodingCheckFailure>
+    {
+        self.check_source()?;
+        let unique = query.unique_columns();
+        if !unique.is_empty() {
+            self.query_pass(&mut query, form.header(), (control, &unique, true))?;
+            self.check_source()?;
+            if !query.finish_unique() {
+                return Err(EncodingCheckFailure::Read(String::from("⚠ unique")));
+            }
+        }
+        let stopped = || control.stopped();
+        let mut lookup = self.lookup(&stopped);
+        let encoding = self.format.encoding();
+        let counts = nene_ledger_application::check_split::split_rows(
+            self.changes(),
+            (
+                &mut lookup,
+                self.format.dialect(),
+                |bytes: &[u8], text: &mut String| decode_into(encoding, bytes, text),
+            ),
+            (&query, form),
+            (sinks, &stopped),
+        )
+        .map_err(|failure| self.split_failure(failure))?;
+        self.check_source()?;
+        Ok(counts)
+    }
+
+    fn split_failure(
+        &self,
+        failure: nene_ledger_application::check_split_failure::CheckSplitFailure<
+            nene_ledger_scan::scan_failure::ScanFailure,
+        >,
+    ) -> EncodingCheckFailure {
+        use nene_ledger_application::check_split_failure::CheckSplitFailure;
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        match failure {
+            CheckSplitFailure::Plan(plan) => inspection_failure(&plan, self.language),
+            CheckSplitFailure::Undecodable(row) => {
+                EncodingCheckFailure::Read(nene_ledger_core::wording::fill(
+                    self.language,
+                    nene_ledger_core::word::Word::Palette(
+                        nene_ledger_core::palette_word::PaletteWord::Split(
+                            PaletteSplitWord::Undecodable,
+                        ),
+                    ),
+                    &[&row.to_string()],
+                ))
+            }
+            CheckSplitFailure::Unevaluable => EncodingCheckFailure::Read(failure_text::check(
+                self.language,
+                FailureCheckWord::ValuesFailed,
+                &[],
+            )),
+        }
+    }
+
+    /// 原本の大きさ（バイト・書き出しの空きの見積もり）。
+    pub(crate) fn source_size(&self) -> u64 {
+        self.source.len()
+    }
+
+    /// 原本の文字コード。
+    pub(crate) fn encoding(&self) -> nene_ledger_core::text_encoding::TextEncoding {
+        self.format.encoding()
+    }
+
     fn query_pass(
         &self,
         query: &mut nene_ledger_application::row_query::RowQuery,

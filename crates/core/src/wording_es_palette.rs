@@ -17,6 +17,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
 use crate::validation_word::ValidationWord;
@@ -46,6 +47,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Encoding(word) => encoding(word),
         PaletteWord::Repair(word) => repair(word),
         PaletteWord::Structure(word) => structure(word),
+        PaletteWord::Split(word) => split(word),
     }
 }
 
@@ -677,5 +679,41 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::Corrected => "Corregido",
         ValidationWord::Previous => "Última revisión",
         ValidationWord::Hidden => "Ocultas",
+    }
+}
+
+/// 検査の結果を 2 つのファイルに書き出す段の文（ADR 0053）。
+const fn split(word: PaletteSplitWord) -> &'static str {
+    match word {
+        PaletteSplitWord::Confirm => {
+            "Escribir dos archivos junto al original   Enter escribir / Esc cancelar"
+        }
+        PaletteSplitWord::Counts => {
+            "Total {0} filas = fuera de alcance {1} + correctas {2} + por revisar {3}"
+        }
+        PaletteSplitWord::OkFile => "Filas correctas → {0}",
+        PaletteSplitWord::ReviewFile => "Filas por revisar → {0}",
+        PaletteSplitWord::Done => "Se escribieron los dos archivos",
+        PaletteSplitWord::NoCheck => "Primero ejecute una validación (:check …)",
+        PaletteSplitWord::NoFile => {
+            "Esta tabla aún no tiene archivo. Guárdela primero con un nombre"
+        }
+        PaletteSplitWord::Exists => "{0} ya existe. No se escribió nada",
+        PaletteSplitWord::NoSpace => "No hay espacio libre suficiente. No se escribió nada",
+        PaletteSplitWord::Cancelled => "Cancelado. No se escribió nada",
+        PaletteSplitWord::Changed => {
+            "El archivo original cambió fuera de la app. No se escribió nada"
+        }
+        PaletteSplitWord::Unwritable => "No se pudo escribir. No se escribió nada",
+        PaletteSplitWord::Unrepresentable => {
+            "Algunos valores no se pueden escribir en la codificación original. No se escribió nada"
+        }
+        PaletteSplitWord::Incomplete => "Incompleto: se creó {0}, pero no {1}",
+        PaletteSplitWord::Recounted => {
+            "Los recuentos cambiaron. No se escribió nada. Revise los nuevos recuentos y pulse Enter para escribir"
+        }
+        PaletteSplitWord::Undecodable => {
+            "La fila {0} tiene bytes que no se pueden leer con esta codificación. No se escribió nada"
+        }
     }
 }

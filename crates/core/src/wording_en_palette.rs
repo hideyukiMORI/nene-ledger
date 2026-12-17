@@ -17,6 +17,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
 use crate::validation_word::ValidationWord;
@@ -46,6 +47,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Encoding(word) => encoding(word),
         PaletteWord::Repair(word) => repair(word),
         PaletteWord::Structure(word) => structure(word),
+        PaletteWord::Split(word) => split(word),
     }
 }
 
@@ -644,5 +646,37 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::Corrected => "Corrected",
         ValidationWord::Previous => "Last check",
         ValidationWord::Hidden => "Hidden",
+    }
+}
+
+/// 検査の結果を 2 つのファイルに書き出す段の文（ADR 0053）。
+const fn split(word: PaletteSplitWord) -> &'static str {
+    match word {
+        PaletteSplitWord::Confirm => {
+            "Write two files next to the original   Enter write / Esc cancel"
+        }
+        PaletteSplitWord::Counts => "Total {0} rows = out of scope {1} + OK {2} + needs review {3}",
+        PaletteSplitWord::OkFile => "OK rows → {0}",
+        PaletteSplitWord::ReviewFile => "Rows to review → {0}",
+        PaletteSplitWord::Done => "Wrote both files",
+        PaletteSplitWord::NoCheck => "Run a check first (:check …)",
+        PaletteSplitWord::NoFile => "This table has no file yet. Save it with a name first",
+        PaletteSplitWord::Exists => "{0} already exists. Nothing was written",
+        PaletteSplitWord::NoSpace => "Not enough free space. Nothing was written",
+        PaletteSplitWord::Cancelled => "Cancelled. Nothing was written",
+        PaletteSplitWord::Changed => {
+            "The original file changed outside the app. Nothing was written"
+        }
+        PaletteSplitWord::Unwritable => "Could not write. Nothing was written",
+        PaletteSplitWord::Unrepresentable => {
+            "Some values cannot be written in the original encoding. Nothing was written"
+        }
+        PaletteSplitWord::Incomplete => "Incomplete: {0} was created, but {1} was not",
+        PaletteSplitWord::Recounted => {
+            "The counts changed. Nothing was written. Check the new counts and press Enter to write"
+        }
+        PaletteSplitWord::Undecodable => {
+            "Row {0} has bytes that cannot be read in this encoding. Nothing was written"
+        }
     }
 }

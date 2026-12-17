@@ -168,6 +168,8 @@ pub enum CommandId {
     EncodingIssues,
     /// 元の1レコードを詳細ペインで直す。
     EditRecord,
+    /// 画面の検査の結果を、正常な行と要確認の行の 2 つのファイルに書き出す（ADR 0053）。
+    SplitCheckResult,
 }
 
 /// カーソルを `step` で動かす意図（選択は畳む）。
@@ -195,7 +197,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
 use nene_ledger_core::pane_command::PaneCommand;
-const WORDS: [(CommandId, CommandWord); 75] = [
+const WORDS: [(CommandId, CommandWord); 76] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -325,6 +327,10 @@ const WORDS: [(CommandId, CommandWord); 75] = [
     (
         CommandId::TrimExtraCells,
         CommandWord::RowsColumns(RowsColumnsCommandWord::TrimExtraCells),
+    ),
+    (
+        CommandId::SplitCheckResult,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::SplitCheckResult),
     ),
     (
         CommandId::MoveColumnsLeft,
@@ -540,6 +546,52 @@ impl CommandId {
                 &["import formulas", "load formulas", "apply formulas"],
                 &["式の適用", "式のファイル", "数式を読み込む", "式を使い回す"],
             )
+        }
+    }
+
+    /// 元の行を直す・余計なセルを消す・検査の結果を書き出す（行の中身を見て直すか分ける操作）の読み・英語の検索語・
+    /// 日本語の言い換え。
+    /// キーの案内はどれも無い。
+    fn row_words(self) -> (&'static str, Words, Words, Option<&'static str>) {
+        if self == Self::EditRecord {
+            (
+                "このぎょうをもとのもじのままなおす",
+                &["raw", "record", "repair", "source row"],
+                &["元の行", "引用符を直す", "区切りを直す"],
+                None,
+            )
+        } else if self == Self::TrimExtraCells {
+            (
+                "このぎょうのみだしよりうしろのせるをけす",
+                &["trim", "extra cell", "ragged", "broken row"],
+                &["余計なセル", "壊れた行", "列の数", "はみ出し"],
+                None,
+            )
+        } else {
+            (
+                "けんさのけっかを2つのふぁいるにかきだす",
+                &[
+                    "split",
+                    "validation",
+                    "check",
+                    "ok rows",
+                    "needs review",
+                    "export",
+                ],
+                &["正常な行", "要確認", "分ける", "振り分け", "エクスポート"],
+                None,
+            )
+        }
+    }
+
+    /// 行の中身を見て直すか分ける操作の意図。検査の結果の書き出しは、件数を数えて確認を見せる段を開くので `None`。
+    fn row_intent(self) -> Option<Intent> {
+        if self == Self::EditRecord {
+            Some(Intent::Root(RootCommand::EditRecord))
+        } else if self == Self::TrimExtraCells {
+            Some(Intent::TrimExtraCells)
+        } else {
+            None
         }
     }
 
@@ -787,7 +839,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 76] = [
+    pub const ALL: [Self; 77] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -860,6 +912,7 @@ impl CommandId {
         Self::InsertColumnsRight,
         Self::RemoveColumns,
         Self::TrimExtraCells,
+        Self::SplitCheckResult,
         Self::ToggleReadOnly,
         Self::VimHelp,
         Self::ShowKeys,
@@ -911,6 +964,7 @@ impl CommandId {
             | Self::RemoveColumns
             | Self::EditRecord
             | Self::TrimExtraCells
+            | Self::SplitCheckResult
             | Self::MoveColumnsLeft
             | Self::MoveColumnsRight
             | Self::ResetColumns
@@ -1026,8 +1080,7 @@ impl CommandId {
             Self::InsertColumnsLeft => "ひだりにれつをたす",
             Self::InsertColumnsRight => "みぎにれつをたす",
             Self::RemoveColumns => "れつをけす",
-            Self::EditRecord => "このぎょうをもとのもじのままなおす",
-            Self::TrimExtraCells => "このぎょうのみだしよりうしろのせるをけす",
+            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_words().0,
             Self::VimHelp | Self::ShowKeys | Self::ShowAbout => self.help_reading(),
             Self::Problems | Self::EncodingIssues => self.problem_reading(),
         }
@@ -1090,8 +1143,7 @@ impl CommandId {
             Self::InsertColumnsLeft => &["insert column left", "add column", "new column"],
             Self::InsertColumnsRight => &["insert column right", "add column", "new column"],
             Self::RemoveColumns => &["delete column", "remove column"],
-            Self::EditRecord => &["raw", "record", "repair", "source row"],
-            Self::TrimExtraCells => &["trim", "extra cell", "ragged", "broken row"],
+            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_words().1,
             Self::VimHelp | Self::ShowKeys | Self::ShowAbout => self.help_keywords(),
             Self::Problems => &["problems", "structure", "errors", "check"],
             Self::EncodingIssues => &["encoding", "unrepresentable", "roundtrip"],
@@ -1158,8 +1210,7 @@ impl CommandId {
             Self::RemoveRows => &["行の削除", "削除"],
             Self::InsertColumnsLeft | Self::InsertColumnsRight => &["列の挿入", "追加"],
             Self::RemoveColumns => &["列の削除", "削除"],
-            Self::EditRecord => &["元の行", "引用符を直す", "区切りを直す"],
-            Self::TrimExtraCells => &["余計なセル", "壊れた行", "列の数", "はみ出し"],
+            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_words().2,
             Self::VimHelp | Self::ShowKeys | Self::ShowAbout => self.help_aliases(),
             Self::Problems | Self::EncodingIssues => self.problem_aliases(),
         }
@@ -1212,9 +1263,8 @@ impl CommandId {
             | Self::ExportFormulas
             | Self::ImportFormulas
             | Self::InsertColumnsRight
-            | Self::EditRecord
-            | Self::TrimExtraCells
             | Self::GoToUnclosedQuote => None,
+            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_words().3,
             // Ctrl++ と Ctrl+- は、列全体を選んでいれば列に、そうでなければ行に効く（ADR 0027 の決定 2）。
             Self::InsertRowsAbove | Self::InsertColumnsLeft => Some("Ctrl+Plus"),
             Self::RemoveRows | Self::RemoveColumns => Some("Ctrl+Minus"),
@@ -1292,10 +1342,10 @@ impl CommandId {
             | Self::ChooseHeader
             | Self::VimHelp
             | Self::ShowKeys
-            | Self::ExportAs
             | Self::SplitColumn
             | Self::JoinColumns
             | Self::FormulaColumn
+            | Self::ExportAs
             | Self::ShowAbout => None,
             Self::MoveColumnsLeft => Some(Intent::MoveColumns(ColumnShift::Left)),
             Self::MoveColumnsRight => Some(Intent::MoveColumns(ColumnShift::Right)),
@@ -1326,9 +1376,8 @@ impl CommandId {
             Self::InsertColumnsLeft => Some(Intent::InsertColumns(ColumnPlace::Left)),
             Self::InsertColumnsRight => Some(Intent::InsertColumns(ColumnPlace::Right)),
             Self::RemoveColumns => Some(Intent::RemoveColumns),
-            Self::EditRecord => Some(Intent::Root(RootCommand::EditRecord)),
+            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_intent(),
             Self::Pane(action) => Some(Intent::Root(RootCommand::Pane(action))),
-            Self::TrimExtraCells => Some(Intent::TrimExtraCells),
         }
     }
 }
@@ -1358,6 +1407,7 @@ mod tests {
                 || command == CommandId::EncodingIssues
                 || command == CommandId::Problems
                 || command == CommandId::ExportAs
+                || command == CommandId::SplitCheckResult
                 || command.column_task().is_some()
                 || command.reading_aspect().is_some();
             assert_eq!(command.intent().is_none(), opens_a_list);
@@ -1529,7 +1579,7 @@ mod tests {
     /// 文言の表へ移す前の日本語の名前と、1 字も変わっていない（GitHub Issue #786）。
     #[test]
     fn the_japanese_names_are_the_ones_before_the_table() {
-        assert_eq!(BEFORE.len() + 2, CommandId::ALL.len());
+        assert_eq!(BEFORE.len() + 3, CommandId::ALL.len());
         for (command, name) in BEFORE {
             assert_eq!(command.name(DetailPane::Open), name, "{command:?}");
         }

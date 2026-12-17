@@ -174,12 +174,18 @@ where
         replacing,
         stopped,
     )?;
-    std::fs::rename(&temporary, &created).map_err(|_error| SaveFailure::Replace {
+    name_created(&temporary, &created).map_err(|_error| SaveFailure::Replace {
         failure: ReplaceFailure::Other,
         temporary,
     })?;
     sync_folder(&folder);
     Ok(written)
+}
+
+/// 書き終えた一時ファイル `temporary` に、まだ無いファイルの名前 `created` を付ける（新しく作る保存の最後の一歩。
+/// 別名保存と、検査の結果の2つのファイルの書き出し（ADR 0053）が使う）。
+pub(crate) fn name_created(temporary: &Path, created: &Path) -> std::io::Result<()> {
+    std::fs::rename(temporary, created)
 }
 
 /// 別名保存の原本を調べている間にも保存先は変わり得る。保存先の確認を最後に行う。
@@ -215,7 +221,7 @@ fn written_stamp(temporary: &Path) -> Result<FileStamp, SaveFailure> {
 /// 書き始める前に、フォルダ `folder` のボリュームの空きが、書く量の見積もり `needed` に足りるか（SAVE-02・ADR 0025 の
 /// 決定 2）。見積もりは原本の大きさ（書き換えの増分は入れない。足りなくなれば、書いている途中で一時ファイルを消して
 /// 止まる）。空きか見積もりが分からなければ確かめない。
-fn enough_space<R: Replacing<Location = Path>>(
+pub(crate) fn enough_space<R: Replacing<Location = Path>>(
     replacing: &R,
     folder: Option<&Path>,
     needed: Option<u64>,
@@ -230,7 +236,7 @@ fn enough_space<R: Replacing<Location = Path>>(
 }
 
 /// 原本が読み始めたときのままか（名前を付けて保存で、原本が保存先と別のとき・GitHub Issue #126）。
-fn source_unchanged<S: SourceBytes<Failure = ErrorKind>>(
+pub(crate) fn source_unchanged<S: SourceBytes<Failure = ErrorKind>>(
     source: &mut S,
 ) -> Result<(), SaveFailure> {
     if source.unchanged() {
@@ -241,7 +247,7 @@ fn source_unchanged<S: SourceBytes<Failure = ErrorKind>>(
 }
 
 /// `target` がまだ無いか（リンクも数える）。
-fn still_absent(target: &Path) -> Result<(), SaveFailure> {
+pub(crate) fn still_absent(target: &Path) -> Result<(), SaveFailure> {
     match std::fs::symlink_metadata(target) {
         Ok(_) => Err(SaveFailure::ChangedOutside),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
@@ -251,7 +257,7 @@ fn still_absent(target: &Path) -> Result<(), SaveFailure> {
 
 /// 名前の変更を記憶装置に届ける（Unix）。失敗しても、名前の変更そのものは済んでいるので知らせない。
 #[cfg(unix)]
-fn sync_folder(folder: &Path) {
+pub(crate) fn sync_folder(folder: &Path) {
     if let Ok(handle) = File::open(folder) {
         drop(handle.sync_all());
     }
@@ -259,7 +265,7 @@ fn sync_folder(folder: &Path) {
 
 /// Unix の外ではフォルダを開いて同期できない（`MoveFileExW` は書き込みを待つ）。
 #[cfg(not(unix))]
-fn sync_folder(_folder: &Path) {}
+pub(crate) fn sync_folder(_folder: &Path) {}
 
 /// 置き換えに失敗して残った一時ファイルで、もう一度置き換える（「再試行」を選んだとき）。
 ///

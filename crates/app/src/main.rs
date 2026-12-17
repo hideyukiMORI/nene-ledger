@@ -6,6 +6,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod check_files;
+mod check_split_output;
+mod check_split_task;
 mod dialect_doubt;
 mod divider_pointer;
 mod dumping;

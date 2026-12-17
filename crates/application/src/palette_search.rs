@@ -209,7 +209,10 @@ fn command_rank(language: Language, command: CommandId, raw: &str, folded: &str)
     {
         Some(2)
     } else {
-        None
+        // 英数字の混じった漢字とかなの問い（「検査の結果を2つ」）も、名前と言い換えで照らす（読みのかなに数字は無い）。
+        (!raw.is_ascii())
+            .then(|| japanese_rank(command, raw))
+            .flatten()
     }
 }
 
