@@ -15,6 +15,18 @@ pub enum TableRecordWord {
     ClosedOnSave,
     /// 文字として読む方言では、閉じない引用符は字のまま保存し、次の行は変わらない（GitHub Issue #1443）。
     KeptAsText,
+    /// 次の行が無いとき（最後の行・ファイルの終わりまで続く行）の [`Self::ClosedOnSave`]（GitHub Issue #1446）。
+    ClosedOnSaveLast,
+    /// 次の行が無いときの [`Self::KeptAsText`]（GitHub Issue #1446）。
+    KeptAsTextLast,
+    /// 直している行の前の原本の行（{0} は行の番号）。
+    PreviousRow,
+    /// 直している行の次の原本の行（{0} は行の番号）。
+    NextRow,
+    /// 行の番号（{0}）に、ファイルの物理的な行の番号（{1}）を添える。
+    FileLine,
+    /// 行の番号（{0}）に、ファイルの物理的な行の範囲（{1} から {2}）を添える。
+    FileLines,
     /// 切り詰めた行（{0} は行の全体の大きさ）。
     CutWithTotal,
     /// 切り詰めた行（全体の大きさは分からない）。
@@ -35,13 +47,19 @@ pub enum TableRecordWord {
 
 impl TableRecordWord {
     /// 全部の語。
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 20] = [
         Self::PreviewOne,
         Self::PreviewSplit,
         Self::PreviewExpected,
         Self::CellRange,
         Self::ClosedOnSave,
         Self::KeptAsText,
+        Self::ClosedOnSaveLast,
+        Self::KeptAsTextLast,
+        Self::PreviousRow,
+        Self::NextRow,
+        Self::FileLine,
+        Self::FileLines,
         Self::CutWithTotal,
         Self::CutUnknown,
         Self::NoSource,

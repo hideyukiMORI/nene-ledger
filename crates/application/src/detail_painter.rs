@@ -17,6 +17,7 @@ use nene_ledger_core::pixel_rect::PixelRect;
 use nene_ledger_core::pixel_size::PixelSize;
 use nene_ledger_core::table_detail_word::TableDetailWord;
 use nene_ledger_core::table_layout::{GRID_LINE, TableLayout};
+use nene_ledger_core::table_record_word::TableRecordWord;
 use nene_ledger_core::table_word::TableWord;
 use nene_ledger_core::text_caret::TextCaret;
 use nene_ledger_core::text_encoding::TextEncoding;
@@ -24,10 +25,11 @@ use nene_ledger_core::text_role::TextRole;
 use nene_ledger_core::word::Word;
 use nene_ledger_core::wording;
 
-use crate::cell_display::mark_legend;
+use crate::cell_display::{fitted_measured, mark_legend};
 use crate::client_bands::{ClientBands, DETAIL_PADDING, DETAIL_RULE};
 use crate::detail_content::DetailContent;
 use crate::detail_place::DetailPlace;
+use crate::record_context_layout::RecordContextLayout;
 use crate::record_preview::RecordPreview;
 use crate::shown_body::ShownBody;
 use crate::status_line::{byte_encoding_name, group_digits};
@@ -69,6 +71,8 @@ pub(crate) struct DetailPainter {
     language: Language,
     /// 左の端が 2 つの表の区切りに接している。
     beside_divider: bool,
+    /// 元の行を直している間の、本文の下の端の割り振りと、そこに書く行（割り振りの行と同じ順・GitHub Issue #1446）。
+    context: Option<(RecordContextLayout, Vec<String>)>,
 }
 
 impl DetailPainter {
@@ -90,6 +94,7 @@ impl DetailPainter {
             advances: CharAdvances::uniform(metrics.half_width()),
             language: Language::Japanese,
             beside_divider: false,
+            context: None,
         }
     }
 
@@ -116,6 +121,11 @@ impl DetailPainter {
     /// カーソルの棒と選択の位置を、UI が測った字の送り幅 `advances` で決める（GitHub Issue #462）。
     pub(crate) fn with_advances(self, advances: CharAdvances) -> Self {
         Self { advances, ..self }
+    }
+
+    /// 本文の下の端に、割り振り `layout` の行 `lines` を薄い字で書く（読むだけ・GitHub Issue #1446）。
+    pub(crate) fn with_context(self, context: Option<(RecordContextLayout, Vec<String>)>) -> Self {
+        Self { context, ..self }
     }
 
     /// 本文を、折り返した `scroll` 行目から見せる（ペインの中のスクロール・GitHub Issue #454）。
@@ -160,7 +170,41 @@ impl DetailPainter {
             body_top.saturating_add(self.metrics.px(DETAIL_PADDING)),
             content,
         );
+        self.context_block();
         self.commands
+    }
+
+    /// 本文の下の端：細い罫線と、前後の原本の行・保存したときの動きを 1 行ずつ、幅で切って薄い字で（GitHub Issue #1446）。
+    fn context_block(&mut self) {
+        let Some((layout, lines)) = self.context.take() else {
+            return;
+        };
+        let Some(mut row_top) = layout.block_top() else {
+            return;
+        };
+        let (left, _) = body_origin(self.pane, self.metrics);
+        let width = text_width(self.pane, self.metrics);
+        self.fill(
+            area(left, row_top, width, self.metrics.px(GRID_LINE)),
+            self.palette.grid(),
+        );
+        let line = ClientBands::body_line(self.metrics);
+        for text in lines {
+            let shown = fitted_measured(&text, width, &self.advances);
+            self.text_in(
+                area(left, row_top, width, line),
+                shown,
+                self.palette.gutter_text(),
+            );
+            row_top = row_top.saturating_add(line);
+        }
+    }
+
+    /// 本文（直している字）の矩形。下の端に行を見せていれば、その分だけ低い。
+    fn text_pane(&self) -> PixelRect {
+        self.context
+            .as_ref()
+            .map_or(self.pane, |(layout, _)| layout.text_pane())
     }
 
     /// 見出しの行。背景は表の見出しの行と同じ色、下に罫線。列の名前（幅の半分まで）・補助の情報・右端に開閉の案内。
@@ -253,7 +297,7 @@ impl DetailPainter {
     fn body(&mut self, top: u32, content: DetailContent<'_>) {
         let text_width = text_width(self.pane, self.metrics);
         let columns = text_columns(self.pane, self.metrics);
-        let room = ClientBands::body_lines(self.pane.size().height(), self.metrics);
+        let room = ClientBands::body_lines(self.text_pane().size().height(), self.metrics);
         let limit = usize::try_from(room).unwrap_or(usize::MAX);
         // 直している間は、カーソルの棒の行が見えるように本文を動かす。
         let editing = self.caret.zip(match content {
@@ -726,7 +770,18 @@ fn aux_text(
         &[&group_digits(place.record().saturating_add(1))],
     );
     if let Some(preview) = place.record_preview() {
-        return preview_text(language, (&number, preview), fits);
+        let file = place.file_lines().map(|(start, end)| {
+            let (first, last) = (group_digits(start), group_digits(end));
+            let fill = |word, arguments: &[&str]| {
+                wording::fill(language, Word::Table(TableWord::Record(word)), arguments)
+            };
+            if start == end {
+                fill(TableRecordWord::FileLine, &[&number, &first])
+            } else {
+                fill(TableRecordWord::FileLines, &[&number, &first, &last])
+            }
+        });
+        return preview_text(language, (&number, file.as_deref(), preview), fits);
     }
     // 列の数が見出しと違う行は、そう言う（GitHub Issue #317・専門家ペルソナの 4 巡目）。
     let row = match place.shape() {
@@ -766,43 +821,40 @@ fn aux_text(
     }
 }
 
-/// 元の行を直している間の補助の情報。行の番号 `number`・引用符の誤り・切り直した形・保存したときの動きの順に
-/// 全角の空きで並べ、幅に入らなければ保存したときの動き、切り直した形の順に落とす。行の番号と誤りは残す。
-/// 引用符の誤りが無ければ、注意の理由になる切り直した形だけは残す（GitHub Issue #1443）。
+/// 元の行を直している間の補助の情報。行の番号 `number`（ファイルの行番号を添えた `file` があればそれ）・引用符の誤り・
+/// 切り直した形の順に全角の空きで並べ、幅に入らなければ切り直した形、ファイルの行番号の順に落とす。行の番号と誤りは
+/// 残す（誤りが無ければ切り直した形を残す）。保存したときの動きは本文の下の端に出す（GitHub Issue #1443・#1446）。
 fn preview_text(
     language: Language,
-    (number, preview): (&str, RecordPreview),
+    (number, file, preview): (&str, Option<&str>, RecordPreview),
     fits: &dyn Fn(&str) -> bool,
 ) -> String {
     let shape = preview.text(language);
-    let (problem, effects) = preview.quote_text(language).unzip();
-    let effect = effects.flatten();
-    let parts = [
-        Some(number),
-        problem,
-        Some(shape.as_str()),
-        effect.as_deref(),
-    ];
-    let join = |kept: usize| {
+    let problem = preview.quote_text(language, true).map(|(name, _)| name);
+    let full = file.unwrap_or(number);
+    let join = |parts: &[Option<&str>]| {
         parts
             .iter()
-            .take(kept)
             .flatten()
             .copied()
             .collect::<Vec<_>>()
             .join("　")
     };
-    [4_usize, 3_usize]
-        .into_iter()
-        .map(join)
-        .find(|text| fits(text))
-        .unwrap_or_else(|| {
-            if problem.is_some() {
-                join(2_usize)
-            } else {
-                shape.clone()
-            }
-        })
+    [
+        join(&[Some(full), problem, Some(shape.as_str())]),
+        join(&[Some(full), problem]),
+        join(&[Some(number), problem]),
+    ]
+    .into_iter()
+    .take(if problem.is_some() { 3 } else { 1 })
+    .find(|text| fits(text))
+    .unwrap_or_else(|| {
+        if problem.is_some() {
+            join(&[Some(number), problem])
+        } else {
+            shape.clone()
+        }
+    })
 }
 
 /// 左端 `left`・上端 `top`・幅 `width`・高さ `height` の矩形。
@@ -945,7 +997,7 @@ mod tests {
         };
         assert_eq!(
             aux(Language::Japanese, usize::MAX),
-            "1,200 行目　引用符が閉じていない　この行は 2 セル（見出し 2 セル）　保存時に末尾で閉じる（次の行は変わらない）"
+            "1,200 行目　引用符が閉じていない　この行は 2 セル（見出し 2 セル）"
         );
         assert_eq!(
             aux(Language::Japanese, 40),
@@ -969,6 +1021,39 @@ mod tests {
                 ("1 列目", count(TextEncoding::Utf8), &|_| false),
             ),
             "この行は 2 セル（見出し 2 セル）"
+        );
+    }
+
+    #[test]
+    fn raw_record_context_file_lines_suffix_in_the_header() {
+        use nene_ledger_core::dialect::Dialect;
+        let preview = RecordPreview::new("a,\"b", Dialect::rfc4180(), Some(2));
+        let place = DetailPlace::new(1_199, 0, Some("元の行")).with_record_preview(Some(preview));
+        let spanning = |language, limit: usize| {
+            aux_text(
+                language,
+                place.with_file_lines(Some((1_201, 1_203))),
+                DetailContent::Value("a,\"b"),
+                ("1 列目", count(TextEncoding::Utf8), &|text: &str| {
+                    text.chars().count() <= limit
+                }),
+            )
+        };
+        assert_eq!(
+            spanning(Language::Japanese, usize::MAX),
+            "1,200 行目（ファイルの 1,201〜1,203 行目）　引用符が閉じていない　この行は 2 セル（見出し 2 セル）"
+        );
+        assert_eq!(
+            spanning(Language::English, usize::MAX),
+            "Row 1,200 (file lines 1,201–1,203)　Unclosed quote　Cells in this row: 2 (header: 2)"
+        );
+        assert_eq!(
+            spanning(Language::Japanese, 45),
+            "1,200 行目（ファイルの 1,201〜1,203 行目）　引用符が閉じていない"
+        );
+        assert_eq!(
+            spanning(Language::Japanese, 20),
+            "1,200 行目　引用符が閉じていない"
         );
     }
 

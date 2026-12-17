@@ -16,6 +16,7 @@ pub mod indexed_source;
 pub mod indexing;
 pub mod job_control;
 pub mod mark;
+pub mod physical_lines;
 pub mod progress;
 pub mod range_folding;
 pub mod range_job;

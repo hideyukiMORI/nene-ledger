@@ -5,15 +5,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nene_ledger_application::file_stamp::FileStamp;
+use nene_ledger_application::record_context::RecordContext;
 use nene_ledger_application::wakeup::Wakeup;
 use nene_ledger_core::dialect_candidate::DialectCandidate;
 use nene_ledger_core::header_rows::HeaderRows;
+use nene_ledger_core::line_breaks::count_line_breaks;
 use nene_ledger_core::line_ending_counts::LineEndingCounts;
 use nene_ledger_core::text_encoding::TextEncoding;
 use nene_ledger_core::text_format::TextFormat;
 use nene_ledger_scan::block_size::BlockSize;
 use nene_ledger_scan::index_job::IndexJob;
 use nene_ledger_scan::indexed_source::IndexedSource;
+use nene_ledger_scan::physical_lines::line_breaks_before;
 use nene_ledger_scan::range_job::RangeJob;
 use nene_ledger_scan::record_fold::RecordFold;
 use nene_ledger_scan::record_range::RecordRange;
@@ -22,6 +25,7 @@ use nene_ledger_scan::source::Source;
 use nene_ledger_scan::sparse_index::SparseIndex;
 use nene_ledger_scan::split_fold::SplitFold;
 use nene_ledger_scan::split_job::{SplitJob, usual_parts};
+use nene_ledger_scan::window_record::WindowRecord;
 use nene_ledger_store::stamping::stamp_of;
 
 use crate::opening::detect;
@@ -188,19 +192,57 @@ impl Reader {
     }
 
     /// 原本の1レコードを、終端の改行を除いて復号する。切り詰めや不正バイトを黙って直さない。
+    #[cfg(test)]
     pub(crate) fn record_text(
         &self,
         record: u64,
     ) -> Result<String, nene_ledger_application::record_notice::RecordNotice> {
+        self.record_with_context(record).0
+    }
+
+    /// 原本の1レコードを終端の改行を除いて復号し、前後のレコードとファイルの物理的な行の番号を添える。読むのは前後を
+    /// 含む 1 つの範囲の 1 回だけ（GitHub Issue #1446）。隣が読めなくても、直すレコードの結果は変えない。
+    pub(crate) fn record_with_context(
+        &self,
+        record: u64,
+    ) -> (
+        Result<String, nene_ledger_application::record_notice::RecordNotice>,
+        RecordContext,
+    ) {
         use nene_ledger_application::record_notice::RecordNotice;
-        let window = nene_ledger_scan::windowing::read_records(
+        let first = record.saturating_sub(1);
+        let count = if record == 0 { 2 } else { 3 };
+        let empty = RecordContext::new(record, (None, None), None);
+        let Ok(window) = nene_ledger_scan::windowing::read_records(
             &self.source,
             &self.index,
             self.format,
-            RecordRange::new(record, 1),
+            RecordRange::new(first, count),
+        ) else {
+            return (Err(RecordNotice::Unread), empty);
+        };
+        let rows = window.records();
+        let at = usize::from(record > 0);
+        let Some(edited) = rows.get(at) else {
+            return (Err(RecordNotice::Unread), empty);
+        };
+        let previous = (record > 0)
+            .then(|| rows.first().map(|row| self.decoded(row)))
+            .flatten();
+        let next = rows.get(at.saturating_add(1)).map(|row| self.decoded(row));
+        let lines = self.file_lines(edited);
+        (
+            self.decoded(edited),
+            RecordContext::new(record, (previous, next), lines),
         )
-        .map_err(|_failure| RecordNotice::Unread)?;
-        let row = window.records().first().ok_or(RecordNotice::Unread)?;
+    }
+
+    /// 読んだレコード `row` を、終端の改行を除いて復号する。切り詰めや不正バイトを黙って直さない。
+    fn decoded(
+        &self,
+        row: &WindowRecord,
+    ) -> Result<String, nene_ledger_application::record_notice::RecordNotice> {
+        use nene_ledger_application::record_notice::RecordNotice;
         if row.is_truncated() {
             return Err(RecordNotice::Cut);
         }
@@ -214,6 +256,19 @@ impl Reader {
             return Err(RecordNotice::Malformed);
         }
         Ok(String::from(decoded.text()))
+    }
+
+    /// レコード `row` が始まり終わるファイルの物理的な行の番号（1 始まり）。先頭から上限より後ろで始まるか、切り詰めて
+    /// いるか、読めなければ `None`（数えない）。
+    fn file_lines(&self, row: &WindowRecord) -> Option<(u64, u64)> {
+        if row.is_truncated() {
+            return None;
+        }
+        let units = self.format.dialect().units();
+        let before = line_breaks_before(&self.source, row.offset(), units).ok()??;
+        let inside = count_line_breaks(row.record().raw().slice(row.bytes())?, units);
+        let start = before.saturating_add(1);
+        Some((start, start.saturating_add(inside)))
     }
 
     /// `first` からの `count` 個の行を、索引の目印で分けて裏のいくつかのスレッドで `fold` の写しに畳み込み始める
@@ -297,6 +352,97 @@ mod tests {
                 .record_text(1)
                 .unwrap(),
             "\"あ\",001"
+        );
+    }
+
+    fn context_of(bytes: &[u8], encoding: TextEncoding, record: u64) -> RecordContext {
+        reader(bytes, encoding).record_with_context(record).1
+    }
+
+    #[test]
+    fn raw_record_context_reads_neighbours_at_first_middle_and_last_record() {
+        let bytes = b"h\n\"a\nb\"\nmid\nlast";
+        let first = context_of(bytes, TextEncoding::Utf8, 0);
+        assert_eq!(
+            first,
+            RecordContext::new(0, (None, Some(Ok(String::from("\"a\nb\"")))), Some((1, 1)))
+        );
+        let middle = context_of(bytes, TextEncoding::Utf8, 2);
+        assert_eq!(
+            middle,
+            RecordContext::new(
+                2,
+                (
+                    Some(Ok(String::from("\"a\nb\""))),
+                    Some(Ok(String::from("last")))
+                ),
+                Some((4, 4))
+            )
+        );
+        let last = context_of(bytes, TextEncoding::Utf8, 3);
+        assert_eq!(
+            last,
+            RecordContext::new(3, (Some(Ok(String::from("mid"))), None), Some((5, 5)))
+        );
+    }
+
+    #[test]
+    fn raw_record_context_unreadable_neighbours_do_not_block_editing() {
+        let mut bytes = b"a,\xff\nok\n".to_vec();
+        bytes.extend(vec![b'z'; 1_048_577]);
+        let open = reader(&bytes, TextEncoding::Utf8).record_with_context(1);
+        assert_eq!(open.0, Ok(String::from("ok")));
+        assert_eq!(
+            open.1,
+            RecordContext::new(
+                1,
+                (
+                    Some(Err(RecordNotice::Malformed)),
+                    Some(Err(RecordNotice::Cut))
+                ),
+                Some((2, 2))
+            )
+        );
+    }
+
+    #[test]
+    fn raw_record_context_counts_file_lines_for_lf_crlf_and_utf16() {
+        let lf = b"h\n\"a\nb\nc\",1\nx\n";
+        assert_eq!(context_of(lf, TextEncoding::Utf8, 1).lines(), Some((2, 4)));
+        assert_eq!(context_of(lf, TextEncoding::Utf8, 2).lines(), Some((5, 5)));
+        let crlf = b"h\r\n\"a\r\nb\",1\r\nx\r\n";
+        assert_eq!(
+            context_of(crlf, TextEncoding::Utf8, 1).lines(),
+            Some((2, 3))
+        );
+        assert_eq!(
+            context_of(crlf, TextEncoding::Utf8, 2).lines(),
+            Some((4, 4))
+        );
+        let utf16: Vec<u8> = "\u{feff}名前\r\n\"あ\r\nい\",1\r\nx\r\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(
+            context_of(&utf16, TextEncoding::Utf16Le, 1).lines(),
+            Some((2, 3))
+        );
+        assert_eq!(
+            context_of(&utf16, TextEncoding::Utf16Le, 2).lines(),
+            Some((4, 4))
+        );
+    }
+
+    #[test]
+    fn raw_record_context_does_not_count_lines_past_the_bound() {
+        let line = [vec![b'a'; 1_023], vec![b'\n']].concat();
+        let lines = 16_400_usize;
+        let bytes = line.repeat(lines);
+        let last = u64::try_from(lines - 1).unwrap();
+        assert_eq!(context_of(&bytes, TextEncoding::Utf8, last).lines(), None);
+        assert_eq!(
+            context_of(&bytes, TextEncoding::Utf8, 10).lines(),
+            Some((11, 11))
         );
     }
 

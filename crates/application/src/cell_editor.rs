@@ -31,6 +31,8 @@ pub struct CellEditor {
     /// 字を打っている所（表のセルか詳細ペインか・GitHub Issue #458）。
     surface: EditSurface,
     content: EditContent,
+    /// 元のレコードを直している間の、開いたときに読んだ前後の原本の行とファイルの行番号（GitHub Issue #1446）。
+    context: Option<crate::record_context::RecordContext>,
 }
 
 impl CellEditor {
@@ -65,6 +67,7 @@ impl CellEditor {
             field,
             surface: EditSurface::Cell,
             content: EditContent::Cell,
+            context: None,
         }
     }
 
@@ -75,6 +78,16 @@ impl CellEditor {
         editor.content = EditContent::Record;
         editor.surface = EditSurface::Pane;
         editor
+    }
+
+    /// 元のレコードを直している間の前後の原本の行とファイルの行番号 `context` を添える（閉じれば一緒に消える）。
+    pub(crate) fn set_record_context(&mut self, context: crate::record_context::RecordContext) {
+        self.context = Some(context);
+    }
+
+    /// 開いたときに添えた前後の原本の行とファイルの行番号。
+    pub(crate) fn record_context(&self) -> Option<&crate::record_context::RecordContext> {
+        self.context.as_ref()
     }
 
     /// 欄で直している内容。

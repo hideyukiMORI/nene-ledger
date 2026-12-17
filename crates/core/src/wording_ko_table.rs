@@ -152,6 +152,12 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::CellRange => "{0}~{1}",
         TableRecordWord::ClosedOnSave => "저장할 때 끝에서 닫힘 · 다음 행은 그대로",
         TableRecordWord::KeptAsText => "따옴표는 문자로 저장 · 다음 행은 그대로",
+        TableRecordWord::ClosedOnSaveLast => "저장할 때 끝에서 닫힘",
+        TableRecordWord::KeptAsTextLast => "따옴표는 문자로 저장",
+        TableRecordWord::PreviousRow => "이전 행({0}행)",
+        TableRecordWord::NextRow => "다음 행({0}행)",
+        TableRecordWord::FileLine => "{0}(파일 {1}번째 줄)",
+        TableRecordWord::FileLines => "{0}(파일 {1}~{2}번째 줄)",
         TableRecordWord::CutWithTotal => "1 MiB에서 잘림(행 전체 {0})",
         TableRecordWord::CutUnknown => "1 MiB에서 잘림(행이 1 MiB를 넘음)",
         TableRecordWord::NoSource => {

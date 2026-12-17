@@ -98,6 +98,7 @@ pub mod jis_shift;
 pub mod json_layout;
 pub mod language;
 pub mod language_choice;
+pub mod line_breaks;
 pub mod line_ending;
 pub mod line_ending_counts;
 pub mod move_command_word;
