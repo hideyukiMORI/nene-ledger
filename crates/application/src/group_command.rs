@@ -150,7 +150,8 @@ pub fn refusal_sentence(refusal: SumRefusal, language: Language, width: usize) -
         | SumRefusal::Repeated(_)
         | SumRefusal::Rate
         | SumRefusal::RepeatedUnit
-        | SumRefusal::Name => refusal.sentence(language, width),
+        | SumRefusal::Name
+        | SumRefusal::SameSum(_) => refusal.sentence(language, width),
     }
 }
 
