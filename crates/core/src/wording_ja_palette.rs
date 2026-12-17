@@ -62,6 +62,7 @@ const fn heading(word: PaletteHeadingWord) -> &'static str {
         PaletteHeadingWord::Reading => "読み方・文字コード（文字化けしたとき）",
         PaletteHeadingWord::View => "表示",
         PaletteHeadingWord::Help => "ヘルプ",
+        PaletteHeadingWord::Categories => "分類から選ぶ",
     }
 }
 
@@ -235,6 +236,7 @@ const fn row(word: PaletteRowWord) -> &'static str {
         PaletteRowWord::RoundtripSaveStop => "保存をやめる",
         PaletteRowWord::RoundtripExport => "字が変わる可能性を確認して書き出す",
         PaletteRowWord::RoundtripExportStop => "書き出しをやめる",
+        PaletteRowWord::Back => "戻る",
     }
 }
 

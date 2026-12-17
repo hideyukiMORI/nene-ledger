@@ -23,11 +23,13 @@ pub enum PaletteHeadingWord {
     View,
     /// `ヘルプ`。
     Help,
+    /// `分類から選ぶ`（分類の行の上・GitHub Issue #1448）。
+    Categories,
 }
 
 impl PaletteHeadingWord {
     /// 全部の語。
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Recent,
         Self::Frequent,
         Self::File,
@@ -38,5 +40,6 @@ impl PaletteHeadingWord {
         Self::Reading,
         Self::View,
         Self::Help,
+        Self::Categories,
     ];
 }

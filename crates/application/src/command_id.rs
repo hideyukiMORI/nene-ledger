@@ -867,13 +867,14 @@ impl CommandId {
     ];
 
     /// 何も打っていない一覧の上に、最近使った操作の次に出す、よく使う操作（固定・GitHub Issue #420）。
-    pub const FREQUENT: [Self; 6] = [
+    pub const FREQUENT: [Self; 7] = [
         Self::OpenFile,
         Self::Save,
+        Self::SaveAs,
         Self::Find,
         Self::Replace,
         Self::Undo,
-        Self::VimHelp,
+        Self::ChooseEncoding,
     ];
 
     /// 何も打っていない一覧での分類（GitHub Issue #420）。

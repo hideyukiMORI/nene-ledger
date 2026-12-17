@@ -29,11 +29,14 @@ use crate::go_to_target::GoToTarget;
 use crate::guide_note::GuideNote;
 use crate::intent::Intent;
 use crate::note_tone::NoteTone;
+use crate::palette_heading::PaletteHeading;
 use crate::palette_item::PaletteItem;
 use crate::palette_mode::PaletteMode;
 use crate::palette_outcome::PaletteOutcome;
 use crate::palette_painter::PalettePainter;
-use crate::palette_search::{self, commands_with_recent, key_list, readings, themes};
+use crate::palette_search::{
+    self, SECTION_FIRST, commands_with_recent, key_list, readings, section_items, themes,
+};
 use crate::reading_aspect::ReadingAspect;
 use crate::reading_choice::ReadingChoice;
 use crate::scroll::Scroll;
@@ -84,6 +87,8 @@ pub struct CommandPalette {
     /// （`PaletteLayout`）が描くたびに直して覚え直す（GitHub Issue #434）。
     top: Cell<usize>,
     encoding: Option<crate::encoding_listing::EncodingListing>,
+    /// 操作の一覧で入っている分類（分類の段・`None` なら最初の画面・GitHub Issue #1448）。打てば全部の操作から探す。
+    section: Option<PaletteHeading>,
 }
 
 /// 候補 `items` の `index` 番目から、`forward` の向きに見て最初の選べる候補（見出しでない）の番目。無ければ `None`。
@@ -129,6 +134,7 @@ impl CommandPalette {
             menu_column: None,
             top: Cell::new(0),
             encoding: None,
+            section: None,
         }
     }
 
@@ -160,6 +166,7 @@ impl CommandPalette {
             menu_column: None,
             top: Cell::new(0),
             encoding: None,
+            section: None,
         }
     }
 
@@ -192,6 +199,7 @@ impl CommandPalette {
             menu_column: None,
             top: Cell::new(0),
             encoding: None,
+            section: None,
         }
     }
 
@@ -386,6 +394,7 @@ impl CommandPalette {
             menu_column: None,
             top: Cell::new(0),
             encoding: None,
+            section: None,
         }
     }
 
@@ -427,6 +436,7 @@ impl CommandPalette {
             menu_column: None,
             top: Cell::new(0),
             encoding: None,
+            section: None,
         }
     }
 
@@ -1159,7 +1169,10 @@ impl CommandPalette {
             PaletteMode::Commands if !self.preview.is_empty() => {
                 (0..self.preview.len()).map(PaletteItem::Preview).collect()
             }
-            PaletteMode::Commands => commands_with_recent(self.language, &self.query, &self.recent),
+            PaletteMode::Commands => match self.section {
+                Some(section) if self.query.trim().is_empty() => section_items(section),
+                Some(_) | None => commands_with_recent(self.language, &self.query, &self.recent),
+            },
             // 飛ぶ先は候補ではなく、打った番号そのもの。
             // 飛ぶ先と保存先は候補ではなく、打った文字列そのもの。
             PaletteMode::GoTo
@@ -1237,6 +1250,8 @@ impl CommandPalette {
             Intent::Move { step, .. } => self.step(step),
             Intent::Scroll(scroll) => self.wheel(scroll),
             Intent::Confirm => self.confirmed(current_theme),
+            // 分類の段の Esc は最初の画面へ戻る（GitHub Issue #1448）。
+            Intent::Cancel if self.in_section() => self.leave_section(),
             Intent::Cancel => self.cancelled(),
             Intent::OpenPalette | Intent::OpenGoTo | Intent::OpenFind { .. } => {
                 self.switched(intent)
@@ -2001,7 +2016,9 @@ impl CommandPalette {
                 | &PaletteItem::RoundtripDecision(_)
                 | &PaletteItem::Export(_)
                 | &PaletteItem::Preview(_)
-                | &PaletteItem::Heading(_),
+                | &PaletteItem::Heading(_)
+                | &PaletteItem::Section(_)
+                | &PaletteItem::Back,
             )
             | None => PaletteOutcome::Stay,
         }
@@ -2045,6 +2062,10 @@ impl CommandPalette {
 
     /// 検索の欄の最後の字を 1 つ消す。上書きを尋ねていればやめ、候補を頭から選び直す。
     fn erase_query(&mut self) -> PaletteOutcome {
+        // 分類の段で空の欄の Backspace は最初の画面へ戻る（GitHub Issue #1448）。
+        if self.in_section() && self.query.is_empty() && !self.whole_selected {
+            return self.leave_section();
+        }
         // 全部選んでいれば全部を消す（GitHub Issue #287）。
         if core::mem::take(&mut self.whole_selected) {
             self.query.clear();
@@ -2064,7 +2085,15 @@ impl CommandPalette {
         }
         self.reset_query();
         self.stop_asking();
-        self.retarget(if self.choosing_values() { 2 } else { 0 })
+        let browsing_section = self.in_section() && self.query.trim().is_empty();
+        let first = if self.choosing_values() {
+            2
+        } else if browsing_section {
+            SECTION_FIRST
+        } else {
+            0
+        };
+        self.retarget(first)
     }
 
     /// Esc（とパレットを開くキー）。試していれば元に戻して閉じる。
@@ -2264,7 +2293,55 @@ impl CommandPalette {
             Some(&PaletteItem::Export(line)) => self.export_confirmed(line),
             Some(&PaletteItem::Problem(kind, _)) => PaletteOutcome::Problem(kind),
             Some(&PaletteItem::Command(command)) => self.choose(command, current_theme),
+            Some(&PaletteItem::Section(section)) => self.enter_section(section),
+            Some(&PaletteItem::Back) => self.leave_section(),
         }
+    }
+
+    /// 分類 `section` の段へ進む。最初の操作を選ぶ（「戻る」ではなく・GitHub Issue #1448）。
+    fn enter_section(&mut self, section: PaletteHeading) -> PaletteOutcome {
+        self.section = Some(section);
+        self.query.clear();
+        self.top.set(0);
+        self.selected = SECTION_FIRST;
+        PaletteOutcome::Stay
+    }
+
+    /// 分類の段から最初の画面へ戻り、入っていた分類の行を選ぶ（GitHub Issue #1448）。
+    fn leave_section(&mut self) -> PaletteOutcome {
+        let left = self.section.take();
+        self.query.clear();
+        self.whole_selected = false;
+        self.reset_query();
+        self.top.set(0);
+        self.selected = left
+            .and_then(|section| {
+                self.items()
+                    .iter()
+                    .position(|item| *item == PaletteItem::Section(section))
+            })
+            .unwrap_or(0);
+        PaletteOutcome::Stay
+    }
+
+    /// 操作の一覧で分類の段に入っているか（打っていても）。
+    fn in_section(&self) -> bool {
+        self.mode == PaletteMode::Commands && self.menu_column.is_none() && self.section.is_some()
+    }
+
+    /// 入っている分類（操作の一覧の分類の段でなければ `None`・GitHub Issue #1448）。
+    #[must_use]
+    pub fn section(&self) -> Option<PaletteHeading> {
+        self.section.filter(|_| self.in_section())
+    }
+
+    /// 操作の一覧を何も打たずに見ているか（最初の画面か分類の段）。見せる行を増やす（GitHub Issue #1448）。
+    #[must_use]
+    pub fn browsing(&self) -> bool {
+        self.mode == PaletteMode::Commands
+            && self.menu_column.is_none()
+            && self.preview.is_empty()
+            && self.query.trim().is_empty()
     }
 
     /// 操作 `command` で決める。意図があれば実行し、2 段目のある操作はその段へ入る（読み方と判別の候補は合成ルートが候補を渡す）。
@@ -2323,7 +2400,6 @@ impl CommandPalette {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::palette_heading::PaletteHeading;
     use crate::selection_mode::SelectionMode;
     use crate::zoom_step::ZoomStep;
 
@@ -2935,7 +3011,7 @@ mod tests {
         assert_eq!(chosen(&palette), PaletteItem::Command(CommandId::OpenFile));
         palette.handle(moving(CursorStep::Bottom), 0);
         assert_eq!(palette.selected(), items.len() - 1);
-        assert_eq!(chosen(&palette), PaletteItem::Command(CommandId::ShowAbout));
+        assert_eq!(chosen(&palette), PaletteItem::Section(PaletteHeading::Help));
         palette.handle(moving(CursorStep::Top), 0);
         assert_eq!(palette.selected(), 1);
         // ↑ で最初から最後へ、↓ で最後から最初へ回る。PageUp と Home は回らない（GitHub Issue #432）。
@@ -2956,16 +3032,16 @@ mod tests {
         let last = palette.items().len() - 1;
         palette.handle(Intent::Scroll(Scroll::Down { rows: 3 }), 0);
         assert_eq!(palette.selected(), 4);
-        palette.handle(Intent::Scroll(Scroll::Down { rows: 3 }), 0);
-        // 7 番目は「ファイル」の見出しなので、その下の 8 番目へ。
+        palette.handle(Intent::Scroll(Scroll::Down { rows: 4 }), 0);
+        // 8 番目は「分類から選ぶ」の見出しなので、その下の 9 番目へ（GitHub Issue #1448）。
         assert_eq!(
-            palette.items()[7],
-            PaletteItem::Heading(PaletteHeading::File)
+            palette.items()[8],
+            PaletteItem::Heading(PaletteHeading::Categories)
         );
-        assert_eq!(palette.selected(), 8);
+        assert_eq!(palette.selected(), 9);
         // 横のホイールは何もしない。
         palette.handle(Intent::Scroll(Scroll::Right { columns: 3 }), 0);
-        assert_eq!(palette.selected(), 8);
+        assert_eq!(palette.selected(), 9);
         // 勢いよく回しても端でいったん止まり、端でもう 1 度回せば反対の端へ（GitHub Issue #434）。
         palette.handle(Intent::Scroll(Scroll::Down { rows: 1_000 }), 0);
         assert_eq!(palette.selected(), last);
@@ -3862,6 +3938,105 @@ mod tests {
         assert_eq!(
             palette_search::languages("system"),
             [PaletteItem::Language(0)]
+        );
+    }
+
+    /// 最初の画面の分類の行の番目。
+    fn section_row(palette: &CommandPalette, section: PaletteHeading) -> usize {
+        palette
+            .items()
+            .iter()
+            .position(|item| *item == PaletteItem::Section(section))
+            .unwrap()
+    }
+
+    /// ↓ で分類 `section` の行まで動き、Enter で入る。動いた先の番目を返す。
+    fn enter_by_keys(palette: &mut CommandPalette, section: PaletteHeading) -> usize {
+        let row = section_row(palette, section);
+        while palette.selected() < row {
+            palette.handle(down(), 0);
+        }
+        assert_eq!(palette.selected(), row);
+        assert_eq!(palette.handle(Intent::Confirm, 0), PaletteOutcome::Stay);
+        row
+    }
+
+    /// 分類の行を選ぶと、その分類の段（「戻る」・分類の名前・操作）へ進み、最初の操作を選ぶ。「戻る」・Esc・空の欄の
+    /// Backspace のどれでも最初の画面へ戻り、入っていた分類の行を選んだまま。最初の画面の Esc は閉じる（GitHub Issue #1448）。
+    #[test]
+    fn a_section_opens_and_three_ways_lead_back_to_it() {
+        let backs: [fn(&mut CommandPalette) -> PaletteOutcome; 3] = [
+            |palette| palette.click(0, 0),
+            |palette| palette.handle(Intent::Cancel, 0),
+            |palette| palette.handle(Intent::Erase, 0),
+        ];
+        let cases = backs
+            .into_iter()
+            .enumerate()
+            .flat_map(|(way, back)| PaletteHeading::SECTIONS.map(|section| (way, back, section)));
+        for (way, back, section) in cases {
+            let mut palette = CommandPalette::open_with_recent(&[CommandId::Copy]);
+            let first_screen = palette.items();
+            let row = enter_by_keys(&mut palette, section);
+            assert_eq!(palette.section(), Some(section));
+            assert_eq!(palette.items(), palette_search::section_items(section));
+            assert_eq!(palette.selected(), SECTION_FIRST);
+            assert_eq!(back(&mut palette), PaletteOutcome::Stay, "{way}");
+            assert_eq!(palette.section(), None, "{way} {section:?}");
+            assert_eq!(palette.items(), first_screen);
+            assert_eq!(palette.selected(), row, "{way} {section:?}");
+        }
+    }
+
+    /// 最初の画面の Esc は今までどおり閉じる。押した分類の行でも進み、「戻る」の行を押せば戻る（GitHub Issue #1448）。
+    #[test]
+    fn a_section_row_and_the_back_row_answer_clicks() {
+        let mut palette = CommandPalette::open();
+        assert_eq!(palette.handle(Intent::Cancel, 0), PaletteOutcome::Close);
+        // 押した分類の行でも進み、「戻る」の行を押せば戻る。
+        let row = section_row(&palette, PaletteHeading::Edit);
+        assert_eq!(palette.click(row, 0), PaletteOutcome::Stay);
+        assert_eq!(palette.section(), Some(PaletteHeading::Edit));
+        assert_eq!(palette.click(0, 0), PaletteOutcome::Stay);
+        assert_eq!(palette.selected(), row);
+    }
+
+    /// 分類の段で打てば、最初の画面で打ったときと同じ全部の操作から探す（結果も順も同じ）。欄を空にすれば、同じ分類の段へ
+    /// 戻り、最初の操作を選ぶ（GitHub Issue #1448）。
+    #[test]
+    fn typing_in_a_section_searches_every_command() {
+        for query in [
+            "hozon",
+            "行 消す",
+            "split side",
+            "theme",
+            ":sort",
+            "重複",
+            "xyz",
+        ] {
+            let mut first = CommandPalette::open();
+            typed(&mut first, query);
+            let mut inside = CommandPalette::open();
+            inside.click(section_row(&inside, PaletteHeading::Help), 0);
+            typed(&mut inside, query);
+            assert_eq!(inside.items(), first.items(), "{query}");
+            assert_eq!(inside.selected(), first.selected(), "{query}");
+            for _ in query.chars() {
+                inside.handle(Intent::Erase, 0);
+            }
+            assert_eq!(inside.section(), Some(PaletteHeading::Help), "{query}");
+            assert_eq!(
+                inside.items(),
+                palette_search::section_items(PaletteHeading::Help)
+            );
+            assert_eq!(inside.selected(), SECTION_FIRST);
+        }
+        // 分類の段から選んだ操作は、ほかの段と同じに決まる。
+        let mut palette = CommandPalette::open();
+        palette.click(section_row(&palette, PaletteHeading::Find), 0);
+        assert_eq!(
+            palette.handle(Intent::Confirm, 0),
+            PaletteOutcome::Run(Intent::OpenFind { replace: false })
         );
     }
 }

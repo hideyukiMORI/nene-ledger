@@ -62,6 +62,7 @@ const fn heading(word: PaletteHeadingWord) -> &'static str {
         PaletteHeadingWord::Reading => "Lectura y codificación (si el texto sale ilegible)",
         PaletteHeadingWord::View => "Ver",
         PaletteHeadingWord::Help => "Ayuda",
+        PaletteHeadingWord::Categories => "Elegir por categoría",
     }
 }
 
@@ -271,6 +272,7 @@ const fn row(word: PaletteRowWord) -> &'static str {
             "Exportar aceptando que algunos caracteres pueden cambiar"
         }
         PaletteRowWord::RoundtripExportStop => "Cancelar la exportación",
+        PaletteRowWord::Back => "Volver",
     }
 }
 

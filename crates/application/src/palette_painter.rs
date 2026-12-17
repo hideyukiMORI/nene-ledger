@@ -55,7 +55,7 @@ use crate::palette_heading::PaletteHeading;
 use crate::palette_item::PaletteItem;
 use crate::palette_layout::{CHIP_MARK_COLUMNS, CHIP_PAD, FIND_CHIPS, PaletteLayout, chip_name};
 use crate::palette_mode::PaletteMode;
-use crate::palette_search::{key_list, planned_feature};
+use crate::palette_search::{self, key_list, planned_feature};
 use crate::reading_aspect::ReadingAspect;
 use crate::reading_choice::ReadingChoice;
 use crate::status_line::group_digits;
@@ -464,15 +464,19 @@ impl<'state> PalettePainter<'state> {
         let Some(total) = self.total() else {
             return;
         };
-        // 見出しと、見出しの下に重ねて出す操作（最近・よく使う）は数えない（GitHub Issue #420）。
-        let shown = if self.palette.mode() == PaletteMode::Commands
+        // 何も打っていなければ、最初の画面は全部の操作の数、分類の段はその分類の操作の数だけ（GitHub Issue #420・#1448）。
+        let count = if self.palette.mode() == PaletteMode::Commands
             && self.palette.query().trim().is_empty()
         {
-            total
+            format!(
+                "{}",
+                self.palette
+                    .section()
+                    .map_or(total, palette_search::section_size)
+            )
         } else {
-            self.palette.items().len()
+            format!("{} / {total}", self.palette.items().len())
         };
-        let count = format!("{shown} / {total}");
         self.field_right(count, self.colors.gutter_text());
     }
 
@@ -536,7 +540,9 @@ impl<'state> PalettePainter<'state> {
                 | &PaletteItem::Problem(_, _)
                 | &PaletteItem::About(_)
                 | &PaletteItem::Preview(_)
-                | &PaletteItem::Heading(_),
+                | &PaletteItem::Heading(_)
+                | &PaletteItem::Section(_)
+                | &PaletteItem::Back,
             )
             | None => self.columns_hint(),
         };
@@ -1137,6 +1143,8 @@ impl<'state> PalettePainter<'state> {
             | PaletteItem::Preview(_)
             | PaletteItem::RoundtripDecision(_)
             | PaletteItem::Heading(_)
+            | PaletteItem::Section(_)
+            | PaletteItem::Back
             | PaletteItem::Language(_) => self.row_words(item, detail),
         };
         let left = self.choice_left(item, row, left);
@@ -1189,6 +1197,12 @@ impl<'state> PalettePainter<'state> {
                 String::new(),
             ),
             PaletteItem::Heading(heading) => (String::from(heading.name(language)), String::new()),
+            // 分類の行は右に件数と `›`、戻るの行は左に `‹`（色に頼らずに分かる・GitHub Issue #1448）。
+            PaletteItem::Section(section) => (
+                String::from(section.name(language)),
+                format!("{}  ›", palette_search::section_size(section)),
+            ),
+            PaletteItem::Back => (format!("‹  {}", row(PaletteRowWord::Back)), String::new()),
             PaletteItem::Language(position) => self.language_row(position),
             // 見本や値の列を行の中に描く行は、`row` が先に受ける。
             PaletteItem::Export(_) | PaletteItem::Theme(_) => (String::new(), String::new()),
@@ -1693,9 +1707,18 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Open);
         let shown = texts(&commands);
         assert!(shown.contains(&"したいことを打って探す（例: 保存・置換・文字化け）"));
-        assert!(shown.contains(&"76 / 76"), "{shown:?}");
-        // 空の一覧は見出しから：よく使う（開く・保存・探す・置換・元に戻す）と、その下の分類（GitHub Issue #420）。
+        // 何も打っていない最初の画面は全部の操作の数だけ（GitHub Issue #1448）。
+        assert!(
+            shown.contains(&"76") && !shown.contains(&"76 / 76"),
+            "{shown:?}"
+        );
+        // 空の一覧は見出しから：よく使う（開く・保存・探す・置換・元に戻す）と、その下の分類の行（件数と `›`・
+        // GitHub Issue #420・#1448）。
         assert!(shown.contains(&"よく使う") && shown.contains(&"ファイル"));
+        assert!(
+            shown.contains(&"分類から選ぶ") && shown.contains(&"6  ›"),
+            "{shown:?}"
+        );
         assert!(shown.contains(&"ファイルを開く…") && shown.contains(&"Ctrl+O"));
         assert!(shown.contains(&"変えた所を保存する") && shown.contains(&"Ctrl+S"));
         // 選んでいる最初の行（見出しの下）は選択の色で塗り、左に強調の色の 3px の帯。
@@ -1713,6 +1736,37 @@ mod tests {
         }));
     }
 
+    /// 分類の段は「‹ 戻る」の行と分類の名前の見出しから始まり、欄の右はその分類の操作の数。打てば「該当 / 全部」
+    /// （GitHub Issue #1448）。
+    #[test]
+    fn a_section_shows_back_its_name_and_its_count() {
+        let mut palette = CommandPalette::open();
+        let row = palette
+            .items()
+            .iter()
+            .position(|item| *item == PaletteItem::Section(PaletteHeading::File))
+            .unwrap();
+        palette.click(row, 0);
+        let commands = palette.paint(view(), colors(), DetailPane::Open);
+        let shown = texts(&commands);
+        assert!(
+            shown.contains(&"‹  戻る") && shown.contains(&"ファイル"),
+            "{shown:?}"
+        );
+        assert!(
+            shown.contains(&"6") && shown.contains(&"ファイルを開く…"),
+            "{shown:?}"
+        );
+        // 選んでいるのは「戻る」ではなく最初の操作。
+        let first_command = PaletteLayout::new(view(), &palette).row(2);
+        assert_eq!(fills(&commands, colors().selection()), vec![first_command]);
+        palette.handle(Intent::Type('k'), 0);
+        let typed = palette.paint(view(), colors(), DetailPane::Open);
+        let total = CommandId::ALL.len();
+        let count = format!("{} / {total}", palette.items().len());
+        assert!(texts(&typed).contains(&count.as_str()));
+    }
+
     /// 候補が見せている数より多ければ、行の右の余白にスクロールバー。下へ動けばつまみも下がる。絞って収まれば出さない
     /// （GitHub Issue #424）。
     #[test]
@@ -1727,7 +1781,15 @@ mod tests {
             .into_iter()
             .find(|rect| rect.origin().x() > right)
         };
+        // 最初の画面は 1 画面に収まる。17 行より長い「行と列」の分類の段で確かめる（GitHub Issue #1448）。
         let mut palette = CommandPalette::open();
+        assert_eq!(thumb(&palette), None);
+        let rows_columns = palette
+            .items()
+            .iter()
+            .position(|item| *item == PaletteItem::Section(PaletteHeading::RowsColumns))
+            .unwrap();
+        palette.click(rows_columns, 0);
         let top = thumb(&palette).unwrap();
         palette.handle(
             Intent::Move {
