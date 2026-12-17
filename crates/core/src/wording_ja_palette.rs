@@ -880,6 +880,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::NoRowsLeft => {
             "行の条件の後に残る行が無いので、列の並べ方を当てられません"
         }
+        PaletteProcedureFaultWord::OutputScope => {
+            "書き出す行の範囲 {0} には、手順に元になる段階が要ります（visible は検査・絞り込み・並べ替え、selection は列の並べ方）"
+        }
     }
 }
 

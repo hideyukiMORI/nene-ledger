@@ -806,6 +806,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Unsupported => "畫面上的 {0} 無法寫成步驟。未儲存",
         PaletteProcedureFaultWord::FormulaRows => "無法新增公式欄。{0}",
         PaletteProcedureFaultWord::NoRowsLeft => "套用列條件後沒有剩下的列，因此無法套用欄的排列",
+        PaletteProcedureFaultWord::OutputScope => {
+            "匯出的列範圍 {0} 需要產生它的步驟（visible 需要檢查、篩選或排序，selection 需要欄的排列）"
+        }
     }
 }
 

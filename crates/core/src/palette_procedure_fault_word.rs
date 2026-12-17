@@ -52,11 +52,13 @@ pub enum PaletteProcedureFaultWord {
     FormulaRows,
     /// 行の条件の後に表示する行が 0 行で、列の並べ方を当てられない（#1480）。
     NoRowsLeft,
+    /// `書き出す行の範囲 {0} には、手順に {0} の元になる段階が要ります`（`visible` は行の条件、`selection` は列の並べ方・#1485）。
+    OutputScope,
 }
 
 impl PaletteProcedureFaultWord {
     /// 全部の語。
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::NotProcedure,
         Self::Version,
         Self::Unknown,
@@ -81,5 +83,6 @@ impl PaletteProcedureFaultWord {
         Self::Unsupported,
         Self::FormulaRows,
         Self::NoRowsLeft,
+        Self::OutputScope,
     ];
 }

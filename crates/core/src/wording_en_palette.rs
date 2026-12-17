@@ -942,6 +942,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::NoRowsLeft => {
             "No rows are left after the row conditions, so the column order cannot be applied"
         }
+        PaletteProcedureFaultWord::OutputScope => {
+            "The export range {0} needs a step to build it (visible: a check, filter or sort; selection: a column order)"
+        }
     }
 }
 

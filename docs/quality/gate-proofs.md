@@ -4612,3 +4612,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験（app `only_a_finished_group_count_becomes_the_saved_output`）：数える途中の Esc の後は覚えず、数え終えた後は `group by "取引先", "日付" month, "税区分"; sum "金額"` を覚える。直しを外すと落ちることを確かめた。
 - 検査：lint・lint-windows・conformance、Linux の app 362 件。`tools/windows-tests.sh group_` で Windows の app 16 件。
 - 残した指摘（#1484）：`group.csv` の合計と平均が i128 の境の値でそろわない場合、単位の欄の字が重なる場合、手で書いた手順の `visible` の断りの文。どれも数や原本を変えない。
+
+## 528. #1485 手で書いた手順の書き出しの行の範囲を、確かめの時点で断る（ADR 0052 の追記 26）
+
+- 見つけた経緯：1.7.0 の独立レビューの低い指摘（#1484 の 3）。`step output csv … visible` を行の条件の段なしで書くと、確かめは通り、当てた後に欄の `:export` で汎用の ⚠ の行になった。`selection` も列の並べ方の段が無ければ同じ。
+- 直し：`ProcedurePlan` の終わりの確かめで、`visible` に行の条件の段、`selection` に列の並べ方の段が無ければ、書き出しの段の番号と理由 `OutputScope`（6 言語）で断る。
+- 試験（app `an_export_range_without_its_step_is_refused_when_checked`）：段の無い `visible`・式だけの `visible`・絞り込みだけの `selection` を断り、表を変えない。絞り込みのある `visible` は当てられ、欄に `:export csv utf-8 lf as-needed visible` が入る。直しを外すと落ちることを確かめた。
+- 検査：lint・lint-windows・conformance、Linux の core 448・application 1032・app 363 件。`tools/windows-tests.sh procedure` で Windows の app 14 件。
+- 作業中の失敗：6 言語の表に語を足すとき、前の語が複数行に折られた言語（英語・スペイン語、整形後の日本語・韓国語）で別の関数に差し込んで組み立てが落ちた。前の語の終わりを括弧で探す形にして入れ直した。

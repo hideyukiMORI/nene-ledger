@@ -59,6 +59,8 @@ pub struct ProcedurePlan {
     matching: Option<(usize, String)>,
     output: Option<String>,
     split_step: Option<usize>,
+    /// 書き出しの段階の番号と、行の範囲の語（`visible`・`selection`。全部の行なら無い・#1485）。
+    export_scope: Option<(usize, &'static str)>,
     lines: Vec<String>,
     /// 行の条件の件数を差し込む所（行の条件の最後の段階の後・`lines` の中の位置）。
     count_at: usize,
@@ -90,6 +92,7 @@ impl ProcedurePlan {
             matching: None,
             output: None,
             split_step: None,
+            export_scope: None,
             lines: Vec::new(),
             count_at: 0,
             body_rows: main.body_rows().unwrap_or(0),
@@ -124,6 +127,10 @@ impl ProcedurePlan {
                 self.match_step((keys, compared), number, (names, other))
             }
             ProcedureStep::Export(words) => {
+                self.export_scope = ["visible", "selection"]
+                    .into_iter()
+                    .find(|scope| words.split(' ').any(|word| word == *scope))
+                    .map(|scope| (number, scope));
                 self.set_output(format!(":export {words}"), number);
                 Ok(())
             }
@@ -440,6 +447,14 @@ impl ProcedurePlan {
     ) -> Result<(), ProcedureRefusal> {
         if let Some(step) = self.split_step.filter(|_| self.checks.is_empty()) {
             return Err(ProcedureRefusal::at(step, Reason::NeedsChecks, ""));
+        }
+        // 表示を戻してから当てる（決定 18）ので、行の範囲の元になる段階が手順に無ければ、書き出しで断られる（#1485）。
+        let rows = !self.checks.is_empty() || !self.clauses.is_empty();
+        if let Some((step, scope)) = self.export_scope.filter(|(_, scope)| match *scope {
+            "visible" => !rows,
+            _selection => self.template.is_none(),
+        }) {
+            return Err(ProcedureRefusal::at(step, Reason::OutputScope, scope));
         }
         let all: Vec<&str> = self
             .checks
