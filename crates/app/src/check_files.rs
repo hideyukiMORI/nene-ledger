@@ -61,7 +61,7 @@ pub(crate) fn create(
 
 use nene_ledger_application::{command_palette::CommandPalette, document::Document};
 use nene_ledger_core::{language::Language, validation_word::ValidationWord};
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 use std::path::PathBuf;
 
 fn default_name(current: Option<&Path>, language: Language) -> std::ffi::OsString {
@@ -79,7 +79,7 @@ fn default_name(current: Option<&Path>, language: Language) -> std::ffi::OsStrin
     name
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 fn choose(current: Option<&Path>, language: Language, save: bool) -> Option<PathBuf> {
     if !save {
         return nene_ledger_ui_win32::desktop::choose_checks_file(language);
@@ -203,9 +203,10 @@ fn choose_path(
     if state.query() == ":preset" {
         return preset(state, language);
     }
-    #[cfg(windows)]
+    // 試験では OS の画面を開かない（答える人がおらず、終わらなくなる）。
+    #[cfg(all(windows, not(test)))]
     return choose(current, language, save);
-    #[cfg(not(windows))]
+    #[cfg(any(not(windows), test))]
     {
         let _: bool = save;
         Some(nene_ledger_store::locating::folder_of(current).join(default_name(current, language)))
