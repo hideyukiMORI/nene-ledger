@@ -1709,7 +1709,7 @@ mod tests {
         assert!(shown.contains(&"したいことを打って探す（例: 保存・置換・文字化け）"));
         // 何も打っていない最初の画面は全部の操作の数だけ（GitHub Issue #1448）。
         assert!(
-            shown.contains(&"76") && !shown.contains(&"76 / 76"),
+            shown.contains(&"77") && !shown.contains(&"77 / 77"),
             "{shown:?}"
         );
         // 空の一覧は見出しから：よく使う（開く・保存・探す・置換・元に戻す）と、その下の分類の行（件数と `›`・
@@ -1841,7 +1841,7 @@ mod tests {
         let commands = palette.paint(view(), colors(), DetailPane::Closed);
         let shown = texts(&commands);
         assert!(shown.contains(&"「xyz」に合う操作はありません"));
-        assert!(shown.contains(&"0 / 76") && shown.contains(&"xyz"));
+        assert!(shown.contains(&"0 / 77") && shown.contains(&"xyz"));
         assert!(fills(&commands, colors().selection()).is_empty());
     }
 

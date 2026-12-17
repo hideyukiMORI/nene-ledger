@@ -28,7 +28,7 @@ use crate::table_changes::TableChanges;
 
 /// 書き出す 1 行の様子。`blank` は、触っていない原本の空の行か。`ended` は、行の終わり方があるか（原本の最後の行に
 /// 終わり方が無ければ `false`）。
-type RowTraits = (bool, bool);
+pub(crate) type RowTraits = (bool, bool);
 
 /// 編集後の表から指定列を元の列位置で渡す。指定外は参照しないこと。false で中止する。
 /// 列位置は [`crate::row_query::RowQuery::required_columns`] の昇順・重複なし。
@@ -218,7 +218,7 @@ where
 
 /// 1 行を書いた文字列（終わり方を除く）。空の行になるとき（空のセルが 1 つだけ・セルが 1 つも残らない）は、触って
 /// いない原本の空の行でなければ `""` と書く（行が消えたように読まれない・ADR 0024 の決定 4 と同じ）。
-fn written_row(
+pub(crate) fn written_row(
     cells: &[String],
     (position, blank): (u64, bool),
     shape: ExportShape,
@@ -286,7 +286,7 @@ where
 }
 
 /// 書き出し用に穴を埋める前の、欠損と空欄を区別した行。
-fn each_optional_row<L, D, C: ?Sized, T>(
+pub(crate) fn each_optional_row<L, D, C: ?Sized, T>(
     (changes, selected): (TableChanges<'_>, Option<&[usize]>),
     (lookup, source, decode, chunk_records): (&mut L, Dialect, D, usize),
     (context, stopped): (&mut C, fn(&C) -> bool),

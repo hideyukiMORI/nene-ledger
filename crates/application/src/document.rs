@@ -1307,6 +1307,23 @@ impl Document {
             .collect()
     }
 
+    /// 画面に出ている検査の結果の条件（`:recheck` で同じ条件を当て直す文字列）。検査の結果が無ければ `None`（ADR 0053）。
+    #[must_use]
+    pub fn check_query(&self) -> Option<String> {
+        self.projection
+            .as_ref()
+            .and_then(crate::query_results::QueryResults::recheck)
+            .map(String::from)
+    }
+
+    /// 表の列ごとの名前（見出しの行から・途中までしか読めない見出しや名前の無い列は空）。要確認の行の書き出しに使う（ADR 0053）。
+    #[must_use]
+    pub fn check_labels(&self) -> Vec<String> {
+        (0..self.widths.columns().len())
+            .map(|column| self.checked_column_name(column).unwrap_or_default())
+            .collect()
+    }
+
     /// 適用中の検査だけを再編集する。値による絞り込みや並べ替えは欄に持ち込まない。
     #[must_use]
     pub fn check_editor(&self) -> Option<String> {

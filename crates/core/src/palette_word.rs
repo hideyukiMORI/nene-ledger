@@ -22,6 +22,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
@@ -71,6 +72,8 @@ pub enum PaletteWord {
     Repair(PaletteRepairWord),
     /// 構造の問題の一覧の文。
     Structure(PaletteStructureWord),
+    /// 検査の結果を 2 つのファイルに書き出す段の文（ADR 0053）。
+    Split(PaletteSplitWord),
 }
 
 impl PaletteWord {
@@ -98,6 +101,7 @@ impl PaletteWord {
         all.extend(PaletteEncodingWord::ALL.map(Self::Encoding));
         all.extend(PaletteRepairWord::ALL.map(Self::Repair));
         all.extend(PaletteStructureWord::ALL.map(Self::Structure));
+        all.extend(PaletteSplitWord::ALL.map(Self::Split));
         all
     }
 }

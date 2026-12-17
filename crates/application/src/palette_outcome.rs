@@ -59,6 +59,9 @@ pub enum PaletteOutcome {
         /// 書き出す先なら、その形式（ADR 0036 の決定 2）。名前を付けて保存なら `None`。
         export: Option<ExportFormat>,
     },
+    /// 検査の結果を 2 つのファイルに書き出す確認を始める（合成ルートが件数を数える・ADR 0053）。パレットの欄は
+    /// [`crate::check_split::COMMAND`] になっている。
+    OpenCheckSplit,
     /// 書き出しの形式を選ぶ段を開く（合成ルートが今の形式を渡して `CommandPalette::enter_export` を呼ぶ・ADR 0036）。
     OpenExport,
     /// 閉じて、この形式で書き出す先を選ばせる（ADR 0036 の決定 2）。

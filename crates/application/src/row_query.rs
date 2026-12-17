@@ -590,6 +590,40 @@ impl RowQuery {
         flagged
     }
 
+    /// 検査の 1 行 `row`（表の列の位置で並ぶ・`None` はセルが無い）の判定（ADR 0053）。`passes` と同じ順で、
+    /// ほかの条件に当たらなければ対象外、当たれば規則ごとの違反を集める。検査でないか、一意の先行調査を終えていなければ `None`。
+    #[must_use]
+    pub fn verdict(&self, row: &[Option<String>]) -> Option<crate::check_verdict::CheckVerdict> {
+        use crate::check_verdict::CheckVerdict;
+        if self.unique_slot.is_some() {
+            return None;
+        }
+        let (Some(slot), Filter::All(clauses)) = (self.check_slot, &self.filter) else {
+            return None;
+        };
+        let get = |id| cell(row, id);
+        let scoped = clauses
+            .iter()
+            .enumerate()
+            .all(|(index, clause)| index == slot || clause.matches(&get));
+        if !scoped {
+            return Some(CheckVerdict::Outside);
+        }
+        let faults: Vec<_> = self
+            .checks
+            .iter()
+            .filter_map(|check| {
+                let value = cell(row, ColumnId::Source(check.column));
+                check.rules.fault(value).map(|fault| (check.column, fault))
+            })
+            .collect();
+        Some(if faults.is_empty() {
+            CheckVerdict::Passed
+        } else {
+            CheckVerdict::Flagged(faults)
+        })
+    }
+
     /// 検査した件数の内訳。検査でなければ `None`。
     fn tally(&self) -> Option<CheckTally> {
         let slot = self.check_slot?;

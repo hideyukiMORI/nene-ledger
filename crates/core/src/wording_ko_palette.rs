@@ -17,6 +17,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_word::PaletteWord;
 use crate::validation_word::ValidationWord;
@@ -46,6 +47,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Encoding(word) => encoding(word),
         PaletteWord::Repair(word) => repair(word),
         PaletteWord::Structure(word) => structure(word),
+        PaletteWord::Split(word) => split(word),
     }
 }
 
@@ -612,5 +614,33 @@ const fn validation(word: ValidationWord) -> &'static str {
         ValidationWord::Corrected => "수정됨",
         ValidationWord::Previous => "마지막 검사",
         ValidationWord::Hidden => "숨김",
+    }
+}
+
+/// 検査の結果を 2 つのファイルに書き出す段の文（ADR 0053）。
+const fn split(word: PaletteSplitWord) -> &'static str {
+    match word {
+        PaletteSplitWord::Confirm => "원본과 같은 폴더에 파일 두 개 쓰기   Enter 쓰기 / Esc 취소",
+        PaletteSplitWord::Counts => "전체 {0}행 = 대상 외 {1} + 정상 {2} + 확인 필요 {3}",
+        PaletteSplitWord::OkFile => "정상 행 → {0}",
+        PaletteSplitWord::ReviewFile => "확인 필요 행 → {0}",
+        PaletteSplitWord::Done => "두 파일을 모두 썼습니다",
+        PaletteSplitWord::NoCheck => "먼저 검사를 실행하세요 (:check …)",
+        PaletteSplitWord::NoFile => "이 표는 아직 파일이 없습니다. 먼저 이름을 지정해 저장하세요",
+        PaletteSplitWord::Exists => "{0} 파일이 이미 있습니다. 아무것도 쓰지 않았습니다",
+        PaletteSplitWord::NoSpace => "여유 공간이 부족합니다. 아무것도 쓰지 않았습니다",
+        PaletteSplitWord::Cancelled => "취소했습니다. 아무것도 쓰지 않았습니다",
+        PaletteSplitWord::Changed => "원본 파일이 외부에서 바뀌었습니다. 아무것도 쓰지 않았습니다",
+        PaletteSplitWord::Unwritable => "쓸 수 없습니다. 아무것도 쓰지 않았습니다",
+        PaletteSplitWord::Unrepresentable => {
+            "원래 인코딩으로 쓸 수 없는 값이 있습니다. 아무것도 쓰지 않았습니다"
+        }
+        PaletteSplitWord::Incomplete => "미완료: {0}은(는) 만들었지만 {1}은(는) 만들지 못했습니다",
+        PaletteSplitWord::Recounted => {
+            "건수가 바뀌었습니다. 아무것도 쓰지 않았습니다. 새 건수를 확인하고 Enter로 쓰세요"
+        }
+        PaletteSplitWord::Undecodable => {
+            "{0}행에 이 인코딩으로 읽을 수 없는 바이트가 있습니다. 아무것도 쓰지 않았습니다"
+        }
     }
 }
