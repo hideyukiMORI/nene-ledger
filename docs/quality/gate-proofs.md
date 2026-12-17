@@ -4628,3 +4628,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験（application `an_average_that_does_not_fit_is_uncountable_not_absent`）：上の場合が「計算できない」、普通の平均が値、空欄だけが「なし」、規則なしで和が収まらないときは合計も平均も「計算できない」。
 - 検査：lint・lint-windows・conformance、Linux の application 1033・app 363 件。`tools/windows-tests.sh sum_tally group_` で Windows の app 16・application 12 件。
 - 起きる範囲：小数点以下 38 桁に近い値か、`i128` の境に近い値だけ。普通の金額では起きない。
+
+## 530. #1489 隣を替えた後に前の照合を手順に保存しない（ADR 0052 の追記 27）
+
+- 見つけた経緯：1.7.0 の 2 回目の独立レビュー（壊れた行の修復・記録の比べ・3 つのファイルの書き込み・照合を含む手順）。確かめた不具合は 2 つで、どちらも ok・review のファイルの中身と原本は変えない。もう 1 つ（同じ `sum` の節を 2 度書くと、書いた実行の記録を比べで読めない）は別の Issue。
+- 直し：`last_match` に照合した隣の表のファイルを持たせ、保存（`prepare_recipe_save`）で隣が同じファイルのときだけ照合の段を書く。
+- 試験（app `a_match_against_a_closed_other_table_is_not_saved`）：A と X で照合 → 保存に照合の段がある。X を閉じて Y を開く → 無い。X を開き直す → ある。直しを外すと落ちることを確かめた。
+- 検査：lint・lint-windows・conformance、Linux の app 364 件。`tools/windows-tests.sh match procedure` で Windows の app 32 件。
+- 2 回目のレビューが問題なしとしたもの：照合の段の左右（保存と読み込みで対称）、3 つのファイルの書き込み（順・既にあるファイルを置き換えない・失敗時の後片付け・原本の指紋）、確かめと書き込みの数の一致、修復した壊れた行の分け方、比べの判定。読んでいないもの：生の行の編集の画面、取り消し、名前を付けて保存をまたぐ `:check-split`、`MatchRule::load`、Windows だけの経路。

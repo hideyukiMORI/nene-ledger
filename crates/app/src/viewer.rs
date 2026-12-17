@@ -173,8 +173,8 @@ pub(crate) struct Viewer {
     procedure_run: Option<crate::procedure_run::ProcedureRun>,
     /// この表で最後に始めた書き出し（手順の `output` の後の字と、選んだ範囲ならそのときの列の選び方・手順の保存に使う）。
     last_output: Option<(String, Option<Vec<String>>)>,
-    /// この窓で最後に結果を出した照合の命令（手順の保存に使う）。
-    last_match: Option<String>,
+    /// この窓で最後に結果を出した照合の命令と、照合した隣の表のファイル（手順の保存に使う。隣が別の表に替われば使わない・#1489）。
+    last_match: Option<(String, Option<std::path::PathBuf>)>,
     /// 複数の列でまとめて集計する段（ADR 0055 の決定 2）。
     group: Option<crate::group_task::GroupTask>,
     summary_job: Option<EncodingCheckJob<Vec<String>>>,
@@ -2214,13 +2214,14 @@ impl Viewer {
         else {
             return;
         };
+        let other = self.other_path();
         if let Some(open) = self.palette.as_mut() {
             match result {
                 Ok(lines) => {
                     self.last_match = self
                         .table_match
                         .as_ref()
-                        .map(|task| String::from(task.command()));
+                        .map(|task| (String::from(task.command()), other));
                     open.state_mut().set_preview(lines);
                 }
                 Err(error) => {
@@ -2389,7 +2390,9 @@ impl Viewer {
         let tables = self.procedure_tables();
         let matched = self
             .last_match
-            .as_deref()
+            .as_ref()
+            .filter(|(_, matched)| self.still_beside(matched.as_deref()))
+            .map(|(command, _)| command.as_str())
             .zip(tables.1)
             .map(|(command, (other, left))| (command, other, left));
         let output = self
@@ -2615,7 +2618,7 @@ impl Viewer {
             &[],
         )];
         if let Some((task, review)) = matched {
-            self.last_match = Some(String::from(task.command()));
+            self.last_match = Some((String::from(task.command()), self.other_path()));
             self.table_match = Some(task);
             lines.extend(review);
         }
@@ -4311,6 +4314,17 @@ impl Viewer {
             };
             self.document.notify(notice);
         }
+    }
+
+    /// 隣の表がファイル `matched` のままか（照合した相手が閉じられ、別の表に替わっていないか・#1489）。
+    fn still_beside(&self, matched: Option<&Path>) -> bool {
+        let beside = self.other_table().and_then(|other| other.reader.path());
+        matched.is_some_and(|matched| crate::file_locations::same_file(beside, matched))
+    }
+
+    /// 隣の表のファイル（照合した相手を覚える・#1489）。
+    fn other_path(&self) -> Option<std::path::PathBuf> {
+        self.other_table()?.reader.path().map(Path::to_path_buf)
     }
 
     fn other_table(&self) -> Option<&Self> {
@@ -12140,6 +12154,52 @@ mod tests {
             let mut viewer = rules_viewer(path, other);
             viewer.switch_pane(window());
             viewer
+        }
+
+        /// 照合した隣の表を閉じて別の表を開いたら、前の照合を手順に保存しない。同じ表を開き直せば保存する（#1489）。
+        #[test]
+        fn a_match_against_a_closed_other_table_is_not_saved() {
+            let a = fixture("stale-match-a", b"code,amount\nC1,1\n");
+            let x = fixture("stale-match-x", b"cd,name\nC1,x\n");
+            let y = fixture("stale-match-y", b"name,cd\nx,C1\n");
+            let recipe = recipe_path(&a, "stale-match");
+            let mut viewer = headed_viewer(&a);
+            viewer.open_other(&x, window());
+            finish_index(&mut viewer);
+            viewer.switch_pane(window());
+            run_match(&mut viewer, ":match 1=1");
+            viewer.palette = None;
+            let saved = |pane: &mut Viewer| {
+                recipe_command(pane, &format!(":recipe-save {}", recipe.display()))
+                    .iter()
+                    .any(|line| line.contains("step match"))
+            };
+            assert!(saved(&mut viewer));
+            viewer.palette = None;
+            let reopen = |pane: &mut Viewer, next: &Path| {
+                pane.switch_pane(window());
+                pane.close_pane(window());
+                assert!(pane.pair.is_none());
+                pane.open_other(next, window());
+                finish_index(pane);
+                pane.switch_pane(window());
+                assert!(
+                    pane.reader
+                        .path()
+                        .unwrap()
+                        .ends_with(a.file_name().unwrap())
+                );
+            };
+            reopen(&mut viewer, &y);
+            assert!(!saved(&mut viewer));
+            viewer.palette = None;
+            reopen(&mut viewer, &x);
+            assert!(saved(&mut viewer));
+            drop(viewer);
+            for path in [a, x, y] {
+                std::fs::remove_file(path).unwrap();
+            }
+            let _gone = std::fs::remove_file(recipe);
         }
 
         /// 表の今の状態（手順を断ったときに何も変わらないことを確かめる）。
