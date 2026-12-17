@@ -39,6 +39,8 @@ pub enum RowsColumnsCommandWord {
     TrimExtraCells,
     /// 「検査の結果を2つのファイルに書き出す…」（ADR 0053）。
     SplitCheckResult,
+    /// 「前の実行の記録と比べる…」（ADR 0054 の決定 7）。
+    CompareRunRecord,
     /// 「選んだ列を左へ移す」。
     MoveColumnsLeft,
     /// 「選んだ列を右へ移す」。
@@ -55,7 +57,7 @@ pub enum RowsColumnsCommandWord {
 
 impl RowsColumnsCommandWord {
     /// 全部の語。
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::InsertRowsAbove,
         Self::InsertRowsBelow,
         Self::AppendRow,
@@ -74,6 +76,7 @@ impl RowsColumnsCommandWord {
         Self::EditRecord,
         Self::TrimExtraCells,
         Self::SplitCheckResult,
+        Self::CompareRunRecord,
         Self::MoveColumnsLeft,
         Self::MoveColumnsRight,
         Self::ResetColumns,

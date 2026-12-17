@@ -31,11 +31,15 @@ pub enum DesktopWord {
     ChecksOpenTitle,
     /// 検査規則。
     FilterChecks,
+    /// 比べる実行の記録を選ぶ画面の題（ADR 0054 の決定 7）。
+    RunRecordOpenTitle,
+    /// ファイルの種類: 実行の記録。
+    FilterRunRecords,
 }
 
 impl DesktopWord {
     /// 全部の語。
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::OpenTitle,
         Self::SaveAsTitle,
         Self::ExportTitle,
@@ -50,5 +54,7 @@ impl DesktopWord {
         Self::ChecksSaveTitle,
         Self::ChecksOpenTitle,
         Self::FilterChecks,
+        Self::RunRecordOpenTitle,
+        Self::FilterRunRecords,
     ];
 }

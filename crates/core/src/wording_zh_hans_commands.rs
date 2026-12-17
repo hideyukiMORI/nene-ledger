@@ -82,6 +82,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::RemoveColumns => "删除列",
         RowsColumnsCommandWord::EditRecord => "按原始文本编辑此行",
         RowsColumnsCommandWord::SplitCheckResult => "将检查结果写入两个文件…",
+        RowsColumnsCommandWord::CompareRunRecord => "与之前的运行记录比较…",
         RowsColumnsCommandWord::TrimExtraCells => "删除此行超出表头的单元格",
         RowsColumnsCommandWord::MoveColumnsLeft => "将所选列左移",
         RowsColumnsCommandWord::MoveColumnsRight => "将所选列右移",

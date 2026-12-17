@@ -88,6 +88,9 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::SplitCheckResult => {
             "Escribir el resultado de la validación en dos archivos…"
         }
+        RowsColumnsCommandWord::CompareRunRecord => {
+            "Comparar con un registro de ejecución anterior…"
+        }
         RowsColumnsCommandWord::TrimExtraCells => {
             "Eliminar las celdas sobrantes de esta fila (más allá del encabezado)"
         }

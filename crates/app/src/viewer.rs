@@ -166,6 +166,8 @@ pub(crate) struct Viewer {
     table_match: Option<crate::table_match::TableMatch>,
     /// 検査の結果を 2 つのファイルに書き出す段（ADR 0053）。
     check_split: Option<crate::check_split_task::CheckSplitTask>,
+    /// 前の実行の記録と比べる段（ADR 0054 の決定 7）。
+    check_compare: Option<crate::check_compare_task::CheckCompareTask>,
     summary_job: Option<EncodingCheckJob<Vec<String>>>,
     summary_key: Option<(u64, String)>,
     row_job: Option<EncodingCheckJob<QueryResults>>,
@@ -236,6 +238,7 @@ impl Viewer {
             row_job: None,
             table_match: None,
             check_split: None,
+            check_compare: None,
             pending_rule: None,
             summary_job: None,
             summary_key: None,
@@ -1076,6 +1079,10 @@ impl Viewer {
                 .check_split
                 .as_ref()
                 .is_some_and(crate::check_split_task::CheckSplitTask::running)
+            || self
+                .check_compare
+                .as_ref()
+                .is_some_and(crate::check_compare_task::CheckCompareTask::running)
             || self.row_job.is_some()
             || self.stopping_query.is_some()
             || self.document.wants_ticks()
@@ -2287,6 +2294,112 @@ impl Viewer {
         true
     }
 
+    /// 欄が「前の実行の記録と比べる」の命令なら、記録のファイルを選ばせて、記録の条件で今の表を数え直し始める
+    /// （ADR 0054 の決定 7）。比べられなければ、その理由を出す。何も書かない。
+    fn check_compare_command(&mut self) -> bool {
+        if !self.on_check_compare() {
+            return false;
+        }
+        if self
+            .check_compare
+            .as_ref()
+            .is_some_and(crate::check_compare_task::CheckCompareTask::running)
+        {
+            return true;
+        }
+        self.check_compare = None;
+        let lines = match self.start_check_compare() {
+            Ok(Some(task)) => {
+                self.check_compare = Some(task);
+                vec![String::from("…   Esc")]
+            }
+            Ok(None) => Vec::new(),
+            Err(lines) => lines,
+        };
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut().set_preview(lines);
+        }
+        self.sync_ticker();
+        true
+    }
+
+    /// 操作の一覧から選んだ、検査の結果を書き出すか前の記録と比べる段を始める（欄はどちらかの命令になっている）。
+    fn check_output_command(&mut self) {
+        if !self.check_split_command() {
+            self.check_compare_command();
+        }
+    }
+
+    /// パレットの欄が比べる命令（`:check-compare`）か。
+    fn on_check_compare(&self) -> bool {
+        self.palette.as_ref().is_some_and(|open| {
+            open.state().query().trim() == nene_ledger_application::run_comparison::COMMAND
+        })
+    }
+
+    /// ファイルの無い表・保存中・外で変わった・編集中・索引の途中なら断り、記録のファイルを選ばせて比べ始める。
+    /// ファイルを選ぶのをやめたら `None`。
+    fn start_check_compare(
+        &self,
+    ) -> Result<Option<crate::check_compare_task::CheckCompareTask>, Vec<String>> {
+        let language = self.preferences.language();
+        let original = self
+            .reader
+            .path()
+            .ok_or_else(|| crate::check_compare_task::no_file(language))?;
+        let busy = self.saving.is_some()
+            || self.document.outside().is_some()
+            || self.document.editor().is_some()
+            || !matches!(
+                self.document.index(),
+                nene_ledger_application::job_state::JobState::Finished(_)
+            );
+        if busy {
+            return Err(vec![String::from("⚠  …   Esc")]);
+        }
+        let Some(path) = crate::check_compare_task::choose(original, language) else {
+            return Ok(None);
+        };
+        crate::check_compare_task::CheckCompareTask::start(
+            (&self.document, &self.reader),
+            &self.cp932,
+            (&path, language),
+        )
+        .map(Some)
+    }
+
+    /// 比べる裏の仕事が走っている間は、Esc でやめさせるほかの入力を受けない。
+    fn check_compare_intent(&mut self, intent: Intent) -> bool {
+        let Some(task) = self.check_compare.as_ref().filter(|task| task.running()) else {
+            return false;
+        };
+        if intent == Intent::Cancel {
+            task.cancel();
+        }
+        true
+    }
+
+    /// 比べる裏の仕事の結果を出す。欄が命令でなくなった（閉じた・打ち替えた）ら段を捨てる。
+    fn refresh_check_compare(&mut self) {
+        let on_command = self.on_check_compare();
+        let Some(task) = self.check_compare.as_mut() else {
+            return;
+        };
+        if !task.running() {
+            if !on_command {
+                self.check_compare = None;
+            }
+            return;
+        }
+        let Some(lines) = task.poll() else {
+            return;
+        };
+        if let Some(open) = self.palette.as_mut().filter(|_| on_command) {
+            open.state_mut().set_preview(lines);
+        }
+        self.sync_ticker();
+    }
+
     /// 書き出しの裏の仕事の結果を出す。欄が命令でなくなった（閉じた・打ち替えた）ら段を捨てる。
     fn refresh_check_split(&mut self) {
         let on_command = self.on_check_split();
@@ -2474,6 +2587,7 @@ impl Viewer {
         {
             if self.row_job.is_none()
                 && !self.check_split_command()
+                && !self.check_compare_command()
                 && !self.template_command(view)
                 && !self.transform_command()
                 && !self.choose_column_view()
@@ -2605,6 +2719,7 @@ impl Viewer {
             | PaletteOutcome::ContinueWriting
             | PaletteOutcome::OpenExport
             | PaletteOutcome::OpenCheckSplit
+            | PaletteOutcome::OpenCheckCompare
             | PaletteOutcome::Export(_)
             | PaletteOutcome::InspectEncoding
             | PaletteOutcome::EncodingIssue(_)
@@ -2640,8 +2755,8 @@ impl Viewer {
             | PaletteOutcome::OpenExport
             | PaletteOutcome::Export(_) => self.target_outcome(outcome, view),
             PaletteOutcome::InspectEncoding => self.inspect_encoding(),
-            PaletteOutcome::OpenCheckSplit => {
-                self.check_split_command();
+            PaletteOutcome::OpenCheckSplit | PaletteOutcome::OpenCheckCompare => {
+                self.check_output_command();
             }
             PaletteOutcome::EncodingPage(request) => self.encoding_page(request),
             PaletteOutcome::EncodingIssue(issue) => self.reveal_encoding(issue, view),
@@ -3916,6 +4031,7 @@ impl Session for Viewer {
         self.refresh_match();
         self.refresh_save_summary();
         self.refresh_check_split();
+        self.refresh_check_compare();
         self.refresh_row_query();
         if let Some(open) = self.palette.as_mut() {
             open.state_mut()
@@ -3948,6 +4064,7 @@ impl Session for Viewer {
             return None;
         }
         if self.check_split_intent(intent)
+            || self.check_compare_intent(intent)
             || self.match_output_intent(intent)
             || self.review_intent(intent, view)
             || !self.target_pane(intent, view)
@@ -7098,6 +7215,368 @@ mod tests {
         viewer.open_other(right, window());
         finish_index(&mut viewer);
         viewer
+    }
+
+    /// 比べる段の文。画面の言語は OS に従うので、期待する側も同じ言語で作る。
+    fn compare_sentence(
+        word: nene_ledger_core::palette_compare_word::PaletteCompareWord,
+        arguments: &[&str],
+    ) -> String {
+        nene_ledger_application::run_comparison::sentence(
+            Preferences::load(None).0.language(),
+            word,
+            arguments,
+        )
+    }
+
+    /// 比べる段の行（裏の仕事が終わるまで待つ）。
+    fn compare_lines(viewer: &mut Viewer) -> Vec<String> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while viewer
+            .check_compare
+            .as_ref()
+            .is_some_and(crate::check_compare_task::CheckCompareTask::running)
+        {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        viewer.palette.as_ref().unwrap().state().preview().to_vec()
+    }
+
+    /// パレットの欄に `typed` を打って Enter を押し、比べる段の行を返す。
+    fn compare_command(viewer: &mut Viewer, typed: &str) -> Vec<String> {
+        // 開いている段を閉じる（閉じた後の Esc は検査を外すので、開いているときだけ）。
+        if viewer.palette.is_some() {
+            viewer.intent(Intent::Cancel, window());
+        }
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(typed, window());
+        viewer.intent(Intent::Confirm, window());
+        compare_lines(viewer)
+    }
+
+    /// フォルダ `path` の中のファイルの名前と中身（比べる段が何も書かないことを確かめる）。
+    fn folder_files(path: &Path) -> std::collections::BTreeMap<std::ffi::OsString, Vec<u8>> {
+        std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .map(|entry| {
+                let entry = entry.unwrap();
+                (
+                    entry.file_name(),
+                    std::fs::read(entry.path()).unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
+
+    /// [`RECORDED`] の表を [`RECORDED_QUERY`] で検査して、`sum 3 by 4; record` で 3 つのファイルを書いた窓。
+    fn recorded_viewer(name: &str) -> (Viewer, PathBuf) {
+        let path = compare_fixture(name, RECORDED.as_bytes());
+        let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        query_table(&mut viewer, RECORDED_QUERY);
+        split_command(&mut viewer, ":check-split sum 3 by 4; record");
+        viewer.intent(Intent::Confirm, window());
+        split_lines(&mut viewer);
+        assert!(record_path(&path).exists());
+        (viewer, path)
+    }
+
+    /// 比べる試験だけの、ほかの試験と分けたフォルダに置いた表（フォルダの中身を比べるため）。
+    fn compare_fixture(name: &str, bytes: &[u8]) -> PathBuf {
+        let directory =
+            std::env::temp_dir().join(format!("nene-ledger-compare-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join(format!("{name}.csv"));
+        std::fs::write(&path, bytes).unwrap();
+        std::fs::canonicalize(path).unwrap()
+    }
+
+    /// 表 `path` を置いたフォルダごと消す。
+    fn remove_recorded(path: &Path) {
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn check_compare_right_after_recording_is_the_same_and_writes_nothing() {
+        use nene_ledger_core::palette_compare_word::PaletteCompareWord;
+        let (mut viewer, path) = recorded_viewer("compare-same");
+        let before = folder_files(&path);
+        let shown = viewer.document.check_query();
+        // 操作の一覧から名前で選んでも、命令を打っても同じ。
+        for typed in ["previous run", ":check-compare"] {
+            assert_eq!(
+                compare_command(&mut viewer, typed),
+                [compare_sentence(PaletteCompareWord::Same, &[])],
+                "{typed}"
+            );
+        }
+        assert_eq!(folder_files(&path), before);
+        assert_eq!(viewer.document.check_query(), shown);
+        assert!(!viewer.document.has_unsaved());
+        drop(viewer);
+        remove_recorded(&path);
+    }
+
+    #[test]
+    fn check_compare_names_an_unsaved_edit_as_a_possible_cause() {
+        use nene_ledger_core::palette_compare_word::PaletteCompareWord;
+        let (mut viewer, path) = recorded_viewer("compare-edited");
+        // 要確認の行の空の名前を埋める（保存しない）。
+        let effect = viewer.document.reveal_match(
+            nene_ledger_core::row_id::RowId::Source(2),
+            1,
+            viewer.active_view(window()),
+        );
+        drop(viewer.effect(effect));
+        viewer.document.apply(Intent::Type('X'), window());
+        viewer.document.apply(Intent::Confirm, window());
+        assert!(viewer.document.has_unsaved());
+        let lines = compare_command(&mut viewer, ":check-compare");
+        let verdict = refused(&compare_sentence(PaletteCompareWord::UnsavedNow, &[]));
+        assert_eq!(lines.get(..verdict.len()).unwrap(), verdict);
+        let language = Preferences::load(None).0.language();
+        let item = |key: &str| {
+            let item = nene_ledger_application::run_item::RunItem::of(key);
+            item.label(language, key)
+        };
+        let unsaved = item("unsaved_edits");
+        let shown = |raw: &str| {
+            nene_ledger_application::run_item::RunItem::of("unsaved_edits").shown(language, raw)
+        };
+        for expected in [
+            compare_sentence(
+                PaletteCompareWord::Change,
+                &[&unsaved, &shown("no"), &shown("yes")],
+            ),
+            compare_sentence(
+                PaletteCompareWord::Change,
+                &[&item("faults[2:名前:blank]"), "1", &absent(language)],
+            ),
+        ] {
+            assert!(shows(&lines, &expected), "{expected}\n{lines:?}");
+        }
+        drop(viewer);
+        remove_recorded(&path);
+    }
+
+    /// 画面の行 `lines` に、文 `sentence` が折り返した形で並んでいるか。
+    fn shows(lines: &[String], sentence: &str) -> bool {
+        let wrapped = refused(sentence);
+        lines.windows(wrapped.len()).any(|window| window == wrapped)
+    }
+
+    /// 片方に無い値の語。
+    fn absent(language: nene_ledger_core::language::Language) -> String {
+        use nene_ledger_core::palette_run_item_word::PaletteRunItemWord;
+        String::from(nene_ledger_core::wording::text(
+            language,
+            nene_ledger_core::word::Word::Palette(
+                nene_ledger_core::palette_word::PaletteWord::RunItem(PaletteRunItemWord::Absent),
+            ),
+        ))
+    }
+
+    #[test]
+    fn check_compare_tells_a_changed_file_and_a_different_check_on_screen() {
+        use nene_ledger_core::palette_compare_word::PaletteCompareWord;
+        let (viewer, path) = recorded_viewer("compare-changed");
+        drop(viewer);
+        let changed = RECORDED.replace("2,,xyz,JPY", "002,横浜,50,JPY");
+        replace(&path, changed.as_bytes());
+        let mut reopened = checked_split_viewer(&path, TextEncoding::Utf8);
+        // 画面の検査は記録の条件と違う。比べるのは記録の条件で。
+        query_table(&mut reopened, ":check 1 required");
+        let lines = compare_command(&mut reopened, ":check-compare");
+        let language = Preferences::load(None).0.language();
+        let label =
+            |key: &str| nene_ledger_application::run_item::RunItem::of(key).label(language, key);
+        let expected: Vec<String> = [
+            compare_sentence(PaletteCompareWord::SourceChanged, &[]),
+            compare_sentence(PaletteCompareWord::OtherConditions, &[]),
+            compare_sentence(
+                PaletteCompareWord::Change,
+                &[
+                    &label("source_bytes"),
+                    &RECORDED.len().to_string(),
+                    &changed.len().to_string(),
+                ],
+            ),
+            compare_sentence(PaletteCompareWord::Change, &[&label("rows_ok"), "2", "3"]),
+        ]
+        .iter()
+        .flat_map(|line| refused(line))
+        .collect();
+        assert_eq!(lines.get(..expected.len()).unwrap(), expected);
+        let sum = compare_sentence(
+            PaletteCompareWord::Change,
+            &[&label("sum[3:金額:4=JPY:none:ok]"), "100", "150"],
+        );
+        assert!(shows(&lines, &sum), "{lines:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), changed.as_bytes());
+        drop(reopened);
+        remove_recorded(&path);
+    }
+
+    /// 断る文 `expected` を、画面と同じく折り返した行。
+    fn refused(expected: &str) -> Vec<String> {
+        nene_ledger_application::run_comparison::wrapped(expected)
+    }
+
+    #[test]
+    fn check_compare_refuses_files_that_are_not_records_it_can_use() {
+        use nene_ledger_core::palette_compare_word::PaletteCompareWord;
+        let (mut viewer, path) = recorded_viewer("compare-refused");
+        let run = record_path(&path);
+        let name = crate::check_split_output::shown(&run);
+        let record = std::fs::read_to_string(&run).unwrap();
+        let before = folder_files(&path);
+        let cases: [(Vec<u8>, String); 6] = [
+            (
+                b"id,name\r\n1,a\r\n".to_vec(),
+                compare_sentence(PaletteCompareWord::NotRecord, &[&name]),
+            ),
+            (
+                vec![0xFF_u8, 0xFE_u8],
+                compare_sentence(PaletteCompareWord::NotRecord, &[&name]),
+            ),
+            (
+                record
+                    .replacen("record_version,1", "record_version,2", 1)
+                    .into_bytes(),
+                compare_sentence(PaletteCompareWord::Version, &[&name, "2"]),
+            ),
+            (
+                record.replacen("rows_ok,2\r\n", "", 1).into_bytes(),
+                compare_sentence(PaletteCompareWord::MissingKey, &[&name, "rows_ok"]),
+            ),
+            (
+                format!("{record}rows_ok,2\r\n").into_bytes(),
+                compare_sentence(PaletteCompareWord::RepeatedKey, &[&name, "rows_ok"]),
+            ),
+            (
+                vec![b' '; nene_ledger_application::check_file::LIMIT + 1],
+                compare_sentence(PaletteCompareWord::TooLarge, &[&name]),
+            ),
+        ];
+        for (bytes, expected) in cases {
+            std::fs::write(&run, &bytes).unwrap();
+            let lines = compare_command(&mut viewer, ":check-compare");
+            assert_eq!(lines, refused(&expected));
+            assert!(viewer.check_compare.is_none());
+        }
+        // 断るときも、記録を置いたフォルダに何も足さない。
+        assert_eq!(folder_files(&path).len(), before.len());
+        drop(viewer);
+        remove_recorded(&path);
+    }
+
+    #[test]
+    fn check_compare_refuses_conditions_that_do_not_fit_and_an_unreadable_file() {
+        use nene_ledger_core::palette_compare_word::PaletteCompareWord;
+        let (mut viewer, path) = recorded_viewer("compare-unfit");
+        let run = record_path(&path);
+        let name = crate::check_split_output::shown(&run);
+        let record = std::fs::read_to_string(&run).unwrap();
+        // 記録の条件を今の表に当てられなければ、条件と集計の指定を全文で添えて断る。
+        let conditions = RECORDED_QUERY.replacen("check 2 required", "check 9 required", 1);
+        std::fs::write(&run, record.replacen(RECORDED_QUERY, &conditions, 1)).unwrap();
+        let lines = compare_command(&mut viewer, ":check-compare");
+        let mut expected = vec![compare_sentence(PaletteCompareWord::Inapplicable, &[])];
+        expected.extend(refused(&compare_sentence(
+            PaletteCompareWord::Conditions,
+            &[&conditions],
+        )));
+        expected.extend(refused(&compare_sentence(
+            PaletteCompareWord::Totals,
+            &["sum 3 by 4"],
+        )));
+        assert_eq!(lines, expected);
+        // 読めない（フォルダ）。
+        std::fs::remove_file(&run).unwrap();
+        std::fs::create_dir(&run).unwrap();
+        assert_eq!(
+            compare_command(&mut viewer, ":check-compare"),
+            refused(&compare_sentence(PaletteCompareWord::Unreadable, &[&name]))
+        );
+        drop(viewer);
+        remove_recorded(&path);
+    }
+
+    #[test]
+    fn check_compare_refuses_a_table_without_a_file_and_rows_it_cannot_decode() {
+        use nene_ledger_core::palette_compare_word::PaletteCompareWord;
+        let format = crate::opening::blank_summary();
+        let source = crate::opening::blank_source();
+        let job = IndexJob::spawn(
+            source.try_clone().unwrap(),
+            format.format(),
+            BlockSize::MEBIBYTE,
+            Arc::new(Quiet),
+        )
+        .unwrap();
+        let reader = Reader::new((source, None, None), format.format(), Arc::new(Quiet));
+        let mut blank = Viewer::new(
+            Document::blank(nene_ledger_core::language::Language::English, format),
+            Workers::new(job, Box::new(Quiet)),
+            reader,
+            Preferences::load(None).0,
+        );
+        finish_index(&mut blank);
+        assert_eq!(
+            compare_command(&mut blank, ":check-compare"),
+            refused(&compare_sentence(PaletteCompareWord::NoFile, &[]))
+        );
+        let (viewer, path) = recorded_viewer("compare-undecodable");
+        drop(viewer);
+        let mut broken = RECORDED.as_bytes().to_vec();
+        let at = RECORDED.find("xyz").unwrap();
+        broken[at] = 0xFF_u8;
+        replace(&path, &broken);
+        let mut reopened = checked_split_viewer(&path, TextEncoding::Utf8);
+        let lines = compare_command(&mut reopened, ":check-compare");
+        assert_eq!(
+            lines,
+            refused(&split_sentence(
+                nene_ledger_core::palette_split_word::PaletteSplitWord::Undecodable,
+                &["3"]
+            ))
+        );
+        drop(reopened);
+        remove_recorded(&path);
+    }
+
+    #[test]
+    fn check_compare_stops_on_escape_and_when_the_file_changed_outside() {
+        use nene_ledger_core::palette_compare_word::PaletteCompareWord;
+        let mut text = String::from("id,name\n");
+        for row in 0_u32..400_000 {
+            text.push_str(&row.to_string());
+            text.push_str(",a\n");
+        }
+        let path = compare_fixture("compare-cancel", text.as_bytes());
+        let record = "record_version,1\r\napp_version,1\r\nsource_name,a.csv\r\nsource_bytes,1\r\nsource_sha256,a\r\nunsaved_edits,no\r\nconditions,:check 1 required\r\nscope,all\r\ntotals,\r\nrows_total,1\r\nrows_out_of_scope,0\r\nrows_ok,1\r\nrows_review,0\r\n";
+        std::fs::write(record_path(&path), record).unwrap();
+        let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(":check-compare", window());
+        viewer.intent(Intent::Confirm, window());
+        assert!(viewer.check_compare.as_ref().unwrap().running());
+        // 走っている間は Esc でやめるだけで、ほかの入力を受けない。
+        viewer.intent(Intent::Cancel, window());
+        assert!(viewer.palette.is_some());
+        assert_eq!(
+            compare_lines(&mut viewer),
+            refused(&compare_sentence(PaletteCompareWord::Cancelled, &[]))
+        );
+        // 開いた後に外で書き換わった原本とは比べない。
+        replace(&path, b"id,name\n1,b\n");
+        assert_eq!(
+            compare_command(&mut viewer, ":check-compare"),
+            refused(&compare_sentence(PaletteCompareWord::Changed, &[]))
+        );
+        drop(viewer);
+        remove_recorded(&path);
     }
 
     fn run_palette_line(viewer: &mut Viewer, command: &str) -> Vec<String> {

@@ -143,6 +143,8 @@ pub(crate) const fn desktop(word: DesktopWord) -> &'static str {
         DesktopWord::ChecksSaveTitle => "Guardar reglas en un archivo nuevo",
         DesktopWord::ChecksOpenTitle => "Abrir reglas",
         DesktopWord::FilterChecks => "Archivos de reglas",
+        DesktopWord::RunRecordOpenTitle => "Elegir un registro de ejecución para comparar",
+        DesktopWord::FilterRunRecords => "Registros de ejecución",
         DesktopWord::OpenTitle => "Abrir — NeNe Ledger",
         DesktopWord::SaveAsTitle => "Guardar como — NeNe Ledger",
         DesktopWord::ExportTitle => "Exportar a — NeNe Ledger",

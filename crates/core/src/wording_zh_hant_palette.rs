@@ -6,6 +6,7 @@ use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
+use crate::palette_compare_word::PaletteCompareWord;
 use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
@@ -17,6 +18,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_run_item_word::PaletteRunItemWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_sum_word::PaletteSumWord;
@@ -50,6 +52,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Structure(word) => structure(word),
         PaletteWord::Split(word) => split(word),
         PaletteWord::Sum(word) => sum(word),
+        PaletteWord::Compare(word) => compare(word),
+        PaletteWord::RunItem(word) => run_item(word),
     }
 }
 
@@ -633,5 +637,70 @@ const fn sum(word: PaletteSumWord) -> &'static str {
             "沒有第 {0} 欄。欄為 1…{1}（:check-split sum 4; sum 6 by 5; record）"
         }
         PaletteSumWord::TooManyUnits => "{0} 的單位超過 20 種。請檢查 by 的欄。未寫入任何內容",
+    }
+}
+
+/// 前の実行の記録と比べる段の文（ADR 0054 の決定 7）。
+const fn compare(word: PaletteCompareWord) -> &'static str {
+    match word {
+        PaletteCompareWord::Same => "結果與之前相同",
+        PaletteCompareWord::SourceChanged => "原始檔案已變更",
+        PaletteCompareWord::CountsSame => "列數與合計相同",
+        PaletteCompareWord::UnsavedNow => "差異可能來自目前表格中未儲存的編輯",
+        PaletteCompareWord::UnsavedBefore => "差異可能來自產生記錄時未儲存的編輯",
+        PaletteCompareWord::UnsavedBoth => "差異可能來自產生記錄時與現在都有的未儲存編輯",
+        PaletteCompareWord::Unexplained => "相同的輸入與條件卻得到不同的結果",
+        PaletteCompareWord::Versions => "應用程式版本：之前 {0} → 現在 {1}",
+        PaletteCompareWord::OtherConditions => "依記錄中的條件比較，而非畫面上的檢查",
+        PaletteCompareWord::Conditions => "記錄的條件：{0}",
+        PaletteCompareWord::Totals => "記錄的合計指定：{0}",
+        PaletteCompareWord::Change => "{0}: {1} → {2}",
+        PaletteCompareWord::Unknown => "此版本不認識的項目 {0}: {1}",
+        PaletteCompareWord::NoFile => "無法與未儲存成檔案的表格比較。請先另存新檔",
+        PaletteCompareWord::NotRecord => "{0} 不是執行記錄。未比較",
+        PaletteCompareWord::BadRow => "{0} 的第 {1} 列不是項目與值兩欄。未比較",
+        PaletteCompareWord::MissingKey => "{0} 中沒有項目 {1}。未比較",
+        PaletteCompareWord::RepeatedKey => "{0} 中項目 {1} 出現兩次。未比較",
+        PaletteCompareWord::BadValue => "無法讀取 {0} 中項目 {1} 的值。未比較",
+        PaletteCompareWord::Version => "{0} 的記錄格式版本為 {1}，此應用程式無法比較",
+        PaletteCompareWord::Inapplicable => "記錄的條件或合計指定無法套用到目前的表格。未比較",
+        PaletteCompareWord::TooLarge => "{0} 超過 1 MiB，未讀取。未比較",
+        PaletteCompareWord::Unreadable => "無法讀取 {0}。未比較",
+        PaletteCompareWord::Cancelled => "已取消比較",
+        PaletteCompareWord::Changed => "原始檔案在外部被變更。未比較",
+    }
+}
+
+/// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
+const fn run_item(word: PaletteRunItemWord) -> &'static str {
+    match word {
+        PaletteRunItemWord::SourceName => "原始檔案名稱",
+        PaletteRunItemWord::SourceBytes => "原始檔案大小（位元組）",
+        PaletteRunItemWord::Unsaved => "未儲存的編輯",
+        PaletteRunItemWord::Conditions => "檢查條件",
+        PaletteRunItemWord::Scope => "對象範圍",
+        PaletteRunItemWord::Totals => "合計指定",
+        PaletteRunItemWord::RowsTotal => "全部列",
+        PaletteRunItemWord::RowsOutside => "範圍外的列",
+        PaletteRunItemWord::RowsOk => "正常的列",
+        PaletteRunItemWord::RowsReview => "待確認的列",
+        PaletteRunItemWord::Fault => "{0} 的違規（{1}）",
+        PaletteRunItemWord::Column => "第 {0} 欄「{1}」",
+        PaletteRunItemWord::ColumnUnit => "{0} [{1}]",
+        PaletteRunItemWord::SumTotal => "{0} {1}的合計",
+        PaletteRunItemWord::SumRows => "{0} {1}的合計列數",
+        PaletteRunItemWord::SumExcluded => "{0} {1}的排除列數",
+        PaletteRunItemWord::ClassOk => "正常",
+        PaletteRunItemWord::ClassReview => "待確認",
+        PaletteRunItemWord::Yes => "有",
+        PaletteRunItemWord::No => "無",
+        PaletteRunItemWord::ScopeAll => "全部",
+        PaletteRunItemWord::ScopeFiltered => "篩選後的列",
+        PaletteRunItemWord::Absent => "（無）",
+        PaletteRunItemWord::ReasonDigits => "位數",
+        PaletteRunItemWord::ReasonCharacters => "字元數上限",
+        PaletteRunItemWord::ReasonWidth => "寬度上限",
+        PaletteRunItemWord::ReasonJis0201 => "JIS X 0201 以外的字",
+        PaletteRunItemWord::ReasonCp932 => "CP932 無法表示的字",
     }
 }

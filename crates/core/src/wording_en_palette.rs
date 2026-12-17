@@ -6,6 +6,7 @@ use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
+use crate::palette_compare_word::PaletteCompareWord;
 use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
@@ -17,6 +18,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_run_item_word::PaletteRunItemWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_sum_word::PaletteSumWord;
@@ -50,6 +52,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Structure(word) => structure(word),
         PaletteWord::Split(word) => split(word),
         PaletteWord::Sum(word) => sum(word),
+        PaletteWord::Compare(word) => compare(word),
+        PaletteWord::RunItem(word) => run_item(word),
     }
 }
 
@@ -715,5 +719,92 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::TooManyUnits => {
             "{0} has more than 20 units. Check the by column. Nothing was written"
         }
+    }
+}
+
+/// 前の実行の記録と比べる段の文（ADR 0054 の決定 7）。
+const fn compare(word: PaletteCompareWord) -> &'static str {
+    match word {
+        PaletteCompareWord::Same => "The results are the same as before",
+        PaletteCompareWord::SourceChanged => "The source file has changed",
+        PaletteCompareWord::CountsSame => "The counts and totals are the same",
+        PaletteCompareWord::UnsavedNow => {
+            "The difference may come from unsaved edits in the current table"
+        }
+        PaletteCompareWord::UnsavedBefore => {
+            "The difference may come from unsaved edits when the record was made"
+        }
+        PaletteCompareWord::UnsavedBoth => {
+            "The difference may come from unsaved edits, both when the record was made and now"
+        }
+        PaletteCompareWord::Unexplained => "The same input and conditions gave different results",
+        PaletteCompareWord::Versions => "App version: before {0} → now {1}",
+        PaletteCompareWord::OtherConditions => {
+            "Compared with the record's conditions, not the check on screen"
+        }
+        PaletteCompareWord::Conditions => "Recorded conditions: {0}",
+        PaletteCompareWord::Totals => "Recorded totals: {0}",
+        PaletteCompareWord::Change => "{0}: {1} → {2}",
+        PaletteCompareWord::Unknown => "Item unknown to this version {0}: {1}",
+        PaletteCompareWord::NoFile => {
+            "A table without a file cannot be compared. Save it with a name first"
+        }
+        PaletteCompareWord::NotRecord => "{0} is not a run record. Nothing was compared",
+        PaletteCompareWord::BadRow => {
+            "Line {1} of {0} is not a key and a value. Nothing was compared"
+        }
+        PaletteCompareWord::MissingKey => "{0} has no item {1}. Nothing was compared",
+        PaletteCompareWord::RepeatedKey => "{0} has item {1} twice. Nothing was compared",
+        PaletteCompareWord::BadValue => {
+            "The value of item {1} in {0} cannot be read. Nothing was compared"
+        }
+        PaletteCompareWord::Version => {
+            "{0} is record format version {1}, which this app cannot compare"
+        }
+        PaletteCompareWord::Inapplicable => {
+            "The recorded conditions or totals do not fit the current table. Nothing was compared"
+        }
+        PaletteCompareWord::TooLarge => {
+            "{0} is larger than 1 MiB and was not read. Nothing was compared"
+        }
+        PaletteCompareWord::Unreadable => "{0} could not be read. Nothing was compared",
+        PaletteCompareWord::Cancelled => "Comparison cancelled",
+        PaletteCompareWord::Changed => {
+            "The source file changed outside the app. Nothing was compared"
+        }
+    }
+}
+
+/// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
+const fn run_item(word: PaletteRunItemWord) -> &'static str {
+    match word {
+        PaletteRunItemWord::SourceName => "Source file name",
+        PaletteRunItemWord::SourceBytes => "Source file size (bytes)",
+        PaletteRunItemWord::Unsaved => "Unsaved edits",
+        PaletteRunItemWord::Conditions => "Check conditions",
+        PaletteRunItemWord::Scope => "Scope",
+        PaletteRunItemWord::Totals => "Totals",
+        PaletteRunItemWord::RowsTotal => "All rows",
+        PaletteRunItemWord::RowsOutside => "Rows out of scope",
+        PaletteRunItemWord::RowsOk => "OK rows",
+        PaletteRunItemWord::RowsReview => "Rows needing review",
+        PaletteRunItemWord::Fault => "Faults in {0} ({1})",
+        PaletteRunItemWord::Column => "column {0} “{1}”",
+        PaletteRunItemWord::ColumnUnit => "{0} [{1}]",
+        PaletteRunItemWord::SumTotal => "{1} total of {0}",
+        PaletteRunItemWord::SumRows => "{1} rows summed in {0}",
+        PaletteRunItemWord::SumExcluded => "{1} rows left out in {0}",
+        PaletteRunItemWord::ClassOk => "OK",
+        PaletteRunItemWord::ClassReview => "needs review",
+        PaletteRunItemWord::Yes => "yes",
+        PaletteRunItemWord::No => "no",
+        PaletteRunItemWord::ScopeAll => "all rows",
+        PaletteRunItemWord::ScopeFiltered => "filtered rows",
+        PaletteRunItemWord::Absent => "(none)",
+        PaletteRunItemWord::ReasonDigits => "digit count",
+        PaletteRunItemWord::ReasonCharacters => "character limit",
+        PaletteRunItemWord::ReasonWidth => "width limit",
+        PaletteRunItemWord::ReasonJis0201 => "outside JIS X 0201",
+        PaletteRunItemWord::ReasonCp932 => "not in CP932",
     }
 }

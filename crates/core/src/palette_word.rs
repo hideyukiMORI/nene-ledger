@@ -11,6 +11,7 @@ use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
+use crate::palette_compare_word::PaletteCompareWord;
 use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
@@ -22,6 +23,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_run_item_word::PaletteRunItemWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_sum_word::PaletteSumWord;
@@ -77,6 +79,10 @@ pub enum PaletteWord {
     Split(PaletteSplitWord),
     /// 書き出しの段の金額・数量の集計の文（ADR 0053 の追記）。
     Sum(PaletteSumWord),
+    /// 前の実行の記録と比べる段の文（ADR 0054 の決定 7）。
+    Compare(PaletteCompareWord),
+    /// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
+    RunItem(PaletteRunItemWord),
 }
 
 impl PaletteWord {
@@ -106,6 +112,8 @@ impl PaletteWord {
         all.extend(PaletteStructureWord::ALL.map(Self::Structure));
         all.extend(PaletteSplitWord::ALL.map(Self::Split));
         all.extend(PaletteSumWord::ALL.map(Self::Sum));
+        all.extend(PaletteCompareWord::ALL.map(Self::Compare));
+        all.extend(PaletteRunItemWord::ALL.map(Self::RunItem));
         all
     }
 }

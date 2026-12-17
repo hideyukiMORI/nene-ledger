@@ -228,7 +228,7 @@ impl CheckSplitTask {
 }
 
 /// 正常な行のファイルの形は元の表のまま（方言・文字コード・いちばん多い行の終わり方・BOM）。
-fn form_of(document: &Document, reader: &Reader, language: Language) -> CheckSplitForm {
+pub(crate) fn form_of(document: &Document, reader: &Reader, language: Language) -> CheckSplitForm {
     let format = reader.format();
     let encoding = format.encoding();
     let ending = document

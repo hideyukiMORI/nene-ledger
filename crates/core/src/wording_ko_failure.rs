@@ -129,6 +129,8 @@ pub(crate) const fn desktop(word: DesktopWord) -> &'static str {
         DesktopWord::ChecksSaveTitle => "새 파일에 검사 규칙 저장",
         DesktopWord::ChecksOpenTitle => "검사 규칙 열기",
         DesktopWord::FilterChecks => "검사 규칙",
+        DesktopWord::RunRecordOpenTitle => "비교할 실행 기록 선택",
+        DesktopWord::FilterRunRecords => "실행 기록",
         DesktopWord::OpenTitle => "열기 — NeNe Ledger",
         DesktopWord::SaveAsTitle => "다른 이름으로 저장 — NeNe Ledger",
         DesktopWord::ExportTitle => "내보낼 위치 — NeNe Ledger",

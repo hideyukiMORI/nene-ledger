@@ -5,6 +5,7 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod check_compare_task;
 mod check_files;
 mod check_split_output;
 mod check_split_record;

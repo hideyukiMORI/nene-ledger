@@ -47,14 +47,30 @@ pub fn choose_checks_file(language: Language) -> Option<PathBuf> {
     choose_text(language, DesktopWord::ChecksOpenTitle)
 }
 
+/// 比べる実行の記録を選ばせる（実行の記録・すべてのファイル・ADR 0054 の決定 7）。やめれば `None`。持ち主は今の窓。
+#[must_use]
+pub fn choose_run_record(language: Language) -> Option<PathBuf> {
+    let filter = format!(
+        "{} (*.run.csv)\0*.run.csv\0{} (*.*)\0*.*\0",
+        word(language, DesktopWord::FilterRunRecords),
+        word(language, DesktopWord::FilterAll),
+    );
+    choose_owned(language, DesktopWord::RunRecordOpenTitle, &filter)
+}
+
+fn choose_text(language: Language, title: DesktopWord) -> Option<PathBuf> {
+    choose_owned(language, title, &text_filter(language, title))
+}
+
+/// 今の窓を持ち主にして、開くファイルを選ばせる（題は語 `title`・種類の名前 `filter`）。
 #[expect(
     unsafe_code,
     reason = "RS-010: Win32 の GetActiveWindow を呼ぶ（ADR 0002 の 4）"
 )]
-fn choose_text(language: Language, title: DesktopWord) -> Option<PathBuf> {
+fn choose_owned(language: Language, title: DesktopWord, filter: &str) -> Option<PathBuf> {
     // SAFETY: 呼んだスレッドの今の窓を尋ねるだけ。
     let owner = unsafe { GetActiveWindow() };
-    open_dialog(language, title, (&text_filter(language, title), owner))
+    open_dialog(language, title, (filter, owner))
 }
 
 /// テキストファイルの種類の名前（テキスト・すべてのファイル。ヌルで区切り、終わりのヌルは [`wide`] が足す）。

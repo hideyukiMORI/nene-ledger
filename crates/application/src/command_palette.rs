@@ -2370,6 +2370,10 @@ impl CommandPalette {
             self.edit_checks(String::from(crate::check_split::COMMAND));
             return PaletteOutcome::OpenCheckSplit;
         }
+        if command == CommandId::CompareRunRecord {
+            self.edit_checks(String::from(crate::run_comparison::COMMAND));
+            return PaletteOutcome::OpenCheckCompare;
+        }
         if command == CommandId::ChooseLanguage {
             return PaletteOutcome::OpenLanguages;
         }

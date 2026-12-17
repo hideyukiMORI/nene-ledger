@@ -994,7 +994,8 @@ mod tests {
             compare,
             [
                 CommandId::Pane(PaneCommand::SideBySide),
-                CommandId::Pane(PaneCommand::OpenOther)
+                CommandId::Pane(PaneCommand::OpenOther),
+                CommandId::CompareRunRecord
             ]
         );
     }
