@@ -7,10 +7,10 @@ use nene_ledger_core::palette_word::PaletteWord;
 use nene_ledger_core::word::Word;
 use nene_ledger_core::wording;
 
-/// `:check-split sum …` の指定を断る理由。黙って捨てずに、正しい形を添えて知らせる。
+/// `:check-split …`（集計の列と実行の記録）の指定を断る理由。黙って捨てずに、正しい形を添えて知らせる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SumRefusal {
-    /// 形が違う（`sum` と列の番号・`by` と列の番号のほか）。
+    /// 形が違う（`sum` と列の番号・`by` と列の番号・1 度だけの `record` のほか）。
     Malformed,
     /// 表に無い列の番号（打った 1 始まりの番号）。
     NoColumn(usize),

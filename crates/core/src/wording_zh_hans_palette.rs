@@ -608,6 +608,12 @@ const fn split(word: PaletteSplitWord) -> &'static str {
         PaletteSplitWord::Incomplete => "未完成：已创建 {0}，但未创建 {1}",
         PaletteSplitWord::Recounted => "件数已变化。未写入任何内容。请确认新件数后按 Enter 写入",
         PaletteSplitWord::Undecodable => "第 {0} 行有无法按此编码读取的字节。未写入任何内容",
+        PaletteSplitWord::ConfirmRecord => "在原文件所在文件夹写入三个文件   Enter 写入 / Esc 取消",
+        PaletteSplitWord::RecordFile => "运行记录 → {0}",
+        PaletteSplitWord::RecordConditions => "记录的条件：{0}",
+        PaletteSplitWord::RecordUnsaved => "原文件的 SHA-256 为已保存的内容，不含未保存的编辑",
+        PaletteSplitWord::DoneRecord => "已写入三个文件",
+        PaletteSplitWord::ListJoin => "{0}、{1}",
     }
 }
 
@@ -624,8 +630,10 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::FlaggedExcluded => "待确认 {0}（{1} 行・排除 {2}）",
         PaletteSumWord::Both => "{0}· {1}",
         PaletteSumWord::Uncountable => "无法计算",
-        PaletteSumWord::Syntax => "写法：:check-split sum 4; sum 6 by 5（列为 1…{0}）",
-        PaletteSumWord::NoColumn => "没有第 {0} 列。列为 1…{1}（:check-split sum 4; sum 6 by 5）",
+        PaletteSumWord::Syntax => "写法：:check-split sum 4; sum 6 by 5; record（列为 1…{0}）",
+        PaletteSumWord::NoColumn => {
+            "没有第 {0} 列。列为 1…{1}（:check-split sum 4; sum 6 by 5; record）"
+        }
         PaletteSumWord::TooManyUnits => "{0} 的单位超过 20 种。请检查 by 的列。未写入任何内容",
     }
 }

@@ -2227,7 +2227,9 @@ impl Viewer {
     /// パレットの欄が書き出しの命令（`:check-split` と、続く集計の指定）か。
     fn on_check_split(&self) -> bool {
         self.palette.as_ref().is_some_and(|open| {
-            nene_ledger_application::sum_column::SumColumn::is_command(open.state().query())
+            nene_ledger_application::check_split_command::CheckSplitCommand::is_command(
+                open.state().query(),
+            )
         })
     }
 
@@ -6757,6 +6759,309 @@ mod tests {
         assert!(!ok.exists() && !review.exists());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    /// ファイルの中身の SHA-256（書き先が測った値と別の経路で、1 度に混ぜて求める）。
+    fn file_sha256(path: &Path) -> (usize, String) {
+        let bytes = std::fs::read(path).unwrap();
+        let mut digest = nene_ledger_core::sha256::Sha256::empty();
+        digest.feed(&bytes);
+        (bytes.len(), digest.finish())
+    }
+
+    /// 実行の記録の書き出す先。
+    fn record_path(path: &Path) -> PathBuf {
+        path.with_extension("run.csv")
+    }
+
+    /// 書き出しの段の行を、確認と完了の画面の記録の行（記録の名前・条件の文・未保存の注意）と比べる。
+    fn record_page_lines(run: &Path, conditions: &str, unsaved: bool) -> Vec<String> {
+        nene_ledger_application::run_record::confirm_lines(
+            Preferences::load(None).0.language(),
+            &crate::check_split_output::shown(run),
+            (conditions, unsaved),
+        )
+    }
+
+    const RECORDED: &str =
+        "id,名前,金額,通貨\n001,東京,100,JPY\n2,,xyz,JPY\n003,大阪,200,USD\n004,秘密,999,除外\n";
+
+    const RECORDED_QUERY: &str =
+        ":check 1 digits=3; check 2 required; check 3 regex=^[0-9]+$; filter 4 text not = 除外";
+
+    /// ファイル `file` の名前・大きさ・SHA-256 の記録の 3 行（項目の頭 `prefix`）。
+    fn described(prefix: &str, file: &Path) -> String {
+        let (size, sha) = file_sha256(file);
+        let name = crate::check_split_output::shown(file);
+        format!("{prefix}_name,{name}\r\n{prefix}_bytes,{size}\r\n{prefix}_sha256,{sha}\r\n")
+    }
+
+    /// 単位 `unit` の正常と要確認の集計の記録の行（合計・集計した件数・除外した件数）。
+    fn recorded_sums(unit: &str, classes: [[&str; 3]; 2]) -> String {
+        let mut lines = Vec::new();
+        for (class, [sum, rows, excluded]) in ["ok", "review"].into_iter().zip(classes) {
+            let id = format!("3:金額:4={unit}:none:{class}");
+            lines.extend([
+                format!("sum[{id}],{sum}\r\n"),
+                format!("sum_rows[{id}],{rows}\r\n"),
+                format!("sum_excluded[{id}],{excluded}\r\n"),
+            ]);
+        }
+        lines.concat()
+    }
+
+    /// [`RECORDED`] を [`RECORDED_QUERY`] で検査し、`sum 3 by 4; record` で書いたときの記録の全文。
+    fn expected_record(path: &Path, conditions: &str) -> String {
+        let [ok, review] = split_paths(path);
+        [
+            format!(
+                "\u{FEFF}record_version,1\r\napp_version,{}\r\n",
+                nene_ledger_application::about_line::VERSION
+            ),
+            described("source", path),
+            format!("unsaved_edits,no\r\nconditions,{conditions}\r\nscope,filtered\r\ntotals,sum 3 by 4\r\n"),
+            String::from("rows_total,4\r\nrows_out_of_scope,1\r\nrows_ok,2\r\nrows_review,1\r\n"),
+            String::from(
+                "faults[1:id:digits],1\r\nfaults[2:名前:blank],1\r\nfaults[3:金額:pattern],1\r\n",
+            ),
+            recorded_sums("JPY", [["100", "1", "0"], ["0", "0", "1"]]),
+            recorded_sums("USD", [["200", "1", "0"], ["0", "0", "0"]]),
+            described("ok", &ok),
+            described("review", &review),
+        ]
+        .concat()
+    }
+
+    /// 記録は名前だけを書き、フォルダの道筋と、条件に打っていないセルの値を書かない。
+    fn assert_no_folders_or_cells(record: &str, path: &Path) {
+        assert!(!record.contains('/') && !record.contains('\\'), "{record}");
+        let folders = path.parent().unwrap().components();
+        let named: Vec<String> = folders
+            .map(|folder| folder.as_os_str().to_string_lossy().into_owned())
+            .filter(|name| name.chars().count() >= 4)
+            .collect();
+        assert!(
+            named.iter().all(|name| !record.contains(name.as_str())),
+            "{record}"
+        );
+        let cells = ["東京", "大阪", "秘密", "xyz", "999"];
+        assert!(cells.iter().all(|cell| !record.contains(cell)), "{record}");
+    }
+
+    #[test]
+    fn check_split_record_describes_a_cp932_run_without_folders_or_cell_values() {
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let bytes = nene_ledger_store::encoding::encoded(RECORDED, TextEncoding::ShiftJis).unwrap();
+        let path = fixture("split-record", &bytes);
+        let [ok, review] = split_paths(&path);
+        let run = record_path(&path);
+        let mut viewer = checked_split_viewer(&path, TextEncoding::ShiftJis);
+        query_table(&mut viewer, RECORDED_QUERY);
+        let conditions = viewer.document.check_query().unwrap();
+        let confirm = split_command(&mut viewer, ":check-split sum 3 by 4; record");
+        assert_eq!(
+            confirm[0],
+            split_sentence(PaletteSplitWord::ConfirmRecord, &[])
+        );
+        // 未保存の編集が無ければ、注意の行は出さない。
+        let record_lines = record_page_lines(&run, &conditions, false);
+        assert_eq!(confirm[confirm.len() - record_lines.len()..], record_lines);
+        assert!([&run, &ok, &review].iter().all(|file| !file.exists()));
+        viewer.intent(Intent::Confirm, window());
+        let done = split_lines(&mut viewer);
+        assert_eq!(done[0], split_sentence(PaletteSplitWord::DoneRecord, &[]));
+        assert_eq!(done[1..], confirm[1..]);
+        let record = std::fs::read_to_string(&run).unwrap();
+        assert_eq!(record, expected_record(&path, &conditions));
+        assert_no_folders_or_cells(&record, &path);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        for file in [path, ok, review, run] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    /// UTF-8 の表 `path` を開いて検査し、`typed` で書き出しを確認し、Enter で書いて、完了の行を返す。
+    fn split_written(path: &Path, typed: &str) -> Vec<String> {
+        let mut viewer = checked_split_viewer(path, TextEncoding::Utf8);
+        query_table(&mut viewer, ":check 1 required");
+        let confirm = split_command(&mut viewer, typed);
+        viewer.intent(Intent::Confirm, window());
+        let done = split_lines(&mut viewer);
+        assert_eq!(done[1..], confirm[1..]);
+        done
+    }
+
+    #[test]
+    fn check_split_without_record_writes_the_same_two_files_and_no_third() {
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let bytes = b"id,name\n1,a\n,b\n3,\"c,d\"\n";
+        let plain = fixture("split-no-record", bytes);
+        let recorded = fixture("split-with-record", bytes);
+        let plain_done = split_written(&plain, ":check-split");
+        assert_eq!(plain_done[0], split_sentence(PaletteSplitWord::Done, &[]));
+        let recorded_done = split_written(&recorded, ":check-split record");
+        assert_eq!(
+            recorded_done[0],
+            split_sentence(PaletteSplitWord::DoneRecord, &[])
+        );
+        for (left, right) in split_paths(&plain)
+            .iter()
+            .zip(split_paths(&recorded).iter())
+        {
+            assert_eq!(std::fs::read(left).unwrap(), std::fs::read(right).unwrap());
+        }
+        assert!(!record_path(&plain).exists());
+        assert!(record_path(&recorded).exists());
+        let [plain_ok, plain_review] = split_paths(&plain);
+        let [ok, review] = split_paths(&recorded);
+        let run = record_path(&recorded);
+        for file in [plain, plain_ok, plain_review, recorded, ok, review, run] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn check_split_record_hashes_the_original_before_unsaved_edits() {
+        let bytes = b"id,name\n1,a\n,b\n";
+        let path = fixture("split-record-edited", bytes);
+        let [ok, review] = split_paths(&path);
+        let run = record_path(&path);
+        let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        query_table(&mut viewer, ":check 1 required");
+        // 要確認の行の id を埋める（保存しない）。
+        let effect = viewer.document.reveal_match(
+            nene_ledger_core::row_id::RowId::Source(2),
+            0,
+            viewer.active_view(window()),
+        );
+        drop(viewer.effect(effect));
+        viewer.document.apply(Intent::Type('2'), window());
+        viewer.document.apply(Intent::Confirm, window());
+        assert!(viewer.document.has_unsaved());
+        let conditions = viewer.document.check_query().unwrap();
+        let confirm = split_command(&mut viewer, ":check-split record");
+        assert_eq!(
+            confirm[confirm.len() - 3..],
+            record_page_lines(&run, &conditions, true)
+        );
+        viewer.intent(Intent::Confirm, window());
+        split_lines(&mut viewer);
+        let record = std::fs::read_to_string(&run).unwrap();
+        assert_eq!(file_sha256(&path).0, bytes.len());
+        // 元のファイルは編集の前の中身で、出力の大きさと SHA-256 はできたファイルそのもの。
+        let source = described("source", &path);
+        let facts = format!("{source}unsaved_edits,yes\r\n");
+        let counts = "\r\nscope,all\r\ntotals,\r\nrows_total,2\r\nrows_out_of_scope,0\r\nrows_ok,2\r\nrows_review,0\r\n";
+        let outputs = [described("ok", &ok), described("review", &review)].concat();
+        for part in [facts.as_str(), counts, outputs.as_str()] {
+            assert!(record.contains(part), "{part}\n{record}");
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        for file in [path, ok, review, run] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn check_split_refuses_an_existing_record_and_malformed_record_clauses() {
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let bytes = b"id,name\n1,a\n,b\n";
+        let path = fixture("split-record-refused", bytes);
+        let [ok, review] = split_paths(&path);
+        let run = record_path(&path);
+        let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        query_table(&mut viewer, ":check 1 required");
+        assert_malformed_records(&mut viewer);
+        std::fs::write(&run, b"keep").unwrap();
+        let existing = split_command(&mut viewer, ":check-split record");
+        assert_eq!(
+            existing,
+            [split_sentence(
+                PaletteSplitWord::Exists,
+                &[&crate::check_split_output::shown(&run)]
+            )]
+        );
+        // 確認の後に記録が置かれても、何も書かない。
+        std::fs::remove_file(&run).unwrap();
+        let confirm = split_again_with(&mut viewer, ":check-split record");
+        assert_eq!(
+            confirm[0],
+            split_sentence(PaletteSplitWord::ConfirmRecord, &[])
+        );
+        std::fs::write(&run, b"other").unwrap();
+        viewer.intent(Intent::Confirm, window());
+        assert_eq!(
+            split_lines(&mut viewer),
+            [split_sentence(
+                PaletteSplitWord::Exists,
+                &[&crate::check_split_output::shown(&run)]
+            )]
+        );
+        assert_eq!(std::fs::read(&run).unwrap(), b"other");
+        assert!(!ok.exists() && !review.exists());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(viewer);
+        for file in [path, run] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    /// `record` の誤った書き方は、正しい形を添えて断り、数えない。
+    fn assert_malformed_records(viewer: &mut Viewer) {
+        use nene_ledger_core::palette_sum_word::PaletteSumWord;
+        for typed in [
+            ":check-split record record",
+            ":check-split record 1",
+            ":check-split record; record",
+        ] {
+            let refused = split_command(viewer, typed);
+            assert_eq!(
+                refused,
+                [sum_word(PaletteSumWord::Syntax, &["2"])],
+                "{typed}"
+            );
+            assert!(viewer.check_split.is_none());
+            viewer.intent(Intent::Cancel, window());
+        }
+    }
+
+    /// 一つ前の段を Esc で閉じ、命令 `typed` を打ち直して出た行。
+    fn split_again_with(viewer: &mut Viewer, typed: &str) -> Vec<String> {
+        viewer.intent(Intent::Cancel, window());
+        split_command(viewer, typed)
+    }
+
+    #[test]
+    fn the_original_hash_reads_the_opened_file_in_chunks_and_stops_when_asked() {
+        let bytes = vec![b'x'; 3 * 1024 * 1024 + 5];
+        let path = fixture("split-digest", &bytes);
+        let viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        let target = nene_ledger_application::encoding_target::EncodingTarget::new(
+            nene_ledger_application::write_kind::WriteKind::Export,
+            TextEncoding::Utf8,
+        );
+        let snapshot = crate::encoding_snapshot::EncodingSnapshot::capture(
+            &viewer.reader,
+            viewer.document.changes(),
+            (target, Preferences::load(None).0.language()),
+        )
+        .unwrap();
+        let (size, sha) = file_sha256(&path);
+        let digest = snapshot.source_digest(&|| false).unwrap();
+        assert_eq!(digest, (u64::try_from(size).unwrap(), sha));
+        let asked = std::cell::Cell::new(0_u32);
+        let stopped = || {
+            asked.set(asked.get() + 1);
+            asked.get() > 2
+        };
+        assert_eq!(
+            snapshot.source_digest(&stopped),
+            Err(nene_ledger_store::encoding_check_failure::EncodingCheckFailure::Cancelled)
+        );
+        drop((snapshot, viewer));
         std::fs::remove_file(path).unwrap();
     }
 

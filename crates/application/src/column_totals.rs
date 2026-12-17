@@ -39,6 +39,18 @@ impl ColumnTotals {
         }
     }
 
+    /// 集計する列と単位の列。
+    #[must_use]
+    pub const fn column(&self) -> SumColumn {
+        self.sum
+    }
+
+    /// 集計の列と単位の列。
+    #[must_use]
+    pub const fn sum(&self) -> SumColumn {
+        self.sum
+    }
+
     /// 列の名前。
     #[must_use]
     pub fn label(&self) -> &str {

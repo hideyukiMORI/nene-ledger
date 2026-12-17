@@ -194,6 +194,47 @@ impl EncodingSnapshot {
         }
     }
 
+    /// 開いている原本の元のバイト列の大きさと SHA-256（実行の記録・ADR 0054 の決定 5）。書き出しと同じ読み口から
+    /// 塊ごとに読み、塊ごとに中止 `stopped` を確かめる。前後で原本の印を確かめる。未保存の編集は入らない。
+    pub(crate) fn source_digest(
+        &self,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<(u64, String), EncodingCheckFailure> {
+        use nene_ledger_scan::block_size::BlockSize;
+        self.check_source()?;
+        let size = self.source.len();
+        let mut digest = nene_ledger_core::sha256::Sha256::empty();
+        let mut offset = 0_u64;
+        while offset < size {
+            if stopped() {
+                return Err(EncodingCheckFailure::Cancelled);
+            }
+            let rest = usize::try_from(size.saturating_sub(offset)).unwrap_or(usize::MAX);
+            let wanted =
+                BlockSize::new(rest.min(BlockSize::MEBIBYTE.get())).unwrap_or(BlockSize::MEBIBYTE);
+            let block = self
+                .source
+                .read_block(offset, wanted)
+                .map_err(|_failure| self.unreadable())?;
+            if block.is_empty() {
+                return Err(EncodingCheckFailure::ChangedOutside);
+            }
+            digest.feed(&block);
+            offset = offset.saturating_add(u64::try_from(block.len()).unwrap_or(u64::MAX));
+        }
+        self.check_source()?;
+        Ok((size, digest.finish()))
+    }
+
+    /// 原本を読めなかった（開き直しを勧める文）。
+    fn unreadable(&self) -> EncodingCheckFailure {
+        EncodingCheckFailure::Read(failure_text::check(
+            self.language,
+            FailureCheckWord::SourceUnreadableReopen,
+            &[],
+        ))
+    }
+
     /// 原本の大きさ（バイト・書き出しの空きの見積もり）。
     pub(crate) fn source_size(&self) -> u64 {
         self.source.len()

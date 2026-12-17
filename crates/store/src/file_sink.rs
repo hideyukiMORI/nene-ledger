@@ -8,6 +8,7 @@ use nene_ledger_core::plan_sink::PlanSink;
 use nene_ledger_core::text_encoding::TextEncoding;
 
 use crate::encoding::encoded_bytes;
+use crate::measured_file::MeasuredFile;
 use crate::save_failure::SaveFailure;
 
 /// 原本を読み置く塊の大きさ（と書く側の緩衝の大きさ）。
@@ -21,7 +22,7 @@ const SHORT: u64 = 4096;
 /// 原本を区間ごとに読まない）。文字列はその場でファイルの文字コードで符号化する。書けなくなったら最初の理由を覚え、
 /// 以後の歩は捨てる（[`PlanSink::stopped`]）。記憶は塊の大きさにしか比例しない。
 pub(crate) struct FileSink<'source, S> {
-    out: BufWriter<File>,
+    out: BufWriter<MeasuredFile>,
     encoding: TextEncoding,
     source: &'source mut S,
     cancelled: &'source dyn Fn() -> bool,
@@ -38,8 +39,28 @@ impl<'source, S: SourceBytes<Failure = ErrorKind>> FileSink<'source, S> {
         source: &'source mut S,
         cancelled: &'source dyn Fn() -> bool,
     ) -> Self {
+        Self::writing(MeasuredFile::new(file, false), encoding, source, cancelled)
+    }
+
+    /// 一時ファイル `file` に書き、書いたバイト列（符号化と BOM の後）の大きさと SHA-256 も求める（実行の記録・ADR 0054）。
+    pub(crate) fn measured(
+        file: File,
+        encoding: TextEncoding,
+        source: &'source mut S,
+        cancelled: &'source dyn Fn() -> bool,
+    ) -> Self {
+        Self::writing(MeasuredFile::new(file, true), encoding, source, cancelled)
+    }
+
+    /// 書き込み口 `out` に書く書き先。
+    fn writing(
+        out: MeasuredFile,
+        encoding: TextEncoding,
+        source: &'source mut S,
+        cancelled: &'source dyn Fn() -> bool,
+    ) -> Self {
         Self {
-            out: BufWriter::with_capacity(CHUNK, file),
+            out: BufWriter::with_capacity(CHUNK, out),
             encoding,
             source,
             cancelled,
@@ -51,16 +72,26 @@ impl<'source, S: SourceBytes<Failure = ErrorKind>> FileSink<'source, S> {
 
     /// 書き終えた。計画を作る側の結果 `planned` より、書き先の失敗を先に返す。書けていれば同期する。
     pub(crate) fn finish(self, planned: Result<(), SaveFailure>) -> Result<(), SaveFailure> {
+        self.finish_measured(planned).map(drop)
+    }
+
+    /// [`Self::finish`] と同じく書き終え、測っていれば書いたバイト数と SHA-256 を返す。
+    pub(crate) fn finish_measured(
+        self,
+        planned: Result<(), SaveFailure>,
+    ) -> Result<Option<(u64, String)>, SaveFailure> {
         if let Some(failure) = self.failure {
             return Err(failure);
         }
         planned?;
-        let file = self
+        let (file, measured) = self
             .out
             .into_inner()
-            .map_err(|error| SaveFailure::Write(error.error().kind()))?;
+            .map_err(|error| SaveFailure::Write(error.error().kind()))?
+            .into_parts();
         file.sync_all()
-            .map_err(|error| SaveFailure::Write(error.kind()))
+            .map_err(|error| SaveFailure::Write(error.kind()))?;
+        Ok(measured)
     }
 
     /// 写す区間の 1 つ。

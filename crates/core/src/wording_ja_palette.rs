@@ -650,6 +650,16 @@ const fn split(word: PaletteSplitWord) -> &'static str {
         PaletteSplitWord::Undecodable => {
             "{0} 行目に文字コードで読めないバイトがあるため、何も書いていません"
         }
+        PaletteSplitWord::ConfirmRecord => {
+            "元のファイルと同じフォルダに3つ書き出す   Enter 書く / Esc やめる"
+        }
+        PaletteSplitWord::RecordFile => "実行の記録 → {0}",
+        PaletteSplitWord::RecordConditions => "記録する条件: {0}",
+        PaletteSplitWord::RecordUnsaved => {
+            "元のファイルの SHA-256 は保存した中身のもので、保存していない編集を含みません"
+        }
+        PaletteSplitWord::DoneRecord => "3つのファイルを書き出しました",
+        PaletteSplitWord::ListJoin => "{0}、{1}",
     }
 }
 
@@ -666,9 +676,9 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::FlaggedExcluded => "要確認 {0}（{1} 件・除外 {2}）",
         PaletteSumWord::Both => "{0}· {1}",
         PaletteSumWord::Uncountable => "計算できない",
-        PaletteSumWord::Syntax => "書き方: :check-split sum 4; sum 6 by 5（列は 1…{0}）",
+        PaletteSumWord::Syntax => "書き方: :check-split sum 4; sum 6 by 5; record（列は 1…{0}）",
         PaletteSumWord::NoColumn => {
-            "{0} 列目はありません。列は 1…{1}（:check-split sum 4; sum 6 by 5）"
+            "{0} 列目はありません。列は 1…{1}（:check-split sum 4; sum 6 by 5; record）"
         }
         PaletteSumWord::TooManyUnits => {
             "{0} の単位が 20 種類を超えました。by の列を確かめてください。何も書いていません"

@@ -594,6 +594,16 @@ impl RowQuery {
         flagged
     }
 
+    /// 検査のほかに絞り込みの条件があるか（対象の範囲が「絞った中」か・実行の記録の `scope`・ADR 0054）。
+    #[must_use]
+    pub fn filtered(&self) -> bool {
+        match (&self.filter, self.check_slot) {
+            (Filter::All(clauses), Some(_)) => clauses.len() > 1,
+            (Filter::All(clauses), None) => !clauses.is_empty(),
+            (Filter::Condition(_) | Filter::Any(_) | Filter::Not(_), Some(_) | None) => true,
+        }
+    }
+
     /// 検査の 1 行 `row`（表の列の位置で並ぶ・`None` はセルが無い）の判定（ADR 0053）。`passes` と同じ順で、
     /// ほかの条件に当たらなければ対象外、当たれば規則ごとの違反を集める。検査でないか、一意の先行調査を終えていなければ `None`。
     #[must_use]

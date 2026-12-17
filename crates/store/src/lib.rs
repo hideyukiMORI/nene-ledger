@@ -12,6 +12,7 @@ mod file_sink;
 pub mod locating;
 #[cfg(windows)]
 mod lock_probe;
+mod measured_file;
 pub mod pair_failure;
 pub mod pair_saving;
 pub mod reading_failure;

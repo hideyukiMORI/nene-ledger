@@ -644,6 +644,16 @@ const fn split(word: PaletteSplitWord) -> &'static str {
         PaletteSplitWord::Undecodable => {
             "{0}행에 이 인코딩으로 읽을 수 없는 바이트가 있습니다. 아무것도 쓰지 않았습니다"
         }
+        PaletteSplitWord::ConfirmRecord => {
+            "원본과 같은 폴더에 파일 세 개 쓰기   Enter 쓰기 / Esc 취소"
+        }
+        PaletteSplitWord::RecordFile => "실행 기록 → {0}",
+        PaletteSplitWord::RecordConditions => "기록할 조건: {0}",
+        PaletteSplitWord::RecordUnsaved => {
+            "원본의 SHA-256은 저장된 내용이며, 저장하지 않은 편집은 포함하지 않습니다"
+        }
+        PaletteSplitWord::DoneRecord => "세 파일을 모두 썼습니다",
+        PaletteSplitWord::ListJoin => "{0}, {1}",
     }
 }
 
@@ -660,9 +670,9 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::FlaggedExcluded => "확인 필요 {0}({1}건 · 제외 {2})",
         PaletteSumWord::Both => "{0} · {1}",
         PaletteSumWord::Uncountable => "계산할 수 없음",
-        PaletteSumWord::Syntax => "쓰는 법: :check-split sum 4; sum 6 by 5 (열은 1…{0})",
+        PaletteSumWord::Syntax => "쓰는 법: :check-split sum 4; sum 6 by 5; record (열은 1…{0})",
         PaletteSumWord::NoColumn => {
-            "{0}번째 열이 없습니다. 열은 1…{1} (:check-split sum 4; sum 6 by 5)"
+            "{0}번째 열이 없습니다. 열은 1…{1} (:check-split sum 4; sum 6 by 5; record)"
         }
         PaletteSumWord::TooManyUnits => {
             "{0}의 단위가 20종류를 넘었습니다. by 열을 확인하세요. 아무것도 쓰지 않았습니다"
