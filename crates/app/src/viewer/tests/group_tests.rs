@@ -616,4 +616,31 @@ mod cases {
             std::fs::remove_file(path).unwrap();
         }
     }
+
+    /// 数える途中で Esc を押してやめた `:group` は、手順の出力として保存しない。数え終えたものは保存する（#1482）。
+    #[test]
+    fn only_a_finished_group_count_becomes_the_saved_output() {
+        let (mut viewer, path) = trades("group-output-finished");
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(TRADE_GROUPS, window());
+        viewer.intent(Intent::Confirm, window());
+        viewer.intent(Intent::Cancel, window());
+        group_lines(&mut viewer);
+        assert!(
+            viewer
+                .group
+                .as_ref()
+                .is_none_or(|task| task.tally().is_none())
+        );
+        assert_eq!(viewer.last_output, None);
+        viewer.palette = None;
+        group_command(&mut viewer, TRADE_GROUPS);
+        let words = viewer.last_output.as_ref().map(|(words, _)| words.as_str());
+        assert_eq!(
+            words,
+            Some("group by \"取引先\", \"日付\" month, \"税区分\"; sum \"金額\"")
+        );
+        drop(viewer);
+        std::fs::remove_file(path).unwrap();
+    }
 }
