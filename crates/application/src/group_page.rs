@@ -125,10 +125,10 @@ fn sum_text(tally: &SumTally, language: Language) -> String {
         )
     };
     let total = tally.total().map_or_else(uncountable, decimal_status);
-    let average = match (tally.average(), tally.total()) {
-        (Some(average), _) => decimal_status(average),
-        (None, None) => uncountable(),
-        (None, Some(_)) => word(language, PaletteGroupWord::NoAverage, &[]),
+    let average = match tally.average_shown() {
+        crate::sum_average::SumAverage::Value(average) => decimal_status(average),
+        crate::sum_average::SumAverage::Uncountable => uncountable(),
+        crate::sum_average::SumAverage::NoRows => word(language, PaletteGroupWord::NoAverage, &[]),
     };
     let counts = [
         tally.used(),

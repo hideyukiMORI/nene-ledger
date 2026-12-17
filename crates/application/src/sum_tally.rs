@@ -111,6 +111,21 @@ impl SumTally {
         }
     }
 
+    /// 平均として出すもの。合計が収まらなければ、平均が求まっても「計算できない」。使った件数があるのに平均が収まらない
+    /// ときも「計算できない」で、「なし」は使った件数が 0 のときだけ（#1487）。
+    #[must_use]
+    pub fn average_shown(&self) -> crate::sum_average::SumAverage {
+        use crate::sum_average::SumAverage;
+        if self.total().is_none() {
+            return SumAverage::Uncountable;
+        }
+        match self.average() {
+            Some(value) => SumAverage::Value(value),
+            None if self.used == 0 => SumAverage::NoRows,
+            None => SumAverage::Uncountable,
+        }
+    }
+
     /// `total` の丸め。
     fn total_rounding(&self) -> Option<Rounding> {
         self.round
@@ -337,5 +352,31 @@ mod tests {
         // 百の位で切り上げた 10^38 は i128 に収まるので、正確に出す。
         let power = alloc::format!("1{}", "0".repeat(38));
         assert_eq!(total("sum 1 round -2 up total", &[&nines]), power);
+    }
+
+    /// 合計は出るのに丸める前の和が収まらないとき、平均は「なし」ではなく「計算できない」（#1487）。合計が収まらなければ
+    /// 平均も「計算できない」、使った件数が 0 なら「なし」。
+    #[test]
+    fn an_average_that_does_not_fit_is_uncountable_not_absent() {
+        use crate::sum_average::SumAverage;
+        let narrow = [Some("0.12345678901234567890123456789012345678"), Some("2")];
+        let each = tally("sum 1 round 0 half each", &narrow);
+        assert_eq!(each.total(), Some(Decimal::new(2, 0)));
+        assert_eq!((each.average(), each.used()), (None, 2));
+        assert_eq!(each.average_shown(), SumAverage::Uncountable);
+        let plain = tally("sum 1", &[Some("1"), Some("2")]);
+        assert_eq!(
+            plain.average_shown(),
+            SumAverage::Value(Decimal::new(15, 1))
+        );
+        assert_eq!(
+            tally("sum 1", &[Some("")]).average_shown(),
+            SumAverage::NoRows
+        );
+        assert_eq!(tally("sum 1", &narrow).total(), None);
+        assert_eq!(
+            tally("sum 1", &narrow).average_shown(),
+            SumAverage::Uncountable
+        );
     }
 }

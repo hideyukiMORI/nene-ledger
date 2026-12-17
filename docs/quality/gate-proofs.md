@@ -4620,3 +4620,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験（app `an_export_range_without_its_step_is_refused_when_checked`）：段の無い `visible`・式だけの `visible`・絞り込みだけの `selection` を断り、表を変えない。絞り込みのある `visible` は当てられ、欄に `:export csv utf-8 lf as-needed visible` が入る。直しを外すと落ちることを確かめた。
 - 検査：lint・lint-windows・conformance、Linux の core 448・application 1032・app 363 件。`tools/windows-tests.sh procedure` で Windows の app 14 件。
 - 作業中の失敗：6 言語の表に語を足すとき、前の語が複数行に折られた言語（英語・スペイン語、整形後の日本語・韓国語）で別の関数に差し込んで組み立てが落ちた。前の語の終わりを括弧で探す形にして入れ直した。
+
+## 529. #1487 合計は出るのに平均が収まらないとき「なし」と出ていた（ADR 0055 の決定 6）
+
+- 見つけた経緯：1.7.0 の独立レビューの低い指摘（#1484 の 1）を確かめた。`sum 1 round 0 half each` で `0.12345678901234567890123456789012345678` と `2` を数えると、合計は 2、丸める前の和は収まらず平均は無く、使った件数は 2。箱は平均を「なし」、`group.csv` は空にしていた。「なし」と空は使った件数が 0 のときの意味。
+- 直し：平均として出すもの（値・なし・計算できない）を `SumTally::average_shown` の 1 か所で決め、箱（`group_page`）と書き出し（`group_csv`）が使う。
+- 試験（application `an_average_that_does_not_fit_is_uncountable_not_absent`）：上の場合が「計算できない」、普通の平均が値、空欄だけが「なし」、規則なしで和が収まらないときは合計も平均も「計算できない」。
+- 検査：lint・lint-windows・conformance、Linux の application 1033・app 363 件。`tools/windows-tests.sh sum_tally group_` で Windows の app 16・application 12 件。
+- 起きる範囲：小数点以下 38 桁に近い値か、`i128` の境に近い値だけ。普通の金額では起きない。
