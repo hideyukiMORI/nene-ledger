@@ -876,6 +876,7 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Exists => "{0} は既にあります。置き換えません",
         PaletteProcedureFaultWord::Unwritable => "{0} に書けませんでした",
         PaletteProcedureFaultWord::Unsupported => "画面の {0} は手順に書けません。保存していません",
+        PaletteProcedureFaultWord::FormulaRows => "式の列を足せません。{0}",
     }
 }
 

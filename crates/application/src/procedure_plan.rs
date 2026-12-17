@@ -242,6 +242,10 @@ impl ProcedurePlan {
         if names.document().is_read_only() {
             return Err((Reason::ReadOnly, String::new()));
         }
+        if let Some(lines) = names.document().column_lines_over_limit() {
+            let limit = crate::status_line::formula_limit(self.language, lines);
+            return Err((Reason::FormulaRows, limit));
+        }
         if !names
             .find(name)
             .is_err_and(|(word, _)| word == Reason::Missing)

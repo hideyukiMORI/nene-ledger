@@ -48,11 +48,13 @@ pub enum PaletteProcedureFaultWord {
     Unwritable,
     /// `画面の {0} は手順に書けません。保存していません`。
     Unsupported,
+    /// `式の列を足せません。{0}`（`{0}` は式の列の行の上限の知らせ・#1476）。
+    FormulaRows,
 }
 
 impl PaletteProcedureFaultWord {
     /// 全部の語。
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::NotProcedure,
         Self::Version,
         Self::Unknown,
@@ -75,5 +77,6 @@ impl PaletteProcedureFaultWord {
         Self::Exists,
         Self::Unwritable,
         Self::Unsupported,
+        Self::FormulaRows,
     ];
 }

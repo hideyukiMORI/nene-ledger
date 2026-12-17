@@ -804,6 +804,7 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Exists => "{0} 已存在，未取代",
         PaletteProcedureFaultWord::Unwritable => "無法寫入 {0}",
         PaletteProcedureFaultWord::Unsupported => "畫面上的 {0} 無法寫成步驟。未儲存",
+        PaletteProcedureFaultWord::FormulaRows => "無法新增公式欄。{0}",
     }
 }
 

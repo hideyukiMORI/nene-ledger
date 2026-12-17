@@ -12294,6 +12294,49 @@ mod tests {
             std::fs::remove_file(a).unwrap();
         }
 
+        /// 式の列の上限（見出しを含めて 10 万行）を超える表では、1 回目の Enter で上限の理由を示して断り、表を変えない。
+        /// 前は確かめが通り、当てるときに理由なく止まった（#1476）。上限に収まる表には当てられる。
+        #[test]
+        fn a_formula_step_over_the_row_limit_is_refused_when_checked() {
+            use nene_ledger_application::document::MAX_COPY_ROWS;
+            let limit = usize::try_from(MAX_COPY_ROWS).unwrap();
+            let table = |rows: usize| {
+                let body: Vec<String> = (0..rows).map(|i| format!("C{i},{i}\n")).collect();
+                format!("code,amount\n{}", body.concat())
+            };
+            let over = fixture("procedure-formula-limit", table(limit).as_bytes());
+            let recipe = recipe_path(&over, "procedure-formula-limit");
+            let text =
+                "NeNe Ledger procedure 1\nrole main\nstep formula main \"double\" = [amount]*2\n";
+            let mut refused = headed_viewer(&over);
+            assert_eq!(
+                refused.document.column_lines_over_limit(),
+                Some(MAX_COPY_ROWS + 1)
+            );
+            assert_refused(&mut refused, &recipe, text, (1, Fault::FormulaRows));
+            let sentence = ProcedureRefusal::at(
+                1,
+                Fault::FormulaRows,
+                &nene_ledger_application::status_line::formula_limit(language(), MAX_COPY_ROWS + 1),
+            )
+            .sentence(language(), &recipe.display().to_string());
+            assert_eq!(
+                recipe_command(&mut refused, &load_command(&recipe)),
+                wrapped(&sentence)
+            );
+            drop(refused);
+            let fits = fixture("procedure-formula-fits", table(limit - 1).as_bytes());
+            let mut applied = headed_viewer(&fits);
+            assert_eq!(applied.document.column_lines_over_limit(), None);
+            recipe_command(&mut applied, &load_command(&recipe));
+            assert_eq!(again(&mut applied)[0], fill(language(), Said::Applied, &[]));
+            assert_eq!(applied.document.widths().columns().len(), 3);
+            drop(applied);
+            for path in [over, fits, recipe] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
         /// 式 2 つと照合の手順を置いた、千行の表と隣の表。
         fn cancel_fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
             let rows: Vec<String> = (0_u32..1_000).map(|i| format!("C{i},{i}\n")).collect();
