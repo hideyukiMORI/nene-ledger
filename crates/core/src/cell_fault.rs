@@ -36,3 +36,67 @@ pub enum CellFault {
     /// 同じ列に同じ値が複数ある。
     Duplicate,
 }
+
+impl CellFault {
+    /// 実行の記録（ADR 0054）に書く、理由の固定の名前。画面の言語で変えず、規則の値や先頭の字（セルの値）を含めない。
+    /// 一度書いた名前は変えない（前の記録と比べるため）。
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::Blank => "blank",
+            Self::OuterSpace => "outer_space",
+            Self::NotDigits => "not_digits",
+            Self::Digits(_) => "digits",
+            Self::Characters(_) => "characters",
+            Self::Width(_) => "width",
+            Self::HalfKana => "half_kana",
+            Self::Emoji => "emoji",
+            Self::OutsideJis0201(_) => "outside_jis0201",
+            Self::OutsideCp932(_) => "outside_cp932",
+            Self::Pattern => "pattern",
+            Self::UnreadableNumber => "unreadable_number",
+            Self::UnreadableDate => "unreadable_date",
+            Self::NotListed => "not_listed",
+            Self::Duplicate => "duplicate",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_are_distinct_lower_case_and_carry_no_cell_value() {
+        let faults = [
+            CellFault::Missing,
+            CellFault::Blank,
+            CellFault::OuterSpace,
+            CellFault::NotDigits,
+            CellFault::Digits(3),
+            CellFault::Characters(10),
+            CellFault::Width(20),
+            CellFault::HalfKana,
+            CellFault::Emoji,
+            CellFault::OutsideJis0201('漢'),
+            CellFault::OutsideCp932('😀'),
+            CellFault::Pattern,
+            CellFault::UnreadableNumber,
+            CellFault::UnreadableDate,
+            CellFault::NotListed,
+            CellFault::Duplicate,
+        ];
+        let keys: alloc::vec::Vec<&str> = faults.iter().map(|fault| fault.key()).collect();
+        for (index, key) in keys.iter().enumerate() {
+            assert!(
+                key.bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'),
+                "{key}"
+            );
+            assert!(!keys[index + 1..].contains(key), "{key}");
+        }
+        assert_eq!(CellFault::Digits(3).key(), CellFault::Digits(8).key());
+        assert_eq!(CellFault::OutsideCp932('a').key(), "outside_cp932");
+    }
+}

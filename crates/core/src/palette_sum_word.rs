@@ -24,9 +24,9 @@ pub enum PaletteSumWord {
     Both,
     /// `計算できない`（合計が桁あふれ）。
     Uncountable,
-    /// `書き方: :check-split sum 4; sum 6 by 5（列は 1…{0}）`。
+    /// `書き方: :check-split sum 4; sum 6 by 5; record（列は 1…{0}）`。
     Syntax,
-    /// `{0} 列目はありません。列は 1…{1}（:check-split sum 4; sum 6 by 5）`。
+    /// `{0} 列目はありません。列は 1…{1}（:check-split sum 4; sum 6 by 5; record）`。
     NoColumn,
     /// `{0} の単位が 20 種類を超えました。by の列を確かめてください。何も書いていません`。
     TooManyUnits,

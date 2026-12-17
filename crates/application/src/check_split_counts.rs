@@ -2,6 +2,7 @@
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use nene_ledger_core::cell_fault::CellFault;
 use nene_ledger_core::language::Language;
 use nene_ledger_core::palette_split_word::PaletteSplitWord;
 use nene_ledger_core::palette_word::PaletteWord;
@@ -19,6 +20,8 @@ pub struct CheckSplitCounts {
     passed: u64,
     flagged: u64,
     totals: Vec<ColumnTotals>,
+    /// 列（0 始まり）と理由の固定の名前ごとの違反の数（初めて出た順）。実行の記録を付けるときだけ数える（ADR 0054 の決定 6）。
+    faults: Option<Vec<((usize, &'static str), u64)>>,
 }
 
 impl CheckSplitCounts {
@@ -36,7 +39,39 @@ impl CheckSplitCounts {
             passed: 0,
             flagged: 0,
             totals,
+            faults: None,
         }
+    }
+
+    /// 列と理由ごとの違反も数える（実行の記録のため）。
+    #[must_use]
+    pub fn with_faults(self) -> Self {
+        Self {
+            faults: Some(Vec::new()),
+            ..self
+        }
+    }
+
+    /// 要確認の 1 行の違反 `faults`（列と理由）を、列と理由の固定の名前ごとに足す。違反を数えないときは何もしない。
+    pub fn add_faults(&mut self, faults: &[(usize, CellFault)]) {
+        let Some(tally) = self.faults.as_mut() else {
+            return;
+        };
+        for &(column, fault) in faults {
+            let key = (column, fault.key());
+            match tally.iter_mut().find(|(known, _)| *known == key) {
+                Some((_, count)) => *count = count.saturating_add(1),
+                None => tally.push((key, 1)),
+            }
+        }
+    }
+
+    /// 列（0 始まり）と理由の固定の名前ごとの違反の数。列の順に並べ、同じ列では初めて出た順。数えていなければ空。
+    #[must_use]
+    pub fn faults(&self) -> Vec<((usize, &'static str), u64)> {
+        let mut faults = self.faults.clone().unwrap_or_default();
+        faults.sort_by_key(|((column, _), _)| *column);
+        faults
     }
 
     /// 正常（`flagged` が偽）か要確認の 1 行 `row` を、集計の列ごとに足す。単位の種類が上限を超えた列があれば、その列の名前。

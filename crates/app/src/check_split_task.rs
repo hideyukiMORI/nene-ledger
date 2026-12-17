@@ -1,9 +1,12 @@
 //! 画面の検査の結果を、正常な行と要確認の行の 2 つのファイルに書き出す段（ADR 0053）。数えて確認を見せ、Enter で
-//! 書く時点の表で数え直しながら書く。件数が変わっていれば書かずに、新しい件数で確認し直す。
+//! 書く時点の表で数え直しながら書く。件数が変わっていれば書かずに、新しい件数で確認し直す。`record` を付けると、
+//! 3 つ目に実行の記録を書く（ADR 0054）。記録する条件の文か未保存の編集の有無が確認と違っても、書かずに確認し直す。
 
 use crate::check_split_output::{SplitOutcome, count, sentence, shown, write};
+use crate::check_split_record::SplitRecord;
 use crate::encoding_snapshot::EncodingSnapshot;
 use crate::reader::Reader;
+use nene_ledger_application::check_split_command::CheckSplitCommand;
 use nene_ledger_application::check_split_counts::CheckSplitCounts;
 use nene_ledger_application::check_split_form::CheckSplitForm;
 use nene_ledger_application::cp932::Cp932;
@@ -11,7 +14,6 @@ use nene_ledger_application::document::Document;
 use nene_ledger_application::encoding_target::EncodingTarget;
 use nene_ledger_application::export_shape::ExportShape;
 use nene_ledger_application::row_query::RowQuery;
-use nene_ledger_application::sum_column::SumColumn;
 use nene_ledger_application::write_kind::WriteKind;
 use nene_ledger_core::language::Language;
 use nene_ledger_core::line_ending::LineEnding;
@@ -28,10 +30,12 @@ pub(crate) struct CheckSplitTask {
     paths: [PathBuf; 2],
     /// 打った命令（`:check-split` と集計の指定）。打ち替えたら数え直す。
     input: String,
-    /// 正常と要確認を別に集計する列。
-    sums: Vec<SumColumn>,
-    /// 確認の画面に出した件数（Enter で書くときに照らす）。
-    confirmed: Option<CheckSplitCounts>,
+    /// 集計の列と、実行の記録を付けるか。
+    command: CheckSplitCommand,
+    /// 最後に走らせた仕事の記録の事実（記録を付けるときだけ）。
+    record: Option<SplitRecord>,
+    /// 確認の画面に出した件数と記録の事実（Enter で書くときに照らす）。
+    confirmed: Option<(CheckSplitCounts, Option<SplitRecord>)>,
     job: Option<EncodingCheckJob<SplitOutcome>>,
     /// 裏の仕事が書いているか（数えているだけでないか）。
     writing: bool,
@@ -51,15 +55,18 @@ impl CheckSplitTask {
             .map(destinations)
             .ok_or_else(|| sentence(language, PaletteSplitWord::NoFile, &[]))?;
         let width = table.0.widths().columns().len();
-        let sums = match SumColumn::parse_command(input, width) {
-            Some(Ok(sums)) => sums,
+        let command = match CheckSplitCommand::parse(input, width) {
+            Some(Ok(command)) => command,
             Some(Err(refusal)) => return Err(refusal.sentence(language, width)),
-            None => Vec::new(),
+            None => CheckSplitCommand::parse(nene_ledger_application::check_split::COMMAND, width)
+                .and_then(Result::ok)
+                .ok_or_else(|| sentence(language, PaletteSplitWord::NoCheck, &[]))?,
         };
         let mut task = Self {
             paths,
             input: String::from(input),
-            sums,
+            command,
+            record: None,
             confirmed: None,
             job: None,
             writing: false,
@@ -81,36 +88,77 @@ impl CheckSplitTask {
         self.spawn(table, cp932, Some(expected))
     }
 
-    /// 裏の仕事を走らせる。`expected` があれば書く、無ければ数えるだけ。
+    /// 裏の仕事を走らせる。確認した件数と記録の事実 `expected` があり、記録の事実が今と同じなら書く。
+    /// 無ければ（違えば）数えるだけ。
     fn spawn(
         &mut self,
         (document, reader): (&Document, &Reader),
         cp932: &Cp932,
-        expected: Option<CheckSplitCounts>,
+        expected: Option<(CheckSplitCounts, Option<SplitRecord>)>,
     ) -> Result<(), String> {
         let language = self.language;
         let no_check = || sentence(language, PaletteSplitWord::NoCheck, &[]);
         let input = document.check_query().ok_or_else(no_check)?;
         let width = document.widths().columns().len();
         let query = RowQuery::parse_with_cp932(&input, width, Some(cp932)).ok_or_else(no_check)?;
-        let form = form_of(document, reader, language).with_sums(self.sums.clone());
+        let record = self.record_of(document, reader, (&input, &query));
+        let form = self.form(document, reader);
         let target = EncodingTarget::new(WriteKind::Export, reader.format().encoding());
         let failed = |error| crate::encoding_inspection::failure_message(error, language);
         let snapshot = EncodingSnapshot::capture(reader, document.changes(), (target, language))
             .map_err(failed)?;
         let paths = self.paths.clone();
         let writing = expected.is_some();
+        let expected = expected
+            .filter(|(_, confirmed)| *confirmed == record)
+            .map(|(counts, _)| counts);
+        let facts = record.clone();
         let job = EncodingCheckJob::spawn(
-            move |control| match expected {
-                None => count(&snapshot, (query, &form), &paths, control),
-                Some(expected) => write(&snapshot, (query, &form), (&paths, expected), control),
+            move |control| {
+                let table = (query, &form);
+                match expected {
+                    None => count(&snapshot, table, (&paths, facts.as_ref()), control),
+                    Some(expected) => write(
+                        &snapshot,
+                        table,
+                        (&paths, facts.as_ref(), expected),
+                        control,
+                    ),
+                }
             },
             reader.wakeup(),
         )
         .map_err(failed)?;
         self.job = Some(job);
         self.writing = writing;
+        self.record = record;
         Ok(())
+    }
+
+    /// 記録を付けるなら、今の表の記録の事実（条件の文 `input`・未保存の編集・検査 `query` の絞り込み）。
+    fn record_of(
+        &self,
+        document: &Document,
+        reader: &Reader,
+        (input, query): (&str, &RowQuery),
+    ) -> Option<SplitRecord> {
+        let original = reader.path().filter(|_| self.command.record())?;
+        let facts = (
+            String::from(input),
+            document.has_unsaved(),
+            query.filtered(),
+        );
+        Some(SplitRecord::new(original, facts))
+    }
+
+    /// 正常な行のファイルの形に、集計の列と記録の有無を足した形。
+    fn form(&self, document: &Document, reader: &Reader) -> CheckSplitForm {
+        let form = form_of(document, reader, self.language).with_sums(self.command.sums().to_vec());
+        if self.command.record() {
+            form.with_record()
+        } else {
+            form
+        }
     }
 
     /// 数えた命令（打ち替えたかを比べる）。
@@ -145,18 +193,22 @@ impl CheckSplitTask {
         })
     }
 
-    /// 数え終えたか書き終えた。数え直しで件数が違ったら、その件数で確認し直す。
+    /// 数え終えたか書き終えた。数え直しで件数が違ったら、その件数で確認し直す。記録を付けるときは、記録の行を足す。
     fn finished(&mut self, (counts, written): SplitOutcome) -> Vec<String> {
-        let first = if written {
-            PaletteSplitWord::Done
-        } else if self.writing {
-            PaletteSplitWord::Recounted
-        } else {
-            PaletteSplitWord::Confirm
+        let recording = self.record.is_some();
+        let first = match (written, self.writing, recording) {
+            (true, _, false) => PaletteSplitWord::Done,
+            (true, _, true) => PaletteSplitWord::DoneRecord,
+            (false, true, _) => PaletteSplitWord::Recounted,
+            (false, false, false) => PaletteSplitWord::Confirm,
+            (false, false, true) => PaletteSplitWord::ConfirmRecord,
         };
         let [ok, review] = self.paths.each_ref().map(|path| shown(path));
-        let lines = counts.lines(self.language, first, [&ok, &review]);
-        self.confirmed = (!written).then_some(counts);
+        let mut lines = counts.lines(self.language, first, [&ok, &review]);
+        if let Some(record) = &self.record {
+            lines.extend(record.lines(self.language));
+        }
+        self.confirmed = (!written).then(|| (counts, self.record.clone()));
         lines
     }
 

@@ -19,6 +19,8 @@ pub struct CheckSplitForm {
     bom: bool,
     /// 正常と要確認を別に集計する列（ADR 0053 の追記）。
     sums: Vec<SumColumn>,
+    /// 実行の記録を付けるか（ADR 0054）。付けるときだけ、列と理由ごとの違反を数える。
+    record: bool,
 }
 
 impl CheckSplitForm {
@@ -38,6 +40,7 @@ impl CheckSplitForm {
             shape,
             bom,
             sums: Vec::new(),
+            record: false,
         }
     }
 
@@ -45,6 +48,21 @@ impl CheckSplitForm {
     #[must_use]
     pub fn with_sums(self, sums: Vec<SumColumn>) -> Self {
         Self { sums, ..self }
+    }
+
+    /// 実行の記録を付ける形（列と理由ごとの違反も数える・書く 2 つのファイルの形は変えない）。
+    #[must_use]
+    pub fn with_record(self) -> Self {
+        Self {
+            record: true,
+            ..self
+        }
+    }
+
+    /// 実行の記録を付けるか。
+    #[must_use]
+    pub const fn records(&self) -> bool {
+        self.record
     }
 
     /// 集計の列ごとの、まだ何も足していない合計。
@@ -67,7 +85,8 @@ impl CheckSplitForm {
     }
 
     /// 表の列 `column`（0 始まり）の名前。名前が無ければ列の番号（1 始まり）。
-    pub(crate) fn label(&self, column: usize) -> String {
+    #[must_use]
+    pub fn label(&self, column: usize) -> String {
         self.labels
             .get(column)
             .filter(|name| !name.is_empty())

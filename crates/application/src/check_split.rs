@@ -95,7 +95,11 @@ where
         sinks,
         stopped,
         malformed: &malformed,
-        counts: CheckSplitCounts::with_totals(form.totals()),
+        counts: if form.records() {
+            CheckSplitCounts::with_totals(form.totals()).with_faults()
+        } else {
+            CheckSplitCounts::with_totals(form.totals())
+        },
         written: 0,
         terminate_last: false,
         undecodable: None,
@@ -172,7 +176,10 @@ impl Splitting<'_, '_> {
         match verdict {
             CheckVerdict::Outside => Ok(()),
             CheckVerdict::Passed => self.write_ok(cells, traits),
-            CheckVerdict::Flagged(faults) => self.write_review(position, cells, &faults),
+            CheckVerdict::Flagged(faults) => {
+                self.counts.add_faults(&faults);
+                self.write_review(position, cells, &faults)
+            }
         }
     }
 
@@ -295,10 +302,10 @@ fn emit<F>(
 mod tests {
     use super::*;
     use crate::added_row_shape::AddedRowShape;
+    use crate::check_split_command::CheckSplitCommand;
     use crate::export_planning::visit_rows;
     use crate::export_shape::ExportShape;
     use crate::located_record::LocatedRecord;
-    use crate::sum_column::SumColumn;
     use nene_ledger_core::cell_edits::CellEdits;
     use nene_ledger_core::cell_value::CellValue;
     use nene_ledger_core::column_id::ColumnId;
@@ -418,9 +425,11 @@ mod tests {
     ) -> (CheckSplitCounts, String, String) {
         let parsed = prepared(input, table, query);
         let command = alloc::format!("{COMMAND} {sums}");
-        let columns = SumColumn::parse_command(command.trim_end(), 3)
+        let columns = CheckSplitCommand::parse(command.trim_end(), 3)
             .unwrap()
-            .unwrap();
+            .unwrap()
+            .sums()
+            .to_vec();
         let shape = form(false).with_sums(columns);
         let (mut ok, mut review) = (Collected(String::new()), Collected(String::new()));
         let written = split_rows(
@@ -735,9 +744,11 @@ mod tests {
         assert_eq!(sum_lines(&counts).len(), 20);
         let many = rows(21);
         let parsed = prepared(&many, &Table::whole(), ":check 1 required");
-        let columns = SumColumn::parse_command(":check-split sum 2 by 3", 3)
+        let columns = CheckSplitCommand::parse(":check-split sum 2 by 3", 3)
             .unwrap()
-            .unwrap();
+            .unwrap()
+            .sums()
+            .to_vec();
         let refused = split_rows(
             Table::whole().changes(),
             (&mut InMemory(many.as_bytes()), Dialect::rfc4180(), decode),

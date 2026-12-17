@@ -25,6 +25,7 @@ pub mod check_columns;
 pub mod check_file;
 pub mod check_source;
 pub mod check_split;
+pub mod check_split_command;
 pub mod check_split_counts;
 pub mod check_split_failure;
 pub mod check_split_form;
@@ -262,7 +263,9 @@ pub mod zoom_step;
 
 pub mod found_cell;
 pub mod prepared_replacement;
+pub mod recorded_file;
 pub mod replacement_outcome;
+pub mod run_record;
 pub mod sheet_notice;
 mod sheet_plan;
 

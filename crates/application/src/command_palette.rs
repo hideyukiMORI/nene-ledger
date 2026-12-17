@@ -2399,10 +2399,10 @@ impl CommandPalette {
     }
 }
 
-/// 検査の命令の見本。2 つのファイルへの書き出しは集計の指定の形を見せる（GitHub Issue #1454）。
+/// 検査の命令の見本。2 つのファイルへの書き出しは集計と実行の記録の指定の形を見せる（GitHub Issue #1454・#1459）。
 fn check_hint(query: &str) -> &'static str {
     if query.starts_with(crate::check_split::COMMAND) {
-        ":check-split  ↵   ·   :check-split sum 4; sum 6 by 5  ↵"
+        ":check-split  ↵   ·   :check-split sum 4; sum 6 by 5; record  ↵"
     } else {
         ":check 2 required digits=3 trim   ·   :recheck  ↵"
     }

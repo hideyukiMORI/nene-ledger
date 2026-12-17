@@ -7,6 +7,7 @@
 
 mod check_files;
 mod check_split_output;
+mod check_split_record;
 mod check_split_task;
 mod dialect_doubt;
 mod divider_pointer;

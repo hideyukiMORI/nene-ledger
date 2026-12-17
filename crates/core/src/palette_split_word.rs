@@ -1,4 +1,4 @@
-//! パレットの語：検査の結果を 2 つのファイルに書き出す段の文（ADR 0053・ADR 0011 の決定 2）。`{0}`・`{1}` は
+//! パレットの語：検査の結果を 2 つのファイルに書き出す段の文（ADR 0053・実行の記録は ADR 0054・ADR 0011 の決定 2）。`{0}`・`{1}` は
 //! `wording::fill` が引数で埋める穴。
 
 /// 検査の結果を 2 つのファイルに書き出す段の文。閉じた集合。
@@ -36,11 +36,23 @@ pub enum PaletteSplitWord {
     Recounted,
     /// `{0} 行目に文字コードで読めないバイトがあるため、何も書いていません`。
     Undecodable,
+    /// `元のファイルと同じフォルダに3つ書き出す   Enter 書く / Esc やめる`（実行の記録を付けるとき・ADR 0054）。
+    ConfirmRecord,
+    /// `実行の記録 → {0}`（{0} は記録のファイルの名前）。
+    RecordFile,
+    /// `記録する条件: {0}`（{0} は記録にそのまま書く検査の条件の文）。
+    RecordConditions,
+    /// `元のファイルの SHA-256 は保存した中身のもので、保存していない編集を含みません`。
+    RecordUnsaved,
+    /// `3つのファイルを書き出しました`。
+    DoneRecord,
+    /// `{0}、{1}`（未完了の知らせで、ファイルの名前を 2 つずつ並べる）。
+    ListJoin,
 }
 
 impl PaletteSplitWord {
     /// 全部の語。
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 22] = [
         Self::Confirm,
         Self::Counts,
         Self::OkFile,
@@ -57,5 +69,11 @@ impl PaletteSplitWord {
         Self::Incomplete,
         Self::Recounted,
         Self::Undecodable,
+        Self::ConfirmRecord,
+        Self::RecordFile,
+        Self::RecordConditions,
+        Self::RecordUnsaved,
+        Self::DoneRecord,
+        Self::ListJoin,
     ];
 }

@@ -21,4 +21,14 @@ impl CurrencyMark {
             Self::Dollar => "$",
         }
     }
+
+    /// 実行の記録（ADR 0054）に書く、印の固定の名前（画面の言語で変えない）。
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Unmarked => "none",
+            Self::Yen => "yen",
+            Self::Dollar => "dollar",
+        }
+    }
 }

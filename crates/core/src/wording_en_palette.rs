@@ -680,6 +680,16 @@ const fn split(word: PaletteSplitWord) -> &'static str {
         PaletteSplitWord::Undecodable => {
             "Row {0} has bytes that cannot be read in this encoding. Nothing was written"
         }
+        PaletteSplitWord::ConfirmRecord => {
+            "Write three files next to the original   Enter write / Esc cancel"
+        }
+        PaletteSplitWord::RecordFile => "Run record → {0}",
+        PaletteSplitWord::RecordConditions => "Recorded conditions: {0}",
+        PaletteSplitWord::RecordUnsaved => {
+            "The original's SHA-256 covers the saved file, not the unsaved edits"
+        }
+        PaletteSplitWord::DoneRecord => "Wrote all three files",
+        PaletteSplitWord::ListJoin => "{0}, {1}",
     }
 }
 
@@ -696,9 +706,11 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::FlaggedExcluded => "Needs review {0} (rows: {1}, left out: {2})",
         PaletteSumWord::Both => "{0} · {1}",
         PaletteSumWord::Uncountable => "cannot be calculated",
-        PaletteSumWord::Syntax => "Write it as :check-split sum 4; sum 6 by 5 (columns 1…{0})",
+        PaletteSumWord::Syntax => {
+            "Write it as :check-split sum 4; sum 6 by 5; record (columns 1…{0})"
+        }
         PaletteSumWord::NoColumn => {
-            "There is no column {0}. Columns are 1…{1} (:check-split sum 4; sum 6 by 5)"
+            "There is no column {0}. Columns are 1…{1} (:check-split sum 4; sum 6 by 5; record)"
         }
         PaletteSumWord::TooManyUnits => {
             "{0} has more than 20 units. Check the by column. Nothing was written"
