@@ -30,11 +30,31 @@ pub enum PaletteSumWord {
     NoColumn,
     /// `{0} の単位が 20 種類を超えました。by の列を確かめてください。何も書いていません`。
     TooManyUnits,
+    /// `{0} の計算の規則: {1}`（列の名前・規則の語）。規則のある列だけに出す（ADR 0055 の決定 1）。
+    Rule,
+    /// `正常`（規則のある列の区分の名前）。
+    OkClass,
+    /// `要確認`（規則のある列の区分の名前）。
+    ReviewClass,
+    /// `{0} {1}（使った {2} 件・うちゼロ {3}・除外: 空欄 {4}・測定不能 {5}・数と読めない {6}）`（区分・合計・件数）。
+    Ruled,
+    /// `{0} {1}（使った {2} 件・うちゼロ {3}・うち空欄を 0 とみなした {4}・除外: 測定不能 {5}・数と読めない {6}）`。
+    RuledZeroed,
+    /// 丸めの 3 つの語のどれかが欠けたか、読めない。
+    Round,
+    /// `{0} は 1 つの sum の節に 1 度だけ書けます`（2 度書いた語）。
+    Repeated,
+    /// 換算の率か、`rate`・`to`・`by` の組が読めない。
+    Rate,
+    /// 同じ単位を 2 度書いた（`to` の単位を `rate` に書いたときも）。
+    RepeatedUnit,
+    /// 名前（単位・測定不能の語）に `;` か制御文字がある、空、引用符が閉じていない。
+    Name,
 }
 
 impl PaletteSumWord {
     /// 全部の語。
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 23] = [
         Self::Line,
         Self::LineBare,
         Self::UnitMarked,
@@ -48,5 +68,15 @@ impl PaletteSumWord {
         Self::Syntax,
         Self::NoColumn,
         Self::TooManyUnits,
+        Self::Rule,
+        Self::OkClass,
+        Self::ReviewClass,
+        Self::Ruled,
+        Self::RuledZeroed,
+        Self::Round,
+        Self::Repeated,
+        Self::Rate,
+        Self::RepeatedUnit,
+        Self::Name,
     ];
 }

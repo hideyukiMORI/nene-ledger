@@ -30,9 +30,9 @@ pub enum RunItem {
         /// 理由の固定の名前。
         reason: String,
     },
-    /// 集計の項目（`sum[列の番号:列の名前:単位:印:ok|review]` と、その件数）。
+    /// 集計の項目（`sum[列の番号:列の名前:単位:印:ok|review]` と、その件数。規則のある集計は尻に `:rule=N`）。
     Sum {
-        /// 合計・集計した件数・除外した件数のどれか。
+        /// 合計・集計した件数・除外した件数（規則のある集計はゼロ・空欄などの件数も）のどれか。
         word: PaletteRunItemWord,
         /// 列の番号（1 始まり）。
         column: String,
@@ -42,6 +42,8 @@ pub enum RunItem {
         unit: (Option<String>, &'static str),
         /// 正常か要確認か。
         class: PaletteRunItemWord,
+        /// 規則のある集計の、集計の指定の何番目か（1 始まり）。規則が無ければ `None`。
+        clause: Option<String>,
     },
     /// このアプリの知らない項目（版 1 の後の版が足した項目など）。
     Unknown,
@@ -99,7 +101,13 @@ impl RunItem {
                 label,
                 unit,
                 class,
-            } => sum_label(language, (*word, column, label), unit, *class),
+                clause,
+            } => sum_label(
+                language,
+                (*word, column, label),
+                unit,
+                (*class, clause.as_deref()),
+            ),
             Self::Unlisted | Self::Unknown => String::from(key),
         }
     }
@@ -160,10 +168,15 @@ const NAMED: [(&str, PaletteRunItemWord); 10] = [
 ];
 
 /// 集計の項目の頭と語。
-const SUMS: [(&str, PaletteRunItemWord); 3] = [
+const SUMS: [(&str, PaletteRunItemWord); 8] = [
     ("sum[", PaletteRunItemWord::SumTotal),
     ("sum_rows[", PaletteRunItemWord::SumRows),
     ("sum_excluded[", PaletteRunItemWord::SumExcluded),
+    ("sum_zero[", PaletteRunItemWord::SumZero),
+    ("sum_blank[", PaletteRunItemWord::SumBlank),
+    ("sum_blank_zero[", PaletteRunItemWord::SumBlankZero),
+    ("sum_unmeasured[", PaletteRunItemWord::SumUnmeasured),
+    ("sum_unreadable[", PaletteRunItemWord::SumUnreadable),
 ];
 
 /// 呼び名の決まった項目 `key` の語。
@@ -186,11 +199,12 @@ fn fault(key: &str) -> Option<RunItem> {
     })
 }
 
-/// 集計の項目 `sum[列の番号:列の名前:単位:印:区分]` と、その件数の項目。
+/// 集計の項目 `sum[列の番号:列の名前:単位:印:区分]`（規則のある集計は尻に `:rule=N`）と、その件数の項目。
 fn sum(key: &str) -> Option<RunItem> {
-    let (word, inner) = SUMS
+    let (word, whole) = SUMS
         .into_iter()
         .find_map(|(head, word)| Some((word, key.strip_prefix(head)?.strip_suffix(']')?)))?;
+    let (inner, clause) = rule_tail(whole);
     let (column, rest) = number_head(inner)?;
     let (rest, class) = rest.rsplit_once(':')?;
     let (middle, mark) = rest.rsplit_once(':')?;
@@ -206,7 +220,19 @@ fn sum(key: &str) -> Option<RunItem> {
         label: String::from(label),
         unit: (unit.map(String::from), symbol(mark)?),
         class,
+        clause: clause.map(String::from),
     })
+}
+
+/// 項目の中身 `inner` の尻の `:rule=N`（N は 1 桁以上の数字）を外した残りと N。区分（`ok`・`review`）で終わる中身は
+/// そのまま。
+fn rule_tail(inner: &str) -> (&str, Option<&str>) {
+    inner
+        .rsplit_once(":rule=")
+        .filter(|(_, number)| {
+            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+        })
+        .map_or((inner, None), |(rest, number)| (rest, Some(number)))
 }
 
 /// 頭の列の番号（1 桁以上の数字）と、続く `:` の後ろ。
@@ -246,7 +272,7 @@ fn sum_label(
     language: Language,
     (word, column, label): (PaletteRunItemWord, &str, &str),
     (unit, symbol): &(Option<String>, &'static str),
-    class: PaletteRunItemWord,
+    (class, clause): (PaletteRunItemWord, Option<&str>),
 ) -> String {
     let named = column_text(language, column, label);
     let marked = |value: &str| {
@@ -264,9 +290,17 @@ fn sum_label(
         Some(value) => Some(marked(value)),
         None => (!symbol.is_empty()).then(|| String::from(*symbol)),
     };
-    let described = match unit_text {
+    let unit_described = match unit_text {
         Some(text) => fill(language, PaletteRunItemWord::ColumnUnit, &[&named, &text]),
         None => named,
+    };
+    let described = match clause {
+        Some(number) => fill(
+            language,
+            PaletteRunItemWord::SumClause,
+            &[&unit_described, number],
+        ),
+        None => unit_described,
     };
     fill(language, word, &[&described, item(language, class)])
 }
@@ -343,6 +377,7 @@ mod tests {
                 label: String::from("金額:税込]"),
                 unit: (Some(String::from("J:P]Y=,x")), "¥"),
                 class: PaletteRunItemWord::ClassReview,
+                clause: None,
             }
         );
         assert_eq!(
@@ -353,7 +388,24 @@ mod tests {
                 label: String::from("a:"),
                 unit: (None, ""),
                 class: PaletteRunItemWord::ClassOk,
+                clause: None,
             }
+        );
+        // 規則のある集計の項目は、尻の `:rule=N` で集計の指定の何番目かを持つ（名前の中の `:rule=` は尻でない）。
+        assert_eq!(
+            RunItem::of("sum_blank_zero[8:測定:rule=x:7=個:none:review:rule=12]"),
+            RunItem::Sum {
+                word: PaletteRunItemWord::SumBlankZero,
+                column: String::from("8"),
+                label: String::from("測定:rule=x"),
+                unit: (Some(String::from("個")), ""),
+                class: PaletteRunItemWord::ClassReview,
+                clause: Some(String::from("12")),
+            }
+        );
+        assert_eq!(
+            RunItem::of("sum_zero[2:a::none:ok:rule=]"),
+            RunItem::Unknown
         );
         for unknown in [
             "faults[x:a:blank]",
@@ -394,6 +446,14 @@ mod tests {
                 "3 列目「金額」 正常の集計した件数",
             ),
             ("sum[3:金額::dollar:ok]", "3 列目「金額」 [$] 正常の合計"),
+            (
+                "sum_unmeasured[8:濃度::none:ok:rule=3]",
+                "8 列目「濃度」（3 番目の sum） 正常の測定不能の件数",
+            ),
+            (
+                "sum[6:数量:7=個:none:review:rule=2]",
+                "6 列目「数量」 [個]（2 番目の sum） 要確認の合計",
+            ),
         ] {
             assert_eq!(RunItem::of(key).label(ja, key), expected, "{key}");
         }
@@ -404,6 +464,11 @@ mod tests {
             "needs review total of column 3 “Amount”"
         );
         assert_eq!(item.shown(en, "overflow"), "cannot be calculated");
+        let zeroed = "sum_blank_zero[8:Level::none:ok:rule=1]";
+        assert_eq!(
+            RunItem::of(zeroed).label(en, zeroed),
+            "OK blanks counted as 0 in column 8 “Level” (sum clause 1)"
+        );
         for (key, raw, expected) in [
             ("unsaved_edits", "yes", "あり"),
             ("scope", "filtered", "絞り込んだ中"),

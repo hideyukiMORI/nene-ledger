@@ -719,6 +719,28 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::TooManyUnits => {
             "{0} has more than 20 units. Check the by column. Nothing was written"
         }
+        PaletteSumWord::Rule => "Rules for {0}: {1}",
+        PaletteSumWord::OkClass => "OK",
+        PaletteSumWord::ReviewClass => "Needs review",
+        PaletteSumWord::Ruled => {
+            "{0} {1} (used: {2}, zero: {3}; left out: blank {4}, not measured {5}, not a number {6})"
+        }
+        PaletteSumWord::RuledZeroed => {
+            "{0} {1} (used: {2}, zero: {3}, blank counted as 0: {4}; left out: not measured {5}, not a number {6})"
+        }
+        PaletteSumWord::Round => {
+            "Write rounding with all three words: round places half|down|up each|total (places -38…10)"
+        }
+        PaletteSumWord::Repeated => "Write {0} only once in a sum clause",
+        PaletteSumWord::Rate => {
+            "Write conversion as rate unit=rate,… to unit, together with by. Rates are decimals greater than 0"
+        }
+        PaletteSumWord::RepeatedUnit => {
+            "Write each unit only once. The to unit has rate 1, so leave it out of rate"
+        }
+        PaletteSumWord::Name => {
+            "Names cannot contain ; or control characters. Put names with spaces, commas, = or \" in \"…\""
+        }
     }
 }
 
@@ -806,5 +828,11 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::ReasonWidth => "width limit",
         PaletteRunItemWord::ReasonJis0201 => "outside JIS X 0201",
         PaletteRunItemWord::ReasonCp932 => "not in CP932",
+        PaletteRunItemWord::SumZero => "{1} zero values in {0}",
+        PaletteRunItemWord::SumBlank => "{1} blank values in {0}",
+        PaletteRunItemWord::SumBlankZero => "{1} blanks counted as 0 in {0}",
+        PaletteRunItemWord::SumUnmeasured => "{1} not-measured values in {0}",
+        PaletteRunItemWord::SumUnreadable => "{1} values not read as numbers in {0}",
+        PaletteRunItemWord::SumClause => "{0} (sum clause {1})",
     }
 }

@@ -1,9 +1,10 @@
-//! 2 つのファイルへの書き出しの命令 `:check-split` の指定（集計の列・ADR 0053 の追記 1、実行の記録・ADR 0054 の決定 1）。
+//! 2 つのファイルへの書き出しの命令 `:check-split` の指定（集計の列・ADR 0053 の追記 1、計算の規則・ADR 0055 の決定 1、
+//! 実行の記録・ADR 0054 の決定 1）。
 
 use alloc::vec::Vec;
 
 use crate::check_split::COMMAND;
-use crate::sum_column::SumColumn;
+use crate::sum_column::{SumColumn, split_outside_quotes};
 use crate::sum_refusal::SumRefusal;
 
 /// 実行の記録を付ける節。
@@ -39,13 +40,17 @@ impl CheckSplitCommand {
         if rest.trim().is_empty() {
             return Some(Ok(command));
         }
-        let clauses = rest.strip_prefix(' ')?;
-        if clauses.split(';').count() > MAX_CLAUSES {
+        let text = rest.strip_prefix(' ')?;
+        // 引用符の中の `;` では切らない（名前の `;` は節の読み方が断る・ADR 0055 の決定 1 の 7）。
+        let Some(clauses) = split_outside_quotes(text, |character| character == ';') else {
+            return Some(Err(SumRefusal::Name));
+        };
+        if clauses.len() > MAX_CLAUSES {
             return Some(Err(SumRefusal::Malformed));
         }
         Some(
             clauses
-                .split(';')
+                .into_iter()
                 .try_for_each(|clause| command.clause(clause, width))
                 .map(|()| command),
         )

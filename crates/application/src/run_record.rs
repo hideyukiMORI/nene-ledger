@@ -23,10 +23,13 @@ use crate::check_split_counts::CheckSplitCounts;
 use crate::check_split_form::CheckSplitForm;
 use crate::column_totals::ColumnTotals;
 use crate::recorded_file::RecordedFile;
-use crate::selection_stats::SelectionStats;
+use crate::sum_tally::SumTally;
 
 /// 記録の形の版（1 行目）。項目を足したり意味を変えたりしたら上げる。
 pub const RECORD_VERSION: &str = "1";
+
+/// 計算の規則のある集計を含む記録の版（規則の項目を足した形・ADR 0055 の追記）。規則が無ければ版 1 のまま書く。
+pub const RULES_RECORD_VERSION: &str = "2";
 
 /// 項目と値の 1 行。
 pub type Entry = (String, String);
@@ -90,8 +93,8 @@ impl RunRecord {
     pub fn entries(&self, counts: &CheckSplitCounts, form: &CheckSplitForm) -> Vec<Entry> {
         let mut entries = self.head(counts);
         entries.extend(fault_entries(counts, form));
-        for totals in counts.totals() {
-            entries.extend(total_entries(totals));
+        for (position, totals) in counts.totals().iter().enumerate() {
+            entries.extend(total_entries(totals, position.saturating_add(1)));
         }
         entries
     }
@@ -105,8 +108,17 @@ impl RunRecord {
             .iter()
             .map(|totals| totals.sum().text())
             .collect();
+        let ruled = counts
+            .totals()
+            .iter()
+            .any(|totals| !totals.sum().rules().is_empty());
+        let version = if ruled {
+            RULES_RECORD_VERSION
+        } else {
+            RECORD_VERSION
+        };
         let mut entries = alloc::vec![
-            entry("record_version", RECORD_VERSION),
+            entry("record_version", version),
             entry("app_version", crate::about_line::VERSION),
         ];
         entries.extend(file_entries("source", &self.source));
@@ -221,13 +233,20 @@ fn fault_entries(counts: &CheckSplitCounts, form: &CheckSplitForm) -> Vec<Entry>
 
 /// 1 つの集計の列の、単位ごと・区分ごとの合計・集計した件数・除外した件数
 /// （`sum[列の番号:列の名前:単位:印:ok|review]`）。単位は `by` が無ければ空、あれば `単位の列の番号=値`（空の値は
-/// `3=`）。合計は区切りの無い十進で、桁があふれたら `overflow`。
-fn total_entries(totals: &ColumnTotals) -> Vec<Entry> {
+/// `3=`）。合計は区切りの無い十進で、桁があふれたら `overflow`。規則のある列は、項目の尻に集計の指定の何番目か
+/// `position` を `:rule=2` と付け、ゼロ・空欄・0 とみなした空欄・測定不能・数と読めない件数を足す（ADR 0055 の追記）。
+fn total_entries(totals: &ColumnTotals, position: usize) -> Vec<Entry> {
     let number = totals.column().column().saturating_add(1);
     let by = totals
         .column()
         .unit()
         .map(|column| column.saturating_add(1));
+    let ruled = !totals.sum().rules().is_empty();
+    let rule = if ruled {
+        alloc::format!(":rule={position}")
+    } else {
+        String::new()
+    };
     let label = totals.label();
     let mut entries = Vec::new();
     for (key, classes) in totals.groups() {
@@ -236,28 +255,42 @@ fn total_entries(totals: &ColumnTotals) -> Vec<Entry> {
             alloc::format!("{by}={}", key.unit().unwrap_or_default())
         });
         let mark = key.mark().key();
-        for (class, stats) in ["ok", "review"].into_iter().zip(classes) {
-            let id = alloc::format!("{number}:{label}:{unit}:{mark}:{class}");
-            entries.extend(class_entries(&id, *stats));
+        for (class, tally) in ["ok", "review"].into_iter().zip(classes) {
+            let id = alloc::format!("{number}:{label}:{unit}:{mark}:{class}{rule}");
+            entries.extend(class_entries(&id, tally));
+            if ruled {
+                entries.extend(rule_entries(&id, tally));
+            }
         }
     }
     entries
 }
 
 /// 1 つの区分 `id` の合計・集計した件数・除外した件数。
-fn class_entries(id: &str, stats: SelectionStats) -> [Entry; 3] {
-    let total = stats
-        .sum()
+fn class_entries(id: &str, tally: &SumTally) -> [Entry; 3] {
+    let total = tally
+        .total()
         .map_or_else(|| String::from("overflow"), Decimal::to_plain);
-    let excluded = stats.empties().saturating_add(stats.not_numbers());
     [
         (alloc::format!("sum[{id}]"), total),
+        (alloc::format!("sum_rows[{id}]"), tally.used().to_string()),
         (
-            alloc::format!("sum_rows[{id}]"),
-            stats.numbers().to_string(),
+            alloc::format!("sum_excluded[{id}]"),
+            tally.excluded().to_string(),
         ),
-        (alloc::format!("sum_excluded[{id}]"), excluded.to_string()),
     ]
+}
+
+/// 規則のある区分 `id` の、件数の内訳。
+fn rule_entries(id: &str, tally: &SumTally) -> [Entry; 5] {
+    [
+        ("sum_zero", tally.zeros()),
+        ("sum_blank", tally.blanks()),
+        ("sum_blank_zero", tally.blank_zeros()),
+        ("sum_unmeasured", tally.unmeasured()),
+        ("sum_unreadable", tally.not_numbers()),
+    ]
+    .map(|(head, count)| (alloc::format!("{head}[{id}]"), count.to_string()))
 }
 
 #[cfg(test)]
@@ -400,5 +433,83 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("faults["), "{text}");
+    }
+
+    /// 規則の無い節と規則のある節で同じ列を集計した形と件数（0.1 箱 = 1.2 個、3 個、空欄（0 とみなす）、ND、x、0）。
+    fn ruled_counts() -> (CheckSplitCommand, CheckSplitForm, CheckSplitCounts) {
+        let shape = ExportShape::new(Dialect::rfc4180(), QuotePolicy::AsNeeded, LineEnding::Lf);
+        let typed = ":check-split sum 2; sum 2 by 3 rate 箱=12 to 個 unmeasured ND blank zero round 0 half total";
+        let command = CheckSplitCommand::parse(typed, 3).unwrap().unwrap();
+        let form = CheckSplitForm::new(
+            Some(HeaderRows::single(0)),
+            ["id", "数量", "単位"].map(String::from).to_vec(),
+            Language::Japanese,
+            (shape, false),
+        )
+        .with_sums(command.sums().to_vec())
+        .with_record();
+        let mut counts = CheckSplitCounts::with_totals(form.totals());
+        for cells in [
+            ["1", "0.1", "箱"],
+            ["2", "3", "個"],
+            ["3", "", "箱"],
+            ["4", "ND", "個"],
+            ["5", "x", "個"],
+            ["6", "0", "個"],
+        ] {
+            counts.add(&CheckVerdict::Passed);
+            counts.add_amounts(false, &row(cells)).unwrap();
+        }
+        (command, form, counts)
+    }
+
+    /// 規則のある集計は、版 2 の記録に規則の文と件数の内訳を書く。規則の無い節の項目は今までと同じ（ADR 0055 の追記）。
+    #[test]
+    fn a_ruled_total_writes_its_rule_and_the_counts_behind_it() {
+        let (command, form, counts) = ruled_counts();
+        let run = RunRecord::new(
+            RecordedFile::new(String::from("在庫.csv"), 1, String::new()),
+            false,
+            (String::from(":check 1 required"), false),
+        );
+        let entries = run.entries(&counts, &form);
+        let value = |key: &str| {
+            entries
+                .iter()
+                .find(|(known, _)| known == key)
+                .map(|(_, item)| item.as_str())
+        };
+        assert_eq!(value("record_version"), Some(RULES_RECORD_VERSION));
+        assert_eq!(
+            value("totals"),
+            Some("sum 2; sum 2 by 3 round 0 half total rate 箱=12 to 個 unmeasured ND blank zero")
+        );
+        // 1.2 + 3 + 0 + 0 = 4.2 を 0 桁で四捨五入して 4。
+        let id = "2:数量:3=個:none:ok:rule=2";
+        for (head, expected) in [
+            ("sum", "4"),
+            ("sum_rows", "4"),
+            ("sum_excluded", "2"),
+            ("sum_zero", "1"),
+            ("sum_blank", "0"),
+            ("sum_blank_zero", "1"),
+            ("sum_unmeasured", "1"),
+            ("sum_unreadable", "1"),
+        ] {
+            let key = alloc::format!("{head}[{id}]");
+            assert_eq!(value(&key), Some(expected), "{key}");
+        }
+        // 規則の無い節は、尻の `:rule=` も件数の内訳も付けない。
+        assert_eq!(value("sum[2:数量::none:ok]"), Some("3.1"));
+        assert_eq!(value("sum_excluded[2:数量::none:ok]"), Some("3"));
+        assert!(
+            entries
+                .iter()
+                .all(|(key, _)| !key.starts_with("sum_zero[2:数量::"))
+        );
+        // 記録の集計の指定は、同じ指定として読み戻せる。
+        let replay = alloc::format!(":check-split {}", value("totals").unwrap());
+        let again = CheckSplitCommand::parse(&replay, 3).unwrap().unwrap();
+        assert_eq!(again.sums(), command.sums());
     }
 }

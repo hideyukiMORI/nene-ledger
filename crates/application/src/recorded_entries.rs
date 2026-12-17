@@ -13,12 +13,12 @@ use nene_ledger_core::row_shape::RowShape;
 use nene_ledger_core::value::value;
 
 use crate::record_refusal::RecordRefusal;
-use crate::run_record::{Entry, RECORD_VERSION};
+use crate::run_record::{Entry, RECORD_VERSION, RULES_RECORD_VERSION};
 
 /// 版の項目。記録の 1 行目。
 const VERSION_KEY: &str = "record_version";
 
-/// 版 1 の記録に必ずある項目（出力のファイルの項目は、比べないので求めない）。
+/// 版 1 と版 2 の記録に必ずある項目（出力のファイルの項目は、比べないので求めない）。
 const REQUIRED: [&str; 12] = [
     "app_version",
     "source_name",
@@ -147,7 +147,7 @@ fn check_version(first: Option<&Entry>) -> Result<(), RecordRefusal> {
     let Some((_, version)) = first.filter(|(key, _)| key == VERSION_KEY) else {
         return Err(RecordRefusal::NotRecord);
     };
-    if version == RECORD_VERSION {
+    if version == RECORD_VERSION || version == RULES_RECORD_VERSION {
         Ok(())
     } else {
         Err(RecordRefusal::Version(version.clone()))
@@ -277,8 +277,8 @@ mod tests {
             (String::from("record_version\r\n"), RecordRefusal::NotRecord),
             (without("record_version"), RecordRefusal::NotRecord),
             (
-                replaced("record_version", "2"),
-                RecordRefusal::Version(String::from("2")),
+                replaced("record_version", "3"),
+                RecordRefusal::Version(String::from("3")),
             ),
             (without("rows_ok"), RecordRefusal::MissingKey("rows_ok")),
             (
@@ -296,6 +296,9 @@ mod tests {
         for (text, refusal) in cases {
             assert_eq!(RecordedEntries::parse(&text), Err(refusal), "{text}");
         }
+        // 規則のある集計を含む版 2 の記録も読む（ADR 0055 の追記）。
+        let ruled = RecordedEntries::parse(&replaced("record_version", "2")).unwrap();
+        assert_eq!(ruled.get("record_version"), Some("2"));
         // 版 1 の後の版が足した項目は、知らないまま持つ（比べる側が並べる）。
         let newer = RecordedEntries::parse(&with("formula_version,3\r\n")).unwrap();
         assert_eq!(newer.get("formula_version"), Some("3"));

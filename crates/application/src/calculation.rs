@@ -30,6 +30,14 @@ pub(crate) fn label(language: Language, key: NoticeTotalsWord, args: &[&str]) ->
     wording::fill(language, Word::Notice(NoticeWord::Totals(key)), args)
 }
 
+/// 丸めの桁 `word`（-38〜10・負なら整数部の桁）。`:calc` と `:check-split` の `round` で同じ範囲を使う。
+pub(crate) fn places(word: &str) -> Option<i128> {
+    let places = word.parse::<i128>().ok()?;
+    (-38..=i128::from(nene_ledger_core::ratio::WRITTEN_SCALE))
+        .contains(&places)
+        .then_some(places)
+}
+
 impl Calculation {
     const ALL: [Self; 7] = [
         Self::Sum,
@@ -55,10 +63,8 @@ impl Calculation {
             "average" => true,
             _ => return None,
         };
-        let places = args.next()?.parse::<i128>().ok()?;
-        (args.next().is_none()
-            && (-38..=i128::from(nene_ledger_core::ratio::WRITTEN_SCALE)).contains(&places))
-        .then_some(())?;
+        let places = places(args.next()?)?;
+        args.next().is_none().then_some(())?;
         Some(
             [RoundMode::Half, RoundMode::Down, RoundMode::Up]
                 .map(|mode| Self::Rounded {

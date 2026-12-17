@@ -216,6 +216,16 @@ pub(crate) fn csv_names(input: &str) -> Option<alloc::vec::Vec<String>> {
     (!result.is_empty()).then_some(result)
 }
 
+/// 名前 `name` を 1 行の CSV の項目として書く形。`"` か、区切りに当たる字 `special` を含めば引用符で囲み、中の `"` を
+/// 2 つ重ねる（[`csv_names`] で読み戻せる）。
+pub(crate) fn csv_field(name: &str, special: impl Fn(char) -> bool) -> String {
+    if name.contains('"') || name.chars().any(special) {
+        alloc::format!("\"{}\"", name.replace('"', "\"\""))
+    } else {
+        String::from(name)
+    }
+}
+
 pub(crate) fn decode(input: &str) -> Option<BTreeSet<String>> {
     let mut values = BTreeSet::new();
     let mut remaining = MAX_TOTAL_BYTES;

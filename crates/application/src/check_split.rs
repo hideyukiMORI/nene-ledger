@@ -622,7 +622,7 @@ mod tests {
                 let counted: u64 = totals
                     .groups()
                     .iter()
-                    .map(|(_, classes)| crate::column_totals::class_rows(classes[class]))
+                    .map(|(_, classes)| classes[class].rows())
                     .sum();
                 assert_eq!(counted, rows);
             }

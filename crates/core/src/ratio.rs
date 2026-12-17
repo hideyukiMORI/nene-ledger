@@ -221,6 +221,20 @@ impl Ratio {
         (places < 0 && vanishes).then_some(Self::ZERO)
     }
 
+    /// 丸めずに同じ値の 10 進の数（小数点以下の桁は最も少なく）。小数点以下 38 桁までの有限の小数で表せないか、
+    /// 仮数が `i128` に収まらなければ `None`（近い値を出さない）。
+    #[must_use]
+    pub fn to_decimal(self) -> Option<Decimal> {
+        (0..=MAX_PLACES).find_map(|scale| {
+            let power = power_of_ten(scale)?;
+            if power.checked_rem(self.denominator)? != 0 {
+                return None;
+            }
+            let factor = power.checked_div(self.denominator)?;
+            Some(Decimal::new(self.numerator.checked_mul(factor)?, scale))
+        })
+    }
+
     /// 書く形。小数点以下 [`WRITTEN_SCALE`] 桁で四捨五入し、末尾の 0 を落とした素の数（`1100`・`-0.5`）。
     /// 0 は符号を付けず `0`。桁あふれなら `None`。
     #[must_use]
@@ -274,6 +288,19 @@ mod tests {
             .checked_mul(large)
             .unwrap();
         assert_eq!(plain(back.rounded(0, RoundMode::Down).unwrap()), "1");
+    }
+
+    /// 有限の小数で表せる分数だけを、丸めずに 10 進にする（#1411）。
+    #[test]
+    fn a_ratio_becomes_a_decimal_only_when_exact() {
+        assert_eq!(ratio(5, 2).to_decimal(), Some(Decimal::new(25, 1)));
+        assert_eq!(ratio(-3, 8).to_decimal(), Some(Decimal::new(-375, 3)));
+        assert_eq!(ratio(1_200, 1).to_decimal(), Some(Decimal::new(1_200, 0)));
+        assert_eq!(Ratio::ZERO.to_decimal(), Some(Decimal::new(0, 0)));
+        assert_eq!(ratio(1, 3).to_decimal(), None);
+        // 分母が 2^39 は小数点以下 39 桁が要る。
+        assert_eq!(ratio(1, 1_i128 << 39).to_decimal(), None);
+        assert_eq!(ratio(i128::MAX, 2).to_decimal(), None);
     }
 
     #[test]

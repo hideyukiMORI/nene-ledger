@@ -60,11 +60,23 @@ pub enum PaletteRunItemWord {
     ReasonJis0201,
     /// 理由 `outside_cp932`：CP932 で表せない字。
     ReasonCp932,
+    /// `{0} の{1}のゼロの件数`（規則のある集計だけ・ADR 0055）。
+    SumZero,
+    /// `{0} の{1}の空欄の件数`。
+    SumBlank,
+    /// `{0} の{1}の空欄を 0 とみなした件数`。
+    SumBlankZero,
+    /// `{0} の{1}の測定不能の件数`。
+    SumUnmeasured,
+    /// `{0} の{1}の数と読めない件数`。
+    SumUnreadable,
+    /// `{0}（{1} 番目の sum）`（規則のある集計の項目・集計の指定の何番目か）。
+    SumClause,
 }
 
 impl PaletteRunItemWord {
     /// 全部の語。
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 34] = [
         Self::SourceName,
         Self::SourceBytes,
         Self::Unsaved,
@@ -93,5 +105,11 @@ impl PaletteRunItemWord {
         Self::ReasonWidth,
         Self::ReasonJis0201,
         Self::ReasonCp932,
+        Self::SumZero,
+        Self::SumBlank,
+        Self::SumBlankZero,
+        Self::SumUnmeasured,
+        Self::SumUnreadable,
+        Self::SumClause,
     ];
 }

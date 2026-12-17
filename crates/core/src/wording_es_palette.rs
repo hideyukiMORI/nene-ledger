@@ -756,6 +756,28 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::TooManyUnits => {
             "{0} tiene más de 20 unidades. Revise la columna de by. No se escribió nada"
         }
+        PaletteSumWord::Rule => "Reglas de {0}: {1}",
+        PaletteSumWord::OkClass => "Correctas",
+        PaletteSumWord::ReviewClass => "A revisar",
+        PaletteSumWord::Ruled => {
+            "{0} {1} (usadas: {2}, cero: {3}; excluidas: vacías {4}, sin medición {5}, no numéricas {6})"
+        }
+        PaletteSumWord::RuledZeroed => {
+            "{0} {1} (usadas: {2}, cero: {3}, vacías contadas como 0: {4}; excluidas: sin medición {5}, no numéricas {6})"
+        }
+        PaletteSumWord::Round => {
+            "Escriba el redondeo con las tres palabras: round decimales half|down|up each|total (decimales -38…10)"
+        }
+        PaletteSumWord::Repeated => "{0} solo puede aparecer una vez en una cláusula sum",
+        PaletteSumWord::Rate => {
+            "Escriba la conversión como rate unidad=factor,… to unidad, junto con by. Los factores son decimales mayores que 0"
+        }
+        PaletteSumWord::RepeatedUnit => {
+            "Cada unidad solo puede aparecer una vez. La unidad de to tiene factor 1 y no va en rate"
+        }
+        PaletteSumWord::Name => {
+            "Los nombres no pueden contener ; ni caracteres de control. Ponga entre \"…\" los nombres con espacios, comas, = o \""
+        }
     }
 }
 
@@ -845,5 +867,11 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::ReasonWidth => "límite de ancho",
         PaletteRunItemWord::ReasonJis0201 => "fuera de JIS X 0201",
         PaletteRunItemWord::ReasonCp932 => "fuera de CP932",
+        PaletteRunItemWord::SumZero => "Valores cero {1} de {0}",
+        PaletteRunItemWord::SumBlank => "Valores vacíos {1} de {0}",
+        PaletteRunItemWord::SumBlankZero => "Vacíos {1} contados como 0 de {0}",
+        PaletteRunItemWord::SumUnmeasured => "Valores sin medición {1} de {0}",
+        PaletteRunItemWord::SumUnreadable => "Valores no numéricos {1} de {0}",
+        PaletteRunItemWord::SumClause => "{0} (cláusula sum {1})",
     }
 }

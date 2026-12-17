@@ -637,6 +637,26 @@ const fn sum(word: PaletteSumWord) -> &'static str {
             "沒有第 {0} 欄。欄為 1…{1}（:check-split sum 4; sum 6 by 5; record）"
         }
         PaletteSumWord::TooManyUnits => "{0} 的單位超過 20 種。請檢查 by 的欄。未寫入任何內容",
+        PaletteSumWord::Rule => "{0} 的計算規則：{1}",
+        PaletteSumWord::OkClass => "正常",
+        PaletteSumWord::ReviewClass => "待確認",
+        PaletteSumWord::Ruled => {
+            "{0} {1}（使用 {2} 列・其中零 {3}・排除：空白 {4}・無法測定 {5}・非數字 {6}）"
+        }
+        PaletteSumWord::RuledZeroed => {
+            "{0} {1}（使用 {2} 列・其中零 {3}・其中空白視為 0 {4}・排除：無法測定 {5}・非數字 {6}）"
+        }
+        PaletteSumWord::Round => {
+            "捨入須寫齊 round 位數 half|down|up each|total 三項（位數 -38…10）"
+        }
+        PaletteSumWord::Repeated => "{0} 在一個 sum 子句中只能寫一次",
+        PaletteSumWord::Rate => {
+            "換算須與 by 的欄一起寫成 rate 單位=比率,… to 單位。比率為大於 0 的十進位數"
+        }
+        PaletteSumWord::RepeatedUnit => "同一單位只能寫一次。to 的單位比率為 1，不寫在 rate 中",
+        PaletteSumWord::Name => {
+            "名稱中不能使用 ; 和控制字元。含空格、逗號、= 或 \" 的名稱請用 \"…\" 括起來"
+        }
     }
 }
 
@@ -702,5 +722,11 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::ReasonWidth => "寬度上限",
         PaletteRunItemWord::ReasonJis0201 => "JIS X 0201 以外的字",
         PaletteRunItemWord::ReasonCp932 => "CP932 無法表示的字",
+        PaletteRunItemWord::SumZero => "{0} {1}的零值列數",
+        PaletteRunItemWord::SumBlank => "{0} {1}的空白列數",
+        PaletteRunItemWord::SumBlankZero => "{0} {1}的空白視為 0 的列數",
+        PaletteRunItemWord::SumUnmeasured => "{0} {1}的無法測定列數",
+        PaletteRunItemWord::SumUnreadable => "{0} {1}的非數字列數",
+        PaletteRunItemWord::SumClause => "{0}（第 {1} 個 sum）",
     }
 }

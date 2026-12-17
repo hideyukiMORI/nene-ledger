@@ -681,6 +681,28 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::TooManyUnits => {
             "{0}의 단위가 20종류를 넘었습니다. by 열을 확인하세요. 아무것도 쓰지 않았습니다"
         }
+        PaletteSumWord::Rule => "{0}의 계산 규칙: {1}",
+        PaletteSumWord::OkClass => "정상",
+        PaletteSumWord::ReviewClass => "확인 필요",
+        PaletteSumWord::Ruled => {
+            "{0} {1}(사용 {2}건 · 그중 0 {3} · 제외: 빈칸 {4} · 측정 불가 {5} · 숫자 아님 {6})"
+        }
+        PaletteSumWord::RuledZeroed => {
+            "{0} {1}(사용 {2}건 · 그중 0 {3} · 그중 빈칸을 0으로 본 것 {4} · 제외: 측정 불가 {5} · 숫자 아님 {6})"
+        }
+        PaletteSumWord::Round => {
+            "반올림은 round 자릿수 half|down|up each|total 세 가지를 모두 씁니다(자릿수 -38…10)"
+        }
+        PaletteSumWord::Repeated => "{0}은(는) sum 절 하나에 한 번만 쓸 수 있습니다",
+        PaletteSumWord::Rate => {
+            "환산은 by 열과 함께 rate 단위=비율,… to 단위로 씁니다. 비율은 0보다 큰 십진수입니다"
+        }
+        PaletteSumWord::RepeatedUnit => {
+            "같은 단위는 한 번만 쓸 수 있습니다. to 단위의 비율은 1이므로 rate에 쓰지 않습니다"
+        }
+        PaletteSumWord::Name => {
+            "이름에 ;와 제어 문자는 쓸 수 없습니다. 공백·쉼표·=·\"가 있는 이름은 \"…\"로 감쌉니다"
+        }
     }
 }
 
@@ -764,5 +786,11 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::ReasonWidth => "너비 상한",
         PaletteRunItemWord::ReasonJis0201 => "JIS X 0201 밖의 문자",
         PaletteRunItemWord::ReasonCp932 => "CP932로 표현할 수 없는 문자",
+        PaletteRunItemWord::SumZero => "{0} {1} 0 건수",
+        PaletteRunItemWord::SumBlank => "{0} {1} 빈칸 건수",
+        PaletteRunItemWord::SumBlankZero => "{0} {1} 빈칸을 0으로 본 건수",
+        PaletteRunItemWord::SumUnmeasured => "{0} {1} 측정 불가 건수",
+        PaletteRunItemWord::SumUnreadable => "{0} {1} 숫자 아님 건수",
+        PaletteRunItemWord::SumClause => "{0}({1}번째 sum)",
     }
 }
