@@ -426,3 +426,26 @@ WACK は管理者権限がなく未実施。提出前に対象のハッシュを
 - 任意の「ブロック済みの実行可能ファイル」は CreateProcessW、cmd.exe、DnX を報告。DnX は例外処理用のアドレスの一部と一致した。
 
 [検証記録 第499節](../quality/gate-proofs.md)。Store 版からの更新、申請、認定は今回の検査に含まない。
+
+## 1.7.0 更新候補（2026-12-18、GitHub Issue #1471）
+
+[変更点](../release/1.7.0.md)と[検証記録 第522節](../quality/gate-proofs.md)を参照。未提出。公開中の版は、Microsoft Store が 1.6.0、GitHub Releases が 1.4.0。ZIP は手元の候補で、タグから作る公開 ZIP のハッシュは公開時に別に確かめる。
+
+| 候補 | SHA-256 |
+|---|---|
+| `out/msix/NeNeLedger_1.7.99.0_x64.msix` | `71b4f420a44375eff18f2318dcb9ddae7ae1d169645a7d71cfd3a0c112a18638` |
+| `dist/nene-ledger-1.7.0-windows-x86_64.zip` | `28e0527d7c97a0fa349ca9c75281ee1c466fe964a129337df9fd6532931faaf4` |
+| 両方の `nene-ledger.exe` | `6ea8902122f7b82363de9af13a16b4f86e4b612b7f4180ed7aae7b34763726b7` |
+
+| 言語 | 原稿 | 画像 01〜04 | 設定 |
+|---|---|---|---|
+| ja-JP | [日本語](listing-ja.md) | [4枚](screenshots/1.7.0/ja/) | ja |
+| en-US | [English](listing-en.md) | [4枚](screenshots/1.7.0/en/) | en |
+| zh-CN | [简体中文](listing-zh-hans.md) | [4枚](screenshots/1.7.0/zh-hans/) | zh-hans |
+| zh-TW | [繁體中文](listing-zh-hant.md) | [4枚](screenshots/1.7.0/zh-hant/) | zh-hant |
+| ko-KR | [한국어](listing-ko.md) | [4枚](screenshots/1.7.0/ko/) | ko |
+| es-ES | [Español](listing-es.md) | [4枚](screenshots/1.7.0/es/) | es |
+
+1.6.0 から変えるのは、新機能、製品の機能、画像 4 枚とその説明。日本語と英語は、説明と現在の制限も変える。画像は 1560×940、neutral-light、110%、詳細 4 行。01 は12月の在庫表、02 は12月と11月の同期、03 は取引先と月ごとの集計、04 は検査の結果を分けて書き出す前の確認。03 と 04 は架空の売上表（画像と同じ場所の sales.csv）を使う。日本語以外の掲載文は母語話者による校閲前。
+
+WACK は管理者権限が要るので未実施。提出前に MSIX のハッシュを確認し、管理者の PowerShell で `tools/wack.ps1 -Package <MSIXの絶対パス>` を実行する。Store 版からの更新は未確認。

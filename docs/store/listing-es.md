@@ -1,6 +1,6 @@
 # Microsoft Store · es
 
-> Microsoft Store listing draft for NeNe Ledger 1.6.0 (not submitted).
+> Microsoft Store listing draft for NeNe Ledger 1.7.0 (not submitted).
 
 ## Product name
 
@@ -30,15 +30,22 @@ La licencia NeNe Ledger 1.0 permite el uso gratuito. Las versiones modificadas d
 - Las columnas calculadas admiten tablas de hasta 100 000 filas, incluidos los encabezados y el preámbulo. Tras editar los datos de origen, hay que volver a calcular manualmente.
 - Algunas estadísticas de tablas grandes se marcan como estimaciones.
 
-## What's new (1.6.0)
+## What's new (1.7.0)
 
-Compara dos CSV mediante una o varias columnas clave. Desde las excepciones puedes ir a las filas originales o exportar las excepciones a un CSV nuevo. Guarda las reglas por nombre de encabezado y revisa las columnas antes de reutilizarlas. Consulta el recuento de cambios antes de guardar.
+Agrupa filas por varias columnas para obtener recuentos, sumas y promedios. Abre un grupo para ver sus filas y pulsa Esc para volver. También puedes definir el redondeo y la conversión de unidades.
 
-Se compara el texto exacto. Los límites para ambos archivos en conjunto son 250 000 filas, 1 000 000 de celdas seleccionadas y 64 MiB en UTF-8. Las claves duplicadas se marcan para revisión sin emparejarlas automáticamente.
+Separa las filas comprobadas en dos CSV: las correctas y las que necesitan revisión. Guarda un registro con recuentos, totales y condiciones para compararlo con una ejecución posterior.
+
+Guarda fórmulas, comprobaciones, filtros y cotejos como un procedimiento y aplícalo a la tabla del mes siguiente. Las columnas se buscan por encabezado y puedes revisar los pasos y recuentos antes de aplicarlos.
+
+Arrastra la línea divisoria para cambiar el tamaño de los dos paneles.
 
 ## Product features (up to 20, 200 characters each)
 
 - Compara dos vistas en paralelo o una encima de otra y sincroniza el desplazamiento si lo deseas
+- Agrupa filas por varias columnas con recuentos, sumas y promedios, y abre las filas de cada grupo
+- Separa las filas correctas y las que necesitan revisión en dos CSV, con un registro de recuentos y totales
+- Guarda los pasos como un procedimiento y revísalos antes de aplicarlos a la tabla del mes siguiente
 - Conserva los ceros iniciales y el texto original
 - Filtra, ordena y suma por columnas
 - Guarda las filas visibles en un archivo independiente
@@ -59,6 +66,6 @@ Productivity
 ## Screenshot captions
 
 - Consulta las existencias sin perder los ceros iniciales de los códigos.
-- Mantén la primera fila a la vista a la izquierda y desplázate por la derecha.
 - Sincroniza el desplazamiento para comparar las existencias del artículo 000003 en diciembre y noviembre.
-- En la vista vertical, los detalles muestran 63 unidades en diciembre y 51 en noviembre.
+- Cuenta las filas y suma los importes por cliente y mes.
+- Revisa los recuentos antes de separar las filas comprobadas en dos archivos.
