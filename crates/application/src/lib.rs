@@ -24,6 +24,7 @@ pub mod cell_row;
 pub mod check_columns;
 pub mod check_file;
 pub mod check_source;
+mod check_tally;
 mod chrome_icon;
 mod chrome_painter;
 pub mod click_count;

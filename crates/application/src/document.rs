@@ -10066,8 +10066,8 @@ impl Document {
                 group_digits(hidden)
             );
         }
-        if let Some((examined, narrowed)) = view.scope() {
-            let key = if narrowed {
+        if let Some(tally) = view.tally() {
+            let key = if tally.narrowed() {
                 ValidationWord::CheckedFiltered
             } else {
                 ValidationWord::CheckedAll
@@ -10075,7 +10075,11 @@ impl Document {
             let scope = wording::fill(
                 self.language,
                 Word::Palette(PaletteWord::Validation(key)),
-                &[&group_digits(examined)],
+                &[
+                    &group_digits(tally.examined()),
+                    &group_digits(tally.passed()),
+                    &group_digits(tally.input()),
+                ],
             );
             let _ = write!(result, " · {scope}");
         }
