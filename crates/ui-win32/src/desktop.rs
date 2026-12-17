@@ -58,6 +58,25 @@ pub fn choose_run_record(language: Language) -> Option<PathBuf> {
     choose_owned(language, DesktopWord::RunRecordOpenTitle, &filter)
 }
 
+/// 当てる手順のファイルを選ばせる（手順・すべてのファイル・ADR 0052 の決定 9）。やめれば `None`。持ち主は今の窓。
+#[must_use]
+pub fn choose_recipe_file(language: Language) -> Option<PathBuf> {
+    choose_owned(
+        language,
+        DesktopWord::RecipeOpenTitle,
+        &recipe_filter(language),
+    )
+}
+
+/// 手順の種類の名前（`.nlrecipe`・すべてのファイル）。
+fn recipe_filter(language: Language) -> String {
+    format!(
+        "{} (*.nlrecipe)\0*.nlrecipe\0{} (*.*)\0*.*\0",
+        word(language, DesktopWord::FilterRecipes),
+        word(language, DesktopWord::FilterAll),
+    )
+}
+
 fn choose_text(language: Language, title: DesktopWord) -> Option<PathBuf> {
     choose_owned(language, title, &text_filter(language, title))
 }
@@ -158,7 +177,36 @@ pub fn choose_checks_save(
     save_dialog(folder, name, (language, DesktopWord::ChecksSaveTitle))
 }
 
-/// 保存先を選ばせる OS の画面（題名は言語 `language` の語 `title`。式か検査規則を書き出す題なら、種類はテキストで拡張子は `.txt`）。
+/// 手順を保存する新しい名前を選ばせる（ADR 0052 の決定 9）。既にあるファイルは置き換えない（書くときに断る）ので、
+/// 上書きを尋ねない。拡張子を打たなければ `.nlrecipe` を付ける。やめれば `None`。
+#[must_use]
+pub fn choose_recipe_save(
+    folder: Option<&Path>,
+    name: &str,
+    language: Language,
+) -> Option<PathBuf> {
+    save_dialog(folder, name, (language, DesktopWord::RecipeSaveTitle))
+}
+
+/// 保存の画面の種類の名前・打たなかったときの拡張子・上書きを尋ねるか（題 `title` で決まる）。
+fn save_kind(language: Language, title: DesktopWord) -> (String, PCWSTR, bool) {
+    if title == DesktopWord::RecipeSaveTitle {
+        (recipe_filter(language), w!("nlrecipe"), false)
+    } else if title == DesktopWord::ChecksSaveTitle {
+        (text_filter(language, title), w!("txt"), false)
+    } else if title == DesktopWord::FormulaExportTitle {
+        (text_filter(language, title), w!("txt"), true)
+    } else {
+        let filter = format!(
+            "CSV (*.csv)\0*.csv\0{} (*.tsv;*.txt)\0*.tsv;*.txt\0{} (*.*)\0*.*\0",
+            word(language, DesktopWord::FilterTsvText),
+            word(language, DesktopWord::FilterAll),
+        );
+        (filter, w!("csv"), true)
+    }
+}
+
+/// 保存先を選ばせる OS の画面（題名は言語 `language` の語 `title`。種類と拡張子と上書きの問いは [`save_kind`]）。
 #[expect(
     unsafe_code,
     reason = "RS-010: Win32 の GetSaveFileNameW を呼ぶ（ADR 0002 の 4・ADR 0028 の決定 4）"
@@ -169,23 +217,14 @@ fn save_dialog(
     (language, title): (Language, DesktopWord),
 ) -> Option<PathBuf> {
     let mut buffer = vec![0_u16; PATH_LIMIT];
-    let checks = title == DesktopWord::ChecksSaveTitle;
-    let text = checks || title == DesktopWord::FormulaExportTitle;
+    let (filter, extension, overwrite) = save_kind(language, title);
     let flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    let flags = if checks {
-        flags
-    } else {
+    let flags = if overwrite {
         flags | OFN_OVERWRITEPROMPT
-    };
-    let filter = wide(&if text {
-        text_filter(language, title)
     } else {
-        format!(
-            "CSV (*.csv)\0*.csv\0{} (*.tsv;*.txt)\0*.tsv;*.txt\0{} (*.*)\0*.*\0",
-            word(language, DesktopWord::FilterTsvText),
-            word(language, DesktopWord::FilterAll),
-        )
-    });
+        flags
+    };
+    let filter = wide(&filter);
     let title = wide(word(language, title));
     for (slot, unit) in buffer.iter_mut().zip(name.encode_utf16()) {
         *slot = unit;
@@ -209,7 +248,7 @@ fn save_dialog(
         // SAFETY: 呼んだスレッドの今の窓を尋ねるだけ。
         hwndOwner: unsafe { GetActiveWindow() },
         lpstrTitle: PCWSTR(title.as_ptr()),
-        lpstrDefExt: if text { w!("txt") } else { w!("csv") },
+        lpstrDefExt: extension,
         Flags: flags,
         ..OPENFILENAMEW::default()
     };

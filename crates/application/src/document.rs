@@ -1356,6 +1356,63 @@ impl Document {
             )
     }
 
+    /// 画面の行の条件の文（並べ替え・絞り込み・検査を `;` でつないだもの）。条件が無ければ `None`（手順の保存・ADR 0052）。
+    #[must_use]
+    pub fn row_query_text(&self) -> Option<String> {
+        self.projection
+            .as_ref()
+            .map(|view| String::from(view.input()))
+    }
+
+    /// 行番号で隠した行があるか（`:hide`・手順には書けない・ADR 0052 の決定 4）。
+    #[must_use]
+    pub fn has_hidden_rows(&self) -> bool {
+        self.hidden_rows().count() > 0
+    }
+
+    /// 表示の列の順が表の列の順と違えば、違う最後の所までの見出しを表示の順で返す（`:template` に渡せる形・ADR 0052）。
+    /// 見出しを名前で決められない列は `None` の要素にする。同じ順なら `None`。
+    #[must_use]
+    pub fn template_names(&self) -> Option<Vec<Option<String>>> {
+        let count = self.widths.columns().len();
+        let last = (0..count).rev().find(|&i| self.source_column(i) != i)?;
+        Some(
+            (0..=last)
+                .map(|i| self.checked_column_name(self.source_column(i)))
+                .collect(),
+        )
+    }
+
+    /// 表示の左端から列全体で選んだ列の見出し（選んでいない列は表の順のまま）。`:template` をその名前で当て直すと今の
+    /// 並べ方と選び方になる（手順の保存が並べ方の段階を書くのに使う・ADR 0052）。そうでない選び方なら `None`。
+    #[must_use]
+    pub fn template_selection(&self) -> Option<Vec<String>> {
+        let (top, bottom) = (self.selection.top_left(), self.selection.bottom_right());
+        if top.column() != 0 || top.body() != 0 || bottom.body() != TO_END {
+            return None;
+        }
+        let count = self.widths.columns().len();
+        let length = bottom.column().checked_add(1)?;
+        let picked: alloc::collections::BTreeSet<usize> =
+            (0..length).map(|i| self.source_column(i)).collect();
+        let rest = (0..count).filter(|id| !picked.contains(id));
+        if !rest.eq((length..count).map(|i| self.source_column(i))) {
+            return None;
+        }
+        (0..length)
+            .map(|i| self.checked_column_name(self.source_column(i)))
+            .collect()
+    }
+
+    /// 見出しを除いた本文の行の数。索引を作り終えるまでは `None`（手順の確認で「全 N 行」に使う・ADR 0052）。
+    #[must_use]
+    pub fn body_rows(&self) -> Option<u64> {
+        Some(body_count(
+            self.rows.len(self.records()?),
+            self.file_header(),
+        ))
+    }
+
     /// 表示だけの並べ替え・絞り込みが有効か。
     #[must_use]
     pub const fn projected(&self) -> bool {
@@ -1370,6 +1427,21 @@ impl Document {
         let hidden = self.hidden_rows();
         let results = results.map(|view| view.at_revision(self.content_revision()));
         self.set_projection(results, hidden)
+    }
+
+    /// 表示が表のままでないか（絞り込み・並べ替え・隠した行・表示の列の順のどれかがある）。
+    #[must_use]
+    pub fn display_changed(&self) -> bool {
+        self.projection.is_some()
+            || (0..self.widths.columns().len()).any(|column| self.source_column(column) != column)
+    }
+
+    /// 表示だけを表のままに戻す：絞り込み・並べ替え・隠した行・表示の列の順と選び方を外す（原本と編集は変えない）。
+    /// 手順を当てる前に呼び、当てた結果が前の画面の状態に依らないようにする（ADR 0052 の決定 18）。
+    pub fn reset_display(&mut self) -> DocumentEffect {
+        self.order = Vec::new();
+        self.first_column = 0;
+        self.set_projection(None, crate::hidden_rows::HiddenRows::empty())
     }
 
     /// 確認時の列と見出しを固定する。読み取り専用では確認だけできる。
@@ -5805,11 +5877,23 @@ impl Document {
     /// 式で作った列の名前と式を、式のファイルの形にする（式を作った順・ADR 0046 の補足 3）。計算の順とは別に、
     /// 表の列の順ではなく作った順に並べる。消した列と、取り消して無くなった列は入らない。見出しの無い列は `計算1` のような名前で書く。式の数も返す。式で作った列が無ければ、知らせて `None`。
     pub fn formula_sheet(&mut self) -> Option<(usize, String)> {
+        let entries = self.formula_entries();
+        if entries.is_empty() {
+            self.notice = Some(Notice::Columns(ColumnsNotice::Sheet(
+                SheetNotice::NoFormulas,
+            )));
+            return None;
+        }
+        Some((entries.len(), formula_sheet::encode(&entries)))
+    }
+
+    /// 式で作った列の名前と式（作った順）。式のファイルと手順の保存が同じ組を使う（ADR 0046 の補足 3・ADR 0052）。
+    #[must_use]
+    pub fn formula_entries(&self) -> Vec<(String, String)> {
         let positions = self
             .formula
             .positions(&self.columns, self.widths.columns().len());
-        let entries: Vec<(String, String)> = self
-            .formula
+        self.formula
             .made()
             .filter_map(|(made, text)| {
                 let column = (*positions.get(&made)?)?;
@@ -5827,14 +5911,7 @@ impl Document {
                 };
                 (name, text)
             })
-            .collect();
-        if entries.is_empty() {
-            self.notice = Some(Notice::Columns(ColumnsNotice::Sheet(
-                SheetNotice::NoFormulas,
-            )));
-            return None;
-        }
-        Some((entries.len(), formula_sheet::encode(&entries)))
+            .collect()
     }
 
     /// 式のファイルを読み込む前に、合成ルートに読ませる行（断り方は式で列を作るときと同じ）。
@@ -5878,7 +5955,7 @@ impl Document {
     }
 
     /// 全行の処理前に参照を解決し、循環を検出する。
-    fn sheet_plans(&self, sheet: &str) -> Result<SheetPlan, (SheetNotice, String)> {
+    pub(crate) fn sheet_plans(&self, sheet: &str) -> Result<SheetPlan, (SheetNotice, String)> {
         SheetPlan::parse(sheet, self.formula_headers())
     }
 

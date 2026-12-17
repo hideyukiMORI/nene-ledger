@@ -15,6 +15,8 @@ use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
+use crate::palette_procedure_fault_word::PaletteProcedureFaultWord;
+use crate::palette_procedure_word::PaletteProcedureWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
@@ -54,6 +56,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Sum(word) => sum(word),
         PaletteWord::Compare(word) => compare(word),
         PaletteWord::RunItem(word) => run_item(word),
+        PaletteWord::Procedure(word) => procedure(word),
+        PaletteWord::ProcedureFault(word) => procedure_fault(word),
     }
 }
 
@@ -730,5 +734,67 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::SumUnmeasured => "{0} {1}的无法测定行数",
         PaletteRunItemWord::SumUnreadable => "{0} {1}的非数字行数",
         PaletteRunItemWord::SumClause => "{0}（第 {1} 个 sum）",
+    }
+}
+
+/// 版付きの手順（レシピ）を確かめ・当て・保存する段の文（ADR 0052）。
+const fn procedure(word: PaletteProcedureWord) -> &'static str {
+    match word {
+        PaletteProcedureWord::LoadReady => {
+            "已检查步骤。表格尚未更改。再按一次 Enter 应用（Esc 停止）"
+        }
+        PaletteProcedureWord::ResetDisplay => "应用前会先清除当前的筛选、排序、隐藏行和列顺序",
+        PaletteProcedureWord::SaveReady => {
+            "将把以下步骤写入新文件。再按一次 Enter 写入（Esc 停止）"
+        }
+        PaletteProcedureWord::Step => "步骤 {0}：{1}",
+        PaletteProcedureWord::Column => "“{0}”→ 第 {1} 列",
+        PaletteProcedureWord::AddColumns => "为全部 {0} 行添加列",
+        PaletteProcedureWord::Counting => "正在计数…",
+        PaletteProcedureWord::Shown => "显示 {0} 行，排除 {1} 行（共 {2} 行）",
+        PaletteProcedureWord::Checked => "检查的 {0} 行中有 {1} 行待确认",
+        PaletteProcedureWord::CountLater => "使用了公式列，行数在应用时计数",
+        PaletteProcedureWord::MatchLater => "与另一张表核对，行数在应用时计数",
+        PaletteProcedureWord::Output => "计划输出：{0}",
+        PaletteProcedureWord::NoOutput => "未写入输出步骤（此表尚未导出）",
+        PaletteProcedureWord::Saved => "已保存步骤",
+        PaletteProcedureWord::Applied => "已应用步骤。按一次 Ctrl+Z 可撤销公式列",
+        PaletteProcedureWord::OutputReady => "按 Enter 开始执行输入框中的导出命令",
+        PaletteProcedureWord::Cancelled => "已停止。表格保持应用前的状态",
+        PaletteProcedureWord::Stopped => "在步骤 {0} 停止：{1}。表格保持应用前的状态",
+        PaletteProcedureWord::Changed => "表格在外部被更改",
+        PaletteProcedureWord::Unapplied => "无法应用到表格",
+    }
+}
+
+/// 手順を読まない・当てない理由（ADR 0052）。
+const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
+    match word {
+        PaletteProcedureFaultWord::NotProcedure => {
+            "{0} 不是步骤文件（开头不是 NeNe Ledger procedure 1）"
+        }
+        PaletteProcedureFaultWord::Version => "{0} 是步骤版本 {1}，此应用无法读取",
+        PaletteProcedureFaultWord::Unknown => "无法读取这段文字：{0}",
+        PaletteProcedureFaultWord::Number => "列须按标题名称书写，不能用编号：{0}",
+        PaletteProcedureFaultWord::Missing => "没有标题为“{0}”的列",
+        PaletteProcedureFaultWord::Ambiguous => "标题为“{0}”的列有 2 个以上",
+        PaletteProcedureFaultWord::Repeated => "这种步骤只能写一次",
+        PaletteProcedureFaultWord::NameTaken => "公式列名称“{0}”与已有标题相同",
+        PaletteProcedureFaultWord::Formula => "无法读取公式：{0}",
+        PaletteProcedureFaultWord::NoHeader => "只能应用于标题行恰为 1 行的表格",
+        PaletteProcedureFaultWord::NoOther => "未打开用于核对的另一张表。请先并排打开两张表",
+        PaletteProcedureFaultWord::NeedsChecks => "写入两个文件需要检查步骤",
+        PaletteProcedureFaultWord::ReadOnly => "无法向只读表格添加公式列",
+        PaletteProcedureFaultWord::Busy => "表格仍在准备或编辑中。请稍候再按 Enter",
+        PaletteProcedureFaultWord::Empty => "{0} 中没有步骤",
+        PaletteProcedureFaultWord::NothingToSave => {
+            "还没有可保存的步骤。请先执行检查、筛选、排序、公式列、核对或导出中的任意一项"
+        }
+        PaletteProcedureFaultWord::Extension => "步骤文件名以 .nlrecipe 结尾",
+        PaletteProcedureFaultWord::TooLarge => "{0} 超过 1 MiB，未读取",
+        PaletteProcedureFaultWord::Unreadable => "无法读取 {0}",
+        PaletteProcedureFaultWord::Exists => "{0} 已存在，未替换",
+        PaletteProcedureFaultWord::Unwritable => "无法写入 {0}",
+        PaletteProcedureFaultWord::Unsupported => "屏幕上的 {0} 无法写成步骤。未保存",
     }
 }

@@ -15,6 +15,8 @@ use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
+use crate::palette_procedure_fault_word::PaletteProcedureFaultWord;
+use crate::palette_procedure_word::PaletteProcedureWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
@@ -54,6 +56,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Sum(word) => sum(word),
         PaletteWord::Compare(word) => compare(word),
         PaletteWord::RunItem(word) => run_item(word),
+        PaletteWord::Procedure(word) => procedure(word),
+        PaletteWord::ProcedureFault(word) => procedure_fault(word),
     }
 }
 
@@ -728,5 +732,67 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::SumUnmeasured => "{0} {1}的無法測定列數",
         PaletteRunItemWord::SumUnreadable => "{0} {1}的非數字列數",
         PaletteRunItemWord::SumClause => "{0}（第 {1} 個 sum）",
+    }
+}
+
+/// 版付きの手順（レシピ）を確かめ・当て・保存する段の文（ADR 0052）。
+const fn procedure(word: PaletteProcedureWord) -> &'static str {
+    match word {
+        PaletteProcedureWord::LoadReady => {
+            "已檢查步驟。表格尚未變更。再按一次 Enter 套用（Esc 停止）"
+        }
+        PaletteProcedureWord::ResetDisplay => "套用前會先清除目前的篩選、排序、隱藏列和欄順序",
+        PaletteProcedureWord::SaveReady => {
+            "將把以下步驟寫入新檔案。再按一次 Enter 寫入（Esc 停止）"
+        }
+        PaletteProcedureWord::Step => "步驟 {0}：{1}",
+        PaletteProcedureWord::Column => "「{0}」→ 第 {1} 欄",
+        PaletteProcedureWord::AddColumns => "為全部 {0} 列新增欄",
+        PaletteProcedureWord::Counting => "正在計數…",
+        PaletteProcedureWord::Shown => "顯示 {0} 列，排除 {1} 列（共 {2} 列）",
+        PaletteProcedureWord::Checked => "檢查的 {0} 列中有 {1} 列待確認",
+        PaletteProcedureWord::CountLater => "使用了公式欄，列數在套用時計數",
+        PaletteProcedureWord::MatchLater => "與另一個表格核對，列數在套用時計數",
+        PaletteProcedureWord::Output => "預定輸出：{0}",
+        PaletteProcedureWord::NoOutput => "未寫入輸出步驟（此表格尚未匯出）",
+        PaletteProcedureWord::Saved => "已儲存步驟",
+        PaletteProcedureWord::Applied => "已套用步驟。按一次 Ctrl+Z 可復原公式欄",
+        PaletteProcedureWord::OutputReady => "按 Enter 開始執行輸入框中的匯出命令",
+        PaletteProcedureWord::Cancelled => "已停止。表格維持套用前的狀態",
+        PaletteProcedureWord::Stopped => "在步驟 {0} 停止：{1}。表格維持套用前的狀態",
+        PaletteProcedureWord::Changed => "表格在外部被變更",
+        PaletteProcedureWord::Unapplied => "無法套用到表格",
+    }
+}
+
+/// 手順を読まない・当てない理由（ADR 0052）。
+const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
+    match word {
+        PaletteProcedureFaultWord::NotProcedure => {
+            "{0} 不是步驟檔案（開頭不是 NeNe Ledger procedure 1）"
+        }
+        PaletteProcedureFaultWord::Version => "{0} 是步驟版本 {1}，此應用程式無法讀取",
+        PaletteProcedureFaultWord::Unknown => "無法讀取這段文字：{0}",
+        PaletteProcedureFaultWord::Number => "欄須以標題名稱書寫，不能用編號：{0}",
+        PaletteProcedureFaultWord::Missing => "沒有標題為「{0}」的欄",
+        PaletteProcedureFaultWord::Ambiguous => "標題為「{0}」的欄有 2 個以上",
+        PaletteProcedureFaultWord::Repeated => "這種步驟只能寫一次",
+        PaletteProcedureFaultWord::NameTaken => "公式欄名稱「{0}」與既有標題相同",
+        PaletteProcedureFaultWord::Formula => "無法讀取公式：{0}",
+        PaletteProcedureFaultWord::NoHeader => "只能套用於標題列恰為 1 列的表格",
+        PaletteProcedureFaultWord::NoOther => "未開啟要核對的另一個表格。請先並排開啟兩個表格",
+        PaletteProcedureFaultWord::NeedsChecks => "寫入兩個檔案需要檢查步驟",
+        PaletteProcedureFaultWord::ReadOnly => "無法在唯讀表格新增公式欄",
+        PaletteProcedureFaultWord::Busy => "表格仍在準備或編輯中。請稍候再按 Enter",
+        PaletteProcedureFaultWord::Empty => "{0} 中沒有步驟",
+        PaletteProcedureFaultWord::NothingToSave => {
+            "還沒有可儲存的步驟。請先執行檢查、篩選、排序、公式欄、核對或匯出中的任一項"
+        }
+        PaletteProcedureFaultWord::Extension => "步驟檔案名稱以 .nlrecipe 結尾",
+        PaletteProcedureFaultWord::TooLarge => "{0} 超過 1 MiB，未讀取",
+        PaletteProcedureFaultWord::Unreadable => "無法讀取 {0}",
+        PaletteProcedureFaultWord::Exists => "{0} 已存在，未取代",
+        PaletteProcedureFaultWord::Unwritable => "無法寫入 {0}",
+        PaletteProcedureFaultWord::Unsupported => "畫面上的 {0} 無法寫成步驟。未儲存",
     }
 }

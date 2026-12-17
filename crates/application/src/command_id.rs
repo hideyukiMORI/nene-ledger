@@ -172,6 +172,10 @@ pub enum CommandId {
     SplitCheckResult,
     /// 前の実行の記録と、今の表を同じ条件で数え直した結果を比べる（ADR 0054 の決定 7）。
     CompareRunRecord,
+    /// 版付きの手順を選んで読み、確かめてから当てる（ADR 0052 の決定 9）。
+    LoadRecipe,
+    /// 今の手順を確かめてから新しいファイルに保存する（ADR 0052 の決定 9・AUTO-01）。
+    SaveRecipe,
 }
 
 /// カーソルを `step` で動かす意図（選択は畳む）。
@@ -199,7 +203,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
 use nene_ledger_core::pane_command::PaneCommand;
-const WORDS: [(CommandId, CommandWord); 77] = [
+const WORDS: [(CommandId, CommandWord); 79] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -337,6 +341,14 @@ const WORDS: [(CommandId, CommandWord); 77] = [
     (
         CommandId::CompareRunRecord,
         CommandWord::RowsColumns(RowsColumnsCommandWord::CompareRunRecord),
+    ),
+    (
+        CommandId::LoadRecipe,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::LoadRecipe),
+    ),
+    (
+        CommandId::SaveRecipe,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::SaveRecipe),
     ),
     (
         CommandId::MoveColumnsLeft,
@@ -615,6 +627,29 @@ impl CommandId {
         }
     }
 
+    /// 手順の操作（読んで当てる・保存する・ADR 0052）の、読み・英語の検索語・日本語の別名。
+    fn recipe(self) -> (&'static str, Words, Words) {
+        if self == Self::SaveRecipe {
+            (
+                "いまのてじゅんをほぞんする",
+                &["save recipe", "save procedure", "record steps", "recipe"],
+                &["レシピ", "手順の保存", "定例"],
+            )
+        } else {
+            (
+                "てじゅんをよみこんであてる",
+                &[
+                    "load recipe",
+                    "apply recipe",
+                    "procedure",
+                    "monthly",
+                    "recipe",
+                ],
+                &["レシピ", "毎月", "繰り返し", "定例"],
+            )
+        }
+    }
+
     /// 選ぶ操作（すべてのセル・行全体・列全体）のキーと意図。
     fn select(self) -> (&'static str, Intent) {
         if self == Self::SelectAll {
@@ -870,7 +905,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 78] = [
+    pub const ALL: [Self; 80] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -945,6 +980,8 @@ impl CommandId {
         Self::TrimExtraCells,
         Self::SplitCheckResult,
         Self::CompareRunRecord,
+        Self::LoadRecipe,
+        Self::SaveRecipe,
         Self::ToggleReadOnly,
         Self::VimHelp,
         Self::ShowKeys,
@@ -965,8 +1002,9 @@ impl CommandId {
     /// 何も打っていない一覧での分類（GitHub Issue #420）。
     #[must_use]
     pub const fn section(self) -> PaletteHeading {
+        use CommandId::{Bottom, GoTo, JumpByLabels, SelectAll, SelectColumns, SelectRows, Top};
         use CommandId::{ExportAs, NewTable, OpenFile, Reload, Save, SaveAs};
-        use PaletteHeading::{Edit, File};
+        use PaletteHeading::{Edit, File, MoveSelect as Moves};
         match self {
             OpenFile | Reload | Save | SaveAs | ExportAs | NewTable => File,
             Self::Find
@@ -998,16 +1036,15 @@ impl CommandId {
             | Self::TrimExtraCells
             | Self::SplitCheckResult
             | Self::CompareRunRecord
+            | Self::LoadRecipe
+            | Self::SaveRecipe
             | Self::MoveColumnsLeft
             | Self::MoveColumnsRight
             | Self::ResetColumns
             | Self::ResetWidths
             | Self::FreezeColumns
             | Self::UnfreezeColumns => PaletteHeading::RowsColumns,
-            Self::GoTo | Self::JumpByLabels => PaletteHeading::MoveSelect,
-            Self::Top | Self::Bottom | Self::SelectAll | Self::SelectRows | Self::SelectColumns => {
-                PaletteHeading::MoveSelect
-            }
+            GoTo | JumpByLabels | Top | Bottom | SelectAll | SelectRows | SelectColumns => Moves,
             Self::ChooseEncoding
             | Self::ChooseDelimiter
             | Self::ChooseQuoting
@@ -1109,6 +1146,7 @@ impl CommandId {
             Self::RenameColumn => "れつのなまえをかえる",
             Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().0,
             Self::ExportFormulas | Self::ImportFormulas | Self::CompareRunRecord => self.sheet().0,
+            Self::LoadRecipe | Self::SaveRecipe => self.recipe().0,
             Self::RemoveRows => "ぎょうをけす",
             Self::InsertColumnsLeft => "ひだりにれつをたす",
             Self::InsertColumnsRight => "みぎにれつをたす",
@@ -1172,6 +1210,7 @@ impl CommandId {
             Self::RenameColumn => &["rename column", "rename header", "column title"],
             Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().1,
             Self::ExportFormulas | Self::ImportFormulas | Self::CompareRunRecord => self.sheet().1,
+            Self::LoadRecipe | Self::SaveRecipe => self.recipe().1,
             Self::RemoveRows => &["delete row", "remove row"],
             Self::InsertColumnsLeft => &["insert column left", "add column", "new column"],
             Self::InsertColumnsRight => &["insert column right", "add column", "new column"],
@@ -1240,6 +1279,7 @@ impl CommandId {
             Self::RenameColumn => &["列名の変更", "見出しの名前", "項目名", "リネーム"],
             Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().2,
             Self::ExportFormulas | Self::ImportFormulas | Self::CompareRunRecord => self.sheet().2,
+            Self::LoadRecipe | Self::SaveRecipe => self.recipe().2,
             Self::RemoveRows => &["行の削除", "削除"],
             Self::InsertColumnsLeft | Self::InsertColumnsRight => &["列の挿入", "追加"],
             Self::RemoveColumns => &["列の削除", "削除"],
@@ -1295,6 +1335,8 @@ impl CommandId {
             | Self::ImportFormulas
             | Self::InsertColumnsRight
             | Self::CompareRunRecord
+            | Self::LoadRecipe
+            | Self::SaveRecipe
             | Self::GoToUnclosedQuote => None,
             Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_words().3,
             // Ctrl++ と Ctrl+- は、列全体を選んでいれば列に、そうでなければ行に効く（ADR 0027 の決定 2）。
@@ -1377,6 +1419,8 @@ impl CommandId {
             | Self::FormulaColumn
             | Self::ExportAs
             | Self::CompareRunRecord
+            | Self::LoadRecipe
+            | Self::SaveRecipe
             | Self::ShowAbout => None,
             Self::MoveColumnsLeft => Some(Intent::MoveColumns(ColumnShift::Left)),
             Self::MoveColumnsRight => Some(Intent::MoveColumns(ColumnShift::Right)),
@@ -1440,6 +1484,8 @@ mod tests {
                 || command == CommandId::ExportAs
                 || command == CommandId::SplitCheckResult
                 || command == CommandId::CompareRunRecord
+                || command == CommandId::LoadRecipe
+                || command == CommandId::SaveRecipe
                 || command.column_task().is_some()
                 || command.reading_aspect().is_some();
             assert_eq!(command.intent().is_none(), opens_a_list);
@@ -1611,7 +1657,7 @@ mod tests {
     /// 文言の表へ移す前の日本語の名前と、1 字も変わっていない（GitHub Issue #786）。
     #[test]
     fn the_japanese_names_are_the_ones_before_the_table() {
-        assert_eq!(BEFORE.len() + 4, CommandId::ALL.len());
+        assert_eq!(BEFORE.len() + 6, CommandId::ALL.len());
         for (command, name) in BEFORE {
             assert_eq!(command.name(DetailPane::Open), name, "{command:?}");
         }

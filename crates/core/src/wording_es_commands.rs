@@ -88,6 +88,8 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::SplitCheckResult => {
             "Escribir el resultado de la validación en dos archivos…"
         }
+        RowsColumnsCommandWord::LoadRecipe => "Cargar y aplicar un procedimiento…",
+        RowsColumnsCommandWord::SaveRecipe => "Guardar el procedimiento actual…",
         RowsColumnsCommandWord::CompareRunRecord => {
             "Comparar con un registro de ejecución anterior…"
         }

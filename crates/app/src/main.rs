@@ -36,6 +36,8 @@ mod other_pane;
 mod pane_pair;
 mod preferences;
 mod prepared_edits;
+mod procedure_file;
+mod procedure_run;
 mod reader;
 mod reading_memory;
 mod replace_fold;

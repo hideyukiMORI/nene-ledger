@@ -39,6 +39,40 @@ const LINE_BREAKS: [LineEnding; 2] = [LineEnding::CrLf, LineEnding::Lf];
 /// 選べる引用符の付け方。
 const POLICIES: [QuotePolicy; 2] = [QuotePolicy::AsNeeded, QuotePolicy::All];
 
+/// 手順の `output` の段と `:export` の命令で区切りを指す語（ADR 0052）。
+const DELIMITER_WORDS: [(&str, u8); 4] = [
+    ("csv", b','),
+    ("tsv", b'\t'),
+    ("semicolon", b';'),
+    ("pipe", b'|'),
+];
+
+/// 文字コードを指す語。
+const ENCODING_WORDS: [(&str, TextEncoding); 6] = [
+    ("utf-8", TextEncoding::Utf8),
+    ("utf-8-bom", TextEncoding::Utf8WithBom),
+    ("cp932", TextEncoding::ShiftJis),
+    ("shift-jis-x0208", TextEncoding::JisShift),
+    ("euc-jp", TextEncoding::EucJp),
+    ("utf-16le-bom", TextEncoding::Utf16LeWithBom),
+];
+
+/// 行の終わり方を指す語。
+const LINE_WORDS: [(&str, LineEnding); 2] = [("crlf", LineEnding::CrLf), ("lf", LineEnding::Lf)];
+
+/// 引用符の付け方を指す語。
+const QUOTE_WORDS: [(&str, QuotePolicy); 2] = [
+    ("as-needed", QuotePolicy::AsNeeded),
+    ("quote-all", QuotePolicy::All),
+];
+
+/// 書き出す行の範囲を指す語。
+const ROW_WORDS: [(&str, ExportScope); 3] = [
+    ("all-rows", ExportScope::All),
+    ("visible", ExportScope::Visible),
+    ("selection", ExportScope::Selection),
+];
+
 /// 引用符（書き出しはいつも `"` を二重にして逃がす）。
 const QUOTE: u8 = b'"';
 
@@ -260,6 +294,86 @@ impl ExportFormat {
         wording::text(language, Word::Palette(PaletteWord::Export(word)))
     }
 
+    /// 語 `words`（`csv utf-8 crlf as-needed visible` の形・面ごとに 1 語まで・順は問わない）で面を選んだ形式（ADR 0052）。
+    /// 書かない面は今の値のまま。知らない語・同じ面の 2 語・選べない行の範囲（絞り込みが無いのに `visible` など）なら `None`。
+    #[must_use]
+    pub fn with_words(self, words: &str) -> Option<Self> {
+        let chosen = self.chosen(words)?;
+        let ready = match chosen.scope {
+            ExportScope::All => true,
+            ExportScope::Visible => chosen.counts.is_some(),
+            ExportScope::Selection => chosen.selection.is_some(),
+        };
+        ready.then_some(chosen)
+    }
+
+    /// 語 `words` が形式の語として読めるか（行の範囲を選べるかは、当てる表で [`Self::with_words`] が確かめる）。
+    #[must_use]
+    pub fn known_words(words: &str) -> bool {
+        Self::starting(
+            TextFormat::new(TextEncoding::Utf8, Dialect::rfc4180()),
+            None,
+        )
+        .chosen(words)
+        .is_some()
+    }
+
+    /// 全部の面を語で並べた文（区切り・文字コード・行の終わり方・引用符・行の範囲）。[`Self::with_words`] で読み戻せる。
+    #[must_use]
+    pub fn words(&self) -> String {
+        let parts = [
+            word_of(&DELIMITER_WORDS, self.delimiter),
+            word_of(&ENCODING_WORDS, self.encoding),
+            word_of(&LINE_WORDS, self.line_break),
+            word_of(&QUOTE_WORDS, self.policy),
+            word_of(&ROW_WORDS, self.scope),
+        ];
+        parts
+            .into_iter()
+            .flatten()
+            .collect::<alloc::vec::Vec<_>>()
+            .join(" ")
+    }
+
+    /// 語で面を選ぶ（行の範囲を選べるかは見ない）。
+    fn chosen(self, words: &str) -> Option<Self> {
+        let mut format = Self {
+            preserve: false,
+            ..self
+        };
+        let mut seen = alloc::vec::Vec::new();
+        for word in words.split_ascii_whitespace() {
+            let aspect = format.choose(word)?;
+            if seen.contains(&aspect) {
+                return None;
+            }
+            seen.push(aspect);
+        }
+        (!seen.is_empty()).then_some(format)
+    }
+
+    /// 1 語 `word` が指す面の値を入れ、その面を返す。知らない語なら `None`。
+    fn choose(&mut self, word: &str) -> Option<ExportAspect> {
+        if let Some(delimiter) = named(&DELIMITER_WORDS, word) {
+            self.delimiter = delimiter;
+            return Some(ExportAspect::Delimiter);
+        }
+        if let Some(encoding) = named(&ENCODING_WORDS, word) {
+            self.encoding = encoding;
+            return Some(ExportAspect::Encoding);
+        }
+        if let Some(line_break) = named(&LINE_WORDS, word) {
+            self.line_break = line_break;
+            return Some(ExportAspect::LineBreak);
+        }
+        if let Some(policy) = named(&QUOTE_WORDS, word) {
+            self.policy = policy;
+            return Some(ExportAspect::Quotes);
+        }
+        self.scope = named(&ROW_WORDS, word)?;
+        Some(ExportAspect::Rows)
+    }
+
     /// 言語 `language` で、形式の全部の面を並べた文言。
     #[must_use]
     pub fn describe_in(&self, language: Language) -> String {
@@ -283,6 +397,22 @@ impl ExportFormat {
         }
         description
     }
+}
+
+/// 語の表 `table` で `word` が指す値。
+fn named<T: Copy>(table: &[(&str, T)], word: &str) -> Option<T> {
+    table
+        .iter()
+        .find(|(name, _)| *name == word)
+        .map(|&(_, value)| value)
+}
+
+/// 語の表 `table` で値 `value` を指す語。
+fn word_of<T: Copy + PartialEq>(table: &[(&'static str, T)], value: T) -> Option<&'static str> {
+    table
+        .iter()
+        .find(|(_, one)| *one == value)
+        .map(|&(name, _)| name)
 }
 
 /// 集合 `set` の中の `current` の次（`forward` でなければ前）の値。端からは反対の端へ回る。集合に無ければ最初の値。

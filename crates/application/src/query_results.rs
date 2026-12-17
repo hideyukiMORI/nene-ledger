@@ -102,6 +102,11 @@ impl QueryResults {
         ))
     }
 
+    /// 照合の条件の文（打った形のまま）。
+    pub(crate) fn input(&self) -> &str {
+        &self.input
+    }
+
     pub(crate) fn recheck(&self) -> Option<&str> {
         self.check().map(|_| self.input.as_str())
     }

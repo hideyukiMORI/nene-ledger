@@ -15,6 +15,8 @@ use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
+use crate::palette_procedure_fault_word::PaletteProcedureFaultWord;
+use crate::palette_procedure_word::PaletteProcedureWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
@@ -54,6 +56,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Sum(word) => sum(word),
         PaletteWord::Compare(word) => compare(word),
         PaletteWord::RunItem(word) => run_item(word),
+        PaletteWord::Procedure(word) => procedure(word),
+        PaletteWord::ProcedureFault(word) => procedure_fault(word),
     }
 }
 
@@ -792,5 +796,87 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::SumUnmeasured => "{0} {1} 측정 불가 건수",
         PaletteRunItemWord::SumUnreadable => "{0} {1} 숫자 아님 건수",
         PaletteRunItemWord::SumClause => "{0}({1}번째 sum)",
+    }
+}
+
+/// 版付きの手順（レシピ）を確かめ・当て・保存する段の文（ADR 0052）。
+const fn procedure(word: PaletteProcedureWord) -> &'static str {
+    match word {
+        PaletteProcedureWord::LoadReady => {
+            "절차를 확인했습니다. 표는 아직 바꾸지 않았습니다. Enter를 한 번 더 누르면 적용합니다(Esc로 그만두기)"
+        }
+        PaletteProcedureWord::ResetDisplay => {
+            "지금의 필터·정렬·숨긴 행·열 순서는 해제한 뒤 적용합니다"
+        }
+        PaletteProcedureWord::SaveReady => {
+            "다음 절차를 새 파일에 씁니다. Enter를 한 번 더 누르면 씁니다(Esc로 그만두기)"
+        }
+        PaletteProcedureWord::Step => "단계 {0}: {1}",
+        PaletteProcedureWord::Column => "「{0}」→ {1}열",
+        PaletteProcedureWord::AddColumns => "전체 {0}행에 열을 추가합니다",
+        PaletteProcedureWord::Counting => "건수를 세는 중…",
+        PaletteProcedureWord::Shown => "표시 {0}행, 제외 {1}행(전체 {2}행)",
+        PaletteProcedureWord::Checked => "검사한 {0}행 중 확인 필요 {1}행",
+        PaletteProcedureWord::CountLater => "수식 열을 쓰므로 건수는 적용할 때 셉니다",
+        PaletteProcedureWord::MatchLater => "옆 표와 대조합니다. 건수는 적용할 때 셉니다",
+        PaletteProcedureWord::Output => "출력 예정: {0}",
+        PaletteProcedureWord::NoOutput => {
+            "출력 단계는 쓰지 않았습니다(이 표에서 아직 내보내지 않았습니다)"
+        }
+        PaletteProcedureWord::Saved => "절차를 저장했습니다",
+        PaletteProcedureWord::Applied => {
+            "절차를 적용했습니다. 수식 열은 Ctrl+Z 한 번으로 되돌릴 수 있습니다"
+        }
+        PaletteProcedureWord::OutputReady => "입력란의 내보내기 명령은 Enter로 시작합니다",
+        PaletteProcedureWord::Cancelled => "그만두었습니다. 표는 적용하기 전 그대로입니다",
+        PaletteProcedureWord::Stopped => {
+            "단계 {0}에서 멈췄습니다: {1}. 표는 적용하기 전 그대로입니다"
+        }
+        PaletteProcedureWord::Changed => "표가 밖에서 바뀌었습니다",
+        PaletteProcedureWord::Unapplied => "표에 적용할 수 없었습니다",
+    }
+}
+
+/// 手順を読まない・当てない理由（ADR 0052）。
+const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
+    match word {
+        PaletteProcedureFaultWord::NotProcedure => {
+            "{0}은(는) 절차 파일이 아닙니다(1행이 NeNe Ledger procedure 1이 아닙니다)"
+        }
+        PaletteProcedureFaultWord::Version => {
+            "{0}은(는) 절차 버전 {1}이라 이 앱에서 읽을 수 없습니다"
+        }
+        PaletteProcedureFaultWord::Unknown => "읽을 수 없는 행입니다: {0}",
+        PaletteProcedureFaultWord::Number => {
+            "열은 머리글 이름으로 씁니다. 번호로는 쓸 수 없습니다: {0}"
+        }
+        PaletteProcedureFaultWord::Missing => "머리글 「{0}」인 열이 없습니다",
+        PaletteProcedureFaultWord::Ambiguous => "머리글 「{0}」인 열이 2개 이상 있습니다",
+        PaletteProcedureFaultWord::Repeated => "이 종류의 단계는 하나만 쓸 수 있습니다",
+        PaletteProcedureFaultWord::NameTaken => {
+            "수식 열 이름 「{0}」은(는) 이미 있는 머리글과 같습니다"
+        }
+        PaletteProcedureFaultWord::Formula => "수식을 읽을 수 없습니다: {0}",
+        PaletteProcedureFaultWord::NoHeader => "머리글 행이 1행인 표에만 적용할 수 있습니다",
+        PaletteProcedureFaultWord::NoOther => {
+            "대조할 옆 표가 열려 있지 않습니다. 먼저 두 표를 나란히 여세요"
+        }
+        PaletteProcedureFaultWord::NeedsChecks => "두 파일로 내보내려면 검사 단계가 필요합니다",
+        PaletteProcedureFaultWord::ReadOnly => "읽기 전용 표에는 수식 열을 추가할 수 없습니다",
+        PaletteProcedureFaultWord::Busy => {
+            "표를 준비하거나 편집하는 중입니다. 잠시 후 Enter를 누르세요"
+        }
+        PaletteProcedureFaultWord::Empty => "{0}에 단계가 없습니다",
+        PaletteProcedureFaultWord::NothingToSave => {
+            "아직 저장할 절차가 없습니다. 검사·필터·정렬·수식 열·대조·내보내기 중 하나를 먼저 하세요"
+        }
+        PaletteProcedureFaultWord::Extension => "절차 파일 이름은 .nlrecipe로 끝납니다",
+        PaletteProcedureFaultWord::TooLarge => "{0}은(는) 1 MiB를 넘어 읽지 않습니다",
+        PaletteProcedureFaultWord::Unreadable => "{0}을(를) 읽을 수 없었습니다",
+        PaletteProcedureFaultWord::Exists => "{0}이(가) 이미 있습니다. 바꾸지 않습니다",
+        PaletteProcedureFaultWord::Unwritable => "{0}에 쓸 수 없었습니다",
+        PaletteProcedureFaultWord::Unsupported => {
+            "화면의 {0}은(는) 절차로 쓸 수 없습니다. 저장하지 않았습니다"
+        }
     }
 }

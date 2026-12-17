@@ -35,11 +35,17 @@ pub enum DesktopWord {
     RunRecordOpenTitle,
     /// ファイルの種類: 実行の記録。
     FilterRunRecords,
+    /// 当てる手順のファイルを選ぶ画面の題（ADR 0052 の決定 9）。
+    RecipeOpenTitle,
+    /// 手順を保存する新しいファイルを選ぶ画面の題。
+    RecipeSaveTitle,
+    /// ファイルの種類: 手順。
+    FilterRecipes,
 }
 
 impl DesktopWord {
     /// 全部の語。
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 19] = [
         Self::OpenTitle,
         Self::SaveAsTitle,
         Self::ExportTitle,
@@ -56,5 +62,8 @@ impl DesktopWord {
         Self::FilterChecks,
         Self::RunRecordOpenTitle,
         Self::FilterRunRecords,
+        Self::RecipeOpenTitle,
+        Self::RecipeSaveTitle,
+        Self::FilterRecipes,
     ];
 }

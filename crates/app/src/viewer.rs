@@ -109,7 +109,6 @@ use nene_ledger_application::encoding_listing::EncodingListing;
 use nene_ledger_application::encoding_page_request::EncodingPageRequest;
 use nene_ledger_application::encoding_target::EncodingTarget;
 use nene_ledger_application::query_results::QueryResults;
-#[cfg(test)]
 use nene_ledger_application::row_query::RowQuery;
 use nene_ledger_application::write_kind::WriteKind;
 use nene_ledger_store::encoding_check_failure::EncodingCheckFailure;
@@ -168,6 +167,14 @@ pub(crate) struct Viewer {
     check_split: Option<crate::check_split_task::CheckSplitTask>,
     /// 前の実行の記録と比べる段（ADR 0054 の決定 7）。
     check_compare: Option<crate::check_compare_task::CheckCompareTask>,
+    /// 確かめた手順（二度目の Enter で当てるか書く・ADR 0052 の決定 5）。
+    pending_procedure: Option<crate::procedure_file::ProcedureFile>,
+    /// 当てている途中の手順（止めたら当てる前の表に戻す）。
+    procedure_run: Option<crate::procedure_run::ProcedureRun>,
+    /// この表で最後に始めた書き出し（手順の `output` の後の字と、選んだ範囲ならそのときの列の選び方・手順の保存に使う）。
+    last_output: Option<(String, Option<Vec<String>>)>,
+    /// この窓で最後に結果を出した照合の命令（手順の保存に使う）。
+    last_match: Option<String>,
     summary_job: Option<EncodingCheckJob<Vec<String>>>,
     summary_key: Option<(u64, String)>,
     row_job: Option<EncodingCheckJob<QueryResults>>,
@@ -239,6 +246,10 @@ impl Viewer {
             table_match: None,
             check_split: None,
             check_compare: None,
+            pending_procedure: None,
+            procedure_run: None,
+            last_output: None,
+            last_match: None,
             pending_rule: None,
             summary_job: None,
             summary_key: None,
@@ -656,6 +667,7 @@ impl Viewer {
         match started {
             Ok(job) => {
                 self.saving = Some(job);
+                self.last_output = self.output_words(format);
                 self.exporting = Some((format, destination));
                 self.document.begin_exporting();
             }
@@ -1085,6 +1097,14 @@ impl Viewer {
                 .is_some_and(crate::check_compare_task::CheckCompareTask::running)
             || self.row_job.is_some()
             || self.stopping_query.is_some()
+            || self
+                .procedure_run
+                .as_ref()
+                .is_some_and(crate::procedure_run::ProcedureRun::running)
+            || self
+                .pending_procedure
+                .as_ref()
+                .is_some_and(crate::procedure_file::ProcedureFile::counting)
             || self.document.wants_ticks()
         {
             ticker.start();
@@ -2189,7 +2209,13 @@ impl Viewer {
         };
         if let Some(open) = self.palette.as_mut() {
             match result {
-                Ok(lines) => open.state_mut().set_preview(lines),
+                Ok(lines) => {
+                    self.last_match = self
+                        .table_match
+                        .as_ref()
+                        .map(|task| String::from(task.command()));
+                    open.state_mut().set_preview(lines);
+                }
                 Err(error) => {
                     self.table_match = None;
                     open.state_mut()
@@ -2201,6 +2227,509 @@ impl Viewer {
             }
         }
         self.sync_ticker();
+    }
+
+    /// 欄が手順の命令（`:recipe-load 道筋`・`:recipe-save 道筋`）なら、確かめるか、同じ手順と同じ表の版で二度目なら
+    /// 当てるか書く（ADR 0052 の決定 5・9）。道筋が無ければ OS の画面で選ばせる。
+    fn procedure_command(&mut self, view: WindowView) -> bool {
+        let Some(input) = self
+            .palette
+            .as_ref()
+            .map(|open| String::from(open.state().query()))
+        else {
+            return false;
+        };
+        let Some((save, target)) = crate::procedure_file::ProcedureFile::command(&input) else {
+            return false;
+        };
+        if self.procedure_run.is_some() {
+            return true;
+        }
+        if target.is_empty() {
+            self.choose_recipe(save, view);
+            return true;
+        }
+        let path = Path::new(target);
+        let prepared = if save {
+            self.prepare_recipe_save(path)
+        } else {
+            self.prepare_recipe_load(path)
+        };
+        let current = match prepared {
+            Ok(current) => current,
+            Err(lines) => {
+                self.pending_procedure = None;
+                self.procedure_lines(lines);
+                return true;
+            }
+        };
+        if self
+            .pending_procedure
+            .take()
+            .is_some_and(|pending| pending.same(&current))
+        {
+            self.confirm_procedure(current, view);
+            return true;
+        }
+        self.procedure_lines(current.lines().to_vec());
+        self.pending_procedure = Some(current);
+        self.start_procedure_count();
+        true
+    }
+
+    /// 二度目の Enter。保存の段なら新しいファイルに書き、読み込みの段なら表に当て始める。
+    fn confirm_procedure(
+        &mut self,
+        current: crate::procedure_file::ProcedureFile,
+        view: WindowView,
+    ) {
+        if current.saving() {
+            let lines = current.write(self.preferences.language());
+            self.procedure_lines(lines);
+        } else if let Some(plan) = current.into_plan() {
+            self.start_procedure(plan, view);
+        }
+        self.sync_ticker();
+    }
+
+    /// 手順のファイルを選ばせ（保存なら新しい名前）、欄をその命令にして確かめ始める。やめればパレットを閉じる。
+    fn choose_recipe(&mut self, save: bool, view: WindowView) {
+        use nene_ledger_application::procedure::{LOAD, SAVE};
+        // 保存できるものが無い・手順に書けない画面なら、ファイルの名前を聞く前に知らせる。
+        if save && let Err(lines) = self.prepare_recipe_save(Path::new("_.nlrecipe")) {
+            self.procedure_lines(lines);
+            return;
+        }
+        let language = self.preferences.language();
+        // 試験では OS の画面を開かない（答える人がおらず、終わらなくなる）。
+        #[cfg(all(windows, not(test)))]
+        let chosen = crate::procedure_file::choose(self.reader.path(), save, language);
+        #[cfg(any(not(windows), test))]
+        let chosen = Some(crate::procedure_file::beside(self.reader.path(), language));
+        let Some(path) = chosen else {
+            self.close_palette();
+            return;
+        };
+        let command = if save { SAVE } else { LOAD };
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut()
+                .edit_checks(format!("{command} {}", path.display()));
+        }
+        self.procedure_command(view);
+    }
+
+    /// パレットの下に出す行。
+    fn procedure_lines(&mut self, lines: Vec<String>) {
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut().set_preview(lines);
+        }
+    }
+
+    /// 手順を読み替える表（操作中の表と、あれば隣の表・操作中の表が左のペインか）。
+    fn procedure_tables(&self) -> nene_ledger_application::procedure_plan::Tables<'_> {
+        let left = !self.pair.as_ref().is_some_and(|pair| pair.second);
+        (
+            &self.document,
+            self.other_table().map(|other| (&other.document, left)),
+        )
+    }
+
+    /// 表が準備中・保存中・編集中・外で変わったなら、手順を確かめない。
+    fn procedure_busy(&self) -> Result<(), Vec<String>> {
+        let busy = self.saving.is_some()
+            || self.document.outside().is_some()
+            || self.document.editor().is_some()
+            || !matches!(
+                self.document.index(),
+                nene_ledger_application::job_state::JobState::Finished(_)
+            );
+        if busy {
+            let language = self.preferences.language();
+            return Err(nene_ledger_application::run_comparison::wrapped(
+                &nene_ledger_application::procedure_refusal::fault(
+                    language,
+                    nene_ledger_core::palette_procedure_fault_word::PaletteProcedureFaultWord::Busy,
+                    &[],
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    /// 道筋 `path` の手順を読み、今の表に読み替えて確かめる。
+    fn prepare_recipe_load(
+        &self,
+        path: &Path,
+    ) -> Result<crate::procedure_file::ProcedureFile, Vec<String>> {
+        self.procedure_busy()?;
+        crate::procedure_file::ProcedureFile::load(
+            path,
+            self.procedure_tables(),
+            (&self.cp932, self.preferences.language()),
+        )
+    }
+
+    /// 今の画面の状態（式の列・行の条件・列の並べ方・最後の照合と書き出し）を手順にして確かめる。
+    fn prepare_recipe_save(
+        &self,
+        path: &Path,
+    ) -> Result<crate::procedure_file::ProcedureFile, Vec<String>> {
+        self.procedure_busy()?;
+        let language = self.preferences.language();
+        let tables = self.procedure_tables();
+        let matched = self
+            .last_match
+            .as_deref()
+            .zip(tables.1)
+            .map(|(command, (other, left))| (command, other, left));
+        let output = self
+            .last_output
+            .as_ref()
+            .map(|(words, chosen)| (words.as_str(), chosen.as_deref()));
+        let procedure =
+            nene_ledger_application::procedure_capture::capture(&self.document, matched, output)
+                .map_err(|refusal| {
+                    let name = path.display().to_string();
+                    nene_ledger_application::run_comparison::wrapped(
+                        &refusal.sentence(language, &name),
+                    )
+                })?;
+        crate::procedure_file::ProcedureFile::save(path, &procedure, tables, language)
+    }
+
+    /// 確かめた手順の行の条件を、今の表で数え始める。
+    fn start_procedure_count(&mut self) {
+        let language = self.preferences.language();
+        let Some(pending) = self.pending_procedure.as_mut() else {
+            return;
+        };
+        pending.start_count((&self.document, &self.reader), (&self.cp932, language));
+        if pending.counting() {
+            let lines = pending.lines().to_vec();
+            self.procedure_lines(lines);
+        }
+        self.sync_ticker();
+    }
+
+    /// 書き出しの形式 `format` を、手順の `output` の後の字と、選んだ範囲ならそのときの列の選び方にする。元の形を保つ
+    /// 写しと、列全体を左端から選んでいない範囲の書き出しは、手順で同じに作れないので書かない。
+    fn output_words(&self, format: ExportFormat) -> Option<(String, Option<Vec<String>>)> {
+        if format.preserves_source() {
+            return None;
+        }
+        if format.scope() != ExportScope::Selection {
+            return Some((format.words(), None));
+        }
+        let chosen = self.document.template_selection()?;
+        Some((format.words(), Some(chosen)))
+    }
+
+    /// 欄が `:export 語` なら、語の形式で書き出す先を選ばせる（手順の出力の段が入れる命令・ADR 0052 の決定 8）。
+    fn export_command(&mut self, view: WindowView) -> bool {
+        let Some(words) = self
+            .palette
+            .as_ref()
+            .and_then(|open| open.state().query().strip_prefix(":export "))
+            .map(String::from)
+        else {
+            return false;
+        };
+        match self.export_format_of(&words) {
+            Some(format) if self.saving.is_none() && self.document.outside().is_none() => {
+                self.choose_export_target(format, view);
+            }
+            Some(_) | None => self.procedure_lines(vec![String::from(
+                "⚠  :export csv utf-8 crlf as-needed all-rows   ·   visible   ·   selection",
+            )]),
+        }
+        true
+    }
+
+    /// 今の表の書き出しの形式（書き出しの段の初めの形）に、語 `words` で面を選んだ形式。
+    fn export_format_of(&self, words: &str) -> Option<ExportFormat> {
+        let summary = self.document.format_summary();
+        ExportFormat::starting(summary.format(), summary.line_endings().dominant())
+            .with_counts(self.document.export_counts())
+            .with_selection(self.document.export_selection().as_ref())
+            .with_words(words)
+    }
+
+    /// 当て始める。式の列を足し、行の条件があれば裏で当て、無ければ続きを当てる。
+    fn start_procedure(
+        &mut self,
+        plan: nene_ledger_application::procedure_plan::ProcedurePlan,
+        view: WindowView,
+    ) {
+        let before = Box::new(self.document.clone());
+        self.procedure_run = Some(crate::procedure_run::ProcedureRun::new(before, plan));
+        self.document.remember_window(view);
+        let effect = self.document.reset_display();
+        let _clipboard = self.effect(effect);
+        if let Err(step) = self.apply_procedure_formulas() {
+            self.stop_at(step, None);
+            return;
+        }
+        let rows = self.procedure_run.as_ref().and_then(|run| {
+            run.plan()
+                .rows()
+                .map(|(step, query)| (step, String::from(query)))
+        });
+        if let Some((step, query)) = rows {
+            self.start_procedure_rows(step, &query);
+            return;
+        }
+        self.continue_procedure(view);
+    }
+
+    /// 式の段階をまとめて 1 つの束で足す（式のファイルを読み込むのと同じ道・Ctrl+Z 1 回で戻る）。足せなければ段階の番号。
+    fn apply_procedure_formulas(&mut self) -> Result<(), usize> {
+        let Some((step, sheet)) = self
+            .procedure_run
+            .as_ref()
+            .and_then(|run| run.plan().formula_sheet())
+        else {
+            return Ok(());
+        };
+        let width = self.document.widths().columns().len();
+        let (first_line, count) = self.document.formula_sheet_request().ok_or(step)?;
+        let sources = self.document.sheet_sources(&sheet);
+        let lines = usize::try_from(count)
+            .ok()
+            .and_then(|count| self.read_lines(first_line, count, sources.as_deref()).ok());
+        let (rows, cuts) = lines.ok_or(step)?;
+        let effect = self
+            .document
+            .formula_sheet_columns(first_line, (&rows, &cuts), &sheet);
+        if self.document.widths().columns().len() <= width {
+            return Err(step);
+        }
+        let _clipboard = self.effect(effect);
+        Ok(())
+    }
+
+    /// 行の条件を、打った命令と同じ裏の仕事で当て始める。
+    fn start_procedure_rows(&mut self, step: usize, query: &str) {
+        let language = self.preferences.language();
+        let width = self.document.widths().columns().len();
+        let started = RowQuery::parse_with_cp932(query, width, Some(&self.cp932))
+            .ok_or(None)
+            .and_then(|parsed| {
+                crate::procedure_file::query_job((&self.document, &self.reader), parsed, language)
+                    .map_err(|error| {
+                        Some(crate::encoding_inspection::failure_message(error, language))
+                    })
+            });
+        match started {
+            Ok(job) => {
+                if let Some(run) = self.procedure_run.as_mut() {
+                    run.wait_rows(job);
+                }
+                self.procedure_lines(vec![String::from("…   Esc")]);
+                self.sync_ticker();
+            }
+            Err(reason) => self.stop_at(step, reason),
+        }
+    }
+
+    /// 行の条件の後：列の並べ方と選び方を当て、照合があれば裏で始め、無ければ当て終える。
+    fn continue_procedure(&mut self, view: WindowView) {
+        let Some(plan) = self.procedure_run.as_ref().map(|run| run.plan().clone()) else {
+            return;
+        };
+        if let Some((step, input)) = plan.template()
+            && self.document.select_template(input, view).is_err()
+        {
+            self.stop_at(step, None);
+            return;
+        }
+        if let Some((step, command)) = plan.matching() {
+            self.start_procedure_match(step, command);
+            return;
+        }
+        self.finish_procedure(None);
+    }
+
+    /// 照合を、打った `:match` と同じ裏の仕事で始める。隣の表が無ければ段階と理由を示して止める。
+    fn start_procedure_match(&mut self, step: usize, command: &str) {
+        use nene_ledger_core::palette_procedure_fault_word::PaletteProcedureFaultWord as Fault;
+        let language = self.preferences.language();
+        let started = self
+            .match_tables()
+            .ok_or_else(|| {
+                nene_ledger_application::procedure_refusal::fault(language, Fault::NoOther, &[])
+            })
+            .and_then(|tables| {
+                crate::table_match::TableMatch::start(tables, command, language)
+                    .map_err(|error| crate::encoding_inspection::failure_message(error, language))
+            });
+        match started {
+            Ok(job) => {
+                if let Some(run) = self.procedure_run.as_mut() {
+                    run.wait_match(job);
+                }
+                self.procedure_lines(vec![String::from("…   Esc")]);
+                self.sync_ticker();
+            }
+            Err(reason) => self.stop_at(step, Some(reason)),
+        }
+    }
+
+    /// 当て終える。照合の結果があれば照合の段に渡し、出力の命令があれば欄に入れる（ファイルは書かない・決定 8）。
+    fn finish_procedure(&mut self, matched: Option<(crate::table_match::TableMatch, Vec<String>)>) {
+        use nene_ledger_core::palette_procedure_word::PaletteProcedureWord as Said;
+        let Some(run) = self.procedure_run.take() else {
+            return;
+        };
+        let language = self.preferences.language();
+        let output = run.plan().output().map(String::from);
+        drop(run);
+        let mut lines = vec![nene_ledger_application::procedure_refusal::fill(
+            language,
+            Said::Applied,
+            &[],
+        )];
+        if let Some((task, review)) = matched {
+            self.last_match = Some(String::from(task.command()));
+            self.table_match = Some(task);
+            lines.extend(review);
+        }
+        if let Some(open) = self.palette.as_mut() {
+            if let Some(command) = &output {
+                open.state_mut().edit_checks(command.clone());
+                lines.extend(nene_ledger_application::run_comparison::wrapped(
+                    &nene_ledger_application::procedure_refusal::fill(
+                        language,
+                        Said::OutputReady,
+                        &[],
+                    ),
+                ));
+            }
+            open.state_mut().set_preview(lines);
+        }
+        self.refresh_totals();
+        self.sync_ticker();
+    }
+
+    /// 段階 `step` で止め、当てる前の表に戻す（理由が無ければ「表に当てられませんでした」）。
+    fn stop_at(&mut self, step: usize, reason: Option<String>) {
+        use nene_ledger_application::procedure_refusal::fill;
+        use nene_ledger_core::palette_procedure_word::PaletteProcedureWord as Said;
+        let language = self.preferences.language();
+        let reason = reason.unwrap_or_else(|| fill(language, Said::Unapplied, &[]));
+        let line = fill(language, Said::Stopped, &[&step.to_string(), &reason]);
+        self.stop_procedure(nene_ledger_application::run_comparison::wrapped(&line));
+    }
+
+    /// 当てている途中の手順をやめ、当てる前の表に戻して、行 `lines` を出す。
+    fn stop_procedure(&mut self, lines: Vec<String>) {
+        if let Some(run) = self.procedure_run.take() {
+            run.cancel();
+            self.document = run.into_before();
+        }
+        self.procedure_lines(lines);
+        self.refresh_totals();
+        self.sync_ticker();
+    }
+
+    /// 当てている途中は、Esc でやめるほかの入力を受けない。
+    fn procedure_intent(&mut self, intent: Intent) -> bool {
+        use nene_ledger_core::palette_procedure_word::PaletteProcedureWord as Said;
+        if self.procedure_run.is_none() {
+            return false;
+        }
+        if intent == Intent::Cancel {
+            let text = nene_ledger_application::procedure_refusal::fill(
+                self.preferences.language(),
+                Said::Cancelled,
+                &[],
+            );
+            self.stop_procedure(vec![text]);
+        }
+        true
+    }
+
+    /// 確かめた手順の件数と、当てている途中の裏の仕事の結果を受け取る。
+    fn refresh_procedure(&mut self, view: WindowView) {
+        self.refresh_procedure_count();
+        let Some(run) = self.procedure_run.as_mut() else {
+            return;
+        };
+        if self.document.outside().is_some() {
+            use nene_ledger_core::palette_procedure_word::PaletteProcedureWord as Said;
+            let text = nene_ledger_application::procedure_refusal::fill(
+                self.preferences.language(),
+                Said::Changed,
+                &[],
+            );
+            let step = run.plan().rows().map_or(0, |(step, _)| step);
+            self.stop_at(step, Some(text));
+            return;
+        }
+        if let Some(result) = run.take_rows() {
+            self.procedure_rows_done(result, view);
+            return;
+        }
+        if let Some((result, task)) = run.take_match() {
+            match result {
+                Ok(review) => self.finish_procedure(Some((task, review))),
+                Err(error) => {
+                    let language = self.preferences.language();
+                    let step = self
+                        .procedure_run
+                        .as_ref()
+                        .and_then(|current| current.plan().matching())
+                        .map_or(0, |(step, _)| step);
+                    let text = crate::encoding_inspection::failure_message(error, language);
+                    self.stop_at(step, Some(text));
+                }
+            }
+        }
+    }
+
+    /// 行の条件を当てた結果を表に映して続きを当てる。失敗なら段階と理由を示して戻す。
+    fn procedure_rows_done(
+        &mut self,
+        result: Result<QueryResults, EncodingCheckFailure>,
+        view: WindowView,
+    ) {
+        match result {
+            Ok(results) => {
+                let effect = self.document.project(Some(results));
+                let _clipboard = self.effect(effect);
+                self.continue_procedure(view);
+            }
+            Err(error) => {
+                let language = self.preferences.language();
+                let step = self
+                    .procedure_run
+                    .as_ref()
+                    .and_then(|run| run.plan().rows())
+                    .map_or(0, |(step, _)| step);
+                let text = crate::encoding_inspection::failure_message(error, language);
+                self.stop_at(step, Some(text));
+            }
+        }
+    }
+
+    /// 確かめた手順の件数を受け取る。欄が手順の命令でなくなったら（閉じた・打ち替えた）確かめた手順を捨てる。
+    fn refresh_procedure_count(&mut self) {
+        let on_command = self.palette.as_ref().is_some_and(|open| {
+            crate::procedure_file::ProcedureFile::command(open.state().query()).is_some()
+        });
+        let language = self.preferences.language();
+        let Some(pending) = self.pending_procedure.as_mut() else {
+            return;
+        };
+        if !on_command {
+            self.pending_procedure = None;
+            self.sync_ticker();
+            return;
+        }
+        if pending.poll_count(language) {
+            let lines = pending.lines().to_vec();
+            self.procedure_lines(lines);
+            self.sync_ticker();
+        }
     }
 
     /// 欄が「検査の結果を 2 つのファイルに書き出す」の命令なら、数え始めるか、確認した件数で書き始める（ADR 0053）。
@@ -2272,7 +2801,15 @@ impl Viewer {
             .as_mut()
             .filter(|task| task.confirming() && task.input() == input)
         {
-            return task.write(table, &self.cp932);
+            let written = task.write(table, &self.cp932);
+            if written.is_ok() {
+                self.last_output = nene_ledger_application::procedure_capture::split_output(
+                    &input,
+                    &self.document,
+                )
+                .map(|words| (words, None));
+            }
+            return written;
         }
         let language = self.preferences.language();
         self.check_split = Some(crate::check_split_task::CheckSplitTask::start(
@@ -2586,6 +3123,8 @@ impl Viewer {
             && self.palette.as_ref().is_some_and(|o| o.state().querying())
         {
             if self.row_job.is_none()
+                && !self.procedure_command(view)
+                && !self.export_command(view)
                 && !self.check_split_command()
                 && !self.check_compare_command()
                 && !self.template_command(view)
@@ -2720,6 +3259,7 @@ impl Viewer {
             | PaletteOutcome::OpenExport
             | PaletteOutcome::OpenCheckSplit
             | PaletteOutcome::OpenCheckCompare
+            | PaletteOutcome::OpenRecipe(_)
             | PaletteOutcome::Export(_)
             | PaletteOutcome::InspectEncoding
             | PaletteOutcome::EncodingIssue(_)
@@ -2758,6 +3298,7 @@ impl Viewer {
             PaletteOutcome::OpenCheckSplit | PaletteOutcome::OpenCheckCompare => {
                 self.check_output_command();
             }
+            PaletteOutcome::OpenRecipe(save) => self.choose_recipe(save, view),
             PaletteOutcome::EncodingPage(request) => self.encoding_page(request),
             PaletteOutcome::EncodingIssue(issue) => self.reveal_encoding(issue, view),
             PaletteOutcome::OpenProblems => self.open_problems(),
@@ -4033,6 +4574,7 @@ impl Session for Viewer {
         self.refresh_check_split();
         self.refresh_check_compare();
         self.refresh_row_query();
+        self.refresh_procedure(view);
         if let Some(open) = self.palette.as_mut() {
             open.state_mut()
                 .refresh_problems(self.document.structure_check());
@@ -4063,7 +4605,8 @@ impl Session for Viewer {
             self.startup_intent(intent, view);
             return None;
         }
-        if self.check_split_intent(intent)
+        if self.procedure_intent(intent)
+            || self.check_split_intent(intent)
             || self.check_compare_intent(intent)
             || self.match_output_intent(intent)
             || self.review_intent(intent, view)
@@ -11330,5 +11873,481 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), original);
         drop(viewer);
         std::fs::remove_file(path).unwrap();
+    }
+
+    /// 手順のファイル（ADR 0052・GitHub #1407）。
+    mod procedure_tests {
+        use super::*;
+        use nene_ledger_application::procedure::Procedure;
+        use nene_ledger_application::procedure_plan::ProcedurePlan;
+        use nene_ledger_application::procedure_refusal::{ProcedureRefusal, fault, fill};
+        use nene_ledger_application::run_comparison::wrapped;
+        use nene_ledger_core::palette_procedure_fault_word::PaletteProcedureFaultWord as Fault;
+        use nene_ledger_core::palette_procedure_word::PaletteProcedureWord as Said;
+
+        const MONTH_A: &[u8] = b"code,date,amount\nC1,2024-01-03,100\n,2024-01-01,30\nC3,2024-01-02,250\n,2024-01-05,-5\n,2024-01-04,40\n";
+        /// 翌月の表：同じ行で、列の順だけが違う。
+        const MONTH_B: &[u8] = b"amount,code,date\n100,C1,2024-01-03\n30,,2024-01-01\n250,C3,2024-01-02\n-5,,2024-01-05\n40,,2024-01-04\n";
+        const OTHER: &[u8] = b"cd,name\nC1,x\nC3,y\nC9,z\n";
+        /// 月 A で手で当てた順を保存した手順。
+        const SAVED: &str = "NeNe Ledger procedure 1\nrole main\nrole other\n\
+            step formula main \"double\" = [amount]*2\n\
+            step checks main \"code\" required\n\
+            step filter main \"amount\" num >= 1\n\
+            step sort main \"date\" date desc\n\
+            step template main \"date\",\"double\"\n\
+            step match \"code\"=\"cd\"\n\
+            step output csv utf-8 lf as-needed selection\n";
+        const WORDS: &str = "csv utf-8 lf as-needed selection";
+
+        fn language() -> nene_ledger_core::language::Language {
+            Preferences::load(None).0.language()
+        }
+
+        /// 見出し `name` の列の番号（1 から）。
+        fn column(viewer: &Viewer, name: &str) -> usize {
+            (0..viewer.document.widths().columns().len())
+                .find(|&i| viewer.document.column_name(i).as_deref() == Some(name))
+                .unwrap()
+                + 1
+        }
+
+        /// 手順の裏の仕事（件数・当てる途中）が終わるまで待ち、パレットの下の行を返す。
+        fn procedure_lines(viewer: &mut Viewer) -> Vec<String> {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while viewer
+                .procedure_run
+                .as_ref()
+                .is_some_and(crate::procedure_run::ProcedureRun::running)
+                || viewer
+                    .pending_procedure
+                    .as_ref()
+                    .is_some_and(crate::procedure_file::ProcedureFile::counting)
+            {
+                viewer.refresh(window());
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            viewer
+                .palette
+                .as_ref()
+                .map(|open| open.state().preview().to_vec())
+                .unwrap_or_default()
+        }
+
+        /// 欄に `typed` を打って Enter を押し、手順の行を返す。
+        fn recipe_command(viewer: &mut Viewer, typed: &str) -> Vec<String> {
+            if viewer.palette.is_some() {
+                viewer.intent(Intent::Cancel, window());
+            }
+            viewer.intent(Intent::OpenPalette, window());
+            viewer.commit_text(typed, window());
+            viewer.intent(Intent::Confirm, window());
+            procedure_lines(viewer)
+        }
+
+        /// 同じ欄でもう一度 Enter を押す。
+        fn again(viewer: &mut Viewer) -> Vec<String> {
+            viewer.intent(Intent::Confirm, window());
+            procedure_lines(viewer)
+        }
+
+        fn add_formula(viewer: &mut Viewer, text: &str) {
+            viewer.intent(Intent::OpenPalette, window());
+            viewer.open_columns(ColumnTask::Formula(FormulaPlace::Right));
+            viewer.commit_text(text, window());
+            viewer.intent(Intent::Confirm, window());
+            assert!(viewer.palette.is_none(), "{text}");
+        }
+
+        fn recipe_path(table: &Path, name: &str) -> PathBuf {
+            let path = table.with_file_name(format!("{name}.nlrecipe"));
+            drop(std::fs::remove_file(&path));
+            path
+        }
+
+        fn load_command(recipe: &Path) -> String {
+            format!(":recipe-load {}", recipe.display())
+        }
+
+        /// 見出しを 1 行目に読んだ表。
+        fn headed_viewer(path: &Path) -> Viewer {
+            let mut viewer = edited_viewer(path);
+            viewer.document = document_from(&viewer.reader, Some(HeaderRows::single(0)));
+            finish_index(&mut viewer);
+            viewer
+        }
+
+        /// 隣の表 `other` を開き、`path` の表を操作中に戻す。
+        fn paired_viewer(path: &Path, other: &Path) -> Viewer {
+            let mut viewer = rules_viewer(path, other);
+            viewer.switch_pane(window());
+            viewer
+        }
+
+        /// 表の今の状態（手順を断ったときに何も変わらないことを確かめる）。
+        fn state(viewer: &Viewer) -> (u64, Option<String>, Option<Vec<Option<String>>>, usize) {
+            (
+                viewer.document.content_revision(),
+                viewer.document.row_query_text(),
+                viewer.document.template_names(),
+                viewer.document.widths().columns().len(),
+            )
+        }
+
+        /// 表を、形式 `words` で `out` に書き出す。
+        fn export_as(viewer: &mut Viewer, words: &str, out: &Path) {
+            let chosen = viewer.export_format_of(words).unwrap();
+            viewer.start_exporting(out, chosen, window());
+            finish_memory_save(viewer);
+        }
+
+        /// 月 A に、式 → 検査・絞り込み・並べ替え → 並べ方 → 書き出し → 照合を手で当てる。照合の行を返す。
+        fn manual_month(manual: &mut Viewer, other: &Path, out: &Path) -> Vec<String> {
+            add_formula(manual, "double = [amount]*2");
+            let (code, amount, date) = (
+                column(manual, "code"),
+                column(manual, "amount"),
+                column(manual, "date"),
+            );
+            let typed =
+                format!(":check {code} required; filter {amount} num >= 1; sort {date} date desc");
+            query_table(manual, &typed);
+            manual.intent(Intent::OpenPalette, window());
+            manual.commit_text(":template date,double", window());
+            manual.intent(Intent::Confirm, window());
+            let menu = manual.palette.as_mut().unwrap().state_mut();
+            let PaletteOutcome::Export(chosen) = menu.click(5, 0) else {
+                panic!("export")
+            };
+            assert_eq!(chosen.words(), WORDS);
+            manual.start_exporting(out, chosen, window());
+            finish_memory_save(manual);
+            // 書き出しの形式を選んだ段を閉じる（開いた欄での Esc ではないので、検査は外れない）。
+            manual.palette = None;
+            manual.open_other(other, window());
+            finish_index(manual);
+            manual.switch_pane(window());
+            run_match(manual, ":match 1=1");
+            manual.palette.as_ref().unwrap().state().preview().to_vec()
+        }
+
+        /// 保存は、一度目の Enter で中身を見せ、二度目で新しいファイルに書く。既にあるファイルは置き換えない。
+        fn save_recipe(viewer: &mut Viewer, recipe: &Path) {
+            let typed = format!(":recipe-save {}", recipe.display());
+            let preview = recipe_command(viewer, &typed);
+            let ready = wrapped(&fill(language(), Said::SaveReady, &[]));
+            assert_eq!(preview[..ready.len()], ready);
+            assert_eq!(
+                preview[ready.len() + 1..],
+                *SAVED.lines().map(String::from).collect::<Vec<_>>()
+            );
+            assert!(!recipe.exists());
+            assert_eq!(again(viewer)[0], fill(language(), Said::Saved, &[]));
+            assert_eq!(std::fs::read_to_string(recipe).unwrap(), SAVED);
+            assert_eq!(Procedure::parse(SAVED).unwrap().render(), SAVED);
+            recipe_command(viewer, &typed);
+            let shown = recipe.display().to_string();
+            assert_eq!(
+                again(viewer),
+                wrapped(&fault(language(), Fault::Exists, &[&shown]))
+            );
+            assert_eq!(std::fs::read_to_string(recipe).unwrap(), SAVED);
+        }
+
+        /// 月 B：一度目の Enter は確かめるだけで表を変えず、二度目で当てる。出力は欄に命令を入れるだけ。
+        fn apply_next(next: &mut Viewer, recipe: &Path, manual_match: &[String]) {
+            let before = state(next);
+            let checked = recipe_command(next, &load_command(recipe));
+            let ready = wrapped(&fill(language(), Said::LoadReady, &[]));
+            assert_eq!(checked[..ready.len()], ready);
+            assert_eq!(checked[ready.len()], recipe.display().to_string());
+            let mapped = format!("  {}", fill(language(), Said::Column, &["amount", "1"]));
+            assert!(checked.contains(&mapped), "{checked:?}");
+            let shown = format!("  {}", fill(language(), Said::Shown, &["2", "3", "5"]));
+            assert!(checked.contains(&shown), "{checked:?}");
+            assert_eq!(state(next), before);
+            let applied = again(next);
+            assert_eq!(applied[0], fill(language(), Said::Applied, &[]));
+            assert_eq!(applied[1..=manual_match.len()], *manual_match);
+            let field = next.palette.as_ref().unwrap().state().query();
+            assert_eq!(field, format!(":export {WORDS}"));
+        }
+
+        /// 手で順に当てた月 A と、その手順を保存して列の順の違う月 B に当てた結果が同じ（AUTO-01・AUTO-02）。
+        #[test]
+        fn procedure_applied_to_reordered_columns_equals_the_manual_sequence() {
+            let a = fixture("procedure-month-a", MONTH_A);
+            let b = fixture("procedure-month-b", MONTH_B);
+            let other = fixture("procedure-other", OTHER);
+            let recipe = recipe_path(&a, "procedure-month");
+            let (manual_out, next_out) =
+                (a.with_extension("manual-out"), b.with_extension("next-out"));
+            let mut manual = headed_viewer(&a);
+            let manual_match = manual_month(&mut manual, &other, &manual_out);
+            save_recipe(&mut manual, &recipe);
+            let mut next = paired_viewer(&b, &other);
+            apply_next(&mut next, &recipe, &manual_match);
+            export_as(&mut next, WORDS, &next_out);
+            let expected = b"date,double\n2024-01-04,80\n2024-01-01,60\n";
+            assert_eq!(std::fs::read(&manual_out).unwrap(), expected);
+            assert_eq!(std::fs::read(&next_out).unwrap(), expected);
+            assert_eq!(std::fs::read(&b).unwrap(), MONTH_B);
+            drop((manual, next));
+            for path in [a, b, other, recipe, manual_out, next_out] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 手順 `text` を読ませると、段階 `step` と理由 `word` を示して断り、表を変えない。
+        fn assert_refused(
+            viewer: &mut Viewer,
+            recipe: &Path,
+            text: &str,
+            (step, word): (usize, Fault),
+        ) {
+            std::fs::write(recipe, text).unwrap();
+            let before = state(viewer);
+            let refusal = ProcedurePlan::new(
+                &Procedure::parse(text).unwrap(),
+                (&viewer.document, None),
+                (&viewer.cp932, language()),
+            )
+            .unwrap_err();
+            assert_eq!((refusal.step(), refusal.word()), (step, word), "{text}");
+            let lines = recipe_command(viewer, &load_command(recipe));
+            let shown = recipe.display().to_string();
+            assert_eq!(
+                lines,
+                wrapped(&refusal.sentence(language(), &shown)),
+                "{text}"
+            );
+            assert_eq!(state(viewer), before, "{text}");
+        }
+
+        /// 列が無い・見出しが二つある・知らない版・式の誤り・隣の表が無いときは、段階と理由を示し、表を変えない。
+        #[test]
+        fn procedure_refusals_name_the_step_and_change_nothing() {
+            let a = fixture("procedure-refuse", b"code,code,amount\nC1,x,1\n");
+            let recipe = recipe_path(&a, "procedure-refuse");
+            let mut viewer = headed_viewer(&a);
+            query_table(&mut viewer, ":check 3 required");
+            let head = "NeNe Ledger procedure 1\nrole main\n";
+            for (steps, refused) in [
+                ("step filter main \"note\" num >= 1\n", (1, Fault::Missing)),
+                ("step sort main \"code\" text asc\n", (1, Fault::Ambiguous)),
+                ("step formula main \"x\" = [amount]+\n", (1, Fault::Formula)),
+                (
+                    "role other\nstep formula main \"x\" = [amount]+1\nstep match \"amount\"=\"cd\"\n",
+                    (2, Fault::NoOther),
+                ),
+            ] {
+                assert_refused(&mut viewer, &recipe, &format!("{head}{steps}"), refused);
+            }
+            let before = state(&viewer);
+            std::fs::write(&recipe, "NeNe Ledger procedure 2\nrole main\n").unwrap();
+            let lines = recipe_command(&mut viewer, &load_command(&recipe));
+            let shown = recipe.display().to_string();
+            let expected =
+                ProcedureRefusal::whole(Fault::Version, "2").sentence(language(), &shown);
+            assert_eq!(lines, wrapped(&expected));
+            assert_eq!(state(&viewer), before);
+            drop(viewer);
+            std::fs::remove_file(recipe).unwrap();
+            std::fs::remove_file(a).unwrap();
+        }
+
+        /// 式 2 つと照合の手順を置いた、千行の表と隣の表。
+        fn cancel_fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+            let rows: Vec<String> = (0_u32..1_000).map(|i| format!("C{i},{i}\n")).collect();
+            let bytes = format!("code,amount\n{}", rows.concat());
+            let a = fixture(name, bytes.as_bytes());
+            let other = fixture(&format!("{name}-other"), OTHER);
+            let recipe = recipe_path(&a, name);
+            std::fs::write(
+                &recipe,
+                "NeNe Ledger procedure 1\nrole main\nrole other\n\
+                 step formula main \"double\" = [amount]*2\n\
+                 step formula main \"triple\" = [amount]*3\n\
+                 step match \"code\"=\"cd\"\n",
+            )
+            .unwrap();
+            (a, other, recipe)
+        }
+
+        /// 確かめた後に表を変えれば当てずに確かめ直し、当てている途中の Esc では当てる前の表に戻る。
+        #[test]
+        fn procedure_edit_after_check_and_cancel_midway_leave_the_table() {
+            let (a, other, recipe) = cancel_fixture("procedure-cancel");
+            let mut viewer = paired_viewer(&a, &other);
+            let before = state(&viewer);
+            recipe_command(&mut viewer, &load_command(&recipe));
+            viewer.intent(Intent::Cancel, window());
+            viewer.intent(Intent::Type('z'), window());
+            viewer.intent(Intent::Confirm, window());
+            let edited = state(&viewer);
+            assert_ne!(edited.0, before.0);
+            let checked = recipe_command(&mut viewer, &load_command(&recipe));
+            assert_eq!(
+                checked[0],
+                wrapped(&fill(language(), Said::LoadReady, &[]))[0]
+            );
+            // 二度目の Enter で式を足して照合を始めたところで Esc：式の列も消えた当てる前の表に戻る。
+            viewer.intent(Intent::Confirm, window());
+            assert!(viewer.procedure_run.is_some());
+            viewer.intent(Intent::Cancel, window());
+            assert!(viewer.procedure_run.is_none());
+            assert_eq!(state(&viewer), edited);
+            let preview = viewer.palette.as_ref().unwrap().state().preview();
+            assert_eq!(preview, [fill(language(), Said::Cancelled, &[])]);
+            drop(viewer);
+            for path in [a, other, recipe] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 途中の失敗（隣の表のファイルが外で変わった）は当てる前の表に戻し、式だけの手順は Ctrl+Z 1 回で戻る。
+        #[test]
+        fn procedure_failure_midway_restores_and_one_undo_removes_formulas() {
+            let (a, other, recipe) = cancel_fixture("procedure-failure");
+            let mut viewer = paired_viewer(&a, &other);
+            let before = state(&viewer);
+            recipe_command(&mut viewer, &load_command(&recipe));
+            std::fs::write(&other, b"cd,name\nC1,changed-outside\n").unwrap();
+            let failed = again(&mut viewer);
+            let stopped = fill(language(), Said::Stopped, &["3", ""]);
+            let prefix = stopped.split(':').next().unwrap();
+            assert!(failed[0].starts_with(prefix), "{failed:?}");
+            assert_eq!(state(&viewer), before);
+            std::fs::write(
+                &recipe,
+                "NeNe Ledger procedure 1\nrole main\n\
+                 step formula main \"double\" = [amount]*2\n\
+                 step formula main \"triple\" = [amount]*3\n",
+            )
+            .unwrap();
+            recipe_command(&mut viewer, &load_command(&recipe));
+            assert_eq!(again(&mut viewer)[0], fill(language(), Said::Applied, &[]));
+            assert_eq!(viewer.document.widths().columns().len(), before.3 + 2);
+            viewer.intent(Intent::Cancel, window());
+            viewer.intent(Intent::Undo, window());
+            assert_eq!(viewer.document.widths().columns().len(), before.3);
+            drop(viewer);
+            for path in [a, other, recipe] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 離れた列を並べて選び、絞り込み、行を隠した画面から当てても、何もしていない画面から当てたのと同じ（決定 18）。
+        #[test]
+        fn procedure_result_does_not_depend_on_the_display_before_it() {
+            let a = fixture("procedure-display", MONTH_A);
+            let recipe = recipe_path(&a, "procedure-display");
+            std::fs::write(
+                &recipe,
+                "NeNe Ledger procedure 1\nrole main\n\
+                 step formula main \"double\" = [amount]*2\n\
+                 step output csv utf-8 lf as-needed all-rows\n",
+            )
+            .unwrap();
+            let reset = wrapped(&fill(language(), Said::ResetDisplay, &[]));
+            let mut plain = headed_viewer(&a);
+            let checked = recipe_command(&mut plain, &load_command(&recipe));
+            assert!(!checked.contains(&reset[0]), "{checked:?}");
+            assert_eq!(again(&mut plain)[0], fill(language(), Said::Applied, &[]));
+            let mut changed = headed_viewer(&a);
+            query_table(&mut changed, ":filter 1 = C1");
+            let hidden = changed.document.change_row_visibility(":hide 3").unwrap();
+            let _clipboard = changed.effect(hidden);
+            let input = ":template amount,code".trim_start_matches(":template ");
+            changed.document.select_template(input, window()).unwrap();
+            let shown = recipe_command(&mut changed, &load_command(&recipe));
+            assert!(
+                shown.windows(reset.len()).any(|lines| lines == reset),
+                "{shown:?}"
+            );
+            assert_eq!(again(&mut changed)[0], fill(language(), Said::Applied, &[]));
+            assert_eq!(state(&changed), state(&plain));
+            assert!(!changed.document.display_changed());
+            assert!(!changed.document.has_hidden_rows());
+            drop((plain, changed));
+            for path in [a, recipe] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 何もしていない表では、ファイルの名前を聞かずに、保存するものが無いと言う。
+        #[test]
+        fn procedure_save_without_any_step_says_what_to_do() {
+            let a = fixture("procedure-nothing", MONTH_A);
+            let mut viewer = headed_viewer(&a);
+            let said = wrapped(&fault(language(), Fault::NothingToSave, &[]));
+            assert_eq!(recipe_command(&mut viewer, ":recipe-save"), said);
+            drop(viewer);
+            std::fs::remove_file(a).unwrap();
+        }
+
+        /// 2 つのファイルへの書き出しの計算の規則は、保存した手順に残り、列の順の違う表でも同じ規則で書き出す。
+        #[test]
+        fn procedure_keeps_the_calculation_rules_of_a_split_output() {
+            let a = fixture("procedure-rules", MONTH_A);
+            let b = fixture("procedure-rules-next", MONTH_B);
+            let recipe = recipe_path(&a, "procedure-rules");
+            let mut viewer = headed_viewer(&a);
+            query_table(&mut viewer, ":check 1 required");
+            split_command(
+                &mut viewer,
+                ":check-split sum 3 round -2 half each unmeasured ND",
+            );
+            viewer.intent(Intent::Confirm, window());
+            split_lines(&mut viewer);
+            recipe_command(&mut viewer, &format!(":recipe-save {}", recipe.display()));
+            assert_eq!(again(&mut viewer)[0], fill(language(), Said::Saved, &[]));
+            let step = "step output split sum \"amount\" round -2 half each unmeasured ND\n";
+            let saved = std::fs::read_to_string(&recipe).unwrap();
+            assert!(saved.ends_with(step), "{saved}");
+            let mut next = headed_viewer(&b);
+            recipe_command(&mut next, &load_command(&recipe));
+            assert_eq!(again(&mut next)[0], fill(language(), Said::Applied, &[]));
+            assert_eq!(
+                next.palette.as_ref().unwrap().state().query(),
+                ":check-split sum 1 round -2 half each unmeasured ND"
+            );
+            drop((viewer, next));
+            for path in split_paths(&a).into_iter().chain([a, b, recipe]) {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 式の段階で作った列を、後の段階の絞り込みに使える（件数は当ててから数える）。
+        #[test]
+        fn procedure_later_step_uses_a_formula_column() {
+            let a = fixture("procedure-formula-rows", MONTH_A);
+            let recipe = recipe_path(&a, "procedure-formula-rows");
+            std::fs::write(
+                &recipe,
+                "NeNe Ledger procedure 1\nrole main\n\
+                 step formula main \"double\" = [amount]*2\n\
+                 step filter main \"double\" num >= 200\n\
+                 step template main \"code\",\"double\"\n\
+                 step output csv utf-8 lf as-needed selection\n",
+            )
+            .unwrap();
+            let mut viewer = headed_viewer(&a);
+            let checked = recipe_command(&mut viewer, &load_command(&recipe));
+            let later = format!("  {}", fill(language(), Said::CountLater, &[]));
+            assert!(checked.contains(&later), "{checked:?}");
+            assert_eq!(again(&mut viewer)[0], fill(language(), Said::Applied, &[]));
+            let out = a.with_extension("formula-out");
+            export_as(&mut viewer, WORDS, &out);
+            assert_eq!(
+                std::fs::read(&out).unwrap(),
+                b"code,double\nC1,200\nC3,500\n"
+            );
+            drop(viewer);
+            for path in [a, recipe, out] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
     }
 }
