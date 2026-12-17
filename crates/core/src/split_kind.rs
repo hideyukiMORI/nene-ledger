@@ -24,14 +24,4 @@ impl SplitKind {
             Self::Widths => Self::Literal,
         }
     }
-
-    /// 種類の名前。
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Literal => "文字どおり",
-            Self::Pattern => "正規表現",
-            Self::Widths => "固定幅",
-        }
-    }
 }
