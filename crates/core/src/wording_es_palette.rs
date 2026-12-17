@@ -886,6 +886,9 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         PaletteProcedureWord::LoadReady => {
             "Procedimiento comprobado. La tabla no ha cambiado. Pulse Enter otra vez para aplicarlo (Esc para parar)"
         }
+        PaletteProcedureWord::ResetDisplay => {
+            "Primero se quitan el filtro, el orden, las filas ocultas y el orden de columnas actuales"
+        }
         PaletteProcedureWord::SaveReady => {
             "Este procedimiento se escribirá en un archivo nuevo. Pulse Enter otra vez para escribirlo (Esc para parar)"
         }
@@ -903,7 +906,7 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         }
         PaletteProcedureWord::Output => "Salida prevista: {0}",
         PaletteProcedureWord::NoOutput => {
-            "No se escribió ningún paso de salida (aún no se ha exportado nada en esta ventana)"
+            "No se escribió ningún paso de salida (aún no se ha exportado nada de esta tabla)"
         }
         PaletteProcedureWord::Saved => "Procedimiento guardado",
         PaletteProcedureWord::Applied => {
@@ -957,6 +960,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
             "La tabla aún se está cargando o editando. Espere un momento y pulse Enter"
         }
         PaletteProcedureFaultWord::Empty => "{0} no tiene pasos",
+        PaletteProcedureFaultWord::NothingToSave => {
+            "Aún no hay nada que guardar. Primero haga una comprobación, un filtro, un orden, una columna de fórmula, una comparación o una exportación"
+        }
         PaletteProcedureFaultWord::Extension => {
             "Los nombres de archivo de procedimiento terminan en .nlrecipe"
         }

@@ -61,7 +61,11 @@ pub fn choose_run_record(language: Language) -> Option<PathBuf> {
 /// 当てる手順のファイルを選ばせる（手順・すべてのファイル・ADR 0052 の決定 9）。やめれば `None`。持ち主は今の窓。
 #[must_use]
 pub fn choose_recipe_file(language: Language) -> Option<PathBuf> {
-    choose_owned(language, DesktopWord::RecipeOpenTitle, &recipe_filter(language))
+    choose_owned(
+        language,
+        DesktopWord::RecipeOpenTitle,
+        &recipe_filter(language),
+    )
 }
 
 /// 手順の種類の名前（`.nlrecipe`・すべてのファイル）。

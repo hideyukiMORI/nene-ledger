@@ -3,6 +3,9 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+/// 集計の列の見出し・単位の列の見出し・計算の規則の語（`round 0 half each`・ADR 0055。規則が無ければ空）。
+pub type NamedSum = (String, Option<String>, String);
+
 /// 手順の段階。閉じた集合。規則の続き（`required`・`num > 0`・`date desc`）は打つ命令と同じ字で、頭の空白も含めて持つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProcedureStep {
@@ -20,6 +23,6 @@ pub enum ProcedureStep {
     Match(Vec<(String, String)>, Vec<(String, String)>),
     /// 書き出しの形式の語（`csv utf-8 crlf as-needed all-rows`・ADR 0036）。
     Export(String),
-    /// 正常と要確認の 2 つのファイル（集計の列と単位の列の見出し・実行の記録を付けるか・ADR 0053・0054）。
-    Split(Vec<(String, Option<String>)>, bool),
+    /// 正常と要確認の 2 つのファイル（集計の列と単位の列の見出しと計算の規則・実行の記録を付けるか・ADR 0053・0054）。
+    Split(Vec<NamedSum>, bool),
 }

@@ -6,6 +6,8 @@
 pub enum PaletteProcedureWord {
     /// 読み替えを確かめた。表はまだ変えていない。もう一度 Enter で当てる。
     LoadReady,
+    /// 今の絞り込み・並べ替え・隠した行・列の順は外してから当てる。
+    ResetDisplay,
     /// 次の手順を新しいファイルに書く。もう一度 Enter で書く。
     SaveReady,
     /// `段階 {0}: {1}`（段階の番号・読み替えた命令か理由）。
@@ -26,7 +28,7 @@ pub enum PaletteProcedureWord {
     MatchLater,
     /// `出力の予定: {0}`。
     Output,
-    /// 出力の段を書いていない（この窓でまだ書き出していない）。
+    /// 出力の段を書いていない（この表でまだ書き出していない）。
     NoOutput,
     /// 手順を保存した。
     Saved,
@@ -46,8 +48,9 @@ pub enum PaletteProcedureWord {
 
 impl PaletteProcedureWord {
     /// 全部の語。
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::LoadReady,
+        Self::ResetDisplay,
         Self::SaveReady,
         Self::Step,
         Self::Column,

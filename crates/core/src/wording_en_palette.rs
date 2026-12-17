@@ -847,6 +847,9 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         PaletteProcedureWord::LoadReady => {
             "Procedure checked. The table is unchanged. Press Enter again to apply (Esc to stop)"
         }
+        PaletteProcedureWord::ResetDisplay => {
+            "The current filter, sort, hidden rows and column order are cleared first"
+        }
         PaletteProcedureWord::SaveReady => {
             "This procedure will be written to a new file. Press Enter again to write (Esc to stop)"
         }
@@ -864,7 +867,7 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         }
         PaletteProcedureWord::Output => "Planned output: {0}",
         PaletteProcedureWord::NoOutput => {
-            "No output step written (nothing has been exported in this window yet)"
+            "No output step written (nothing has been exported from this table yet)"
         }
         PaletteProcedureWord::Saved => "Procedure saved",
         PaletteProcedureWord::Applied => {
@@ -912,6 +915,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
             "The table is still loading or being edited. Wait a moment, then press Enter"
         }
         PaletteProcedureFaultWord::Empty => "{0} has no steps",
+        PaletteProcedureFaultWord::NothingToSave => {
+            "There is nothing to save yet. Run a check, filter, sort, formula column, comparison or export first"
+        }
         PaletteProcedureFaultWord::Extension => "Procedure file names end in .nlrecipe",
         PaletteProcedureFaultWord::TooLarge => "{0} is larger than 1 MiB and was not read",
         PaletteProcedureFaultWord::Unreadable => "Could not read {0}",

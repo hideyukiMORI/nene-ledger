@@ -2295,6 +2295,11 @@ impl Viewer {
     /// 手順のファイルを選ばせ（保存なら新しい名前）、欄をその命令にして確かめ始める。やめればパレットを閉じる。
     fn choose_recipe(&mut self, save: bool, view: WindowView) {
         use nene_ledger_application::procedure::{LOAD, SAVE};
+        // 保存できるものが無い・手順に書けない画面なら、ファイルの名前を聞く前に知らせる。
+        if save && let Err(lines) = self.prepare_recipe_save(Path::new("_.nlrecipe")) {
+            self.procedure_lines(lines);
+            return;
+        }
         let language = self.preferences.language();
         // 試験では OS の画面を開かない（答える人がおらず、終わらなくなる）。
         #[cfg(all(windows, not(test)))]
@@ -2457,7 +2462,10 @@ impl Viewer {
     ) {
         let before = Box::new(self.document.clone());
         self.procedure_run = Some(crate::procedure_run::ProcedureRun::new(before, plan));
-        if let Err(step) = self.apply_procedure_formulas(view) {
+        self.document.remember_window(view);
+        let effect = self.document.reset_display();
+        let _clipboard = self.effect(effect);
+        if let Err(step) = self.apply_procedure_formulas() {
             self.stop_at(step, None);
             return;
         }
@@ -2474,7 +2482,7 @@ impl Viewer {
     }
 
     /// 式の段階をまとめて 1 つの束で足す（式のファイルを読み込むのと同じ道・Ctrl+Z 1 回で戻る）。足せなければ段階の番号。
-    fn apply_procedure_formulas(&mut self, view: WindowView) -> Result<(), usize> {
+    fn apply_procedure_formulas(&mut self) -> Result<(), usize> {
         let Some((step, sheet)) = self
             .procedure_run
             .as_ref()
@@ -2482,11 +2490,6 @@ impl Viewer {
         else {
             return Ok(());
         };
-        self.document.remember_window(view);
-        if self.document.projected() {
-            let effect = self.document.project(None);
-            let _clipboard = self.effect(effect);
-        }
         let width = self.document.widths().columns().len();
         let (first_line, count) = self.document.formula_sheet_request().ok_or(step)?;
         let sources = self.document.sheet_sources(&sheet);
@@ -12033,9 +12036,10 @@ mod tests {
         fn save_recipe(viewer: &mut Viewer, recipe: &Path) {
             let typed = format!(":recipe-save {}", recipe.display());
             let preview = recipe_command(viewer, &typed);
-            assert_eq!(preview[0], fill(language(), Said::SaveReady, &[]));
+            let ready = wrapped(&fill(language(), Said::SaveReady, &[]));
+            assert_eq!(preview[..ready.len()], ready);
             assert_eq!(
-                preview[2..],
+                preview[ready.len() + 1..],
                 *SAVED.lines().map(String::from).collect::<Vec<_>>()
             );
             assert!(!recipe.exists());
@@ -12055,8 +12059,9 @@ mod tests {
         fn apply_next(next: &mut Viewer, recipe: &Path, manual_match: &[String]) {
             let before = state(next);
             let checked = recipe_command(next, &load_command(recipe));
-            assert_eq!(checked[0], fill(language(), Said::LoadReady, &[]));
-            assert_eq!(checked[1], recipe.display().to_string());
+            let ready = wrapped(&fill(language(), Said::LoadReady, &[]));
+            assert_eq!(checked[..ready.len()], ready);
+            assert_eq!(checked[ready.len()], recipe.display().to_string());
             let mapped = format!("  {}", fill(language(), Said::Column, &["amount", "1"]));
             assert!(checked.contains(&mapped), "{checked:?}");
             let shown = format!("  {}", fill(language(), Said::Shown, &["2", "3", "5"]));
@@ -12183,7 +12188,10 @@ mod tests {
             let edited = state(&viewer);
             assert_ne!(edited.0, before.0);
             let checked = recipe_command(&mut viewer, &load_command(&recipe));
-            assert_eq!(checked[0], fill(language(), Said::LoadReady, &[]));
+            assert_eq!(
+                checked[0],
+                wrapped(&fill(language(), Said::LoadReady, &[]))[0]
+            );
             // 二度目の Enter で式を足して照合を始めたところで Esc：式の列も消えた当てる前の表に戻る。
             viewer.intent(Intent::Confirm, window());
             assert!(viewer.procedure_run.is_some());
@@ -12226,6 +12234,87 @@ mod tests {
             assert_eq!(viewer.document.widths().columns().len(), before.3);
             drop(viewer);
             for path in [a, other, recipe] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 離れた列を並べて選び、絞り込み、行を隠した画面から当てても、何もしていない画面から当てたのと同じ（決定 18）。
+        #[test]
+        fn procedure_result_does_not_depend_on_the_display_before_it() {
+            let a = fixture("procedure-display", MONTH_A);
+            let recipe = recipe_path(&a, "procedure-display");
+            std::fs::write(
+                &recipe,
+                "NeNe Ledger procedure 1\nrole main\n\
+                 step formula main \"double\" = [amount]*2\n\
+                 step output csv utf-8 lf as-needed all-rows\n",
+            )
+            .unwrap();
+            let reset = wrapped(&fill(language(), Said::ResetDisplay, &[]));
+            let mut plain = headed_viewer(&a);
+            let checked = recipe_command(&mut plain, &load_command(&recipe));
+            assert!(!checked.contains(&reset[0]), "{checked:?}");
+            assert_eq!(again(&mut plain)[0], fill(language(), Said::Applied, &[]));
+            let mut changed = headed_viewer(&a);
+            query_table(&mut changed, ":filter 1 = C1");
+            let hidden = changed.document.change_row_visibility(":hide 3").unwrap();
+            let _clipboard = changed.effect(hidden);
+            let input = ":template amount,code".trim_start_matches(":template ");
+            changed.document.select_template(input, window()).unwrap();
+            let shown = recipe_command(&mut changed, &load_command(&recipe));
+            assert!(
+                shown.windows(reset.len()).any(|lines| lines == reset),
+                "{shown:?}"
+            );
+            assert_eq!(again(&mut changed)[0], fill(language(), Said::Applied, &[]));
+            assert_eq!(state(&changed), state(&plain));
+            assert!(!changed.document.display_changed());
+            assert!(!changed.document.has_hidden_rows());
+            drop((plain, changed));
+            for path in [a, recipe] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 何もしていない表では、ファイルの名前を聞かずに、保存するものが無いと言う。
+        #[test]
+        fn procedure_save_without_any_step_says_what_to_do() {
+            let a = fixture("procedure-nothing", MONTH_A);
+            let mut viewer = headed_viewer(&a);
+            let said = wrapped(&fault(language(), Fault::NothingToSave, &[]));
+            assert_eq!(recipe_command(&mut viewer, ":recipe-save"), said);
+            drop(viewer);
+            std::fs::remove_file(a).unwrap();
+        }
+
+        /// 2 つのファイルへの書き出しの計算の規則は、保存した手順に残り、列の順の違う表でも同じ規則で書き出す。
+        #[test]
+        fn procedure_keeps_the_calculation_rules_of_a_split_output() {
+            let a = fixture("procedure-rules", MONTH_A);
+            let b = fixture("procedure-rules-next", MONTH_B);
+            let recipe = recipe_path(&a, "procedure-rules");
+            let mut viewer = headed_viewer(&a);
+            query_table(&mut viewer, ":check 1 required");
+            split_command(
+                &mut viewer,
+                ":check-split sum 3 round -2 half each unmeasured ND",
+            );
+            viewer.intent(Intent::Confirm, window());
+            split_lines(&mut viewer);
+            recipe_command(&mut viewer, &format!(":recipe-save {}", recipe.display()));
+            assert_eq!(again(&mut viewer)[0], fill(language(), Said::Saved, &[]));
+            let step = "step output split sum \"amount\" round -2 half each unmeasured ND\n";
+            let saved = std::fs::read_to_string(&recipe).unwrap();
+            assert!(saved.ends_with(step), "{saved}");
+            let mut next = headed_viewer(&b);
+            recipe_command(&mut next, &load_command(&recipe));
+            assert_eq!(again(&mut next)[0], fill(language(), Said::Applied, &[]));
+            assert_eq!(
+                next.palette.as_ref().unwrap().state().query(),
+                ":check-split sum 1 round -2 half each unmeasured ND"
+            );
+            drop((viewer, next));
+            for path in split_paths(&a).into_iter().chain([a, b, recipe]) {
                 std::fs::remove_file(path).unwrap();
             }
         }

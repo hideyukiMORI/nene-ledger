@@ -20,10 +20,10 @@ use crate::cp932::Cp932;
 use crate::document::Document;
 use crate::match_rule::command_of;
 use crate::match_spec::MatchSpec;
-use crate::procedure::{Procedure, quote};
+use crate::procedure::{Procedure, quote, sum_clause};
 use crate::procedure_names::ProcedureNames;
 use crate::procedure_refusal::{ProcedureRefusal, fill};
-use crate::procedure_step::ProcedureStep;
+use crate::procedure_step::{NamedSum, ProcedureStep};
 use crate::query_results::QueryResults;
 use crate::row_query::RowQuery;
 use crate::sheet_notice::SheetNotice;
@@ -59,6 +59,8 @@ pub struct ProcedurePlan {
     output: Option<String>,
     split_step: Option<usize>,
     lines: Vec<String>,
+    /// 行の条件の件数を差し込む所（行の条件の最後の段階の後・`lines` の中の位置）。
+    count_at: usize,
     body_rows: u64,
     language: Language,
 }
@@ -88,6 +90,7 @@ impl ProcedurePlan {
             output: None,
             split_step: None,
             lines: Vec::new(),
+            count_at: 0,
             body_rows: main.body_rows().unwrap_or(0),
             language,
         };
@@ -182,6 +185,7 @@ impl ProcedurePlan {
         for (name, column) in found {
             self.column_line(name, column);
         }
+        self.count_at = self.lines.len();
         Ok(())
     }
 
@@ -198,6 +202,7 @@ impl ProcedurePlan {
         self.rows_at(number);
         self.heading(number, &format!(":{clause}"));
         self.column_line(name, column);
+        self.count_at = self.lines.len();
         self.clauses.push(clause);
         Ok(())
     }
@@ -321,17 +326,24 @@ impl ProcedurePlan {
     /// 正常と要確認の 2 つのファイルの命令（`:check-split sum 4 by 3; record`）。
     fn split(
         &mut self,
-        (sums, record): (&[(String, Option<String>)], bool),
+        (sums, record): (&[NamedSum], bool),
         number: usize,
         names: &ProcedureNames<'_>,
     ) -> Result<(), Fault> {
         let mut clauses = Vec::new();
-        for (column, unit) in sums {
-            let at = names.find(column)?.saturating_add(1);
-            clauses.push(match unit {
-                Some(unit) => format!("sum {at} by {}", names.find(unit)?.saturating_add(1)),
-                None => format!("sum {at}"),
-            });
+        let mut found: Vec<(&str, usize)> = Vec::new();
+        for (column, unit, rules) in sums {
+            let at = names.find(column)?;
+            found.push((column, at));
+            let by = match unit {
+                Some(name) => {
+                    let place = names.find(name)?;
+                    found.push((name, place));
+                    Some(place.saturating_add(1))
+                }
+                None => None,
+            };
+            clauses.push(sum_clause(at.saturating_add(1), by, rules));
         }
         if record {
             clauses.push(String::from("record"));
@@ -349,6 +361,9 @@ impl ProcedurePlan {
         }
         self.split_step = Some(number);
         self.set_output(command, number);
+        for (name, column) in found {
+            self.column_line(name, column);
+        }
         Ok(())
     }
 
@@ -395,6 +410,12 @@ impl ProcedurePlan {
     #[must_use]
     pub fn lines(&self) -> &[String] {
         &self.lines
+    }
+
+    /// 行の条件の件数の行を差し込む、[`Self::lines`] の中の位置。
+    #[must_use]
+    pub const fn count_at(&self) -> usize {
+        self.count_at
     }
 
     /// 式の段階の最初の番号と、式のファイルの形にした全部の式。式が無ければ `None`。

@@ -803,6 +803,9 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         PaletteProcedureWord::LoadReady => {
             "手順を確かめました。表はまだ変えていません。もう一度 Enter で当てます（Esc でやめる）"
         }
+        PaletteProcedureWord::ResetDisplay => {
+            "今の絞り込み・並べ替え・隠した行・列の順は、外してから当てます"
+        }
         PaletteProcedureWord::SaveReady => {
             "次の手順を新しいファイルに書きます。もう一度 Enter で書きます（Esc でやめる）"
         }
@@ -816,7 +819,7 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         PaletteProcedureWord::MatchLater => "隣の表と照合します。件数は当てるときに数えます",
         PaletteProcedureWord::Output => "出力の予定: {0}",
         PaletteProcedureWord::NoOutput => {
-            "出力の段階は書いていません（この窓でまだ書き出していません）"
+            "出力の段階は書いていません（この表でまだ書き出していません）"
         }
         PaletteProcedureWord::Saved => "手順を保存しました",
         PaletteProcedureWord::Applied => "手順を当てました。式の列は Ctrl+Z 1 回で戻せます",
@@ -854,6 +857,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
             "表が準備中か編集中です。少し待ってから Enter を押してください"
         }
         PaletteProcedureFaultWord::Empty => "{0} に段階がありません",
+        PaletteProcedureFaultWord::NothingToSave => {
+            "保存する手順がまだありません。検査・絞り込み・並べ替え・式の列・照合・書き出しのどれかをしてから保存します"
+        }
         PaletteProcedureFaultWord::Extension => "手順のファイルの名前は .nlrecipe で終わります",
         PaletteProcedureFaultWord::TooLarge => "{0} は 1 MiB を超えるので読みません",
         PaletteProcedureFaultWord::Unreadable => "{0} を読めませんでした",

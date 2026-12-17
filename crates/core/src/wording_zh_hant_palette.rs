@@ -741,6 +741,7 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         PaletteProcedureWord::LoadReady => {
             "已檢查步驟。表格尚未變更。再按一次 Enter 套用（Esc 停止）"
         }
+        PaletteProcedureWord::ResetDisplay => "套用前會先清除目前的篩選、排序、隱藏列和欄順序",
         PaletteProcedureWord::SaveReady => {
             "將把以下步驟寫入新檔案。再按一次 Enter 寫入（Esc 停止）"
         }
@@ -753,7 +754,7 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         PaletteProcedureWord::CountLater => "使用了公式欄，列數在套用時計數",
         PaletteProcedureWord::MatchLater => "與另一個表格核對，列數在套用時計數",
         PaletteProcedureWord::Output => "預定輸出：{0}",
-        PaletteProcedureWord::NoOutput => "未寫入輸出步驟（此視窗中尚未匯出）",
+        PaletteProcedureWord::NoOutput => "未寫入輸出步驟（此表格尚未匯出）",
         PaletteProcedureWord::Saved => "已儲存步驟",
         PaletteProcedureWord::Applied => "已套用步驟。按一次 Ctrl+Z 可復原公式欄",
         PaletteProcedureWord::OutputReady => "按 Enter 開始執行輸入框中的匯出命令",
@@ -784,6 +785,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::ReadOnly => "無法在唯讀表格新增公式欄",
         PaletteProcedureFaultWord::Busy => "表格仍在準備或編輯中。請稍候再按 Enter",
         PaletteProcedureFaultWord::Empty => "{0} 中沒有步驟",
+        PaletteProcedureFaultWord::NothingToSave => {
+            "還沒有可儲存的步驟。請先執行檢查、篩選、排序、公式欄、核對或匯出中的任一項"
+        }
         PaletteProcedureFaultWord::Extension => "步驟檔案名稱以 .nlrecipe 結尾",
         PaletteProcedureFaultWord::TooLarge => "{0} 超過 1 MiB，未讀取",
         PaletteProcedureFaultWord::Unreadable => "無法讀取 {0}",

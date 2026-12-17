@@ -805,6 +805,9 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         PaletteProcedureWord::LoadReady => {
             "절차를 확인했습니다. 표는 아직 바꾸지 않았습니다. Enter를 한 번 더 누르면 적용합니다(Esc로 그만두기)"
         }
+        PaletteProcedureWord::ResetDisplay => {
+            "지금의 필터·정렬·숨긴 행·열 순서는 해제한 뒤 적용합니다"
+        }
         PaletteProcedureWord::SaveReady => {
             "다음 절차를 새 파일에 씁니다. Enter를 한 번 더 누르면 씁니다(Esc로 그만두기)"
         }
@@ -818,7 +821,7 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         PaletteProcedureWord::MatchLater => "옆 표와 대조합니다. 건수는 적용할 때 셉니다",
         PaletteProcedureWord::Output => "출력 예정: {0}",
         PaletteProcedureWord::NoOutput => {
-            "출력 단계는 쓰지 않았습니다(이 창에서 아직 내보내지 않았습니다)"
+            "출력 단계는 쓰지 않았습니다(이 표에서 아직 내보내지 않았습니다)"
         }
         PaletteProcedureWord::Saved => "절차를 저장했습니다",
         PaletteProcedureWord::Applied => {
@@ -864,6 +867,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
             "표를 준비하거나 편집하는 중입니다. 잠시 후 Enter를 누르세요"
         }
         PaletteProcedureFaultWord::Empty => "{0}에 단계가 없습니다",
+        PaletteProcedureFaultWord::NothingToSave => {
+            "아직 저장할 절차가 없습니다. 검사·필터·정렬·수식 열·대조·내보내기 중 하나를 먼저 하세요"
+        }
         PaletteProcedureFaultWord::Extension => "절차 파일 이름은 .nlrecipe로 끝납니다",
         PaletteProcedureFaultWord::TooLarge => "{0}은(는) 1 MiB를 넘어 읽지 않습니다",
         PaletteProcedureFaultWord::Unreadable => "{0}을(를) 읽을 수 없었습니다",

@@ -52,6 +52,9 @@ pub fn capture(
             .map_err(|(word, detail)| ProcedureRefusal::whole(word, &detail))?;
         steps.push(step);
     }
+    if steps.is_empty() {
+        return Err(ProcedureRefusal::whole(Reason::NothingToSave, ""));
+    }
     Ok(Procedure::from_steps(steps))
 }
 
@@ -61,26 +64,15 @@ pub fn capture(
 pub fn split_output(command: &str, main: &Document) -> Option<String> {
     let names = ProcedureNames::new(main).ok()?;
     let parsed = CheckSplitCommand::parse(command, names.width())?.ok()?;
-    let mut clauses = Vec::new();
+    let mut sums = Vec::new();
     for sum in parsed.sums() {
-        let column = name_of(&names, sum.column())?;
-        clauses.push(match sum.unit() {
-            Some(unit) => format!(
-                "sum {} by {}",
-                crate::procedure::quote(&column),
-                crate::procedure::quote(&name_of(&names, unit)?)
-            ),
-            None => format!("sum {}", crate::procedure::quote(&column)),
-        });
+        let unit = match sum.unit() {
+            Some(column) => Some(name_of(&names, column)?),
+            None => None,
+        };
+        sums.push((name_of(&names, sum.column())?, unit, sum.rules().text()));
     }
-    if parsed.record() {
-        clauses.push(String::from("record"));
-    }
-    Some(if clauses.is_empty() {
-        String::from("split")
-    } else {
-        format!("split {}", clauses.join("; "))
-    })
+    Some(crate::procedure::split_text(&sums, parsed.record()))
 }
 
 /// 列の並べ方と選び方の段階。選んだ範囲を書き出したなら、そのときの選び方を書く（無ければ断る）。ほかは、左端から列全体で

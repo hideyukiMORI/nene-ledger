@@ -34,6 +34,8 @@ pub enum PaletteProcedureFaultWord {
     Busy,
     /// `{0} に段階がありません`。
     Empty,
+    /// 保存する手順が無い（検査・絞り込み・並べ替え・列の並べ方・式の列・照合・書き出しのどれもしていない）。
+    NothingToSave,
     /// 手順のファイルの拡張子は `.nlrecipe`。
     Extension,
     /// `{0} は 1 MiB を超えるので読みません`。
@@ -50,7 +52,7 @@ pub enum PaletteProcedureFaultWord {
 
 impl PaletteProcedureFaultWord {
     /// 全部の語。
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::NotProcedure,
         Self::Version,
         Self::Unknown,
@@ -66,6 +68,7 @@ impl PaletteProcedureFaultWord {
         Self::ReadOnly,
         Self::Busy,
         Self::Empty,
+        Self::NothingToSave,
         Self::Extension,
         Self::TooLarge,
         Self::Unreadable,

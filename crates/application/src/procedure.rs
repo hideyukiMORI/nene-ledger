@@ -11,7 +11,8 @@ use nene_ledger_core::palette_procedure_fault_word::PaletteProcedureFaultWord as
 
 use crate::export_format::ExportFormat;
 use crate::procedure_refusal::ProcedureRefusal;
-use crate::procedure_step::ProcedureStep;
+use crate::procedure_step::{NamedSum, ProcedureStep};
+use crate::sum_column::SumColumn;
 
 /// 手順のファイルの 1 行目（識別の行と版）。
 pub const IDENTITY: &str = "NeNe Ledger procedure 1";
@@ -344,25 +345,35 @@ pub(crate) fn output(text: &str) -> Result<ProcedureStep, Fault> {
     Ok(ProcedureStep::Split(sums, record))
 }
 
-/// `sum "金額"` か `sum "金額" by "通貨"`。
-fn sum(clause: &str) -> Result<(String, Option<String>), Fault> {
-    let rest = clause
-        .strip_prefix("sum ")
-        .ok_or_else(|| (Word::Unknown, String::from(clause)))?;
-    let (column, tail) = quoted(rest)?;
+/// `sum "金額"` か `sum "金額" by "通貨"` と、続く計算の規則（`round 0 half each`・ADR 0055）。規則は `:check-split` の節と
+/// 同じ読み方で確かめ、列を番号で指す `by 3` は断る。
+fn sum(clause: &str) -> Result<NamedSum, Fault> {
+    let unknown = || (Word::Unknown, String::from(clause));
+    let (column, tail) = quoted(clause.strip_prefix("sum ").ok_or_else(unknown)?)?;
     let tail = tail.trim();
-    if tail.is_empty() {
-        return Ok((column, None));
+    let (unit, rules) = match tail.strip_prefix("by ") {
+        Some(named_unit) => {
+            let (unit, rest) = quoted(named_unit)?;
+            (Some(unit), rest.trim())
+        }
+        None => (None, tail),
+    };
+    let found = SumColumn::clause(&sum_clause(1, unit.as_ref().map(|_| 2), rules), 2)
+        .map_err(|_refusal| unknown())?;
+    if found.unit().is_some() != unit.is_some() {
+        return Err(unknown());
     }
-    let (unit, end) = quoted(
-        tail.strip_prefix("by ")
-            .ok_or_else(|| (Word::Unknown, String::from(clause)))?,
-    )?;
-    if end.trim().is_empty() {
-        Ok((column, Some(unit)))
-    } else {
-        Err((Word::Unknown, String::from(clause)))
+    Ok((column, unit, found.rules().text()))
+}
+
+/// `:check-split` の節 `sum 4 by 3 規則`（列は 1 始まりの番号）。
+pub(crate) fn sum_clause(column: usize, unit: Option<usize>, rules: &str) -> String {
+    let mut words = alloc::vec![format!("sum {column}")];
+    words.extend(unit.map(|number| format!("by {number}")));
+    if !rules.is_empty() {
+        words.push(String::from(rules));
     }
+    words.join(" ")
 }
 
 /// `text` を、引用の外の `separator` で分ける（引用の中の字は分けない）。
@@ -418,13 +429,17 @@ fn step_text(step: &ProcedureStep) -> String {
     }
 }
 
-/// `split sum "金額" by "通貨"; record`。
-fn split_text(sums: &[(String, Option<String>)], record: bool) -> String {
+/// `split sum "金額" by "通貨" round 0 half each; record`。
+pub(crate) fn split_text(sums: &[NamedSum], record: bool) -> String {
     let mut clauses: Vec<String> = sums
         .iter()
-        .map(|(column, unit)| match unit {
-            Some(unit) => format!("sum {} by {}", quote(column), quote(unit)),
-            None => format!("sum {}", quote(column)),
+        .map(|(column, unit, rules)| {
+            let mut words = alloc::vec![format!("sum {}", quote(column))];
+            words.extend(unit.as_ref().map(|name| format!("by {}", quote(name))));
+            if !rules.is_empty() {
+                words.push(rules.clone());
+            }
+            words.join(" ")
         })
         .collect();
     if record {
@@ -467,6 +482,23 @@ mod tests {
         let quoted =
             "NeNe Ledger procedure 1\nrole main\nstep sort main \"a \"\"b\"\", c\" text asc\n";
         assert_eq!(Procedure::parse(quoted).unwrap().render(), quoted);
+    }
+
+    #[test]
+    fn split_sums_keep_their_calculation_rules() {
+        let head = "NeNe Ledger procedure 1\nrole main\n";
+        let text = format!(
+            "{head}step output split sum \"金額\" by \"通貨\" round 0 half each; \
+             sum \"数量\" by \"単位\" rate \"箱 大=12\",ケース=240 to 個 unmeasured ND blank zero; record\n"
+        );
+        assert_eq!(Procedure::parse(&text).unwrap().render(), text);
+        // 番号で指す単位・欠けた丸め・率の組の欠けは断る。
+        let numbered = format!("{head}step output split sum \"a\" by 3\n");
+        assert_eq!(refused(&numbered), (1, Word::Number));
+        for clause in ["round 0 half", "rate 箱=12 to 個", "by \"b\" by 2"] {
+            let wrong = format!("{head}step output split sum \"a\" {clause}\n");
+            assert_eq!(refused(&wrong), (1, Word::Unknown), "{clause}");
+        }
     }
 
     #[test]

@@ -36,6 +36,8 @@ pub(crate) struct ProcedureFile {
     revisions: Vec<u64>,
     plan: Option<ProcedurePlan>,
     lines: Vec<String>,
+    /// 件数の行を差し込む所（`lines` の中の位置）。
+    count_at: usize,
     count: Option<EncodingCheckJob<QueryResults>>,
 }
 
@@ -72,10 +74,18 @@ impl ProcedureFile {
         })?;
         let procedure = Procedure::parse(&text).map_err(refuse)?;
         let plan = ProcedurePlan::new(&procedure, tables, (cp932, language)).map_err(refuse)?;
-        let mut lines = vec![fill(language, Said::LoadReady, &[]), name];
+        let mut lines = wrapped(&fill(language, Said::LoadReady, &[]));
+        lines.push(name);
+        if tables.0.display_changed() {
+            lines.extend(wrapped(&fill(language, Said::ResetDisplay, &[])));
+        }
+        let count_at = lines.len().saturating_add(plan.count_at());
         lines.extend(plan.lines().iter().cloned());
         if plan.rows().is_some() && !plan.countable() {
-            lines.push(format!("  {}", fill(language, Said::CountLater, &[])));
+            lines.insert(
+                count_at,
+                format!("  {}", fill(language, Said::CountLater, &[])),
+            );
         }
         Ok(Self {
             path: path.to_path_buf(),
@@ -84,6 +94,7 @@ impl ProcedureFile {
             revisions: revisions(tables),
             plan: Some(plan),
             lines,
+            count_at,
             count: None,
         })
     }
@@ -104,7 +115,8 @@ impl ProcedureFile {
         if again.render() != text {
             return Err(refuse(ProcedureRefusal::whole(Fault::Unsupported, "")));
         }
-        let mut lines = vec![fill(language, Said::SaveReady, &[]), name];
+        let mut lines = wrapped(&fill(language, Said::SaveReady, &[]));
+        lines.push(name);
         lines.extend(text.lines().map(String::from));
         if output_missing(procedure) {
             lines.extend(wrapped(&fill(language, Said::NoOutput, &[])));
@@ -116,6 +128,7 @@ impl ProcedureFile {
             revisions: revisions(tables),
             plan: None,
             lines,
+            count_at: 0,
             count: None,
         })
     }
@@ -175,8 +188,10 @@ impl ProcedureFile {
         };
         if let Ok(job) = query_job((document, reader), query, language) {
             self.count = Some(job);
-            self.lines
-                .push(format!("  {}", fill(language, Said::Counting, &[])));
+            self.lines.insert(
+                self.count_at,
+                format!("  {}", fill(language, Said::Counting, &[])),
+            );
         }
     }
 
@@ -191,15 +206,17 @@ impl ProcedureFile {
             return false;
         };
         self.count = None;
-        self.lines.pop();
-        match (result, self.plan.as_ref()) {
-            (Ok(results), Some(plan)) => self.lines.extend(plan.count_lines(&results)),
+        let counted = match (result, self.plan.as_ref()) {
+            (Ok(results), Some(plan)) => plan.count_lines(&results),
             (Err(error), _) => {
                 let text = crate::encoding_inspection::failure_message(error, language);
-                self.lines.push(format!("  {text}"));
+                vec![format!("  {text}")]
             }
-            (Ok(_), None) => {}
-        }
+            (Ok(_), None) => Vec::new(),
+        };
+        // 「数えています」の 1 行を、件数の行に置き換える。
+        self.lines
+            .splice(self.count_at..self.count_at.saturating_add(1), counted);
         true
     }
 }

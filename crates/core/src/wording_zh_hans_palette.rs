@@ -743,6 +743,7 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         PaletteProcedureWord::LoadReady => {
             "已检查步骤。表格尚未更改。再按一次 Enter 应用（Esc 停止）"
         }
+        PaletteProcedureWord::ResetDisplay => "应用前会先清除当前的筛选、排序、隐藏行和列顺序",
         PaletteProcedureWord::SaveReady => {
             "将把以下步骤写入新文件。再按一次 Enter 写入（Esc 停止）"
         }
@@ -755,7 +756,7 @@ const fn procedure(word: PaletteProcedureWord) -> &'static str {
         PaletteProcedureWord::CountLater => "使用了公式列，行数在应用时计数",
         PaletteProcedureWord::MatchLater => "与另一张表核对，行数在应用时计数",
         PaletteProcedureWord::Output => "计划输出：{0}",
-        PaletteProcedureWord::NoOutput => "未写入输出步骤（此窗口中尚未导出）",
+        PaletteProcedureWord::NoOutput => "未写入输出步骤（此表尚未导出）",
         PaletteProcedureWord::Saved => "已保存步骤",
         PaletteProcedureWord::Applied => "已应用步骤。按一次 Ctrl+Z 可撤销公式列",
         PaletteProcedureWord::OutputReady => "按 Enter 开始执行输入框中的导出命令",
@@ -786,6 +787,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::ReadOnly => "无法向只读表格添加公式列",
         PaletteProcedureFaultWord::Busy => "表格仍在准备或编辑中。请稍候再按 Enter",
         PaletteProcedureFaultWord::Empty => "{0} 中没有步骤",
+        PaletteProcedureFaultWord::NothingToSave => {
+            "还没有可保存的步骤。请先执行检查、筛选、排序、公式列、核对或导出中的任意一项"
+        }
         PaletteProcedureFaultWord::Extension => "步骤文件名以 .nlrecipe 结尾",
         PaletteProcedureFaultWord::TooLarge => "{0} 超过 1 MiB，未读取",
         PaletteProcedureFaultWord::Unreadable => "无法读取 {0}",

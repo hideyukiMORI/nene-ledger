@@ -1429,6 +1429,21 @@ impl Document {
         self.set_projection(results, hidden)
     }
 
+    /// 表示が表のままでないか（絞り込み・並べ替え・隠した行・表示の列の順のどれかがある）。
+    #[must_use]
+    pub fn display_changed(&self) -> bool {
+        self.projection.is_some()
+            || (0..self.widths.columns().len()).any(|column| self.source_column(column) != column)
+    }
+
+    /// 表示だけを表のままに戻す：絞り込み・並べ替え・隠した行・表示の列の順と選び方を外す（原本と編集は変えない）。
+    /// 手順を当てる前に呼び、当てた結果が前の画面の状態に依らないようにする（ADR 0052 の決定 18）。
+    pub fn reset_display(&mut self) -> DocumentEffect {
+        self.order = Vec::new();
+        self.first_column = 0;
+        self.set_projection(None, crate::hidden_rows::HiddenRows::empty())
+    }
+
     /// 確認時の列と見出しを固定する。読み取り専用では確認だけできる。
     pub(crate) fn transform_target(
         &self,
