@@ -38,6 +38,7 @@ use crate::column_change::ColumnChange;
 use crate::column_place::ColumnPlace;
 use crate::column_shift::ColumnShift;
 use crate::columns_notice::ColumnsNotice;
+use crate::context_line::ContextLine;
 use crate::cursor_moves::step_cursor;
 use crate::cursor_step::CursorStep;
 use crate::cut_mark::CutMark;
@@ -101,6 +102,7 @@ use crate::press_kind::PressKind;
 use crate::ranges::Ranges;
 use crate::read_only_notice::ReadOnlyNotice;
 use crate::record_columns::added_display_width;
+use crate::record_context_layout::RecordContextLayout;
 use crate::record_notice::RecordNotice;
 use crate::record_text::record_cells;
 use crate::replace_completion::ReplaceCompletion;
@@ -4415,7 +4417,7 @@ impl Document {
             let (value, caret) = editor.field().display();
             return crate::detail_painter::pane_ime_rect(
                 (
-                    self.pane_rect(window)?,
+                    self.text_pane(window)?,
                     metrics,
                     &self.advances_for(metrics),
                 ),
@@ -4488,6 +4490,88 @@ impl Document {
         self.detail_scroll = None;
         self.cut = None;
         self.notice = None;
+    }
+
+    /// 開いたときに読んだ前後の原本の行とファイルの行番号 `context` を、同じ原本の行を直していれば添える（GitHub Issue
+    /// #1446）。読めなかった隣の行があっても、直す操作は止めない。
+    pub fn set_record_context(&mut self, context: crate::record_context::RecordContext) {
+        if let Some(editor) = self.editor.as_mut().filter(|editor| {
+            editor.content() == EditContent::Record
+                && editor.row() == RowId::Source(context.record())
+        }) {
+            editor.set_record_context(context);
+        }
+    }
+
+    /// 直している原本の行に添えた前後の行とファイルの行番号（別の行を直していれば `None`）。
+    fn current_record_context(&self) -> Option<&crate::record_context::RecordContext> {
+        let editor = self.record_editor()?;
+        editor
+            .record_context()
+            .filter(|context| editor.row() == RowId::Source(context.record()))
+    }
+
+    /// 元の行を直している間に本文の下の端に見せたい行（上からの順）。前後の原本の行と、閉じない引用符なら保存したときの
+    /// 動き。原本に次の行が無ければ、次の行について言わない（GitHub Issue #1446）。
+    fn context_lines(&self) -> Vec<(ContextLine, String)> {
+        let Some(editor) = self.record_editor() else {
+            return Vec::new();
+        };
+        let context = self.current_record_context();
+        let mut lines: Vec<(ContextLine, String)> = [ContextLine::Previous, ContextLine::Next]
+            .into_iter()
+            .filter_map(|line| {
+                context
+                    .and_then(|context| context.neighbour_line(self.language, line))
+                    .map(|text| (line, text))
+            })
+            .collect();
+        let has_next = context.is_none_or(crate::record_context::RecordContext::has_next);
+        let effect = crate::record_preview::RecordPreview::new(
+            editor.field().text(),
+            self.format.format().dialect(),
+            self.expected_columns(),
+        )
+        .quote_text(self.language, has_next)
+        .and_then(|(_, effect)| effect);
+        lines.extend(effect.map(|text| (ContextLine::Effect, text)));
+        lines
+    }
+
+    /// 詳細ペイン（矩形 `pane`）の本文と下の端の割り振りと、そこに書く行。元の行を直していなければ `None`
+    /// （描くのと押した所を探すのとで同じ・ARC-011）。
+    fn record_layout(
+        &self,
+        pane: PixelRect,
+        metrics: GlyphMetrics,
+    ) -> Option<(RecordContextLayout, Vec<String>)> {
+        self.record_editor()?;
+        let lines = self.context_lines();
+        let wanted: Vec<ContextLine> = lines.iter().map(|&(line, _)| line).collect();
+        let layout = RecordContextLayout::new(pane, metrics, &wanted);
+        let texts = lines
+            .into_iter()
+            .filter(|(line, _)| layout.kept().contains(line))
+            .map(|(_, text)| text)
+            .collect();
+        Some((layout, texts))
+    }
+
+    /// 詳細ペインの本文（直している字）の矩形。元の行を直していて下の端に行を見せていれば、その分だけ低い。
+    fn text_pane(&self, window: WindowView) -> Option<PixelRect> {
+        let pane = self.pane_rect(window)?;
+        Some(
+            self.record_layout(pane, window.content_metrics())
+                .map_or(pane, |(layout, _)| layout.text_pane()),
+        )
+    }
+
+    /// `at` が、元の行を直している間の本文の下の端の行の上か（そこを押しても何も変えない・GitHub Issue #1446）。
+    fn in_context_block(&self, at: PixelPoint, window: WindowView) -> bool {
+        self.pane_rect(window).is_some_and(|pane| {
+            self.record_layout(pane, window.content_metrics())
+                .is_some_and(|(layout, _)| layout.in_block(pane, at))
+        })
     }
 
     /// 確定した行を参照実装で切り直し、セルの差分と追加行を一手にまとめる。
@@ -7077,7 +7161,7 @@ impl Document {
 
     /// ホイール `scroll` で詳細ペインの本文を動かす。先頭と、最後の行が見える所で止まる（GitHub Issue #454）。
     fn scroll_pane(&mut self, scroll: Scroll, window: WindowView) {
-        let Some(pane) = self.pane_rect(window) else {
+        let Some(pane) = self.text_pane(window) else {
             return;
         };
         let (total, room) = body_extent(
@@ -7106,7 +7190,9 @@ impl Document {
                 .content_metrics()
                 .px(DETAIL_RULE)
                 .saturating_add(TableLayout::row_height_for(window.content_metrics()));
-            contains_point(pane, at) && at.y() >= pane.origin().y().saturating_add(header)
+            contains_point(pane, at)
+                && at.y() >= pane.origin().y().saturating_add(header)
+                && !self.in_context_block(at, window)
         })
     }
 
@@ -7161,6 +7247,12 @@ impl Document {
         intent: Intent,
         window: WindowView,
     ) -> Option<DocumentEffect> {
+        // 本文の下の端の行は読むだけ。押しても字のカーソルも選択も動かさない（GitHub Issue #1446）。
+        if let Intent::Point { at, .. } | Intent::DoubleClick { at, .. } = intent
+            && self.in_context_block(at, window)
+        {
+            return Some(DocumentEffect::Stay);
+        }
         if let Intent::Point { at, mode } = intent
             && self.press_pane_text(at, mode, window)
         {
@@ -7231,7 +7323,7 @@ impl Document {
         shown: (usize, Option<usize>),
         (extend, window): (bool, WindowView),
     ) {
-        let Some(pane) = self.pane_rect(window) else {
+        let Some(pane) = self.text_pane(window) else {
             return;
         };
         let metrics = window.content_metrics();
@@ -7267,7 +7359,7 @@ impl Document {
         select: fn(&mut CellEditor, usize),
     ) {
         let shown = (self.detail_offset(), self.pane_caret());
-        let Some(pane) = self.pane_rect(window) else {
+        let Some(pane) = self.text_pane(window) else {
             return;
         };
         let metrics = window.content_metrics();
@@ -9750,6 +9842,10 @@ impl Document {
             name.as_deref(),
         )
         .with_shape(shape)
+        .with_file_lines(
+            self.current_record_context()
+                .and_then(crate::record_context::RecordContext::file_lines),
+        )
         .with_record_preview(self.record_editor().map(|editor| {
             crate::record_preview::RecordPreview::new(
                 editor.field().text(),
@@ -9772,7 +9868,8 @@ impl Document {
         .in_language(self.language)
         .beside_divider(view.beside_divider().0)
         .with_scroll(self.detail_offset())
-        .with_advances(self.advances_for(view.content_metrics()));
+        .with_advances(self.advances_for(view.content_metrics()))
+        .with_context(self.record_layout(pane, view.content_metrics()));
         match &typing {
             Some((text, caret)) => painter
                 .with_caret(Some(*caret))
@@ -22793,6 +22890,114 @@ mod tests {
             raw_saved_in(&document, original, dialect),
             b"name\r\n\"\"\"a\",b\n\"x\ny\"\nkeep"
         );
+    }
+
+    /// セル内改行のある次の行と見出しの行を前後に持つ、2 行目を元の行のまま直している表と、開いたときに読んだ前後の行。
+    fn raw_context_document(lines: u32) -> Document {
+        use crate::record_context::RecordContext;
+        let mut document = opened_with(&table(&[&["name"], &["ab"], &["x\ny"], &["keep"]]));
+        document.report(JobReport::Finished(IndexSummary::new(4, None)));
+        document.set_detail_lines(lines);
+        document.edit_record(1, "ab");
+        replace_record_field(&mut document, "\"ab");
+        document.set_record_context(RecordContext::new(
+            1,
+            (
+                Some(Ok(String::from("name"))),
+                Some(Ok(String::from("\"x\ny\""))),
+            ),
+            Some((2, 2)),
+        ));
+        document
+    }
+
+    #[test]
+    fn raw_record_context_shows_neighbours_and_effect_by_priority() {
+        let window = view(800, 900, WindowPlacement::Normal);
+        let shown = |lines| {
+            let document = raw_context_document(lines);
+            let frame = document.frame(window, palette());
+            [
+                "前の行（1 行目）　name",
+                "次の行（3 行目）　\"x¶y\"",
+                "保存時に末尾で閉じる（次の行は変わらない）",
+            ]
+            .map(|wanted| all_texts(&frame).contains(&wanted))
+        };
+        assert_eq!(shown(10), [true, true, true]);
+        assert_eq!(shown(5), [false, true, true]);
+        assert_eq!(shown(4), [false, false, true]);
+        assert_eq!(shown(2), [false, false, false]);
+        // 本文の行の数は、下の端に見せた行の分だけ減る（スクロールと押した所の探しも同じ矩形を使う）。
+        let document = raw_context_document(10);
+        let metrics = window.content_metrics();
+        let text_pane = document.text_pane(window).unwrap();
+        assert_eq!(
+            ClientBands::body_lines(text_pane.size().height(), metrics),
+            7
+        );
+        let header = all_texts(&document.frame(window, palette()))
+            .into_iter()
+            .any(|text| text.starts_with("2 行目　引用符が閉じていない"));
+        assert!(header);
+    }
+
+    #[test]
+    fn raw_record_context_click_in_the_block_changes_nothing() {
+        let window = view(800, 900, WindowPlacement::Normal);
+        let mut document = raw_context_document(10);
+        let pane = document.pane_rect(window).unwrap();
+        let (layout, _) = document
+            .record_layout(pane, window.content_metrics())
+            .unwrap();
+        let top = layout.block_top().unwrap();
+        let before = (
+            document.editor().unwrap().field().display(),
+            document.selection,
+            document.detail_offset(),
+        );
+        let at = PixelPoint::new(pane.origin().x() + 40, top + 4);
+        assert_eq!(
+            document.apply(pointing(at.x(), at.y(), SelectionMode::Collapse), window),
+            DocumentEffect::Stay
+        );
+        document.apply(Intent::Release, window);
+        document.apply(
+            Intent::DoubleClick {
+                at,
+                count: ClickCount::Second,
+            },
+            window,
+        );
+        let after = (
+            document.editor().unwrap().field().display(),
+            document.selection,
+            document.detail_offset(),
+        );
+        assert_eq!(after, before);
+        // 本文の字を押せば、カーソルの棒は動く（下の端だけが読むだけ）。
+        press_pane(&mut document, window, 0, SelectionMode::Collapse);
+        assert_eq!(document.editor().unwrap().field().display().1.cursor(), 0);
+    }
+
+    #[test]
+    fn raw_record_context_normal_detail_view_is_unchanged() {
+        use crate::record_context::RecordContext;
+        let window = view(800, 900, WindowPlacement::Normal);
+        let mut document = raw_document();
+        document.set_detail(DetailPane::Open);
+        let before = document.frame(window, palette());
+        document.set_record_context(RecordContext::new(
+            1,
+            (
+                Some(Ok(String::from("name"))),
+                Some(Ok(String::from("keep"))),
+            ),
+            Some((5, 9)),
+        ));
+        assert!(document.current_record_context().is_none());
+        assert_eq!(document.text_pane(window), document.pane_rect(window));
+        assert_eq!(document.frame(window, palette()), before);
     }
 
     #[test]

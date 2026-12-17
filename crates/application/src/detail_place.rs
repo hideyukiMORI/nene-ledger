@@ -10,6 +10,8 @@ pub(crate) struct DetailPlace<'header> {
     /// 行のセルの数が見出しと違えば（この行のセルの数・見出しのセルの数）（GitHub Issue #317）。
     shape: Option<(usize, usize)>,
     record_preview: Option<crate::record_preview::RecordPreview>,
+    /// 直している原本の行が始まり終わるファイルの物理的な行（行の番号と違うときだけ・GitHub Issue #1446）。
+    file_lines: Option<(u64, u64)>,
 }
 
 impl<'header> DetailPlace<'header> {
@@ -20,6 +22,7 @@ impl<'header> DetailPlace<'header> {
             name,
             shape: None,
             record_preview: None,
+            file_lines: None,
         }
     }
 
@@ -36,6 +39,15 @@ impl<'header> DetailPlace<'header> {
             record_preview,
             ..self
         }
+    }
+
+    /// 直している原本の行のファイルの物理的な行の始まりと終わり `file_lines` を添える。
+    pub(crate) fn with_file_lines(self, file_lines: Option<(u64, u64)>) -> Self {
+        Self { file_lines, ..self }
+    }
+
+    pub(crate) fn file_lines(self) -> Option<(u64, u64)> {
+        self.file_lines
     }
 
     pub(crate) fn record_preview(self) -> Option<crate::record_preview::RecordPreview> {

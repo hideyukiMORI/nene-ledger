@@ -48,13 +48,20 @@ impl RecordPreview {
     }
 
     /// 言語 `language` での引用符の誤りの名前（問題の一覧と同じ語）と、閉じない引用符なら確定して保存したときの
-    /// 動き（`raw_record_preview_` の試験で確かめたとおり・GitHub Issue #1443）。誤りが無ければ `None`。
-    pub(crate) fn quote_text(self, language: Language) -> Option<(&'static str, Option<String>)> {
+    /// 動き（`raw_record_preview_` の試験で確かめたとおり・GitHub Issue #1443）。誤りが無ければ `None`。原本に次の行が
+    /// 無い（`has_next` でない）ときは、次の行について何も言わない（GitHub Issue #1446）。
+    pub(crate) fn quote_text(
+        self,
+        language: Language,
+        has_next: bool,
+    ) -> Option<(&'static str, Option<String>)> {
         let problem = self.quote?;
         let effect_word = match problem {
-            StructureProblem::UnclosedQuote => Some(match self.unclosed {
-                UnclosedQuote::ToEnd => TableRecordWord::ClosedOnSave,
-                UnclosedQuote::Literal => TableRecordWord::KeptAsText,
+            StructureProblem::UnclosedQuote => Some(match (self.unclosed, has_next) {
+                (UnclosedQuote::ToEnd, true) => TableRecordWord::ClosedOnSave,
+                (UnclosedQuote::ToEnd, false) => TableRecordWord::ClosedOnSaveLast,
+                (UnclosedQuote::Literal, true) => TableRecordWord::KeptAsText,
+                (UnclosedQuote::Literal, false) => TableRecordWord::KeptAsTextLast,
             }),
             StructureProblem::Columns
             | StructureProblem::InvalidEncoding
@@ -117,14 +124,14 @@ mod tests {
         let closed = RecordPreview::new("a,\"b\nc", Dialect::rfc4180(), Some(2));
         assert!(closed.warns());
         assert_eq!(
-            closed.quote_text(Language::Japanese),
+            closed.quote_text(Language::Japanese, true),
             Some((
                 "引用符が閉じていない",
                 Some(String::from("保存時に末尾で閉じる（次の行は変わらない）"))
             ))
         );
         assert_eq!(
-            closed.quote_text(Language::English),
+            closed.quote_text(Language::English, true),
             Some((
                 "Unclosed quote",
                 Some(String::from(
@@ -135,10 +142,17 @@ mod tests {
         let literal = Dialect::rfc4180().with_unclosed_quote(UnclosedQuote::Literal);
         let kept = RecordPreview::new("\"a,b", literal, Some(2));
         assert_eq!(
-            kept.quote_text(Language::Japanese),
+            kept.quote_text(Language::Japanese, true),
             Some((
                 "引用符が閉じていない",
                 Some(String::from("引用符は文字のまま保存（次の行は変わらない）"))
+            ))
+        );
+        assert_eq!(
+            closed.quote_text(Language::Japanese, false),
+            Some((
+                "引用符が閉じていない",
+                Some(String::from("保存時に末尾で閉じる"))
             ))
         );
     }
@@ -148,11 +162,11 @@ mod tests {
         let preview = RecordPreview::new("\"a\"b,c", Dialect::rfc4180(), Some(2));
         assert!(preview.warns());
         assert_eq!(
-            preview.quote_text(Language::Japanese),
+            preview.quote_text(Language::Japanese, true),
             Some(("閉じた引用符の後ろに文字がある", None))
         );
         assert_eq!(
-            preview.quote_text(Language::English),
+            preview.quote_text(Language::English, true),
             Some(("Text after a closing quote", None))
         );
     }
@@ -161,7 +175,7 @@ mod tests {
     fn raw_record_preview_clean_edit_shows_no_warning() {
         let preview = RecordPreview::new("\"a,\"\"x\"\"\",b", Dialect::rfc4180(), Some(2));
         assert!(!preview.warns());
-        assert_eq!(preview.quote_text(Language::Japanese), None);
+        assert_eq!(preview.quote_text(Language::Japanese, true), None);
         assert!(RecordPreview::new("a", Dialect::rfc4180(), Some(2)).warns());
     }
 }

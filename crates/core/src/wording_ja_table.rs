@@ -156,6 +156,12 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::CellRange => "{0}〜{1}",
         TableRecordWord::ClosedOnSave => "保存時に末尾で閉じる（次の行は変わらない）",
         TableRecordWord::KeptAsText => "引用符は文字のまま保存（次の行は変わらない）",
+        TableRecordWord::ClosedOnSaveLast => "保存時に末尾で閉じる",
+        TableRecordWord::KeptAsTextLast => "引用符は文字のまま保存",
+        TableRecordWord::PreviousRow => "前の行（{0} 行目）",
+        TableRecordWord::NextRow => "次の行（{0} 行目）",
+        TableRecordWord::FileLine => "{0}（ファイルの {1} 行目）",
+        TableRecordWord::FileLines => "{0}（ファイルの {1}〜{2} 行目）",
         TableRecordWord::CutWithTotal => "1 MiB で切り詰め（行の全体 {0}）",
         TableRecordWord::CutUnknown => "1 MiB で切り詰め（行は 1 MiB を超える）",
         TableRecordWord::NoSource => {

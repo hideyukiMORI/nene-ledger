@@ -178,6 +178,12 @@ const fn record(word: TableRecordWord) -> &'static str {
             "Se cierran al final al guardar; la fila siguiente no cambia"
         }
         TableRecordWord::KeptAsText => "Se guardan como texto; la fila siguiente no cambia",
+        TableRecordWord::ClosedOnSaveLast => "Se cierran al final al guardar",
+        TableRecordWord::KeptAsTextLast => "Se guardan como texto",
+        TableRecordWord::PreviousRow => "Fila anterior ({0})",
+        TableRecordWord::NextRow => "Fila siguiente ({0})",
+        TableRecordWord::FileLine => "{0} (línea {1} del archivo)",
+        TableRecordWord::FileLines => "{0} (líneas {1}–{2} del archivo)",
         TableRecordWord::CutWithTotal => "Truncada en 1 MiB (fila completa: {0})",
         TableRecordWord::CutUnknown => "Truncada en 1 MiB (la fila supera 1 MiB)",
         TableRecordWord::NoSource => {

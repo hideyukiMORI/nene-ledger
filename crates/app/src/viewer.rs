@@ -2618,8 +2618,12 @@ impl Viewer {
         let Some(record) = self.document.record_edit_target() else {
             return;
         };
-        match self.reader.record_text(record) {
-            Ok(text) => self.document.edit_record(record, &text),
+        let (text, context) = self.reader.record_with_context(record);
+        match text {
+            Ok(text) => {
+                self.document.edit_record(record, &text);
+                self.document.set_record_context(context);
+            }
             Err(notice) => self.document.notify(Notice::Record(notice)),
         }
         self.sync_ticker();
