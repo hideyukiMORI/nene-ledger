@@ -19,6 +19,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
+use crate::palette_sum_word::PaletteSumWord;
 use crate::palette_word::PaletteWord;
 use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
@@ -48,6 +49,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Repair(word) => repair(word),
         PaletteWord::Structure(word) => structure(word),
         PaletteWord::Split(word) => split(word),
+        PaletteWord::Sum(word) => sum(word),
     }
 }
 
@@ -606,5 +608,24 @@ const fn split(word: PaletteSplitWord) -> &'static str {
         PaletteSplitWord::Incomplete => "未完成：已创建 {0}，但未创建 {1}",
         PaletteSplitWord::Recounted => "件数已变化。未写入任何内容。请确认新件数后按 Enter 写入",
         PaletteSplitWord::Undecodable => "第 {0} 行有无法按此编码读取的字节。未写入任何内容",
+    }
+}
+
+/// 書き出しの段の集計の文。
+const fn sum(word: PaletteSumWord) -> &'static str {
+    match word {
+        PaletteSumWord::Line => "{0} [{1}]  {2}",
+        PaletteSumWord::LineBare => "{0}  {1}",
+        PaletteSumWord::UnitMarked => "{0} {1}",
+        PaletteSumWord::NoUnit => "无单位",
+        PaletteSumWord::Passed => "正常 {0}（{1} 行）",
+        PaletteSumWord::PassedExcluded => "正常 {0}（{1} 行・排除 {2}）",
+        PaletteSumWord::Flagged => "待确认 {0}（{1} 行）",
+        PaletteSumWord::FlaggedExcluded => "待确认 {0}（{1} 行・排除 {2}）",
+        PaletteSumWord::Both => "{0}· {1}",
+        PaletteSumWord::Uncountable => "无法计算",
+        PaletteSumWord::Syntax => "写法：:check-split sum 4; sum 6 by 5（列为 1…{0}）",
+        PaletteSumWord::NoColumn => "没有第 {0} 列。列为 1…{1}（:check-split sum 4; sum 6 by 5）",
+        PaletteSumWord::TooManyUnits => "{0} 的单位超过 20 种。请检查 by 的列。未写入任何内容",
     }
 }

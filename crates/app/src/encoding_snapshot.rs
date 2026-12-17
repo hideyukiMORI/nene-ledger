@@ -175,6 +175,17 @@ impl EncodingSnapshot {
                     &[&row.to_string()],
                 ))
             }
+            CheckSplitFailure::TooManyUnits(label) => {
+                EncodingCheckFailure::Read(nene_ledger_core::wording::fill(
+                    self.language,
+                    nene_ledger_core::word::Word::Palette(
+                        nene_ledger_core::palette_word::PaletteWord::Sum(
+                            nene_ledger_core::palette_sum_word::PaletteSumWord::TooManyUnits,
+                        ),
+                    ),
+                    &[&label],
+                ))
+            }
             CheckSplitFailure::Unevaluable => EncodingCheckFailure::Read(failure_text::check(
                 self.language,
                 FailureCheckWord::ValuesFailed,

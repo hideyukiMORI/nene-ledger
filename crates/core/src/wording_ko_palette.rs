@@ -19,6 +19,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
+use crate::palette_sum_word::PaletteSumWord;
 use crate::palette_word::PaletteWord;
 use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
@@ -48,6 +49,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Repair(word) => repair(word),
         PaletteWord::Structure(word) => structure(word),
         PaletteWord::Split(word) => split(word),
+        PaletteWord::Sum(word) => sum(word),
     }
 }
 
@@ -641,6 +643,29 @@ const fn split(word: PaletteSplitWord) -> &'static str {
         }
         PaletteSplitWord::Undecodable => {
             "{0}행에 이 인코딩으로 읽을 수 없는 바이트가 있습니다. 아무것도 쓰지 않았습니다"
+        }
+    }
+}
+
+/// 書き出しの段の集計の文。
+const fn sum(word: PaletteSumWord) -> &'static str {
+    match word {
+        PaletteSumWord::Line => "{0} [{1}]  {2}",
+        PaletteSumWord::LineBare => "{0}  {1}",
+        PaletteSumWord::UnitMarked => "{0} {1}",
+        PaletteSumWord::NoUnit => "단위 없음",
+        PaletteSumWord::Passed => "정상 {0}({1}건)",
+        PaletteSumWord::PassedExcluded => "정상 {0}({1}건 · 제외 {2})",
+        PaletteSumWord::Flagged => "확인 필요 {0}({1}건)",
+        PaletteSumWord::FlaggedExcluded => "확인 필요 {0}({1}건 · 제외 {2})",
+        PaletteSumWord::Both => "{0} · {1}",
+        PaletteSumWord::Uncountable => "계산할 수 없음",
+        PaletteSumWord::Syntax => "쓰는 법: :check-split sum 4; sum 6 by 5 (열은 1…{0})",
+        PaletteSumWord::NoColumn => {
+            "{0}번째 열이 없습니다. 열은 1…{1} (:check-split sum 4; sum 6 by 5)"
+        }
+        PaletteSumWord::TooManyUnits => {
+            "{0}의 단위가 20종류를 넘었습니다. by 열을 확인하세요. 아무것도 쓰지 않았습니다"
         }
     }
 }

@@ -5,7 +5,9 @@ use alloc::vec::Vec;
 use nene_ledger_core::header_rows::HeaderRows;
 use nene_ledger_core::language::Language;
 
+use crate::column_totals::ColumnTotals;
 use crate::export_shape::ExportShape;
+use crate::sum_column::SumColumn;
 
 /// 正常な行のファイルの形（元の表の方言・行の終わり方・BOM の有無）と、要確認の行のファイルの列の名前と理由の言語。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,6 +17,8 @@ pub struct CheckSplitForm {
     language: Language,
     shape: ExportShape,
     bom: bool,
+    /// 正常と要確認を別に集計する列（ADR 0053 の追記）。
+    sums: Vec<SumColumn>,
 }
 
 impl CheckSplitForm {
@@ -33,7 +37,22 @@ impl CheckSplitForm {
             language,
             shape,
             bom,
+            sums: Vec::new(),
         }
+    }
+
+    /// 正常と要確認を別に集計する列 `sums` を持つ形（書く 2 つのファイルの形は変えない）。
+    #[must_use]
+    pub fn with_sums(self, sums: Vec<SumColumn>) -> Self {
+        Self { sums, ..self }
+    }
+
+    /// 集計の列ごとの、まだ何も足していない合計。
+    pub(crate) fn totals(&self) -> Vec<ColumnTotals> {
+        self.sums
+            .iter()
+            .map(|&sum| ColumnTotals::new(sum, self.label(sum.column())))
+            .collect()
     }
 
     /// 見出しの行。

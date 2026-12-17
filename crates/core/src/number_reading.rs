@@ -4,6 +4,7 @@
 
 use alloc::borrow::Cow;
 
+use crate::currency_mark::CurrencyMark;
 use crate::decimal::Decimal;
 
 /// 仮数の桁数の上限（整数部の頭の 0 を除く。小数部は桁位置を保つためすべて数える）。
@@ -26,17 +27,8 @@ const MAX_EXPONENT: u32 = 38;
 #[must_use]
 pub fn read_number(text: &str) -> Option<Decimal> {
     let half = half_width(text);
-    let trimmed = half.trim_matches(|character: char| {
-        character.is_ascii_whitespace() || character == IDEOGRAPHIC_SPACE
-    });
-    let (parenthesized, inner) = match trimmed
-        .strip_prefix('(')
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        Some(inner) => (true, inner),
-        None => (false, trimmed),
-    };
-    let (signed, body) = signed_amount(inner)?;
+    let (parenthesized, inner) = unwrapped(&half);
+    let (signed, _, body) = signed_amount(inner)?;
     let number = plain_number(body)?;
     if parenthesized && signed {
         // `(-100)` のように印を重ねた形は読まない。
@@ -44,6 +36,30 @@ pub fn read_number(text: &str) -> Option<Decimal> {
     }
     let negative = parenthesized || signed_negative(inner);
     Some(if negative { negate(number) } else { number })
+}
+
+/// 値 `text` に書かれた通貨の印。[`read_number`] と同じ前後の空白・括弧・印と通貨記号の外し方で見る（両者が食い違わない）。
+/// `¥`・`￥`・終わりの `円` は円、`$` はドル。頭に `$`、終わりに `円` がある形は頭の印を採る。印が二重の形など、外し方で
+/// 読めない値は印なし。数として読めるかは見ない（`¥abc` は円）。
+#[must_use]
+pub fn currency_mark(text: &str) -> CurrencyMark {
+    let half = half_width(text);
+    let (_, inner) = unwrapped(&half);
+    signed_amount(inner).map_or(CurrencyMark::Unmarked, |(_, mark, _)| mark)
+}
+
+/// 前後の空白を外し、括弧で包んでいれば中身と `true`。
+fn unwrapped(half: &str) -> (bool, &str) {
+    let trimmed = half.trim_matches(|character: char| {
+        character.is_ascii_whitespace() || character == IDEOGRAPHIC_SPACE
+    });
+    match trimmed
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        Some(inner) => (true, inner),
+        None => (false, trimmed),
+    }
 }
 
 /// 値 `text` が、書き換えずにそのまま数と読める素の形か（`-12`・`0012`・`3.5`：半角の数字と、頭の `-` 1 つと、小数点
@@ -86,12 +102,13 @@ fn half_width(text: &str) -> Cow<'_, str> {
     )
 }
 
-/// 頭の通貨記号と印（どちらが先でもよい）・終わりの `円` を外した数の部分と、印があったか。
+/// 頭の通貨記号と印（どちらが先でもよい）・終わりの `円` を外した数の部分と、印があったかと、書かれた通貨の印。
 /// 印が 2 つある・通貨記号が 2 つある形は読まない。
-fn signed_amount(text: &str) -> Option<(bool, &str)> {
-    let mut rest = text.strip_suffix('円').unwrap_or(text);
+fn signed_amount(text: &str) -> Option<(bool, CurrencyMark, &str)> {
+    let suffixed = text.strip_suffix('円');
+    let mut rest = suffixed.unwrap_or(text);
     let mut signed = false;
-    let mut currency = false;
+    let mut currency = None;
     loop {
         if let Some(after) = strip_sign(rest) {
             if signed {
@@ -99,14 +116,19 @@ fn signed_amount(text: &str) -> Option<(bool, &str)> {
             }
             signed = true;
             rest = after;
-        } else if let Some(after) = strip_currency(rest) {
-            if currency {
+        } else if let Some((mark, after)) = strip_currency(rest) {
+            if currency.is_some() {
                 return None;
             }
-            currency = true;
+            currency = Some(mark);
             rest = after;
         } else {
-            return Some((signed, rest));
+            let yen = suffixed.map(|_| CurrencyMark::Yen);
+            return Some((
+                signed,
+                currency.or(yen).unwrap_or(CurrencyMark::Unmarked),
+                rest,
+            ));
         }
     }
 }
@@ -118,16 +140,20 @@ fn strip_sign(text: &str) -> Option<&str> {
         .find_map(|sign| text.strip_prefix(sign))
 }
 
-/// 頭の通貨記号（`¥`・`￥`・`$`）を 1 つ外す。
-fn strip_currency(text: &str) -> Option<&str> {
-    ['¥', '￥', '$']
-        .into_iter()
-        .find_map(|sign| text.strip_prefix(sign))
+/// 頭の通貨記号（`¥`・`￥`・`$`）を 1 つ外し、その印と残り。
+fn strip_currency(text: &str) -> Option<(CurrencyMark, &str)> {
+    [
+        ('¥', CurrencyMark::Yen),
+        ('￥', CurrencyMark::Yen),
+        ('$', CurrencyMark::Dollar),
+    ]
+    .into_iter()
+    .find_map(|(sign, mark)| text.strip_prefix(sign).map(|rest| (mark, rest)))
 }
 
 /// 印が負（`-`・`▲`・`△`）か。通貨記号の後ろの印も見る。
 fn signed_negative(text: &str) -> bool {
-    let rest = strip_currency(text).unwrap_or(text);
+    let rest = strip_currency(text).map_or(text, |(_, rest)| rest);
     ['-', '▲', '△']
         .iter()
         .any(|&sign| text.starts_with(sign) || rest.starts_with(sign))
@@ -265,6 +291,54 @@ mod tests {
                 "{text:?}"
             );
         }
+    }
+
+    /// 値に含まれる通貨の字から見た印（照らし合わせの見本）。
+    fn written_mark(text: &str) -> CurrencyMark {
+        if text.contains(['¥', '￥', '円']) {
+            CurrencyMark::Yen
+        } else if text.contains('$') {
+            CurrencyMark::Dollar
+        } else {
+            CurrencyMark::Unmarked
+        }
+    }
+
+    /// 通貨の印は、数と読む形のどれでも、書かれた記号と食い違わない（ADR 0053 の追記 3）。
+    #[test]
+    fn the_currency_mark_agrees_with_every_accepted_form() {
+        let forms = [
+            ("1,234", CurrencyMark::Unmarked),
+            ("１，２３４．５", CurrencyMark::Unmarked),
+            ("▲100", CurrencyMark::Unmarked),
+            ("(100)", CurrencyMark::Unmarked),
+            ("（２００）", CurrencyMark::Unmarked),
+            ("−100", CurrencyMark::Unmarked),
+            ("+5", CurrencyMark::Unmarked),
+            ("1.2E+03", CurrencyMark::Unmarked),
+            (" 12 ", CurrencyMark::Unmarked),
+            ("¥1,000", CurrencyMark::Yen),
+            ("￥1000", CurrencyMark::Yen),
+            ("-¥1,000", CurrencyMark::Yen),
+            ("¥-1,000", CurrencyMark::Yen),
+            ("(¥100)", CurrencyMark::Yen),
+            ("▲1,000円", CurrencyMark::Yen),
+            ("1000円", CurrencyMark::Yen),
+            (" ¥１２ ", CurrencyMark::Yen),
+            ("$5.50", CurrencyMark::Dollar),
+            ("-$5", CurrencyMark::Dollar),
+            ("($1,200.5)", CurrencyMark::Dollar),
+        ];
+        for (text, mark) in forms {
+            assert!(read_number(text).is_some(), "{text:?}");
+            assert_eq!(currency_mark(text), mark, "{text:?}");
+            assert_eq!(written_mark(text), mark, "{text:?}");
+        }
+        // 数でない値も印は見る。二重の印は外し方で読めないので印なし。
+        assert_eq!(currency_mark("¥abc"), CurrencyMark::Yen);
+        assert_eq!(currency_mark("¥¥5"), CurrencyMark::Unmarked);
+        assert_eq!(currency_mark(""), CurrencyMark::Unmarked);
+        assert_eq!(currency_mark("€5"), CurrencyMark::Unmarked);
     }
 
     #[test]

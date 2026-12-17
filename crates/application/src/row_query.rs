@@ -194,7 +194,11 @@ fn positive_filter(column: ColumnId, comparison: Comparison, arg: &str) -> Optio
     Some(wrap(condition(arg)?))
 }
 
-fn query_column(number: &str, style: Option<&str>, width: usize) -> Option<(ColumnId, Comparison)> {
+pub(crate) fn query_column(
+    number: &str,
+    style: Option<&str>,
+    width: usize,
+) -> Option<(ColumnId, Comparison)> {
     let index = number.parse::<usize>().ok()?.checked_sub(1)?;
     let column = (index < width).then_some(ColumnId::Source(index))?;
     Some((column, method(style.unwrap_or("text"))?))

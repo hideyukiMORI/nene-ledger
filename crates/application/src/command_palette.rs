@@ -1150,9 +1150,7 @@ impl CommandPalette {
             self.preview
                 .push(String::from(":checks  ↵   ·   Ctrl+C  →  :check   ·   Esc"));
         } else if self.query.starts_with(":check") || self.query.starts_with(":recheck") {
-            self.preview.push(String::from(
-                ":check 2 required digits=3 trim   ·   :recheck  ↵",
-            ));
+            self.preview.push(String::from(check_hint(&self.query)));
         } else if self.query.starts_with(":hide") || self.query.starts_with(":show") {
             self.preview
                 .push(String::from(":hide   :hide 2-4   :show 8   :show all  ↵"));
@@ -2398,6 +2396,15 @@ impl CommandPalette {
         };
         self.selected = current_theme;
         PaletteOutcome::Stay
+    }
+}
+
+/// 検査の命令の見本。2 つのファイルへの書き出しは集計の指定の形を見せる（GitHub Issue #1454）。
+fn check_hint(query: &str) -> &'static str {
+    if query.starts_with(crate::check_split::COMMAND) {
+        ":check-split  ↵   ·   :check-split sum 4; sum 6 by 5  ↵"
+    } else {
+        ":check 2 required digits=3 trim   ·   :recheck  ↵"
     }
 }
 

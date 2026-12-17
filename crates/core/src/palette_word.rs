@@ -24,6 +24,7 @@ use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
+use crate::palette_sum_word::PaletteSumWord;
 use crate::validation_word::ValidationWord;
 use crate::vim_help_word::VimHelpWord;
 
@@ -74,6 +75,8 @@ pub enum PaletteWord {
     Structure(PaletteStructureWord),
     /// 検査の結果を 2 つのファイルに書き出す段の文（ADR 0053）。
     Split(PaletteSplitWord),
+    /// 書き出しの段の金額・数量の集計の文（ADR 0053 の追記）。
+    Sum(PaletteSumWord),
 }
 
 impl PaletteWord {
@@ -102,6 +105,7 @@ impl PaletteWord {
         all.extend(PaletteRepairWord::ALL.map(Self::Repair));
         all.extend(PaletteStructureWord::ALL.map(Self::Structure));
         all.extend(PaletteSplitWord::ALL.map(Self::Split));
+        all.extend(PaletteSumWord::ALL.map(Self::Sum));
         all
     }
 }
