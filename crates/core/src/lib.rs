@@ -135,6 +135,8 @@ pub mod palette_formula_word;
 pub mod palette_heading_word;
 pub mod palette_hint_word;
 pub mod palette_key_word;
+pub mod palette_procedure_fault_word;
+pub mod palette_procedure_word;
 pub mod palette_reading_word;
 pub mod palette_repair_word;
 pub mod palette_role;

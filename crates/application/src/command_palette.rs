@@ -2342,6 +2342,27 @@ impl CommandPalette {
             && self.query.trim().is_empty()
     }
 
+    /// 欄に命令を入れて合成ルートに続きを任せる操作（検査の結果の書き出し・前の記録との比較・手順の読み込みと保存）なら、
+    /// 欄をその命令にして結果を返す。ほかの操作なら `None`。
+    fn typed_outcome(&mut self, command: CommandId) -> Option<PaletteOutcome> {
+        let (typed, outcome) = if command == CommandId::SplitCheckResult {
+            (crate::check_split::COMMAND, PaletteOutcome::OpenCheckSplit)
+        } else if command == CommandId::CompareRunRecord {
+            (
+                crate::run_comparison::COMMAND,
+                PaletteOutcome::OpenCheckCompare,
+            )
+        } else if command == CommandId::LoadRecipe {
+            (crate::procedure::LOAD, PaletteOutcome::OpenRecipe(false))
+        } else if command == CommandId::SaveRecipe {
+            (crate::procedure::SAVE, PaletteOutcome::OpenRecipe(true))
+        } else {
+            return None;
+        };
+        self.edit_checks(String::from(typed));
+        Some(outcome)
+    }
+
     /// 操作 `command` で決める。意図があれば実行し、2 段目のある操作はその段へ入る（読み方と判別の候補は合成ルートが候補を渡す）。
     fn choose(&mut self, command: CommandId, current_theme: usize) -> PaletteOutcome {
         // 最近使った操作の頭へ（同じ操作は 1 つだけ・GitHub Issue #309）。
@@ -2366,13 +2387,8 @@ impl CommandPalette {
         if command == CommandId::ExportAs {
             return PaletteOutcome::OpenExport;
         }
-        if command == CommandId::SplitCheckResult {
-            self.edit_checks(String::from(crate::check_split::COMMAND));
-            return PaletteOutcome::OpenCheckSplit;
-        }
-        if command == CommandId::CompareRunRecord {
-            self.edit_checks(String::from(crate::run_comparison::COMMAND));
-            return PaletteOutcome::OpenCheckCompare;
+        if let Some(outcome) = self.typed_outcome(command) {
+            return outcome;
         }
         if command == CommandId::ChooseLanguage {
             return PaletteOutcome::OpenLanguages;

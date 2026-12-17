@@ -28,6 +28,8 @@ pub(crate) struct TableMatch {
     entries: Arc<Vec<MatchEntry>>,
     destination_path: Option<std::path::PathBuf>,
     output: Option<EncodingCheckJob<()>>,
+    /// 照合の命令（`:match 1=2`・手順の保存が照合の段階を書くのに使う・ADR 0052）。
+    command: String,
 }
 
 impl TableMatch {
@@ -69,7 +71,13 @@ impl TableMatch {
             entries: Arc::new(Vec::new()),
             destination_path: None,
             output: None,
+            command: String::from(command.trim()),
         })
+    }
+
+    /// 照合の命令。
+    pub(crate) fn command(&self) -> &str {
+        &self.command
     }
 
     pub(crate) const fn running(&self) -> bool {

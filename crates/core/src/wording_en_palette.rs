@@ -15,6 +15,8 @@ use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
+use crate::palette_procedure_fault_word::PaletteProcedureFaultWord;
+use crate::palette_procedure_word::PaletteProcedureWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
@@ -54,6 +56,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Sum(word) => sum(word),
         PaletteWord::Compare(word) => compare(word),
         PaletteWord::RunItem(word) => run_item(word),
+        PaletteWord::Procedure(word) => procedure(word),
+        PaletteWord::ProcedureFault(word) => procedure_fault(word),
     }
 }
 
@@ -834,5 +838,87 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::SumUnmeasured => "{1} not-measured values in {0}",
         PaletteRunItemWord::SumUnreadable => "{1} values not read as numbers in {0}",
         PaletteRunItemWord::SumClause => "{0} (sum clause {1})",
+    }
+}
+
+/// 版付きの手順（レシピ）を確かめ・当て・保存する段の文（ADR 0052）。
+const fn procedure(word: PaletteProcedureWord) -> &'static str {
+    match word {
+        PaletteProcedureWord::LoadReady => {
+            "Procedure checked. The table is unchanged. Press Enter again to apply (Esc to stop)"
+        }
+        PaletteProcedureWord::SaveReady => {
+            "This procedure will be written to a new file. Press Enter again to write (Esc to stop)"
+        }
+        PaletteProcedureWord::Step => "Step {0}: {1}",
+        PaletteProcedureWord::Column => "\"{0}\" → column {1}",
+        PaletteProcedureWord::AddColumns => "Adds columns to all {0} rows",
+        PaletteProcedureWord::Counting => "Counting rows…",
+        PaletteProcedureWord::Shown => "{0} rows shown, {1} excluded (of {2})",
+        PaletteProcedureWord::Checked => "{1} of {0} checked rows need review",
+        PaletteProcedureWord::CountLater => {
+            "Uses a formula column, so rows are counted when applying"
+        }
+        PaletteProcedureWord::MatchLater => {
+            "Matches with the other table; rows are counted when applying"
+        }
+        PaletteProcedureWord::Output => "Planned output: {0}",
+        PaletteProcedureWord::NoOutput => {
+            "No output step written (nothing has been exported in this window yet)"
+        }
+        PaletteProcedureWord::Saved => "Procedure saved",
+        PaletteProcedureWord::Applied => {
+            "Procedure applied. One Ctrl+Z removes the formula columns"
+        }
+        PaletteProcedureWord::OutputReady => "Press Enter to run the export command in the field",
+        PaletteProcedureWord::Cancelled => "Stopped. The table is as it was before applying",
+        PaletteProcedureWord::Stopped => {
+            "Stopped at step {0}: {1}. The table is as it was before applying"
+        }
+        PaletteProcedureWord::Changed => "The table changed outside the app",
+        PaletteProcedureWord::Unapplied => "Could not apply to the table",
+    }
+}
+
+/// 手順を読まない・当てない理由（ADR 0052）。
+const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
+    match word {
+        PaletteProcedureFaultWord::NotProcedure => {
+            "{0} is not a procedure file (line 1 is not NeNe Ledger procedure 1)"
+        }
+        PaletteProcedureFaultWord::Version => {
+            "{0} is procedure version {1}, which this app cannot read"
+        }
+        PaletteProcedureFaultWord::Unknown => "Cannot read this line: {0}",
+        PaletteProcedureFaultWord::Number => {
+            "Columns are written by heading name, not by number: {0}"
+        }
+        PaletteProcedureFaultWord::Missing => "No column has the heading \"{0}\"",
+        PaletteProcedureFaultWord::Ambiguous => "More than one column has the heading \"{0}\"",
+        PaletteProcedureFaultWord::Repeated => "This kind of step can be written only once",
+        PaletteProcedureFaultWord::NameTaken => {
+            "The formula column name \"{0}\" is already a heading"
+        }
+        PaletteProcedureFaultWord::Formula => "Cannot read the formula: {0}",
+        PaletteProcedureFaultWord::NoHeader => {
+            "Applies only to a table with exactly one header row"
+        }
+        PaletteProcedureFaultWord::NoOther => {
+            "The other table to match is not open. Open two tables side by side first"
+        }
+        PaletteProcedureFaultWord::NeedsChecks => "Writing two files needs a checks step",
+        PaletteProcedureFaultWord::ReadOnly => "Cannot add formula columns to a read-only table",
+        PaletteProcedureFaultWord::Busy => {
+            "The table is still loading or being edited. Wait a moment, then press Enter"
+        }
+        PaletteProcedureFaultWord::Empty => "{0} has no steps",
+        PaletteProcedureFaultWord::Extension => "Procedure file names end in .nlrecipe",
+        PaletteProcedureFaultWord::TooLarge => "{0} is larger than 1 MiB and was not read",
+        PaletteProcedureFaultWord::Unreadable => "Could not read {0}",
+        PaletteProcedureFaultWord::Exists => "{0} already exists and was not replaced",
+        PaletteProcedureFaultWord::Unwritable => "Could not write {0}",
+        PaletteProcedureFaultWord::Unsupported => {
+            "{0} on screen cannot be written as a procedure. Nothing was saved"
+        }
     }
 }

@@ -4,7 +4,11 @@ use crate::{
     document::Document,
     match_spec::MatchSpec,
 };
-use alloc::{format, string::String, vec::Vec};
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
 use nene_ledger_core::{
     dialect::Dialect, line_ending::LineEnding, quote_policy::QuotePolicy, row_export::exported_row,
 };
@@ -74,21 +78,11 @@ impl MatchRule {
         {
             return Err(Error::Invalid);
         }
-        let mut command = String::from(":match");
+        let pairs: Vec<(usize, usize)> = left.into_iter().zip(right).collect();
+        let command = command_of(original.keys(), &pairs);
         let mut mappings = Vec::new();
-        for (index, (&(a, b), (x, y))) in original
-            .columns()
-            .iter()
-            .zip(left.into_iter().zip(right))
-            .enumerate()
-        {
-            command.push(if index == 0 || index == original.keys() {
-                ' '
-            } else {
-                ','
-            });
+        for (&(a, b), &(x, y)) in original.columns().iter().zip(&pairs) {
             let new = format!("{}={}", x.saturating_add(1), y.saturating_add(1));
-            command.push_str(&new);
             let l = docs[0].checked_column_name(x).ok_or(Error::Unavailable)?;
             let r = docs[1].checked_column_name(y).ok_or(Error::Unavailable)?;
             mappings.push(format!(
@@ -104,6 +98,23 @@ impl MatchRule {
             mappings,
         })
     }
+}
+
+/// 左右の列の組 `pairs`（0 から）の照合の命令（`:match 1=2,3=4 5=6`）。先頭の `keys` 組が鍵、残りが比べる列。
+/// 条件ファイルの読み替えと手順の読み替えが同じ形を作る（ADR 0052 の実装の順 4）。
+pub(crate) fn command_of(keys: usize, pairs: &[(usize, usize)]) -> String {
+    let mut command = String::from(":match");
+    for (index, &(x, y)) in pairs.iter().enumerate() {
+        command.push(if index == 0 || index == keys {
+            ' '
+        } else {
+            ','
+        });
+        command.push_str(&x.saturating_add(1).to_string());
+        command.push('=');
+        command.push_str(&y.saturating_add(1).to_string());
+    }
+    command
 }
 
 fn widths([left, right]: [&Document; 2]) -> (usize, usize) {

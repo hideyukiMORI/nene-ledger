@@ -15,6 +15,8 @@ use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
+use crate::palette_procedure_fault_word::PaletteProcedureFaultWord;
+use crate::palette_procedure_word::PaletteProcedureWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
@@ -54,6 +56,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Sum(word) => sum(word),
         PaletteWord::Compare(word) => compare(word),
         PaletteWord::RunItem(word) => run_item(word),
+        PaletteWord::Procedure(word) => procedure(word),
+        PaletteWord::ProcedureFault(word) => procedure_fault(word),
     }
 }
 
@@ -790,5 +794,71 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::SumUnmeasured => "{0} {1}の測定不能の件数",
         PaletteRunItemWord::SumUnreadable => "{0} {1}の数と読めない件数",
         PaletteRunItemWord::SumClause => "{0}（{1} 番目の sum）",
+    }
+}
+
+/// 版付きの手順（レシピ）を確かめ・当て・保存する段の文（ADR 0052）。
+const fn procedure(word: PaletteProcedureWord) -> &'static str {
+    match word {
+        PaletteProcedureWord::LoadReady => {
+            "手順を確かめました。表はまだ変えていません。もう一度 Enter で当てます（Esc でやめる）"
+        }
+        PaletteProcedureWord::SaveReady => {
+            "次の手順を新しいファイルに書きます。もう一度 Enter で書きます（Esc でやめる）"
+        }
+        PaletteProcedureWord::Step => "段階 {0}: {1}",
+        PaletteProcedureWord::Column => "「{0}」→ {1} 列目",
+        PaletteProcedureWord::AddColumns => "全 {0} 行に列を足します",
+        PaletteProcedureWord::Counting => "件数を数えています…",
+        PaletteProcedureWord::Shown => "表示 {0} 行・除外 {1} 行（全 {2} 行）",
+        PaletteProcedureWord::Checked => "検査 {0} 行のうち要確認 {1} 行",
+        PaletteProcedureWord::CountLater => "式の列を使うので、件数は当てるときに数えます",
+        PaletteProcedureWord::MatchLater => "隣の表と照合します。件数は当てるときに数えます",
+        PaletteProcedureWord::Output => "出力の予定: {0}",
+        PaletteProcedureWord::NoOutput => {
+            "出力の段階は書いていません（この窓でまだ書き出していません）"
+        }
+        PaletteProcedureWord::Saved => "手順を保存しました",
+        PaletteProcedureWord::Applied => "手順を当てました。式の列は Ctrl+Z 1 回で戻せます",
+        PaletteProcedureWord::OutputReady => "欄の書き出しの命令は Enter で始まります",
+        PaletteProcedureWord::Cancelled => "やめました。表は当てる前のままです",
+        PaletteProcedureWord::Stopped => "段階 {0} で止めました: {1}。表は当てる前のままです",
+        PaletteProcedureWord::Changed => "表が外で変わりました",
+        PaletteProcedureWord::Unapplied => "表に当てられませんでした",
+    }
+}
+
+/// 手順を読まない・当てない理由（ADR 0052）。
+const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
+    match word {
+        PaletteProcedureFaultWord::NotProcedure => {
+            "{0} は手順のファイルではありません（1 行目が NeNe Ledger procedure 1 ではありません）"
+        }
+        PaletteProcedureFaultWord::Version => "{0} は手順の版 {1} で、このアプリでは読めません",
+        PaletteProcedureFaultWord::Unknown => "読めない行です: {0}",
+        PaletteProcedureFaultWord::Number => "列は見出しの名前で書きます。番号では書けません: {0}",
+        PaletteProcedureFaultWord::Missing => "見出し「{0}」の列がありません",
+        PaletteProcedureFaultWord::Ambiguous => "見出し「{0}」の列が 2 つ以上あります",
+        PaletteProcedureFaultWord::Repeated => "この種類の段階は 1 つしか書けません",
+        PaletteProcedureFaultWord::NameTaken => "式の列の名前「{0}」は既にある見出しと同じです",
+        PaletteProcedureFaultWord::Formula => "式を読めません: {0}",
+        PaletteProcedureFaultWord::NoHeader => "見出しの行が 1 行の表にだけ当てられます",
+        PaletteProcedureFaultWord::NoOther => {
+            "照合する隣の表が開いていません。先に 2 つ並べて開いてください"
+        }
+        PaletteProcedureFaultWord::NeedsChecks => {
+            "2 つのファイルへの書き出しには検査の段階が要ります"
+        }
+        PaletteProcedureFaultWord::ReadOnly => "読み取り専用の表には式の列を足せません",
+        PaletteProcedureFaultWord::Busy => {
+            "表が準備中か編集中です。少し待ってから Enter を押してください"
+        }
+        PaletteProcedureFaultWord::Empty => "{0} に段階がありません",
+        PaletteProcedureFaultWord::Extension => "手順のファイルの名前は .nlrecipe で終わります",
+        PaletteProcedureFaultWord::TooLarge => "{0} は 1 MiB を超えるので読みません",
+        PaletteProcedureFaultWord::Unreadable => "{0} を読めませんでした",
+        PaletteProcedureFaultWord::Exists => "{0} は既にあります。置き換えません",
+        PaletteProcedureFaultWord::Unwritable => "{0} に書けませんでした",
+        PaletteProcedureFaultWord::Unsupported => "画面の {0} は手順に書けません。保存していません",
     }
 }

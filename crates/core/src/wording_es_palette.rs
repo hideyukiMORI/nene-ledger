@@ -15,6 +15,8 @@ use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
+use crate::palette_procedure_fault_word::PaletteProcedureFaultWord;
+use crate::palette_procedure_word::PaletteProcedureWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
@@ -54,6 +56,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Sum(word) => sum(word),
         PaletteWord::Compare(word) => compare(word),
         PaletteWord::RunItem(word) => run_item(word),
+        PaletteWord::Procedure(word) => procedure(word),
+        PaletteWord::ProcedureFault(word) => procedure_fault(word),
     }
 }
 
@@ -873,5 +877,95 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::SumUnmeasured => "Valores sin medición {1} de {0}",
         PaletteRunItemWord::SumUnreadable => "Valores no numéricos {1} de {0}",
         PaletteRunItemWord::SumClause => "{0} (cláusula sum {1})",
+    }
+}
+
+/// 版付きの手順（レシピ）を確かめ・当て・保存する段の文（ADR 0052）。
+const fn procedure(word: PaletteProcedureWord) -> &'static str {
+    match word {
+        PaletteProcedureWord::LoadReady => {
+            "Procedimiento comprobado. La tabla no ha cambiado. Pulse Enter otra vez para aplicarlo (Esc para parar)"
+        }
+        PaletteProcedureWord::SaveReady => {
+            "Este procedimiento se escribirá en un archivo nuevo. Pulse Enter otra vez para escribirlo (Esc para parar)"
+        }
+        PaletteProcedureWord::Step => "Paso {0}: {1}",
+        PaletteProcedureWord::Column => "«{0}» → columna {1}",
+        PaletteProcedureWord::AddColumns => "Añade columnas a las {0} filas",
+        PaletteProcedureWord::Counting => "Contando filas…",
+        PaletteProcedureWord::Shown => "{0} filas visibles, {1} excluidas (de {2})",
+        PaletteProcedureWord::Checked => "{1} de {0} filas comprobadas requieren revisión",
+        PaletteProcedureWord::CountLater => {
+            "Usa una columna de fórmula; las filas se cuentan al aplicar"
+        }
+        PaletteProcedureWord::MatchLater => {
+            "Se cruza con la otra tabla; las filas se cuentan al aplicar"
+        }
+        PaletteProcedureWord::Output => "Salida prevista: {0}",
+        PaletteProcedureWord::NoOutput => {
+            "No se escribió ningún paso de salida (aún no se ha exportado nada en esta ventana)"
+        }
+        PaletteProcedureWord::Saved => "Procedimiento guardado",
+        PaletteProcedureWord::Applied => {
+            "Procedimiento aplicado. Un Ctrl+Z quita las columnas de fórmula"
+        }
+        PaletteProcedureWord::OutputReady => {
+            "Pulse Enter para ejecutar la orden de exportación del campo"
+        }
+        PaletteProcedureWord::Cancelled => "Detenido. La tabla está como antes de aplicar",
+        PaletteProcedureWord::Stopped => {
+            "Detenido en el paso {0}: {1}. La tabla está como antes de aplicar"
+        }
+        PaletteProcedureWord::Changed => "La tabla cambió fuera de la aplicación",
+        PaletteProcedureWord::Unapplied => "No se pudo aplicar a la tabla",
+    }
+}
+
+/// 手順を読まない・当てない理由（ADR 0052）。
+const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
+    match word {
+        PaletteProcedureFaultWord::NotProcedure => {
+            "{0} no es un archivo de procedimiento (la línea 1 no es NeNe Ledger procedure 1)"
+        }
+        PaletteProcedureFaultWord::Version => {
+            "{0} es la versión {1} de procedimiento, que esta aplicación no puede leer"
+        }
+        PaletteProcedureFaultWord::Unknown => "No se puede leer esta línea: {0}",
+        PaletteProcedureFaultWord::Number => {
+            "Las columnas se escriben por el nombre del encabezado, no por número: {0}"
+        }
+        PaletteProcedureFaultWord::Missing => "Ninguna columna tiene el encabezado «{0}»",
+        PaletteProcedureFaultWord::Ambiguous => "Más de una columna tiene el encabezado «{0}»",
+        PaletteProcedureFaultWord::Repeated => "Este tipo de paso solo puede escribirse una vez",
+        PaletteProcedureFaultWord::NameTaken => {
+            "El nombre de columna de fórmula «{0}» ya es un encabezado"
+        }
+        PaletteProcedureFaultWord::Formula => "No se puede leer la fórmula: {0}",
+        PaletteProcedureFaultWord::NoHeader => {
+            "Solo se aplica a una tabla con exactamente una fila de encabezado"
+        }
+        PaletteProcedureFaultWord::NoOther => {
+            "La otra tabla para cruzar no está abierta. Abra antes dos tablas una al lado de otra"
+        }
+        PaletteProcedureFaultWord::NeedsChecks => {
+            "Escribir dos archivos requiere un paso de comprobaciones"
+        }
+        PaletteProcedureFaultWord::ReadOnly => {
+            "No se pueden añadir columnas de fórmula a una tabla de solo lectura"
+        }
+        PaletteProcedureFaultWord::Busy => {
+            "La tabla aún se está cargando o editando. Espere un momento y pulse Enter"
+        }
+        PaletteProcedureFaultWord::Empty => "{0} no tiene pasos",
+        PaletteProcedureFaultWord::Extension => {
+            "Los nombres de archivo de procedimiento terminan en .nlrecipe"
+        }
+        PaletteProcedureFaultWord::TooLarge => "{0} supera 1 MiB y no se leyó",
+        PaletteProcedureFaultWord::Unreadable => "No se pudo leer {0}",
+        PaletteProcedureFaultWord::Exists => "{0} ya existe y no se reemplazó",
+        PaletteProcedureFaultWord::Unwritable => "No se pudo escribir {0}",
+        PaletteProcedureFaultWord::Unsupported => {
+            "{0} en pantalla no se puede escribir como procedimiento. No se guardó nada"
+        }
     }
 }

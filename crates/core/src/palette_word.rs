@@ -20,6 +20,8 @@ use crate::palette_formula_word::PaletteFormulaWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
+use crate::palette_procedure_fault_word::PaletteProcedureFaultWord;
+use crate::palette_procedure_word::PaletteProcedureWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
@@ -83,6 +85,10 @@ pub enum PaletteWord {
     Compare(PaletteCompareWord),
     /// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
     RunItem(PaletteRunItemWord),
+    /// 版付きの手順を確かめ・当て・保存する段の文（ADR 0052）。
+    Procedure(PaletteProcedureWord),
+    /// 版付きの手順を読まない・当てない理由（ADR 0052）。
+    ProcedureFault(PaletteProcedureFaultWord),
 }
 
 impl PaletteWord {
@@ -114,6 +120,8 @@ impl PaletteWord {
         all.extend(PaletteSumWord::ALL.map(Self::Sum));
         all.extend(PaletteCompareWord::ALL.map(Self::Compare));
         all.extend(PaletteRunItemWord::ALL.map(Self::RunItem));
+        all.extend(PaletteProcedureWord::ALL.map(Self::Procedure));
+        all.extend(PaletteProcedureFaultWord::ALL.map(Self::ProcedureFault));
         all
     }
 }
