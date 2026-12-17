@@ -263,8 +263,12 @@ pub mod zoom_step;
 
 pub mod found_cell;
 pub mod prepared_replacement;
+pub mod record_refusal;
+pub mod recorded_entries;
 pub mod recorded_file;
 pub mod replacement_outcome;
+pub mod run_comparison;
+pub mod run_item;
 pub mod run_record;
 pub mod sheet_notice;
 mod sheet_plan;

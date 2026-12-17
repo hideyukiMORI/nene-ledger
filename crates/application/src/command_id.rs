@@ -170,6 +170,8 @@ pub enum CommandId {
     EditRecord,
     /// 画面の検査の結果を、正常な行と要確認の行の 2 つのファイルに書き出す（ADR 0053）。
     SplitCheckResult,
+    /// 前の実行の記録と、今の表を同じ条件で数え直した結果を比べる（ADR 0054 の決定 7）。
+    CompareRunRecord,
 }
 
 /// カーソルを `step` で動かす意図（選択は畳む）。
@@ -197,7 +199,7 @@ const EXPORT_KEYWORDS: &[&str] = &[
 
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
 use nene_ledger_core::pane_command::PaneCommand;
-const WORDS: [(CommandId, CommandWord); 76] = [
+const WORDS: [(CommandId, CommandWord); 77] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -331,6 +333,10 @@ const WORDS: [(CommandId, CommandWord); 76] = [
     (
         CommandId::SplitCheckResult,
         CommandWord::RowsColumns(RowsColumnsCommandWord::SplitCheckResult),
+    ),
+    (
+        CommandId::CompareRunRecord,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::CompareRunRecord),
     ),
     (
         CommandId::MoveColumnsLeft,
@@ -532,9 +538,23 @@ impl CommandId {
         }
     }
 
-    /// 式のファイルの操作（式を書き出す・式を読み込む）の、読み・英語の検索語・日本語の別名（ADR 0046 の補足 3）。
+    /// ファイルを選ばせる操作（式を書き出す・式を読み込む・ADR 0046 の補足 3、前の実行の記録と比べる・ADR 0054 の決定 7）の、
+    /// 読み・英語の検索語・日本語の別名。
     fn sheet(self) -> (&'static str, Words, Words) {
-        if self == Self::ExportFormulas {
+        if self == Self::CompareRunRecord {
+            (
+                "まえのじっこうのきろくとくらべる",
+                &[
+                    "compare",
+                    "run record",
+                    "previous run",
+                    "diff",
+                    "reproduce",
+                    "audit",
+                ],
+                &["比較", "前回と比べる", "再現", "差分", "監査"],
+            )
+        } else if self == Self::ExportFormulas {
             (
                 "しきをかきだす",
                 &["export formulas", "save formulas", "formula file"],
@@ -592,6 +612,17 @@ impl CommandId {
             Some(Intent::TrimExtraCells)
         } else {
             None
+        }
+    }
+
+    /// 選ぶ操作（すべてのセル・行全体・列全体）のキーと意図。
+    fn select(self) -> (&'static str, Intent) {
+        if self == Self::SelectAll {
+            ("Ctrl+A", Intent::SelectAll)
+        } else if self == Self::SelectRows {
+            ("Shift+Space", Intent::SelectRows)
+        } else {
+            ("Ctrl+Space", Intent::SelectColumns)
         }
     }
 
@@ -839,7 +870,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 77] = [
+    pub const ALL: [Self; 78] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -913,6 +944,7 @@ impl CommandId {
         Self::RemoveColumns,
         Self::TrimExtraCells,
         Self::SplitCheckResult,
+        Self::CompareRunRecord,
         Self::ToggleReadOnly,
         Self::VimHelp,
         Self::ShowKeys,
@@ -965,6 +997,7 @@ impl CommandId {
             | Self::EditRecord
             | Self::TrimExtraCells
             | Self::SplitCheckResult
+            | Self::CompareRunRecord
             | Self::MoveColumnsLeft
             | Self::MoveColumnsRight
             | Self::ResetColumns
@@ -1075,7 +1108,7 @@ impl CommandId {
             Self::DuplicateColumns => "れつをふくせいする",
             Self::RenameColumn => "れつのなまえをかえる",
             Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().0,
-            Self::ExportFormulas | Self::ImportFormulas => self.sheet().0,
+            Self::ExportFormulas | Self::ImportFormulas | Self::CompareRunRecord => self.sheet().0,
             Self::RemoveRows => "ぎょうをけす",
             Self::InsertColumnsLeft => "ひだりにれつをたす",
             Self::InsertColumnsRight => "みぎにれつをたす",
@@ -1138,7 +1171,7 @@ impl CommandId {
             Self::DuplicateColumns => &["duplicate column", "clone column", "repeat column"],
             Self::RenameColumn => &["rename column", "rename header", "column title"],
             Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().1,
-            Self::ExportFormulas | Self::ImportFormulas => self.sheet().1,
+            Self::ExportFormulas | Self::ImportFormulas | Self::CompareRunRecord => self.sheet().1,
             Self::RemoveRows => &["delete row", "remove row"],
             Self::InsertColumnsLeft => &["insert column left", "add column", "new column"],
             Self::InsertColumnsRight => &["insert column right", "add column", "new column"],
@@ -1206,7 +1239,7 @@ impl CommandId {
             Self::DuplicateColumns => &["列の複製", "同じ列", "写す"],
             Self::RenameColumn => &["列名の変更", "見出しの名前", "項目名", "リネーム"],
             Self::SplitColumn | Self::JoinColumns | Self::FormulaColumn => self.stage().2,
-            Self::ExportFormulas | Self::ImportFormulas => self.sheet().2,
+            Self::ExportFormulas | Self::ImportFormulas | Self::CompareRunRecord => self.sheet().2,
             Self::RemoveRows => &["行の削除", "削除"],
             Self::InsertColumnsLeft | Self::InsertColumnsRight => &["列の挿入", "追加"],
             Self::RemoveColumns => &["列の削除", "削除"],
@@ -1222,9 +1255,7 @@ impl CommandId {
         match self {
             Self::Top | Self::Bottom => Some(self.edge_key()),
             Self::GoTo | Self::JumpByLabels => self.jump().3,
-            Self::SelectAll => Some("Ctrl+A"),
-            Self::SelectRows => Some("Shift+Space"),
-            Self::SelectColumns => Some("Ctrl+Space"),
+            Self::SelectAll | Self::SelectRows | Self::SelectColumns => Some(self.select().0),
             Self::InsertRowsBelow => Some("Ctrl+Shift+Insert"),
             Self::ToggleFullscreen | Self::ToggleDetail => Some(self.toggle_key()),
             Self::ZoomReset => Some("Ctrl+0"),
@@ -1263,6 +1294,7 @@ impl CommandId {
             | Self::ExportFormulas
             | Self::ImportFormulas
             | Self::InsertColumnsRight
+            | Self::CompareRunRecord
             | Self::GoToUnclosedQuote => None,
             Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_words().3,
             // Ctrl++ と Ctrl+- は、列全体を選んでいれば列に、そうでなければ行に効く（ADR 0027 の決定 2）。
@@ -1324,9 +1356,7 @@ impl CommandId {
         match self {
             Self::Top | Self::Bottom => Some(self.edge_intent()),
             Self::GoTo | Self::JumpByLabels => Some(self.jump_intent()),
-            Self::SelectAll => Some(Intent::SelectAll),
-            Self::SelectRows => Some(Intent::SelectRows),
-            Self::SelectColumns => Some(Intent::SelectColumns),
+            Self::SelectAll | Self::SelectRows | Self::SelectColumns => Some(self.select().1),
             ToggleFullscreen | ToggleDetail | ToggleFocusMotion => Some(self.toggle_intent()),
             Self::ToggleReadOnly => Some(Intent::ToggleReadOnly),
             Self::ZoomIn | Self::ZoomOut | Self::ZoomReset => Some(Intent::Zoom(self.zoom_step())),
@@ -1346,6 +1376,7 @@ impl CommandId {
             | Self::JoinColumns
             | Self::FormulaColumn
             | Self::ExportAs
+            | Self::CompareRunRecord
             | Self::ShowAbout => None,
             Self::MoveColumnsLeft => Some(Intent::MoveColumns(ColumnShift::Left)),
             Self::MoveColumnsRight => Some(Intent::MoveColumns(ColumnShift::Right)),
@@ -1408,6 +1439,7 @@ mod tests {
                 || command == CommandId::Problems
                 || command == CommandId::ExportAs
                 || command == CommandId::SplitCheckResult
+                || command == CommandId::CompareRunRecord
                 || command.column_task().is_some()
                 || command.reading_aspect().is_some();
             assert_eq!(command.intent().is_none(), opens_a_list);
@@ -1579,7 +1611,7 @@ mod tests {
     /// 文言の表へ移す前の日本語の名前と、1 字も変わっていない（GitHub Issue #786）。
     #[test]
     fn the_japanese_names_are_the_ones_before_the_table() {
-        assert_eq!(BEFORE.len() + 3, CommandId::ALL.len());
+        assert_eq!(BEFORE.len() + 4, CommandId::ALL.len());
         for (command, name) in BEFORE {
             assert_eq!(command.name(DetailPane::Open), name, "{command:?}");
         }

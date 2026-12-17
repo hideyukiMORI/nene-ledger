@@ -6,6 +6,7 @@ use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
+use crate::palette_compare_word::PaletteCompareWord;
 use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
@@ -17,6 +18,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_run_item_word::PaletteRunItemWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_sum_word::PaletteSumWord;
@@ -50,6 +52,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Structure(word) => structure(word),
         PaletteWord::Split(word) => split(word),
         PaletteWord::Sum(word) => sum(word),
+        PaletteWord::Compare(word) => compare(word),
+        PaletteWord::RunItem(word) => run_item(word),
     }
 }
 
@@ -683,5 +687,80 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::TooManyUnits => {
             "{0} の単位が 20 種類を超えました。by の列を確かめてください。何も書いていません"
         }
+    }
+}
+
+/// 前の実行の記録と比べる段の文（ADR 0054 の決定 7）。
+const fn compare(word: PaletteCompareWord) -> &'static str {
+    match word {
+        PaletteCompareWord::Same => "結果は前と同じです",
+        PaletteCompareWord::SourceChanged => "元のファイルが変わっています",
+        PaletteCompareWord::CountsSame => "件数と集計は同じです",
+        PaletteCompareWord::UnsavedNow => "今の表の保存していない編集で違っているのかもしれません",
+        PaletteCompareWord::UnsavedBefore => {
+            "記録した時の保存していない編集で違っているのかもしれません"
+        }
+        PaletteCompareWord::UnsavedBoth => {
+            "記録した時と今の、両方の保存していない編集で違っているのかもしれません"
+        }
+        PaletteCompareWord::Unexplained => "同じ入力と条件なのに結果が違います",
+        PaletteCompareWord::Versions => "アプリの版: 前 {0} → 今 {1}",
+        PaletteCompareWord::OtherConditions => "画面の検査ではなく、記録の条件で比べました",
+        PaletteCompareWord::Conditions => "記録の条件: {0}",
+        PaletteCompareWord::Totals => "記録の集計の指定: {0}",
+        PaletteCompareWord::Change => "{0}: {1} → {2}",
+        PaletteCompareWord::Unknown => "この版の知らない項目 {0}: {1}",
+        PaletteCompareWord::NoFile => {
+            "ファイルに保存していない表とは比べられません。先に名前を付けて保存してください"
+        }
+        PaletteCompareWord::NotRecord => "{0} は実行の記録ではありません。比べていません",
+        PaletteCompareWord::BadRow => {
+            "{0} の {1} 行目が項目と値の 2 列になっていません。比べていません"
+        }
+        PaletteCompareWord::MissingKey => "{0} に項目 {1} がありません。比べていません",
+        PaletteCompareWord::RepeatedKey => "{0} に項目 {1} が 2 度あります。比べていません",
+        PaletteCompareWord::BadValue => "{0} の項目 {1} の値を読めません。比べていません",
+        PaletteCompareWord::Version => "{0} は記録の形の版 {1} で、このアプリでは比べられません",
+        PaletteCompareWord::Inapplicable => {
+            "記録の条件か集計の指定を今の表に当てられません。比べていません"
+        }
+        PaletteCompareWord::TooLarge => "{0} は 1 MiB を超えるので読みません。比べていません",
+        PaletteCompareWord::Unreadable => "{0} を読めませんでした。比べていません",
+        PaletteCompareWord::Cancelled => "比べるのをやめました",
+        PaletteCompareWord::Changed => "元のファイルが外で変わりました。比べていません",
+    }
+}
+
+/// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
+const fn run_item(word: PaletteRunItemWord) -> &'static str {
+    match word {
+        PaletteRunItemWord::SourceName => "元のファイルの名前",
+        PaletteRunItemWord::SourceBytes => "元のファイルの大きさ（バイト）",
+        PaletteRunItemWord::Unsaved => "保存していない編集",
+        PaletteRunItemWord::Conditions => "検査の条件",
+        PaletteRunItemWord::Scope => "対象の範囲",
+        PaletteRunItemWord::Totals => "集計の指定",
+        PaletteRunItemWord::RowsTotal => "全体の行",
+        PaletteRunItemWord::RowsOutside => "対象外の行",
+        PaletteRunItemWord::RowsOk => "正常な行",
+        PaletteRunItemWord::RowsReview => "要確認の行",
+        PaletteRunItemWord::Fault => "{0}の違反（{1}）",
+        PaletteRunItemWord::Column => "{0} 列目「{1}」",
+        PaletteRunItemWord::ColumnUnit => "{0} [{1}]",
+        PaletteRunItemWord::SumTotal => "{0} {1}の合計",
+        PaletteRunItemWord::SumRows => "{0} {1}の集計した件数",
+        PaletteRunItemWord::SumExcluded => "{0} {1}の除外した件数",
+        PaletteRunItemWord::ClassOk => "正常",
+        PaletteRunItemWord::ClassReview => "要確認",
+        PaletteRunItemWord::Yes => "あり",
+        PaletteRunItemWord::No => "なし",
+        PaletteRunItemWord::ScopeAll => "全部の行",
+        PaletteRunItemWord::ScopeFiltered => "絞り込んだ中",
+        PaletteRunItemWord::Absent => "（無し）",
+        PaletteRunItemWord::ReasonDigits => "桁数",
+        PaletteRunItemWord::ReasonCharacters => "文字数の上限",
+        PaletteRunItemWord::ReasonWidth => "幅の上限",
+        PaletteRunItemWord::ReasonJis0201 => "JIS X 0201 に無い字",
+        PaletteRunItemWord::ReasonCp932 => "CP932 で表せない字",
     }
 }

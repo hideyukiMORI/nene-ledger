@@ -129,6 +129,8 @@ pub(crate) const fn desktop(word: DesktopWord) -> &'static str {
         DesktopWord::ChecksSaveTitle => "Save checks to a new file",
         DesktopWord::ChecksOpenTitle => "Open checks",
         DesktopWord::FilterChecks => "Check files",
+        DesktopWord::RunRecordOpenTitle => "Choose a run record to compare",
+        DesktopWord::FilterRunRecords => "Run records",
         DesktopWord::OpenTitle => "Open — NeNe Ledger",
         DesktopWord::SaveAsTitle => "Save As — NeNe Ledger",
         DesktopWord::ExportTitle => "Export To — NeNe Ledger",

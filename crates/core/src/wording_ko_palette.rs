@@ -6,6 +6,7 @@ use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
+use crate::palette_compare_word::PaletteCompareWord;
 use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
@@ -17,6 +18,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_run_item_word::PaletteRunItemWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_sum_word::PaletteSumWord;
@@ -50,6 +52,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Structure(word) => structure(word),
         PaletteWord::Split(word) => split(word),
         PaletteWord::Sum(word) => sum(word),
+        PaletteWord::Compare(word) => compare(word),
+        PaletteWord::RunItem(word) => run_item(word),
     }
 }
 
@@ -677,5 +681,88 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::TooManyUnits => {
             "{0}의 단위가 20종류를 넘었습니다. by 열을 확인하세요. 아무것도 쓰지 않았습니다"
         }
+    }
+}
+
+/// 前の実行の記録と比べる段の文（ADR 0054 の決定 7）。
+const fn compare(word: PaletteCompareWord) -> &'static str {
+    match word {
+        PaletteCompareWord::Same => "결과가 이전과 같습니다",
+        PaletteCompareWord::SourceChanged => "원본 파일이 바뀌었습니다",
+        PaletteCompareWord::CountsSame => "건수와 집계는 같습니다",
+        PaletteCompareWord::UnsavedNow => {
+            "현재 표의 저장하지 않은 편집 때문에 달라졌을 수 있습니다"
+        }
+        PaletteCompareWord::UnsavedBefore => {
+            "기록할 때의 저장하지 않은 편집 때문에 달라졌을 수 있습니다"
+        }
+        PaletteCompareWord::UnsavedBoth => {
+            "기록할 때와 지금 모두의 저장하지 않은 편집 때문에 달라졌을 수 있습니다"
+        }
+        PaletteCompareWord::Unexplained => "같은 입력과 조건인데 결과가 다릅니다",
+        PaletteCompareWord::Versions => "앱 버전: 이전 {0} → 현재 {1}",
+        PaletteCompareWord::OtherConditions => "화면의 검사가 아니라 기록의 조건으로 비교했습니다",
+        PaletteCompareWord::Conditions => "기록된 조건: {0}",
+        PaletteCompareWord::Totals => "기록된 집계 지정: {0}",
+        PaletteCompareWord::Change => "{0}: {1} → {2}",
+        PaletteCompareWord::Unknown => "이 버전이 모르는 항목 {0}: {1}",
+        PaletteCompareWord::NoFile => {
+            "파일에 저장하지 않은 표와는 비교할 수 없습니다. 먼저 이름을 지정해 저장하세요"
+        }
+        PaletteCompareWord::NotRecord => "{0}은(는) 실행 기록이 아닙니다. 비교하지 않았습니다",
+        PaletteCompareWord::BadRow => {
+            "{0}의 {1}번째 줄이 항목과 값의 2열이 아닙니다. 비교하지 않았습니다"
+        }
+        PaletteCompareWord::MissingKey => "{0}에 항목 {1}이(가) 없습니다. 비교하지 않았습니다",
+        PaletteCompareWord::RepeatedKey => {
+            "{0}에 항목 {1}이(가) 두 번 있습니다. 비교하지 않았습니다"
+        }
+        PaletteCompareWord::BadValue => "{0}의 항목 {1} 값을 읽을 수 없습니다. 비교하지 않았습니다",
+        PaletteCompareWord::Version => {
+            "{0}은(는) 기록 형식 버전 {1}이라 이 앱에서는 비교할 수 없습니다"
+        }
+        PaletteCompareWord::Inapplicable => {
+            "기록의 조건이나 집계 지정을 현재 표에 적용할 수 없습니다. 비교하지 않았습니다"
+        }
+        PaletteCompareWord::TooLarge => {
+            "{0}은(는) 1 MiB를 넘어 읽지 않았습니다. 비교하지 않았습니다"
+        }
+        PaletteCompareWord::Unreadable => "{0}을(를) 읽을 수 없었습니다. 비교하지 않았습니다",
+        PaletteCompareWord::Cancelled => "비교를 취소했습니다",
+        PaletteCompareWord::Changed => "원본 파일이 밖에서 바뀌었습니다. 비교하지 않았습니다",
+    }
+}
+
+/// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
+const fn run_item(word: PaletteRunItemWord) -> &'static str {
+    match word {
+        PaletteRunItemWord::SourceName => "원본 파일 이름",
+        PaletteRunItemWord::SourceBytes => "원본 파일 크기(바이트)",
+        PaletteRunItemWord::Unsaved => "저장하지 않은 편집",
+        PaletteRunItemWord::Conditions => "검사 조건",
+        PaletteRunItemWord::Scope => "대상 범위",
+        PaletteRunItemWord::Totals => "집계 지정",
+        PaletteRunItemWord::RowsTotal => "전체 행",
+        PaletteRunItemWord::RowsOutside => "대상 외 행",
+        PaletteRunItemWord::RowsOk => "정상 행",
+        PaletteRunItemWord::RowsReview => "확인 필요 행",
+        PaletteRunItemWord::Fault => "{0}의 위반({1})",
+        PaletteRunItemWord::Column => "{0}열 「{1}」",
+        PaletteRunItemWord::ColumnUnit => "{0} [{1}]",
+        PaletteRunItemWord::SumTotal => "{0} {1} 합계",
+        PaletteRunItemWord::SumRows => "{0} {1} 집계 건수",
+        PaletteRunItemWord::SumExcluded => "{0} {1} 제외 건수",
+        PaletteRunItemWord::ClassOk => "정상",
+        PaletteRunItemWord::ClassReview => "확인 필요",
+        PaletteRunItemWord::Yes => "있음",
+        PaletteRunItemWord::No => "없음",
+        PaletteRunItemWord::ScopeAll => "전체",
+        PaletteRunItemWord::ScopeFiltered => "필터링한 행",
+        PaletteRunItemWord::Absent => "(없음)",
+        PaletteRunItemWord::ReasonDigits => "자릿수",
+        PaletteRunItemWord::ReasonCharacters => "글자 수 상한",
+        PaletteRunItemWord::ReasonWidth => "너비 상한",
+        PaletteRunItemWord::ReasonJis0201 => "JIS X 0201 밖의 문자",
+        PaletteRunItemWord::ReasonCp932 => "CP932로 표현할 수 없는 문자",
     }
 }

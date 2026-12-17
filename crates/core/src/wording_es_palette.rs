@@ -6,6 +6,7 @@ use crate::formula_fault::FormulaFault;
 use crate::palette_about_word::PaletteAboutWord;
 use crate::palette_aspect_word::PaletteAspectWord;
 use crate::palette_columns_word::PaletteColumnsWord;
+use crate::palette_compare_word::PaletteCompareWord;
 use crate::palette_encoding_word::PaletteEncodingWord;
 use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
@@ -17,6 +18,7 @@ use crate::palette_key_word::PaletteKeyWord;
 use crate::palette_reading_word::PaletteReadingWord;
 use crate::palette_repair_word::PaletteRepairWord;
 use crate::palette_row_word::PaletteRowWord;
+use crate::palette_run_item_word::PaletteRunItemWord;
 use crate::palette_split_word::PaletteSplitWord;
 use crate::palette_structure_word::PaletteStructureWord;
 use crate::palette_sum_word::PaletteSumWord;
@@ -50,6 +52,8 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::Structure(word) => structure(word),
         PaletteWord::Split(word) => split(word),
         PaletteWord::Sum(word) => sum(word),
+        PaletteWord::Compare(word) => compare(word),
+        PaletteWord::RunItem(word) => run_item(word),
     }
 }
 
@@ -752,5 +756,94 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::TooManyUnits => {
             "{0} tiene más de 20 unidades. Revise la columna de by. No se escribió nada"
         }
+    }
+}
+
+/// 前の実行の記録と比べる段の文（ADR 0054 の決定 7）。
+const fn compare(word: PaletteCompareWord) -> &'static str {
+    match word {
+        PaletteCompareWord::Same => "Los resultados son los mismos que antes",
+        PaletteCompareWord::SourceChanged => "El archivo de origen ha cambiado",
+        PaletteCompareWord::CountsSame => "Los recuentos y los totales son los mismos",
+        PaletteCompareWord::UnsavedNow => {
+            "La diferencia puede deberse a ediciones sin guardar en la tabla actual"
+        }
+        PaletteCompareWord::UnsavedBefore => {
+            "La diferencia puede deberse a ediciones sin guardar al crear el registro"
+        }
+        PaletteCompareWord::UnsavedBoth => {
+            "La diferencia puede deberse a ediciones sin guardar, al crear el registro y ahora"
+        }
+        PaletteCompareWord::Unexplained => {
+            "La misma entrada y las mismas condiciones dieron resultados distintos"
+        }
+        PaletteCompareWord::Versions => "Versión de la aplicación: antes {0} → ahora {1}",
+        PaletteCompareWord::OtherConditions => {
+            "Se comparó con las condiciones del registro, no con la validación en pantalla"
+        }
+        PaletteCompareWord::Conditions => "Condiciones registradas: {0}",
+        PaletteCompareWord::Totals => "Totales registrados: {0}",
+        PaletteCompareWord::Change => "{0}: {1} → {2}",
+        PaletteCompareWord::Unknown => "Elemento desconocido para esta versión {0}: {1}",
+        PaletteCompareWord::NoFile => {
+            "No se puede comparar una tabla sin archivo. Guárdela primero con un nombre"
+        }
+        PaletteCompareWord::NotRecord => "{0} no es un registro de ejecución. No se comparó nada",
+        PaletteCompareWord::BadRow => {
+            "La línea {1} de {0} no es un elemento y un valor. No se comparó nada"
+        }
+        PaletteCompareWord::MissingKey => "{0} no tiene el elemento {1}. No se comparó nada",
+        PaletteCompareWord::RepeatedKey => {
+            "{0} tiene el elemento {1} dos veces. No se comparó nada"
+        }
+        PaletteCompareWord::BadValue => {
+            "No se puede leer el valor del elemento {1} en {0}. No se comparó nada"
+        }
+        PaletteCompareWord::Version => {
+            "{0} tiene la versión de formato {1}, que esta aplicación no puede comparar"
+        }
+        PaletteCompareWord::Inapplicable => {
+            "Las condiciones o los totales registrados no encajan en la tabla actual. No se comparó nada"
+        }
+        PaletteCompareWord::TooLarge => "{0} supera 1 MiB y no se leyó. No se comparó nada",
+        PaletteCompareWord::Unreadable => "No se pudo leer {0}. No se comparó nada",
+        PaletteCompareWord::Cancelled => "Comparación cancelada",
+        PaletteCompareWord::Changed => {
+            "El archivo de origen cambió fuera de la aplicación. No se comparó nada"
+        }
+    }
+}
+
+/// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
+const fn run_item(word: PaletteRunItemWord) -> &'static str {
+    match word {
+        PaletteRunItemWord::SourceName => "Nombre del archivo de origen",
+        PaletteRunItemWord::SourceBytes => "Tamaño del archivo de origen (bytes)",
+        PaletteRunItemWord::Unsaved => "Ediciones sin guardar",
+        PaletteRunItemWord::Conditions => "Condiciones de validación",
+        PaletteRunItemWord::Scope => "Alcance",
+        PaletteRunItemWord::Totals => "Totales",
+        PaletteRunItemWord::RowsTotal => "Todas las filas",
+        PaletteRunItemWord::RowsOutside => "Filas fuera de alcance",
+        PaletteRunItemWord::RowsOk => "Filas correctas",
+        PaletteRunItemWord::RowsReview => "Filas por revisar",
+        PaletteRunItemWord::Fault => "Errores en {0} ({1})",
+        PaletteRunItemWord::Column => "columna {0} «{1}»",
+        PaletteRunItemWord::ColumnUnit => "{0} [{1}]",
+        PaletteRunItemWord::SumTotal => "Total {1} de {0}",
+        PaletteRunItemWord::SumRows => "Filas {1} sumadas de {0}",
+        PaletteRunItemWord::SumExcluded => "Filas {1} excluidas de {0}",
+        PaletteRunItemWord::ClassOk => "correctas",
+        PaletteRunItemWord::ClassReview => "por revisar",
+        PaletteRunItemWord::Yes => "sí",
+        PaletteRunItemWord::No => "no",
+        PaletteRunItemWord::ScopeAll => "todas las filas",
+        PaletteRunItemWord::ScopeFiltered => "filas filtradas",
+        PaletteRunItemWord::Absent => "(ninguno)",
+        PaletteRunItemWord::ReasonDigits => "número de dígitos",
+        PaletteRunItemWord::ReasonCharacters => "límite de caracteres",
+        PaletteRunItemWord::ReasonWidth => "límite de ancho",
+        PaletteRunItemWord::ReasonJis0201 => "fuera de JIS X 0201",
+        PaletteRunItemWord::ReasonCp932 => "fuera de CP932",
     }
 }

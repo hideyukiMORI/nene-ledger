@@ -91,6 +91,8 @@ pub(crate) const fn desktop(word: DesktopWord) -> &'static str {
         DesktopWord::ChecksSaveTitle => "將檢查規則另存為新檔案",
         DesktopWord::ChecksOpenTitle => "開啟檢查規則",
         DesktopWord::FilterChecks => "檢查規則",
+        DesktopWord::RunRecordOpenTitle => "選擇要比較的執行記錄",
+        DesktopWord::FilterRunRecords => "執行記錄",
         DesktopWord::OpenTitle => "開啟 — NeNe Ledger",
         DesktopWord::SaveAsTitle => "另存新檔 — NeNe Ledger",
         DesktopWord::ExportTitle => "匯出至 — NeNe Ledger",

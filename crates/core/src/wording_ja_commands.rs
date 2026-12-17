@@ -82,6 +82,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::RemoveColumns => "列を消す",
         RowsColumnsCommandWord::EditRecord => "この行を元の文字のまま直す",
         RowsColumnsCommandWord::SplitCheckResult => "検査の結果を2つのファイルに書き出す…",
+        RowsColumnsCommandWord::CompareRunRecord => "前の実行の記録と比べる…",
         RowsColumnsCommandWord::TrimExtraCells => "この行の見出しより後ろのセルを消す",
         RowsColumnsCommandWord::MoveColumnsLeft => "選んだ列を左へ移す",
         RowsColumnsCommandWord::MoveColumnsRight => "選んだ列を右へ移す",

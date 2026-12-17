@@ -29,7 +29,7 @@ use crate::selection_stats::SelectionStats;
 pub const RECORD_VERSION: &str = "1";
 
 /// 項目と値の 1 行。
-type Entry = (String, String);
+pub type Entry = (String, String);
 
 /// 1 回の書き出しの、出力より前に決まる事実（元のファイル・未保存の編集の有無・検査の条件の文・対象の範囲）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,11 +68,7 @@ impl RunRecord {
         (counts, form): (&CheckSplitCounts, &CheckSplitForm),
         [ok, review]: [&RecordedFile; 2],
     ) -> Result<String, CellWriteFailure> {
-        let mut entries = self.head(counts);
-        entries.extend(fault_entries(counts, form));
-        for totals in counts.totals() {
-            entries.extend(total_entries(totals));
-        }
+        let mut entries = self.entries(counts, form);
         entries.extend(file_entries("ok", ok));
         entries.extend(file_entries("review", review));
         let mut text = String::from("\u{FEFF}");
@@ -86,6 +82,18 @@ impl RunRecord {
             text.push_str("\r\n");
         }
         Ok(text)
+    }
+
+    /// 出力のファイルより前の全部の項目と値（版・アプリ・元のファイル・条件・範囲・件数・違反・集計）。記録を書くときと、
+    /// 前の記録と比べるときに今の表の側を作るときの、ただ 1 つの道（ADR 0054 の決定 7）。
+    #[must_use]
+    pub fn entries(&self, counts: &CheckSplitCounts, form: &CheckSplitForm) -> Vec<Entry> {
+        let mut entries = self.head(counts);
+        entries.extend(fault_entries(counts, form));
+        for totals in counts.totals() {
+            entries.extend(total_entries(totals));
+        }
+        entries
     }
 
     /// 版・アプリ・元のファイル・条件・範囲・件数の行。
@@ -145,11 +153,11 @@ pub fn confirm_lines(
 const CONDITION_COLUMNS: u32 = 44;
 
 /// 条件の文の 2 行目からの頭の空き。
-const CONTINUED: &str = "    ";
+pub(crate) const CONTINUED: &str = "    ";
 
 /// 条件の文 `text` を、全文が読めるように折り返す。つなげると元の文に戻る（1 文字も省かない）。節の区切り（`; `）で
 /// 折り、1 つの節が長ければ途中で折る。
-fn folded(text: &str) -> Vec<&str> {
+pub(crate) fn folded(text: &str) -> Vec<&str> {
     let mut lines = Vec::new();
     let mut rest = text;
     while !rest.is_empty() {
