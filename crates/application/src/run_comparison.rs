@@ -187,7 +187,7 @@ pub fn sentence(language: Language, word: PaletteCompareWord, arguments: &[&str]
 }
 
 /// 1 行 `line` を、操作の一覧の箱の幅で折り返した行。つなげると元の行に戻る（1 文字も省かない）。空白があれば空白の
-/// 後で折り、無ければ（日本語や長い名前）字の境で折る。2 行目からは頭を空ける。
+/// 後で折り、無ければ（日本語や長い名前・空白が行の前半だけ）字の境で折る。2 行目からは頭を空ける。
 #[must_use]
 pub fn wrapped(line: &str) -> Vec<String> {
     let mut lines = Vec::new();
@@ -216,7 +216,8 @@ fn break_point(text: &str, room: u32) -> usize {
             return space.unwrap_or(fits);
         }
         fits = end;
-        if character == ' ' {
+        // 行の前半の空白で折ると、短い行が残って読みにくい。
+        if character == ' ' && display_columns(text.get(..end).unwrap_or_default()) > room / 2 {
             space = Some(end);
         }
     }
@@ -226,6 +227,17 @@ fn break_point(text: &str, room: u32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 空白が行の前半にしか無い日本語の文は、その空白で折らずに幅いっぱいまで続ける。
+    #[test]
+    fn an_early_space_does_not_leave_a_short_first_line() {
+        let line = "組が 10,000 を超えました。組の列を減らすか、絞り込んでから数えてください。";
+        let lines = wrapped(line);
+        assert!(lines.iter().all(|part| display_columns(part) <= COLUMNS));
+        assert!(display_columns(&lines[0]) >= COLUMNS - 1);
+        let words = wrapped(&"word ".repeat(20));
+        assert!(words[0].ends_with("word "));
+    }
 
     const CONDITIONS: &str = ":check 1 required; filter 2 text = \"a,b\"";
 

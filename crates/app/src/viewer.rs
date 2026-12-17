@@ -2865,11 +2865,12 @@ impl Viewer {
             Ok(()) => self
                 .group
                 .as_ref()
-                .filter(|task| !task.running())
-                .map(|task| task.page(revision)),
-            Err(note) => Some((vec![note], Vec::new(), 0)),
+                .map(|task| task.progress().unwrap_or_else(|| task.page(revision))),
+            Err(note) => Some(crate::group_task::sentence(&note)),
         };
-        self.group_page(page.unwrap_or_else(|| (vec![String::from("…   Esc")], Vec::new(), 0)));
+        if let Some(shown) = page {
+            self.group_page(shown);
+        }
         self.sync_ticker();
         true
     }
@@ -2918,7 +2919,7 @@ impl Viewer {
         };
         let detail = task.poll_detail();
         let page = if detail.is_none() {
-            task.poll(revision)
+            task.poll(revision).or_else(|| task.progress())
         } else {
             None
         };
@@ -2929,7 +2930,7 @@ impl Viewer {
                 self.effect(effect);
                 self.refresh_totals();
             }
-            Some(Err(note)) => self.group_page((vec![note], Vec::new(), 0)),
+            Some(Err(note)) => self.group_page(crate::group_task::sentence(&note)),
             None => {
                 if let Some(page) = page {
                     self.group_page(page);
