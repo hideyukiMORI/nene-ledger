@@ -245,6 +245,7 @@ fn output_missing(procedure: &Procedure) -> bool {
             step,
             nene_ledger_application::procedure_step::ProcedureStep::Export(_)
                 | nene_ledger_application::procedure_step::ProcedureStep::Split(..)
+                | nene_ledger_application::procedure_step::ProcedureStep::Group(..)
         )
     })
 }

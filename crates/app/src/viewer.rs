@@ -2864,8 +2864,15 @@ impl Viewer {
             }
             (Some(_) | None, _) => {
                 let language = self.preferences.language();
-                crate::group_task::GroupTask::start(table, (&input, language))
-                    .map(|task| self.group = Some(task))
+                let started = crate::group_task::GroupTask::start(table, (&input, language));
+                if started.is_ok() {
+                    self.last_output = nene_ledger_application::procedure_capture::group_output(
+                        &input,
+                        &self.document,
+                    )
+                    .map(|words| (words, None));
+                }
+                started.map(|task| self.group = Some(task))
             }
         };
         let page = match result {

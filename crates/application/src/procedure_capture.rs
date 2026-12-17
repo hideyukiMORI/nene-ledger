@@ -75,6 +75,27 @@ pub fn split_output(command: &str, main: &Document) -> Option<String> {
     Some(crate::procedure::split_text(&sums, parsed.record()))
 }
 
+/// グループ集計の命令 `command`（`:group by 2, 3 month; sum 4`）を、手順の `output` の後の字にする（#1467）。列は見出しの
+/// 名前。命令でないか、名前で決まらない列があれば `None`。
+#[must_use]
+pub fn group_output(command: &str, main: &Document) -> Option<String> {
+    let names = ProcedureNames::new(main).ok()?;
+    let parsed = crate::group_command::GroupCommand::parse(command, names.width())?.ok()?;
+    let mut keys = Vec::new();
+    for &(column, part) in parsed.keys() {
+        keys.push((name_of(&names, column)?, part));
+    }
+    let mut sums = Vec::new();
+    for sum in parsed.sums() {
+        let unit = match sum.unit() {
+            Some(column) => Some(name_of(&names, column)?),
+            None => None,
+        };
+        sums.push((name_of(&names, sum.column())?, unit, sum.rules().text()));
+    }
+    Some(crate::procedure::group_text(&keys, &sums))
+}
+
 /// 列の並べ方と選び方の段階。選んだ範囲を書き出したなら、そのときの選び方を書く（無ければ断る）。ほかは、左端から列全体で
 /// 選んでいればその列を、選び方が違えば並べ替えた所までの列を書く。
 fn template_step(

@@ -7,6 +7,7 @@
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use nene_ledger_core::group_part::GroupPart;
 use nene_ledger_core::palette_procedure_fault_word::PaletteProcedureFaultWord as Word;
 
 use crate::export_format::ExportFormat;
@@ -175,15 +176,20 @@ const fn once(step: &ProcedureStep) -> bool {
         | ProcedureStep::Checks(_)
         | ProcedureStep::Match(..)
         | ProcedureStep::Export(_)
-        | ProcedureStep::Split(..) => true,
+        | ProcedureStep::Split(..)
+        | ProcedureStep::Group(..) => true,
         ProcedureStep::Filter(..) | ProcedureStep::Sort(..) | ProcedureStep::Formula(..) => false,
     }
 }
 
-/// 同じ種類の段階か（出力の 2 つの形は同じ種類）。
+/// 同じ種類の段階か（出力の 3 つの形は同じ種類）。
 fn same_kind(a: &ProcedureStep, b: &ProcedureStep) -> bool {
-    let output =
-        |step: &ProcedureStep| matches!(step, ProcedureStep::Export(_) | ProcedureStep::Split(..));
+    let output = |step: &ProcedureStep| {
+        matches!(
+            step,
+            ProcedureStep::Export(_) | ProcedureStep::Split(..) | ProcedureStep::Group(..)
+        )
+    };
     core::mem::discriminant(a) == core::mem::discriminant(b) || (output(a) && output(b))
 }
 
@@ -327,9 +333,16 @@ fn pairs(text: &str) -> Result<Vec<(String, String)>, Fault> {
         .collect()
 }
 
-/// `csv utf-8 crlf as-needed all-rows` か `split sum "金額" by "通貨"; record`。
+/// `csv utf-8 crlf as-needed all-rows` か `split sum "金額" by "通貨"; record` か
+/// `group by "取引先", "日付" month; sum "金額"`。
 pub(crate) fn output(text: &str) -> Result<ProcedureStep, Fault> {
     let text = text.trim();
+    if let Some(rest) = text
+        .strip_prefix("group")
+        .filter(|rest| rest.is_empty() || rest.starts_with(' '))
+    {
+        return group(rest);
+    }
     let Some(clauses) = text
         .strip_prefix("split")
         .filter(|rest| rest.is_empty() || rest.starts_with(' '))
@@ -351,6 +364,34 @@ pub(crate) fn output(text: &str) -> Result<ProcedureStep, Fault> {
         }
     }
     Ok(ProcedureStep::Split(sums, record))
+}
+
+/// `group` の後の `by "a", "b" month; sum …`（組の列は 1〜8 個・見方は `year`・`month`・`day`・集計の節は `split` と同じ）。
+fn group(text: &str) -> Result<ProcedureStep, Fault> {
+    let unknown = || (Word::Unknown, String::from(text.trim()));
+    let mut clauses = split_unquoted(text, ';').into_iter();
+    let list = clauses
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .strip_prefix("by ")
+        .ok_or_else(unknown)?;
+    let mut keys = Vec::new();
+    for part in split_unquoted(list, ',') {
+        let (name, rest) = quoted(part)?;
+        let shape = match rest.trim() {
+            "" => GroupPart::Text,
+            word => GroupPart::from_word(word).ok_or_else(unknown)?,
+        };
+        keys.push((name, shape));
+    }
+    if keys.len() > crate::group_command::MAX_KEYS {
+        return Err(unknown());
+    }
+    let sums = clauses
+        .map(|clause| sum(clause.trim()))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(ProcedureStep::Group(keys, sums))
 }
 
 /// `sum "金額"` か `sum "金額" by "通貨"` と、続く計算の規則（`round 0 half each`・ADR 0055）。規則は `:check-split` の節と
@@ -434,22 +475,39 @@ fn step_text(step: &ProcedureStep) -> String {
         }
         ProcedureStep::Export(words) => format!("output {words}"),
         ProcedureStep::Split(sums, record) => format!("output {}", split_text(sums, *record)),
+        ProcedureStep::Group(keys, sums) => format!("output {}", group_text(keys, sums)),
     }
+}
+
+/// `group by "取引先", "日付" month; sum "金額" round 0 half each`。
+pub(crate) fn group_text(keys: &[(String, GroupPart)], sums: &[NamedSum]) -> String {
+    let keys: Vec<String> = keys
+        .iter()
+        .map(|(name, part)| match part {
+            GroupPart::Text => quote(name),
+            GroupPart::Year | GroupPart::Month | GroupPart::Day => {
+                format!("{} {}", quote(name), part.word())
+            }
+        })
+        .collect();
+    let mut clauses = alloc::vec![format!("group by {}", keys.join(", "))];
+    clauses.extend(sums.iter().map(sum_text));
+    clauses.join("; ")
+}
+
+/// `sum "金額" by "通貨" round 0 half each`（集計の節 1 つ）。
+fn sum_text((column, unit, rules): &NamedSum) -> String {
+    let mut words = alloc::vec![format!("sum {}", quote(column))];
+    words.extend(unit.as_ref().map(|name| format!("by {}", quote(name))));
+    if !rules.is_empty() {
+        words.push(rules.clone());
+    }
+    words.join(" ")
 }
 
 /// `split sum "金額" by "通貨" round 0 half each; record`。
 pub(crate) fn split_text(sums: &[NamedSum], record: bool) -> String {
-    let mut clauses: Vec<String> = sums
-        .iter()
-        .map(|(column, unit, rules)| {
-            let mut words = alloc::vec![format!("sum {}", quote(column))];
-            words.extend(unit.as_ref().map(|name| format!("by {}", quote(name))));
-            if !rules.is_empty() {
-                words.push(rules.clone());
-            }
-            words.join(" ")
-        })
-        .collect();
+    let mut clauses: Vec<String> = sums.iter().map(sum_text).collect();
     if record {
         clauses.push(String::from("record"));
     }
@@ -507,6 +565,47 @@ mod tests {
             let wrong = format!("{head}step output split sum \"a\" {clause}\n");
             assert_eq!(refused(&wrong), (1, Word::Unknown), "{clause}");
         }
+    }
+
+    #[test]
+    fn group_steps_name_their_keys_and_reuse_the_sum_clauses() {
+        let head = "NeNe Ledger procedure 1\nrole main\n";
+        let text = format!(
+            "{head}step output group by \"取引先\", \"日付\" month, \"a, \"\"b\"\"\" year; \
+             sum \"金額\" by \"通貨\" round 0 half each; sum \"数量\"\n"
+        );
+        let procedure = Procedure::parse(&text).unwrap();
+        let ProcedureStep::Group(keys, sums) = &procedure.steps()[0] else {
+            panic!("group")
+        };
+        assert_eq!(
+            keys,
+            &[
+                (String::from("取引先"), GroupPart::Text),
+                (String::from("日付"), GroupPart::Month),
+                (String::from("a, \"b\""), GroupPart::Year),
+            ]
+        );
+        assert_eq!(sums.len(), 2);
+        assert_eq!(procedure.render(), text);
+        let counts = format!("{head}step output group by \"取引先\"\n");
+        assert_eq!(Procedure::parse(&counts).unwrap().render(), counts);
+        // 番号の列・知らない見方・`by` の無い形・9 列・欠けた丸めは断る。出力は 1 つまで。
+        let nine = format!("group by {}", alloc::vec!["\"a\""; 9].join(", "));
+        for (wrong, word) in [
+            ("group by 1", Word::Number),
+            ("group by \"a\" week", Word::Unknown),
+            ("group \"a\"", Word::Unknown),
+            ("group by", Word::Unknown),
+            (nine.as_str(), Word::Unknown),
+            ("group by \"a\"; sum \"b\" round 0", Word::Unknown),
+            ("group by \"a\"; sum 2", Word::Number),
+        ] {
+            let line = format!("{head}step output {wrong}\n");
+            assert_eq!(refused(&line), (1, word), "{wrong}");
+        }
+        let twice = format!("{head}step output group by \"a\"\nstep output split\n");
+        assert_eq!(refused(&twice), (2, Word::Repeated));
     }
 
     #[test]

@@ -8,6 +8,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use nene_ledger_core::formula_sheet;
+use nene_ledger_core::group_part::GroupPart;
 use nene_ledger_core::language::Language;
 use nene_ledger_core::palette_procedure_fault_word::PaletteProcedureFaultWord as Reason;
 use nene_ledger_core::palette_procedure_word::PaletteProcedureWord as Said;
@@ -127,6 +128,7 @@ impl ProcedurePlan {
                 Ok(())
             }
             ProcedureStep::Split(sums, record) => self.split((sums, *record), number, names),
+            ProcedureStep::Group(keys, sums) => self.group((keys, sums), number, names),
         }
     }
 
@@ -360,6 +362,58 @@ impl ProcedurePlan {
             return Err((Reason::Unknown, command));
         }
         self.split_step = Some(number);
+        self.set_output(command, number);
+        for (name, column) in found {
+            self.column_line(name, column);
+        }
+        Ok(())
+    }
+
+    /// グループ集計の命令（`:group by 2, 3 month; sum 4`・#1467）。打った `:group` と同じ読み方で確かめる。
+    fn group(
+        &mut self,
+        (keys, sums): (&[(String, GroupPart)], &[NamedSum]),
+        number: usize,
+        names: &ProcedureNames<'_>,
+    ) -> Result<(), Fault> {
+        let mut found: Vec<(&str, usize)> = Vec::new();
+        let mut columns = Vec::new();
+        for (name, part) in keys {
+            let at = names.find(name)?;
+            found.push((name, at));
+            let column = at.saturating_add(1).to_string();
+            columns.push(match part {
+                GroupPart::Text => column,
+                GroupPart::Year | GroupPart::Month | GroupPart::Day => {
+                    format!("{column} {}", part.word())
+                }
+            });
+        }
+        let mut clauses = alloc::vec![format!(
+            "{} by {}",
+            crate::group_command::COMMAND,
+            columns.join(", ")
+        )];
+        for (column, unit, rules) in sums {
+            let at = names.find(column)?;
+            found.push((column, at));
+            let by = match unit {
+                Some(name) => {
+                    let place = names.find(name)?;
+                    found.push((name, place));
+                    Some(place.saturating_add(1))
+                }
+                None => None,
+            };
+            clauses.push(sum_clause(at.saturating_add(1), by, rules));
+        }
+        let command = clauses.join("; ");
+        if !matches!(
+            crate::group_command::GroupCommand::parse(&command, names.width()),
+            Some(Ok(_))
+        ) {
+            return Err((Reason::Unknown, command));
+        }
         self.set_output(command, number);
         for (name, column) in found {
             self.column_line(name, column);
