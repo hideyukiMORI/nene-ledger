@@ -687,6 +687,28 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::TooManyUnits => {
             "{0} の単位が 20 種類を超えました。by の列を確かめてください。何も書いていません"
         }
+        PaletteSumWord::Rule => "{0} の計算の規則: {1}",
+        PaletteSumWord::OkClass => "正常",
+        PaletteSumWord::ReviewClass => "要確認",
+        PaletteSumWord::Ruled => {
+            "{0} {1}（使った {2} 件・うちゼロ {3}・除外: 空欄 {4}・測定不能 {5}・数と読めない {6}）"
+        }
+        PaletteSumWord::RuledZeroed => {
+            "{0} {1}（使った {2} 件・うちゼロ {3}・うち空欄を 0 とみなした {4}・除外: 測定不能 {5}・数と読めない {6}）"
+        }
+        PaletteSumWord::Round => {
+            "丸めは round 桁 half|down|up each|total の 3 つをすべて書きます（桁は -38…10）"
+        }
+        PaletteSumWord::Repeated => "{0} は 1 つの sum の節に 1 度だけ書けます",
+        PaletteSumWord::Rate => {
+            "換算は by の列と一緒に rate 単位=率,… to 単位 と書きます。率は 0 より大きい十進数です"
+        }
+        PaletteSumWord::RepeatedUnit => {
+            "同じ単位は 1 度だけ書けます。to の単位の率は 1 なので rate には書きません"
+        }
+        PaletteSumWord::Name => {
+            "名前に ; と制御文字は使えません。空白・カンマ・=・\" を含む名前は \"…\" で囲みます"
+        }
     }
 }
 
@@ -762,5 +784,11 @@ const fn run_item(word: PaletteRunItemWord) -> &'static str {
         PaletteRunItemWord::ReasonWidth => "幅の上限",
         PaletteRunItemWord::ReasonJis0201 => "JIS X 0201 に無い字",
         PaletteRunItemWord::ReasonCp932 => "CP932 で表せない字",
+        PaletteRunItemWord::SumZero => "{0} {1}のゼロの件数",
+        PaletteRunItemWord::SumBlank => "{0} {1}の空欄の件数",
+        PaletteRunItemWord::SumBlankZero => "{0} {1}の空欄を 0 とみなした件数",
+        PaletteRunItemWord::SumUnmeasured => "{0} {1}の測定不能の件数",
+        PaletteRunItemWord::SumUnreadable => "{0} {1}の数と読めない件数",
+        PaletteRunItemWord::SumClause => "{0}（{1} 番目の sum）",
     }
 }

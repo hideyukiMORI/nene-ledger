@@ -7297,6 +7297,133 @@ mod tests {
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
+    /// 計算の規則を書いた集計の表（4 行目は id が空で要確認）。
+    const RULED: &str =
+        "id,数量,単位,濃度\n1,0.3,箱,ND\n2,1,ケース,0\n3,3,個,< 0.1\n,5,袋,\n5,,箱,2.5\n";
+
+    /// 丸め・換算・測定不能と空欄の規則を書いた集計の指定。
+    const RULED_SUMS: &str = r#"sum 2 round 0 half each; sum 2 by 3 rate 箱=2.5,ケース=240 to 個; sum 4 unmeasured ND,"< 0.1" blank zero"#;
+
+    /// 規則のある列の 1 つの区分の行（列の名前・単位・区分・合計・件数）。`zeroed` は `blank zero` の列。
+    fn ruled_line(
+        (label, unit): (&str, Option<&str>),
+        (class, total): (nene_ledger_core::palette_sum_word::PaletteSumWord, &str),
+        counts: [&str; 5],
+        zeroed: bool,
+    ) -> String {
+        use nene_ledger_core::palette_sum_word::PaletteSumWord;
+        let word = if zeroed {
+            PaletteSumWord::RuledZeroed
+        } else {
+            PaletteSumWord::Ruled
+        };
+        let [used, zeros, blanks, unmeasured, unreadable] = counts;
+        let class_text = sum_word(class, &[]);
+        let part = sum_word(
+            word,
+            &[
+                &class_text,
+                total,
+                used,
+                zeros,
+                blanks,
+                unmeasured,
+                unreadable,
+            ],
+        );
+        match unit {
+            Some(unit) => sum_word(PaletteSumWord::Line, &[label, unit, &part]),
+            None => sum_word(PaletteSumWord::LineBare, &[label, &part]),
+        }
+    }
+
+    /// [`RULED`] を [`RULED_SUMS`] で集計した、確認と完了の画面の集計の行（箱の幅で折る）。
+    fn ruled_page_lines() -> Vec<String> {
+        use nene_ledger_core::palette_sum_word::PaletteSumWord::{OkClass, ReviewClass, Rule};
+        let quantity = ("数量", None);
+        let pieces = ("数量", Some("個"));
+        let bags = ("数量", Some("袋"));
+        let level = ("濃度", None);
+        let lines = [
+            sum_word(Rule, &["数量", "round 0 half each"]),
+            // 0.3 → 0、1、3 を足して 4。空欄 1 は除外。
+            ruled_line(quantity, (OkClass, "4"), ["3", "0", "1", "0", "0"], false),
+            ruled_line(
+                quantity,
+                (ReviewClass, "5"),
+                ["1", "0", "0", "0", "0"],
+                false,
+            ),
+            sum_word(Rule, &["数量", "rate 箱=2.5,ケース=240 to 個"]),
+            // 0.3 箱 = 0.75 個、1 ケース = 240 個、3 個。袋は率が無いので別の単位。
+            ruled_line(
+                pieces,
+                (OkClass, "243.75"),
+                ["3", "0", "1", "0", "0"],
+                false,
+            ),
+            ruled_line(bags, (ReviewClass, "5"), ["1", "0", "0", "0", "0"], false),
+            sum_word(Rule, &["濃度", r#"unmeasured ND,"< 0.1" blank zero"#]),
+            ruled_line(level, (OkClass, "2.5"), ["2", "1", "0", "2", "0"], true),
+            ruled_line(level, (ReviewClass, "0"), ["1", "0", "1", "0", "0"], true),
+        ];
+        lines
+            .iter()
+            .flat_map(|line| nene_ledger_application::run_comparison::wrapped(line))
+            .collect()
+    }
+
+    /// 記録 `run` は版 2 で、`totals` に規則をそのまま書き、規則のある集計の項目と件数の内訳を持つ。
+    fn assert_ruled_record(run: &Path) {
+        let record = std::fs::read_to_string(run).unwrap();
+        assert!(
+            record.starts_with("\u{FEFF}record_version,2\r\n"),
+            "{record}"
+        );
+        let totals = format!("\r\ntotals,\"{}\"\r\n", RULED_SUMS.replace('"', "\"\""));
+        for line in [
+            totals.as_str(),
+            "\r\nsum[2:数量:3=個:none:ok:rule=2],243.75\r\n",
+            "\r\nsum_blank_zero[4:濃度::none:review:rule=3],1\r\n",
+        ] {
+            assert!(record.contains(line), "{line}\n{record}");
+        }
+    }
+
+    /// 規則を書いた集計は、確認と完了の画面に規則と件数の内訳を出し、記録の `totals` に規則を残し、
+    /// `:check-compare` が同じ規則で数え直して「同じ」と言う（ADR 0055 の決定 1）。
+    #[test]
+    fn check_split_sums_by_the_written_rules_and_check_compare_replays_them() {
+        use nene_ledger_core::palette_compare_word::PaletteCompareWord;
+        use nene_ledger_core::palette_split_word::PaletteSplitWord;
+        let path = compare_fixture("ruled-sums", RULED.as_bytes());
+        let mut viewer = checked_split_viewer(&path, TextEncoding::Utf8);
+        query_table(&mut viewer, ":check 1 required");
+        let confirm = split_command(&mut viewer, &format!(":check-split {RULED_SUMS}; record"));
+        assert_eq!(
+            confirm[0],
+            split_sentence(PaletteSplitWord::ConfirmRecord, &[])
+        );
+        let expected = ruled_page_lines();
+        let start = confirm
+            .iter()
+            .position(|line| *line == expected[0])
+            .unwrap();
+        assert_eq!(confirm[start..start + expected.len()], expected);
+        viewer.intent(Intent::Confirm, window());
+        let done = split_lines(&mut viewer);
+        assert_eq!(done[0], split_sentence(PaletteSplitWord::DoneRecord, &[]));
+        assert_eq!(done[1..], confirm[1..]);
+        assert_ruled_record(&record_path(&path));
+        assert_eq!(
+            compare_command(&mut viewer, ":check-compare"),
+            [compare_sentence(PaletteCompareWord::Same, &[])]
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), RULED.as_bytes());
+        drop(viewer);
+        remove_recorded(&path);
+    }
+
     #[test]
     fn check_compare_right_after_recording_is_the_same_and_writes_nothing() {
         use nene_ledger_core::palette_compare_word::PaletteCompareWord;
@@ -7442,9 +7569,9 @@ mod tests {
             ),
             (
                 record
-                    .replacen("record_version,1", "record_version,2", 1)
+                    .replacen("record_version,1", "record_version,3", 1)
                     .into_bytes(),
-                compare_sentence(PaletteCompareWord::Version, &[&name, "2"]),
+                compare_sentence(PaletteCompareWord::Version, &[&name, "3"]),
             ),
             (
                 record.replacen("rows_ok,2\r\n", "", 1).into_bytes(),

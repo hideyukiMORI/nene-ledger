@@ -87,12 +87,9 @@ fn quoted(name: &str) -> Option<String> {
     {
         return None;
     }
-    let plain = !name.contains('"') && !name.chars().any(|c| c.is_ascii_whitespace());
-    Some(if plain {
-        String::from(name)
-    } else {
-        format!("\"{}\"", name.replace('"', "\"\""))
-    })
+    Some(crate::column_values::csv_field(name, |c| {
+        c.is_ascii_whitespace()
+    }))
 }
 
 /// 保存の前に、`name=` の無い規則へ現在の見出しを足す。列の順が変わった表にも同じ列で当てられるようにする。

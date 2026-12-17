@@ -69,7 +69,7 @@ impl CheckSplitForm {
     pub(crate) fn totals(&self) -> Vec<ColumnTotals> {
         self.sums
             .iter()
-            .map(|&sum| ColumnTotals::new(sum, self.label(sum.column())))
+            .map(|sum| ColumnTotals::new(sum.clone(), self.label(sum.column())))
             .collect()
     }
 

@@ -219,7 +219,7 @@
 | STAT-06 | 時刻ごとの件数（時系列のヒストグラム） | 3 | 未着手 | FR-012 | 無 | 要望・ログ |
 | STAT-07 | 簡単なグラフ | 3 | 未着手 | FR-012 | 少 | 競合・Ron's |
 | STAT-08 | 概算（HyperLogLog・t-digest）を使うときは概算と明示 | 1 | 確認済み | FR-012 | 無 | ADR 0007。#1324〜1330 column_summary_estimate_is_labelled_and_cannot_filter、column_summary_quartiles_over_limit_mark_every_estimate、X11 110万行の画面（gate-proofs §456〜459） |
-| STAT-09 | 集計パレット: 選んだ範囲か列に基本関数（SUM・AVERAGE・COUNT・COUNTA・COUNTBLANK・MIN・MAX・MEDIAN・一意の数・ROUND〈四捨五入／切り捨て／切り上げ〉）を当て、結果を値として見せる・貼る。数として読めなかった件数も出す。セルに式は保存しない（ADR 0022） | 1 | 確認済み | FR-012 | 一部 | 施主 2026-11-05・GitHub Issue #8。5 人とも SEC-01 と両立すると判断。VIEW-14 と同じ経路の別の入口。列合計の表示は VIEW-14（GitHub #1086）に実装。F1 :calc の7関数を #1254 で追加（§421）。合計・平均の丸め指定を #1256 で追加（§423）。中央値・空でない原文の種類数は #1260（§424、calculation_more_tracks_visible_and_all_rows_and_their_edits）。値の貼り付けは §421 |
+| STAT-09 | 集計パレット: 選んだ範囲か列に基本関数（SUM・AVERAGE・COUNT・COUNTA・COUNTBLANK・MIN・MAX・MEDIAN・一意の数・ROUND〈四捨五入／切り捨て／切り上げ〉）を当て、結果を値として見せる・貼る。数として読めなかった件数も出す。セルに式は保存しない（ADR 0022） | 1 | 確認済み | FR-012 | 一部 | 施主 2026-11-05・GitHub Issue #8。5 人とも SEC-01 と両立すると判断。VIEW-14 と同じ経路の別の入口。列合計の表示は VIEW-14（GitHub #1086）に実装。F1 :calc の7関数を #1254 で追加（§421）。合計・平均の丸め指定を #1256 で追加（§423）。中央値・空でない原文の種類数は #1260（§424、calculation_more_tracks_visible_and_all_rows_and_their_edits）。値の貼り付けは §421。`:check-split` の `sum` の節に、列ごとの計算の規則（丸めの桁・方法・時点、書いた率だけでの単位の換算、空欄・測定不能・数と読めない値・実測の 0 の区別、`blank zero`）を書ける（#1411・ADR 0055 の決定 1 と追記。試験: `sum_tally::tests`・`sum_column::tests`・`column_totals::tests`・`run_record::tests::a_ruled_total_writes_its_rule_and_the_counts_behind_it`・`viewer::tests::check_split_sums_by_the_written_rules_and_check_compare_replays_them`。Windows の実機では未確認） |
 
 ## 13. 結合・参照・ファイルの分割と連結（JOIN）
 
