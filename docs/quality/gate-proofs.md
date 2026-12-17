@@ -4596,3 +4596,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験（app `a_formula_step_over_the_row_limit_is_refused_when_checked`）：本文 100,000 行で段階 1・`FormulaRows` で断り、表の版・行の条件・列の数が変わらない。本文 99,999 行（見出しを含めて 100,000 行）には当てられ、列が 3 になる。直しを外すと、この試験は確かめが通って落ちることを確かめた。
 - 検査：lint・lint-windows・conformance、Linux の core 448・application 1032・app 360 件。`tools/windows-tests.sh procedure formula_limit status_line` で Windows の app 12・application 38 件。
 - 同じ計測で分かったこと（不具合ではない）：検査の段と `group` の段を同じ手順に書くと、数えるのは要確認の行だけ（ADR 0052 の追記 24）。
+
+## 526. #1480 行の条件で 0 行になる表で、手順の列の並べ方の段が理由なく止まった（ADR 0052 の追記 25）
+
+- 見つけた経緯：#1476 と同じ「確かめは通り、当てるときに止まる」形を探した。当てる途中で止まり得る所（式の列・行の条件・列の並べ方・照合）と、確かめが見る条件を比べ、`Document::select_template` が表示の行が 0 行のときに断ることに当たった。5 行の表に「`filter "amount" num >= 999999` → `template "date","amount"`」を当てて再現した。1 回目の Enter は「0 行を表示・5 行を除外」で通り、2 回目は「段階 2 で止めました: 表に当てられませんでした」とだけ出た。
+- 直し：列の並べ方の段で止めるとき、表示している行が 0 行なら理由 `NoRowsLeft`（6 言語）を示す。表は今までどおり当てる前に戻す。手の `:template` の振る舞いは変えない。
+- 試験（app `a_template_step_after_no_rows_says_why_it_stopped`）：確かめの件数の行、止めた文、表の版・行の条件・列の並べ方・列の数が当てる前と同じこと。直しを外すと落ちることを確かめた。
+- 検査：lint・lint-windows・conformance、Linux の core 448・app 361 件。`tools/windows-tests.sh procedure` で Windows の app 13 件。
+- 比べて食い違いが無かった所：式の列（索引の途中・読み取り専用・上限は確かめが断る。上限は #1476）、照合（隣の表が無ければ確かめが断る）、行の条件（確かめと同じ `RowQuery::parse_with_cp932` で読む）。

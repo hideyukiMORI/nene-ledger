@@ -939,6 +939,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
             "{0} on screen cannot be written as a procedure. Nothing was saved"
         }
         PaletteProcedureFaultWord::FormulaRows => "Cannot add the formula column. {0}",
+        PaletteProcedureFaultWord::NoRowsLeft => {
+            "No rows are left after the row conditions, so the column order cannot be applied"
+        }
     }
 }
 

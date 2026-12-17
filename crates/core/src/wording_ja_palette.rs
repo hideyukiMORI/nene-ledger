@@ -877,6 +877,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Unwritable => "{0} に書けませんでした",
         PaletteProcedureFaultWord::Unsupported => "画面の {0} は手順に書けません。保存していません",
         PaletteProcedureFaultWord::FormulaRows => "式の列を足せません。{0}",
+        PaletteProcedureFaultWord::NoRowsLeft => {
+            "行の条件の後に残る行が無いので、列の並べ方を当てられません"
+        }
     }
 }
 

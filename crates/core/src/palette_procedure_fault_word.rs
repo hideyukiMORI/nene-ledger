@@ -50,11 +50,13 @@ pub enum PaletteProcedureFaultWord {
     Unsupported,
     /// `式の列を足せません。{0}`（`{0}` は式の列の行の上限の知らせ・#1476）。
     FormulaRows,
+    /// 行の条件の後に表示する行が 0 行で、列の並べ方を当てられない（#1480）。
+    NoRowsLeft,
 }
 
 impl PaletteProcedureFaultWord {
     /// 全部の語。
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::NotProcedure,
         Self::Version,
         Self::Unknown,
@@ -78,5 +80,6 @@ impl PaletteProcedureFaultWord {
         Self::Unwritable,
         Self::Unsupported,
         Self::FormulaRows,
+        Self::NoRowsLeft,
     ];
 }
