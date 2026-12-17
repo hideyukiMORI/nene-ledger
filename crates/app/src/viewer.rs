@@ -2293,8 +2293,11 @@ impl Viewer {
         if current.saving() {
             let lines = current.write(self.preferences.language());
             self.procedure_lines(lines);
-        } else if let Some(plan) = current.into_plan() {
-            self.start_procedure(plan, view);
+        } else {
+            let recipe = current.recipe();
+            if let Some(plan) = current.into_plan() {
+                self.start_procedure((plan, recipe), view);
+            }
         }
         self.sync_ticker();
     }
@@ -2464,11 +2467,14 @@ impl Viewer {
     /// 当て始める。式の列を足し、行の条件があれば裏で当て、無ければ続きを当てる。
     fn start_procedure(
         &mut self,
-        plan: nene_ledger_application::procedure_plan::ProcedurePlan,
+        planned: (
+            nene_ledger_application::procedure_plan::ProcedurePlan,
+            nene_ledger_application::applied_recipe::AppliedRecipe,
+        ),
         view: WindowView,
     ) {
         let before = Box::new(self.document.clone());
-        self.procedure_run = Some(crate::procedure_run::ProcedureRun::new(before, plan));
+        self.procedure_run = Some(crate::procedure_run::ProcedureRun::new(before, planned));
         self.document.remember_window(view);
         let effect = self.document.reset_display();
         let _clipboard = self.effect(effect);
@@ -2589,7 +2595,8 @@ impl Viewer {
         };
         let language = self.preferences.language();
         let output = run.plan().output().map(String::from);
-        drop(run);
+        let (recipe, before) = run.into_recipe();
+        self.document.mark_recipe(recipe, before);
         let mut lines = vec![nene_ledger_application::procedure_refusal::fill(
             language,
             Said::Applied,
@@ -7563,6 +7570,7 @@ mod tests {
             Preferences::load(None).0.language(),
             &crate::check_split_output::shown(run),
             (conditions, unsaved),
+            &nene_ledger_application::made_by::MadeBy::none(),
         )
     }
 
@@ -8234,9 +8242,9 @@ mod tests {
             ),
             (
                 record
-                    .replacen("record_version,1", "record_version,3", 1)
+                    .replacen("record_version,1", "record_version,4", 1)
                     .into_bytes(),
-                compare_sentence(PaletteCompareWord::Version, &[&name, "3"]),
+                compare_sentence(PaletteCompareWord::Version, &[&name, "4"]),
             ),
             (
                 record.replacen("rows_ok,2\r\n", "", 1).into_bytes(),
@@ -12437,6 +12445,153 @@ mod tests {
             );
             drop((viewer, next));
             for path in split_paths(&a).into_iter().chain([a, b, recipe]) {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 記録の項目の手順と式の列の部分（`recipe_*` と `formula[…]`）。
+        fn made_entries(viewer: &Viewer) -> Vec<(String, String)> {
+            viewer.document.made_by().entries()
+        }
+
+        /// 記録に書く「当てた後の変更」の値（手順の項目が無ければ `None`）。
+        fn changed_after(viewer: &Viewer) -> Option<String> {
+            made_entries(viewer)
+                .into_iter()
+                .find(|(key, _)| key == "recipe_changed_after")
+                .map(|(_, value)| value)
+        }
+
+        /// 手順 `recipe` を確かめて当て、パレットを閉じる。当てた直後の手順と式の列の項目を返す。
+        fn apply_recipe(viewer: &mut Viewer, recipe: &Path) -> Vec<(String, String)> {
+            recipe_command(viewer, &load_command(recipe));
+            assert_eq!(again(viewer)[0], fill(language(), Said::Applied, &[]));
+            viewer.intent(Intent::Cancel, window());
+            made_entries(viewer)
+        }
+
+        /// カーソルのセルに 1 文字を打って確定する（1 手）。
+        fn edit_cell(viewer: &mut Viewer, character: char) {
+            viewer.intent(Intent::Type(character), window());
+            viewer.intent(Intent::Confirm, window());
+        }
+
+        /// 式の列を足し、検査をして、`:check-split record` を欄に入れる手順。
+        const RECORDED_RECIPE: &str = "NeNe Ledger procedure 1\nrole main\n\
+            step formula main \"double\" = [amount]*2\n\
+            step checks main \"code\" required\n\
+            step output split record\n";
+
+        /// 欄の `:check-split record` で数え、確認の画面に手順の名前と式が出ることを確かめてから書く。
+        fn write_recorded_split(viewer: &mut Viewer) {
+            use nene_ledger_core::palette_split_word::PaletteSplitWord;
+            assert_eq!(
+                viewer.palette.as_ref().unwrap().state().query(),
+                ":check-split record"
+            );
+            viewer.intent(Intent::Confirm, window());
+            let confirm = split_lines(viewer);
+            let recipe_line = split_sentence(PaletteSplitWord::RecordRecipe, &["月次.nlrecipe"]);
+            let formula_line =
+                split_sentence(PaletteSplitWord::RecordFormula, &["double", "[amount]*2"]);
+            assert!(confirm.contains(&recipe_line), "{confirm:?}");
+            assert!(confirm.contains(&formula_line), "{confirm:?}");
+            viewer.intent(Intent::Confirm, window());
+            let done = split_lines(viewer);
+            assert_eq!(done[0], split_sentence(PaletteSplitWord::DoneRecord, &[]));
+        }
+
+        /// 手順を当てた表で 3 つのファイルを書くと、記録に手順の名前・版・読んだバイト列の SHA-256・当てた後の変更の
+        /// 有無と式の列の式が入り、確認の画面にも出る。すぐ後に比べると同じ（ADR 0054 の追記 #1410）。
+        #[test]
+        fn recipe_and_formulas_are_recorded_and_compare_as_the_same() {
+            use nene_ledger_core::palette_compare_word::PaletteCompareWord;
+            let a = compare_fixture("recipe-record", MONTH_A);
+            let recipe = recipe_path(&a, "月次");
+            std::fs::write(&recipe, RECORDED_RECIPE).unwrap();
+            let mut viewer = headed_viewer(&a);
+            recipe_command(&mut viewer, &load_command(&recipe));
+            assert_eq!(again(&mut viewer)[0], fill(language(), Said::Applied, &[]));
+            write_recorded_split(&mut viewer);
+            let record = std::fs::read_to_string(record_path(&a)).unwrap();
+            // SHA-256 は、記録を書く道と別に、手順のファイルのバイト列から 1 度に求めた値と同じ。
+            let (_, sha) = file_sha256(&recipe);
+            let expected = format!(
+                "\r\nrecipe_name,月次.nlrecipe\r\nrecipe_version,1\r\nrecipe_sha256,{sha}\r\n\
+                 recipe_changed_after,no\r\nformula[1:double],[amount]*2\r\nrows_total,"
+            );
+            assert!(
+                record.starts_with("\u{FEFF}record_version,3\r\n"),
+                "{record}"
+            );
+            assert!(record.contains(&expected), "{record}");
+            assert!(!record.contains(&a.parent().unwrap().display().to_string()));
+            assert_eq!(
+                compare_command(&mut viewer, ":check-compare"),
+                [compare_sentence(PaletteCompareWord::Same, &[])]
+            );
+            assert_eq!(std::fs::read(&a).unwrap(), MONTH_A);
+            drop(viewer);
+            remove_recorded(&a);
+        }
+
+        /// 当てた後にセルを変えると「当てた後の変更」が `yes` になり、その手を戻すと `no` に戻る。当てた手（式の列）を
+        /// 戻すと手順の項目は無くなり、やり直すと戻る。戻した後に別の手を積めば、もう戻らない。
+        #[test]
+        fn recipe_record_follows_edits_and_undo() {
+            let a = fixture("recipe-undo", MONTH_A);
+            let recipe = recipe_path(&a, "recipe-undo");
+            std::fs::write(&recipe, RECORDED_RECIPE).unwrap();
+            let mut viewer = headed_viewer(&a);
+            assert!(made_entries(&viewer).is_empty());
+            let applied = apply_recipe(&mut viewer, &recipe);
+            assert_eq!(changed_after(&viewer).as_deref(), Some("no"));
+            edit_cell(&mut viewer, 'z');
+            assert_eq!(changed_after(&viewer).as_deref(), Some("yes"));
+            viewer.intent(Intent::Undo, window());
+            assert_eq!(made_entries(&viewer), applied);
+            // 式の列を足した 1 手を戻すと、当てる前の表：手順も式の列も記録に書かない。
+            viewer.intent(Intent::Undo, window());
+            assert!(made_entries(&viewer).is_empty());
+            // やり直すと手順は戻る。列を戻した時に検査の結果は外れるので、当てた直後と条件が違う（`yes`）。同じ検査を
+            // 当て直せば、当てた直後と同じ。
+            viewer.intent(Intent::Redo, window());
+            assert_eq!(changed_after(&viewer).as_deref(), Some("yes"));
+            query_table(&mut viewer, ":check 1 required");
+            assert_eq!(made_entries(&viewer), applied);
+            viewer.intent(Intent::Undo, window());
+            edit_cell(&mut viewer, 'y');
+            viewer.intent(Intent::Undo, window());
+            assert!(made_entries(&viewer).is_empty());
+            drop(viewer);
+            for path in [a, recipe] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 別の手順を当てる途中で Esc を押すと、前に当てた手順の状態のまま（当てる前の表ごと戻す）。
+        #[test]
+        fn a_cancelled_application_keeps_the_former_recipe() {
+            let a = fixture("recipe-cancel", MONTH_A);
+            let recipe = recipe_path(&a, "recipe-cancel");
+            std::fs::write(&recipe, RECORDED_RECIPE).unwrap();
+            let other = recipe_path(&a, "recipe-cancel-other");
+            std::fs::write(
+                &other,
+                "NeNe Ledger procedure 1\nrole main\nstep checks main \"amount\" required\n",
+            )
+            .unwrap();
+            let mut viewer = headed_viewer(&a);
+            let kept = apply_recipe(&mut viewer, &recipe);
+            assert_eq!(changed_after(&viewer).as_deref(), Some("no"));
+            recipe_command(&mut viewer, &load_command(&other));
+            viewer.intent(Intent::Confirm, window());
+            assert!(viewer.procedure_run.is_some());
+            viewer.intent(Intent::Cancel, window());
+            assert!(viewer.procedure_run.is_none());
+            assert_eq!(made_entries(&viewer), kept);
+            drop(viewer);
+            for path in [a, recipe, other] {
                 std::fs::remove_file(path).unwrap();
             }
         }

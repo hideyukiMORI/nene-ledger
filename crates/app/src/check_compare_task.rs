@@ -97,7 +97,8 @@ impl CheckCompareTask {
                 document.has_unsaved(),
                 query.filtered(),
             ),
-        );
+        )
+        .with_made(document.made_by());
         let target = EncodingTarget::new(WriteKind::Export, reader.format().encoding());
         let snapshot = EncodingSnapshot::capture(reader, document.changes(), (target, language))
             .map_err(|error| self.failure(error))?;

@@ -658,6 +658,8 @@ const fn split(word: PaletteSplitWord) -> &'static str {
             "원본과 같은 폴더에 파일 세 개 쓰기   Enter 쓰기 / Esc 취소"
         }
         PaletteSplitWord::RecordFile => "실행 기록 → {0}",
+        PaletteSplitWord::RecordRecipe => "기록할 절차: {0}",
+        PaletteSplitWord::RecordFormula => "기록할 수식: 「{0}」= {1}",
         PaletteSplitWord::RecordConditions => "기록할 조건: {0}",
         PaletteSplitWord::RecordUnsaved => {
             "원본의 SHA-256은 저장된 내용이며, 저장하지 않은 편집은 포함하지 않습니다"
@@ -728,6 +730,9 @@ const fn compare(word: PaletteCompareWord) -> &'static str {
             "기록할 때와 지금 모두의 저장하지 않은 편집 때문에 달라졌을 수 있습니다"
         }
         PaletteCompareWord::Unexplained => "같은 입력과 조건인데 결과가 다릅니다",
+        PaletteCompareWord::MadeDifferently => {
+            "이전과 현재의 절차나 수식이 다릅니다. 결과가 다른 것은 그 때문일 수 있습니다"
+        }
         PaletteCompareWord::Versions => "앱 버전: 이전 {0} → 현재 {1}",
         PaletteCompareWord::OtherConditions => "화면의 검사가 아니라 기록의 조건으로 비교했습니다",
         PaletteCompareWord::Conditions => "기록된 조건: {0}",
@@ -764,6 +769,11 @@ const fn compare(word: PaletteCompareWord) -> &'static str {
 /// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
 const fn run_item(word: PaletteRunItemWord) -> &'static str {
     match word {
+        PaletteRunItemWord::RecipeName => "적용한 절차 이름",
+        PaletteRunItemWord::RecipeVersion => "적용한 절차의 형식 버전",
+        PaletteRunItemWord::RecipeSha256 => "적용한 절차의 SHA-256",
+        PaletteRunItemWord::RecipeChanged => "절차 적용 후 변경",
+        PaletteRunItemWord::Formula => "{0}번째 수식 열 「{1}」의 수식",
         PaletteRunItemWord::SourceName => "원본 파일 이름",
         PaletteRunItemWord::SourceBytes => "원본 파일 크기(바이트)",
         PaletteRunItemWord::Unsaved => "저장하지 않은 편집",

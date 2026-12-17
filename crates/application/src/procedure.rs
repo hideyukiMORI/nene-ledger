@@ -160,6 +160,14 @@ fn identity(first: &str) -> Result<(), ProcedureRefusal> {
     })
 }
 
+/// 手順のファイルの中身 `text` の 1 行目の、識別の行の版（`NeNe Ledger procedure 1` の `1`）。識別の行で
+/// なければ `None`。実行の記録に、当てた手順の版として書く（ADR 0054 の追記・#1410）。
+#[must_use]
+pub fn version_of(text: &str) -> Option<&str> {
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    body.lines().next()?.trim_end().strip_prefix(PREFIX)
+}
+
 /// 1 つの手順に 1 つしか書けない種類か（並べ方と選び方・検査・照合・出力）。
 const fn once(step: &ProcedureStep) -> bool {
     match step {

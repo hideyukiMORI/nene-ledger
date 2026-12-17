@@ -664,6 +664,8 @@ const fn split(word: PaletteSplitWord) -> &'static str {
             "元のファイルと同じフォルダに3つ書き出す   Enter 書く / Esc やめる"
         }
         PaletteSplitWord::RecordFile => "実行の記録 → {0}",
+        PaletteSplitWord::RecordRecipe => "記録する手順: {0}",
+        PaletteSplitWord::RecordFormula => "記録する式: 「{0}」= {1}",
         PaletteSplitWord::RecordConditions => "記録する条件: {0}",
         PaletteSplitWord::RecordUnsaved => {
             "元のファイルの SHA-256 は保存した中身のもので、保存していない編集を含みません"
@@ -732,6 +734,7 @@ const fn compare(word: PaletteCompareWord) -> &'static str {
             "記録した時と今の、両方の保存していない編集で違っているのかもしれません"
         }
         PaletteCompareWord::Unexplained => "同じ入力と条件なのに結果が違います",
+        PaletteCompareWord::MadeDifferently => "結果の作り方（手順か計算式）が前と違います",
         PaletteCompareWord::Versions => "アプリの版: 前 {0} → 今 {1}",
         PaletteCompareWord::OtherConditions => "画面の検査ではなく、記録の条件で比べました",
         PaletteCompareWord::Conditions => "記録の条件: {0}",
@@ -762,6 +765,11 @@ const fn compare(word: PaletteCompareWord) -> &'static str {
 /// 前の実行の記録と比べる段に出す、記録の項目の呼び名と値。
 const fn run_item(word: PaletteRunItemWord) -> &'static str {
     match word {
+        PaletteRunItemWord::RecipeName => "当てた手順の名前",
+        PaletteRunItemWord::RecipeVersion => "当てた手順の形の版",
+        PaletteRunItemWord::RecipeSha256 => "当てた手順の SHA-256",
+        PaletteRunItemWord::RecipeChanged => "手順を当てた後の変更",
+        PaletteRunItemWord::Formula => "{0} 番目の式の列「{1}」の式",
         PaletteRunItemWord::SourceName => "元のファイルの名前",
         PaletteRunItemWord::SourceBytes => "元のファイルの大きさ（バイト）",
         PaletteRunItemWord::Unsaved => "保存していない編集",

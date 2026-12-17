@@ -18,6 +18,8 @@ pub enum PaletteCompareWord {
     UnsavedBoth,
     /// `同じ入力と条件なのに結果が違います`。
     Unexplained,
+    /// `結果の作り方（手順か計算式）が前と違います`（ADR 0054 の追記 #1410）。同じ入力と条件なのに、とは言わない。
+    MadeDifferently,
     /// `アプリの版: 前 {0} → 今 {1}`。
     Versions,
     /// `画面の検査ではなく、記録の条件で比べました`。
@@ -58,7 +60,7 @@ pub enum PaletteCompareWord {
 
 impl PaletteCompareWord {
     /// 全部の語。
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Same,
         Self::SourceChanged,
         Self::CountsSame,
@@ -66,6 +68,7 @@ impl PaletteCompareWord {
         Self::UnsavedBefore,
         Self::UnsavedBoth,
         Self::Unexplained,
+        Self::MadeDifferently,
         Self::Versions,
         Self::OtherConditions,
         Self::Conditions,

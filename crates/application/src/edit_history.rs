@@ -18,6 +18,7 @@ use nene_ledger_core::column_order::ColumnOrder;
 use nene_ledger_core::row_id::RowId;
 use nene_ledger_core::row_order::RowOrder;
 
+use crate::applied_recipe::AppliedRecipe;
 use crate::cell_patch::CellPatch;
 use crate::column_change::ColumnChange;
 use crate::edit_step::EditStep;
@@ -31,6 +32,12 @@ pub struct EditHistory {
     sources: BTreeMap<(RowId, ColumnId), String>,
     /// 履歴が変わるたびに 1 つ進む数（積む・戻す・やり直す・保存した）。切り取りの枠が古くないかを見る。
     revision: u64,
+    /// 印を付けてから新しい手を積んだ位置（戻せる手の数）のいちばん低い所。積んでいなければ `usize::MAX`。履歴を
+    /// 捨てたら 0。印の時の戻せる手の数より低ければ、印の時の手の並びはもう無い（手順の適用の記録・ADR 0054 の追記）。
+    floor: usize,
+    /// この表に当てた手順と、当てた直後の印（ADR 0054 の追記 #1410）。表を作り直す（別のファイル・読み直し・新しい表）
+    /// と無い。
+    recipe: Option<AppliedRecipe>,
     /// 現在の履歴に残る行の書き直しの最大幅。0なら通常のセル編集で履歴を検索しない。
     rewritten_width: usize,
 }
@@ -44,6 +51,8 @@ impl EditHistory {
             undone: Vec::new(),
             sources: BTreeMap::new(),
             revision: 0,
+            floor: 0,
+            recipe: None,
             rewritten_width: 0,
         }
     }
@@ -55,8 +64,7 @@ impl EditHistory {
             .entry((change.row(), change.column()))
             .or_insert_with(|| String::from(source));
         self.apply(&change, edits);
-        self.done.push(EditStep::Cells(vec![change]));
-        self.undone.clear();
+        self.push_new(EditStep::Cells(vec![change]));
         self.advance();
     }
 
@@ -67,15 +75,13 @@ impl EditHistory {
         edits: &mut CellEdits,
     ) {
         edits.push_transform(step.clone());
-        self.done.push(EditStep::Transform(step));
-        self.undone.clear();
+        self.push_new(EditStep::Transform(step));
         self.advance();
     }
 
     /// 行の足し消し `change`（並びにはもう行った）を 1 手として積む。やり直しの列は捨てる。
     pub fn record_rows(&mut self, change: RowChange) {
-        self.done.push(EditStep::Rows(change));
-        self.undone.clear();
+        self.push_new(EditStep::Rows(change));
         self.advance();
     }
 
@@ -83,15 +89,13 @@ impl EditHistory {
     pub fn record_patch(&mut self, change: CellPatch, edits: &mut CellEdits) {
         change.redo(edits);
         self.rewritten_width = self.rewritten_width.max(change.written_width());
-        self.done.push(EditStep::Patch(change));
-        self.undone.clear();
+        self.push_new(EditStep::Patch(change));
         self.advance();
     }
 
     /// 列の足し消し `change`（並びにはもう行った）を 1 手として積む。やり直しの列は捨てる。
     pub fn record_columns(&mut self, change: ColumnChange) {
-        self.done.push(EditStep::Columns(change));
-        self.undone.clear();
+        self.push_new(EditStep::Columns(change));
         self.advance();
     }
 
@@ -125,8 +129,7 @@ impl EditHistory {
         self.rewritten_width = self
             .rewritten_width
             .max(steps.iter().map(rewrite_width).max().unwrap_or(0));
-        self.done.push(EditStep::Batch(steps));
-        self.undone.clear();
+        self.push_new(EditStep::Batch(steps));
         self.advance();
     }
 
@@ -269,6 +272,41 @@ impl EditHistory {
     /// 履歴が変わった。
     fn advance(&mut self) {
         self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// 印を付ける：これから積む手の位置のいちばん低い所を数え直す。
+    pub const fn mark(&mut self) {
+        self.floor = usize::MAX;
+    }
+
+    /// 印を付けてから新しい手を積んだ位置（そのときの戻せる手の数）のいちばん低い所。積んでいなければ `usize::MAX`、
+    /// 印の後に履歴を捨てたら 0。
+    #[must_use]
+    pub const fn floor(&self) -> usize {
+        self.floor
+    }
+
+    /// 当てた手順の印。
+    #[must_use]
+    pub(crate) const fn recipe(&self) -> Option<&AppliedRecipe> {
+        self.recipe.as_ref()
+    }
+
+    /// 当てた手順の印を置く（前の手順の印は捨てる）。
+    pub(crate) fn set_recipe(&mut self, recipe: AppliedRecipe) {
+        self.recipe = Some(recipe);
+    }
+
+    /// 当てた手順の印を外して返す。
+    pub(crate) const fn take_recipe(&mut self) -> Option<AppliedRecipe> {
+        self.recipe.take()
+    }
+
+    /// 新しい手 `step` を積み、やり直しの列を捨てる。積んだ位置を覚える。
+    fn push_new(&mut self, step: EditStep) {
+        self.floor = self.floor.min(self.done.len());
+        self.done.push(step);
+        self.undone.clear();
     }
 
     /// 戻せる手の数。

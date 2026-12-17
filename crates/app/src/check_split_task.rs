@@ -148,7 +148,7 @@ impl CheckSplitTask {
             document.has_unsaved(),
             query.filtered(),
         );
-        Some(SplitRecord::new(original, facts))
+        Some(SplitRecord::new(original, facts).with_made(document.made_by()))
     }
 
     /// 正常な行のファイルの形に、集計の列と記録の有無を足した形。

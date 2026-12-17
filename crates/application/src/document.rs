@@ -16,6 +16,7 @@ use pane_position::PanePosition;
 
 use crate::access::Access;
 use crate::added_row_shape::AddedRowShape;
+use crate::applied_recipe::AppliedRecipe;
 use crate::bar_hit::BarHit;
 use crate::bar_marks::BarMarks;
 use crate::body_mapping::{body_count, body_of, record_of};
@@ -87,6 +88,7 @@ use crate::job_progress::JobProgress;
 use crate::job_report::JobReport;
 use crate::job_state::JobState;
 use crate::line_hit::LineHit;
+use crate::made_by::MadeBy;
 use crate::mode_switch::ModeSwitch;
 use crate::note_tone::NoteTone;
 use crate::notice::Notice;
@@ -845,6 +847,56 @@ impl Document {
         }
     }
 
+    /// 保存した後の履歴。ふだんは残し、触ったセルのファイルの値を保存した値に進める（保存の後も元に戻せる）。
+    /// 行を足し消しした手があれば、保存の後は原本のレコードの番号が変わるので、履歴を残せない（ADR 0027）。
+    /// 規則で変換した原本は保存時に置き換わる。全行の旧値を差分には持たない。履歴を捨てるときは、当てた手順の
+    /// 「当てた後の変更」を捨てる前の履歴で決めて引き継ぐ（ADR 0054 の追記 #1410）。
+    fn history_after_save(&mut self) {
+        if self.history.has_row_steps()
+            || !self.rows.is_whole()
+            || !self.columns.is_whole()
+            || self.edits.transformed_columns().next().is_some()
+        {
+            let conditions = self.check_query();
+            let kept = self.history.take_recipe().and_then(|recipe| {
+                let changed = recipe.changed_after(&self.history, conditions.as_deref())?;
+                Some((recipe, changed))
+            });
+            self.history.clear_after_save();
+            if let Some((recipe, changed)) = kept {
+                let recipe = recipe.after_clear(changed, &mut self.history);
+                self.history.set_recipe(recipe);
+            }
+        } else {
+            self.history.saved(&self.edits);
+        }
+    }
+
+    /// 手順 `recipe` を当て終えた。`before` は当てる前の戻せる手の数（[`Self::undo_depth`]）。当てた直後の履歴と
+    /// 検査の条件を印にし、実行の記録に手順と「当てた後の変更」を書けるようにする（ADR 0054 の追記 #1410）。
+    pub fn mark_recipe(&mut self, recipe: AppliedRecipe, before: usize) {
+        let conditions = self.check_query();
+        let marked = recipe.marked(before, &mut self.history, conditions);
+        self.history.set_recipe(marked);
+    }
+
+    /// 戻せる手の数。
+    #[must_use]
+    pub fn undo_depth(&self) -> usize {
+        self.history.undo_count()
+    }
+
+    /// 結果の作り方：当てた手順（当てた手を戻していれば無し）と当てた後の変更の有無、式で作った列の名前と式（作った順）。
+    #[must_use]
+    pub fn made_by(&self) -> MadeBy {
+        let conditions = self.check_query();
+        let recipe = self.history.recipe().and_then(|recipe| {
+            let changed = recipe.changed_after(&self.history, conditions.as_deref())?;
+            Some((recipe.clone(), changed))
+        });
+        MadeBy::new(recipe, self.formula_entries())
+    }
+
     /// 裏の保存が `written` バイトを書いた（見込みは `total` バイト・SAVE-02）。状態の行に割合を出す。
     pub fn save_progress(&mut self, written: u64, total: u64) {
         if self.writing.is_some() {
@@ -865,18 +917,7 @@ impl Document {
             .fold(0_u64, |sum, _| sum.saturating_add(1));
         let arranged = self.rows.runs() != self.baseline.0.as_slice()
             || self.columns.runs() != self.baseline.1.as_slice();
-        // 履歴は残し、触ったセルのファイルの値を保存した値に進める（保存の後も元に戻せる）。
-        // 行を足し消しした手があれば、保存の後は原本のレコードの番号が変わるので、履歴を残せない（ADR 0027）。
-        // 規則で変換した原本は保存時に置き換わる。全行の旧値を差分には持たない。
-        if self.history.has_row_steps()
-            || !self.rows.is_whole()
-            || !self.columns.is_whole()
-            || self.edits.transformed_columns().next().is_some()
-        {
-            self.history.clear_after_save();
-        } else {
-            self.history.saved(&self.edits);
-        }
+        self.history_after_save();
         // 保存したファイルは、今の行と列の並びで書かれている。見出しは新しい位置と列の順に置き直す。見出しのセルの
         // 書き換え（直した名前・複製した列の名前）は保存したファイルの値なので、書き換えを空にする前に写す（写さないと、
         // 保存したとたんに画面の見出しが前の名前に戻る・GitHub Issue #496）。

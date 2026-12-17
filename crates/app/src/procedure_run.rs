@@ -1,6 +1,7 @@
 //! 確かめた手順を表に当てている途中の段（ADR 0052 の決定 5）。当てる前の表を持ち、途中で止めたら（Esc・失敗・外での
 //! 変更）その表に戻す。裏の仕事（行の条件・照合）は、打った命令と同じ中止できる仕事を使う。
 
+use nene_ledger_application::applied_recipe::AppliedRecipe;
 use nene_ledger_application::document::Document;
 use nene_ledger_application::procedure_plan::ProcedurePlan;
 use nene_ledger_application::query_results::QueryResults;
@@ -14,16 +15,22 @@ pub(crate) struct ProcedureRun {
     /// 当てる前の表（止めたら戻す）。
     before: Box<Document>,
     plan: ProcedurePlan,
+    /// 当てている手順のファイル（当て終えたら表に印を付ける）。
+    recipe: AppliedRecipe,
     rows: Option<EncodingCheckJob<QueryResults>>,
     matching: Option<TableMatch>,
 }
 
 impl ProcedureRun {
-    /// 当てる前の表 `before` に、手順 `plan` を当て始める。
-    pub(crate) const fn new(before: Box<Document>, plan: ProcedurePlan) -> Self {
+    /// 当てる前の表 `before` に、手順のファイル `recipe` の手順 `plan` を当て始める。
+    pub(crate) fn new(
+        before: Box<Document>,
+        (plan, recipe): (ProcedurePlan, AppliedRecipe),
+    ) -> Self {
         Self {
             before,
             plan,
+            recipe,
             rows: None,
             matching: None,
         }
@@ -76,6 +83,12 @@ impl ProcedureRun {
         if let Some(job) = &self.rows {
             job.cancel();
         }
+    }
+
+    /// 当て終えた手順のファイルと、当てる前の戻せる手の数。
+    pub(crate) fn into_recipe(self) -> (AppliedRecipe, usize) {
+        let depth = self.before.undo_depth();
+        (self.recipe, depth)
     }
 
     /// 当てる前の表。
