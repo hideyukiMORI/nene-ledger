@@ -808,6 +808,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Unsupported => "屏幕上的 {0} 无法写成步骤。未保存",
         PaletteProcedureFaultWord::FormulaRows => "无法添加公式列。{0}",
         PaletteProcedureFaultWord::NoRowsLeft => "应用行条件后没有剩余的行，因此无法应用列的排列",
+        PaletteProcedureFaultWord::OutputScope => {
+            "导出的行范围 {0} 需要生成它的步骤（visible 需要检查、筛选或排序，selection 需要列的排列）"
+        }
     }
 }
 

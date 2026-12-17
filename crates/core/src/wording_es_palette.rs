@@ -989,6 +989,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::NoRowsLeft => {
             "No quedan filas tras las condiciones de filas, así que no se puede aplicar el orden de columnas"
         }
+        PaletteProcedureFaultWord::OutputScope => {
+            "El rango de exportación {0} necesita un paso que lo cree (visible: una comprobación, filtro u orden; selection: un orden de columnas)"
+        }
     }
 }
 

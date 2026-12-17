@@ -12381,6 +12381,39 @@ mod tests {
             }
         }
 
+        /// 書き出しの行の範囲 `visible` には行の条件の段、`selection` には列の並べ方の段が要る。手で書いた手順で欠けていれば、
+        /// 確かめの時点で書き出しの段の番号と理由を示して断り、表を変えない（#1485）。
+        #[test]
+        fn an_export_range_without_its_step_is_refused_when_checked() {
+            let a = fixture("procedure-export-scope", MONTH_A);
+            let recipe = recipe_path(&a, "procedure-export-scope");
+            let mut viewer = headed_viewer(&a);
+            let head = "NeNe Ledger procedure 1\nrole main\n";
+            for steps in [
+                "step output csv utf-8 lf as-needed visible\n",
+                "step formula main \"x\" = [amount]*2\nstep output csv utf-8 lf as-needed visible\n",
+                "step filter main \"amount\" num >= 1\nstep output csv utf-8 lf as-needed selection\n",
+            ] {
+                let text = format!("{head}{steps}");
+                let step = text.lines().count() - 2;
+                assert_refused(&mut viewer, &recipe, &text, (step, Fault::OutputScope));
+            }
+            let fits = format!(
+                "{head}step filter main \"amount\" num >= 1\nstep output csv utf-8 lf as-needed visible\n"
+            );
+            std::fs::write(&recipe, &fits).unwrap();
+            recipe_command(&mut viewer, &load_command(&recipe));
+            assert_eq!(again(&mut viewer)[0], fill(language(), Said::Applied, &[]));
+            assert_eq!(
+                viewer.palette.as_ref().unwrap().state().query(),
+                ":export csv utf-8 lf as-needed visible"
+            );
+            drop(viewer);
+            for path in [a, recipe] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
         /// 式 2 つと照合の手順を置いた、千行の表と隣の表。
         fn cancel_fixture(name: &str) -> (PathBuf, PathBuf, PathBuf) {
             let rows: Vec<String> = (0_u32..1_000).map(|i| format!("C{i},{i}\n")).collect();

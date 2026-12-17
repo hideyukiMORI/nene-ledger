@@ -894,6 +894,9 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::NoRowsLeft => {
             "행 조건을 적용한 뒤 남은 행이 없어 열 순서를 적용할 수 없습니다"
         }
+        PaletteProcedureFaultWord::OutputScope => {
+            "내보낼 행 범위 {0}에는 이를 만드는 단계가 필요합니다(visible은 검사·필터·정렬, selection은 열 순서)"
+        }
     }
 }
 
