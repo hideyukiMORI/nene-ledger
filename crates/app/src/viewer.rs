@@ -6230,6 +6230,18 @@ mod tests {
             .unwrap_or_default()
     }
 
+    /// 全行を検査した件数の文言。画面の言語は OS に従うので、期待する側も同じ言語で作る。
+    fn checked_all(viewer: &Viewer, rows: &str) -> String {
+        use nene_ledger_core::{
+            palette_word::PaletteWord, validation_word::ValidationWord, word::Word, wording,
+        };
+        wording::fill(
+            viewer.preferences.language(),
+            Word::Palette(PaletteWord::Validation(ValidationWord::CheckedAll)),
+            &[rows],
+        )
+    }
+
     #[test]
     fn check_rules_follow_header_names_into_reordered_tables() {
         let first = fixture("checks-saved", b"id,price\n1,10\n2,x\n");
@@ -6268,7 +6280,7 @@ mod tests {
             reordered.document.check_editor().as_deref(),
             Some(":checks 1 name=price num")
         );
-        check_frame_text(&reordered, "Checked all 2 rows");
+        check_frame_text(&reordered, &checked_all(&reordered, "2"));
         // 見出しが無くなった表では検査欄を変えずに止める。
         std::fs::write(&next, b"cost,memo,id\nx,a,1\n").unwrap();
         drop(reordered);
