@@ -527,4 +527,93 @@ mod cases {
         drop(viewer);
         std::fs::remove_file(path).unwrap();
     }
+
+    /// 同じ取引の表の列を「日付・金額・取引先・税区分」に並べ替えた翌月の表（行と値は同じ。短い行も同じ所で切れる）。
+    const TRADES_REORDERED: &str = "日付,金額,取引先,税区分\n2026-01-05,1000,A,課税\n2026/01/20,2000,A,課税\n2026-02-01,500,B,非課税\n2026-01-31,,A,課税\n不明,300,B,非課税\n2026-02-03,100,,課税\n2026-02-04,,C\n";
+
+    /// 手順の裏の仕事（件数・当てる途中）が終わるまで待ち、パレットの下の行を返す。
+    fn recipe_lines(viewer: &mut Viewer) -> Vec<String> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while viewer
+            .procedure_run
+            .as_ref()
+            .is_some_and(crate::procedure_run::ProcedureRun::running)
+            || viewer
+                .pending_procedure
+                .as_ref()
+                .is_some_and(crate::procedure_file::ProcedureFile::counting)
+        {
+            viewer.refresh(window());
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        viewer
+            .palette
+            .as_ref()
+            .map(|open| open.state().preview().to_vec())
+            .unwrap_or_default()
+    }
+
+    /// 欄に手順の命令 `typed` を打って Enter を 2 度押す（確かめてから、保存か当てる）。
+    fn recipe_twice(viewer: &mut Viewer, typed: &str) -> Vec<String> {
+        if viewer.palette.is_some() {
+            viewer.intent(Intent::Cancel, window());
+        }
+        viewer.intent(Intent::OpenPalette, window());
+        viewer.commit_text(typed, window());
+        viewer.intent(Intent::Confirm, window());
+        recipe_lines(viewer);
+        viewer.intent(Intent::Confirm, window());
+        recipe_lines(viewer)
+    }
+
+    /// 箱の書き出しの項目を選び、確認してから `名前.group.csv` を書く。書いたバイト列を返す。
+    fn write_group_file(viewer: &mut Viewer, table: &Path) -> Vec<u8> {
+        let target = table.with_extension("group.csv");
+        choose(viewer, 0);
+        viewer.intent(Intent::Confirm, window());
+        group_lines(viewer);
+        let written = std::fs::read(&target).unwrap();
+        std::fs::remove_file(target).unwrap();
+        written
+    }
+
+    /// 手で絞り込んで数えて書いた `名前.group.csv` と、その手順を保存して列の順の違う翌月の表に当て、欄に入った
+    /// `:group` で書いたファイルが、バイト列で同じ（#1467）。
+    #[test]
+    fn a_saved_group_step_on_reordered_columns_writes_the_same_file() {
+        use nene_ledger_application::procedure::Procedure;
+        let (mut manual, a) = trades("group-recipe-a");
+        let b = fixture("group-recipe-b", TRADES_REORDERED.as_bytes());
+        let mut next = checked_split_viewer(&b, TextEncoding::Utf8);
+        let recipe = a.with_file_name("group-recipe.nlrecipe");
+        drop(std::fs::remove_file(&recipe));
+        query_table(&mut manual, ":filter 4 num >= 100");
+        group_command(
+            &mut manual,
+            ":group by 1, 2 month, 3; sum 4 round 0 half total",
+        );
+        let by_hand = write_group_file(&mut manual, &a);
+        recipe_twice(&mut manual, &format!(":recipe-save {}", recipe.display()));
+        let saved = std::fs::read_to_string(&recipe).unwrap();
+        let step = "step output group by \"取引先\", \"日付\" month, \"税区分\"; sum \"金額\" round 0 half total\n";
+        assert!(saved.ends_with(step), "{saved}");
+        assert_eq!(Procedure::parse(&saved).unwrap().render(), saved);
+        recipe_twice(&mut next, &format!(":recipe-load {}", recipe.display()));
+        assert_eq!(
+            next.palette.as_ref().unwrap().state().query(),
+            ":group by 3, 1 month, 4; sum 2 round 0 half total"
+        );
+        next.intent(Intent::Confirm, window());
+        group_lines(&mut next);
+        let by_recipe = write_group_file(&mut next, &b);
+        assert_eq!(by_recipe, by_hand);
+        let text = String::from_utf8(by_hand).unwrap();
+        assert!(text.contains("shown_rows,5,7,A,2026-01,課税,value,value,value,2,金額,,round 0 half total,2,0,0,0,0,0,3000,1500\r\n"), "{text}");
+        assert_eq!(std::fs::read(&b).unwrap(), TRADES_REORDERED.as_bytes());
+        drop((manual, next));
+        for path in [a, b, recipe] {
+            std::fs::remove_file(path).unwrap();
+        }
+    }
 }

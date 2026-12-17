@@ -4572,3 +4572,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験：lint・lint-windows・conformance・doc-check、Linux の core 448・application 1031・app 358・store 36 件、`make test-windows`（core 448・application 1031・app 360 件）が終了コード 0。
 - 施主の試用：2026-12-18、`a451654` の exe（版の表示は 1.6.0）を実機で使い、問題なしとの返事を受けた。
 - していないこと：WACK（管理者権限が要る）、Store 版からの更新、倍率 150%・200%、大きなファイルでの手順と記録の所要時間、日本語以外の文言の母語の人の確認。提出・公開・タグ作成は含めない。
+
+## 523. #1467 手順にグループ集計の段を足す（ADR 0052 の追記・AUTO-01・STAT-04）
+
+- 形：`step output group by "取引先", "日付" month, "税区分"; sum "金額" round 0 half total`。当てると欄に、今の表の列の番号にした `:group by …` が入る。保存は最後に始めた `:group` から作る。
+- 試験（app `a_saved_group_step_on_reordered_columns_writes_the_same_file`）：7 行の取引の表で `:filter 4 num >= 100` の後に手で `:group` を数えて `名前.group.csv` を書き、その画面を手順に保存した。列を「日付・金額・取引先・税区分」に並べ替えた表に当てると、欄は `:group by 3, 1 month, 4; sum 2 round 0 half total` になり、そこから書いたファイルは手で書いたものとバイト列で同じだった（範囲は `shown_rows,5,7`）。原本は変わらない。
+- 試験（application `group_steps_name_their_keys_and_reuse_the_sum_clauses`）：引用符・カンマのある見出しと見方の読み書きが往復で同じ字になり、番号の列・知らない見方・`by` の無い形・9 列・欠けた丸め・番号の単位・出力の 2 つ目を断る。
+- 検査：lint・lint-windows・conformance と、Linux の application 1032・app 359 件が成功。`tools/windows-tests.sh group_ procedure recipe` で Windows の app 26・application 13 件が成功。
+- していないこと：画面での手の操作の確認、大きなファイルでの所要時間。

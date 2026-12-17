@@ -2,6 +2,7 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
+use nene_ledger_core::group_part::GroupPart;
 
 /// 集計の列の見出し・単位の列の見出し・計算の規則の語（`round 0 half each`・ADR 0055。規則が無ければ空）。
 pub type NamedSum = (String, Option<String>, String);
@@ -25,4 +26,6 @@ pub enum ProcedureStep {
     Export(String),
     /// 正常と要確認の 2 つのファイル（集計の列と単位の列の見出しと計算の規則・実行の記録を付けるか・ADR 0053・0054）。
     Split(Vec<NamedSum>, bool),
+    /// グループ集計（組の列の見出しと見方・集計の列・ADR 0055 の決定 2・#1467）。当て終えると欄に `:group by …` を入れる。
+    Group(Vec<(String, GroupPart)>, Vec<NamedSum>),
 }

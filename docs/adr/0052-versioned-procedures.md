@@ -98,6 +98,16 @@ step output csv utf-8-bom crlf as-needed
 19. **`output split` の集計の列には、計算の規則（ADR 0055）も書く。** `sum "金額" by "通貨" round 0 half each` のように `:check-split` の節と
     同じ語で書き、同じ読み方で確かめる。規則を落として保存しない。
 
+## 追記（2026-12-18・#1467）：グループ集計の段
+
+20. **グループ集計は出力の 3 つ目の形にする。** `step output group by "取引先", "日付" month; sum "金額" round 0 half each`。
+    最初の節は組の列の見出しと見方（`year`・`month`・`day`・1〜8 列）、続く節は `split` と同じ `sum` の節（ADR 0055 の計算の規則も同じ）。
+    出力の段は今までどおり 1 つまでなので、書き出しや正常と要確認の 2 つのファイルと同じ手順には書けない。
+21. **当て終えると、欄に `:group by 3, 1 month, 4; sum 2 …` を入れる。** ファイルは書かない（決定 8）。名前は「今の見出し ＋ 式の列」に
+    読み替え、打った `:group` と同じ読み方（`GroupCommand::parse`）で確かめる。Enter で数え、箱の書き出しの項目から `名前.group.csv` を
+    書くのは手の操作と同じ道なので、列の順の違う表でも手で書いたファイルとバイト列が同じになる（試験で固定）。
+22. **保存は、この表で最後に始めた `:group` を書く。** 列を見出しで決められなければ書かない（`split` と同じ）。
+
 ## 実装の順
 
 1. `checks`・`filter`/`sort`・`output` の 1 表だけで、表示の結果だけを作る段（application の `procedure.rs` と app の `procedure_file.rs`。`match_rule_file.rs` と同じ形）。
