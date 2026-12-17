@@ -336,6 +336,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::VisibleRows => "{0}（可見列）",
         NoticeTotalsWord::Numbers => "數值 {0} 個",
         NoticeTotalsWord::NoNumbers => "無數值",
+        NoticeTotalsWord::MixedCurrencies => "⚠ 日圓和美元混在一起",
         NoticeTotalsWord::Sum => "加總 {0}",
         NoticeTotalsWord::Overflow => "溢位",
         NoticeTotalsWord::Median => "中位數 {0}",

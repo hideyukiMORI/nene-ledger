@@ -25,6 +25,8 @@ pub enum NoticeTotalsWord {
     Numbers,
     /// 数値がない（合計 0 と区別する）。
     NoNumbers,
+    /// 円の印の付いた数とドルの印の付いた数が、同じ合計に入っている。
+    MixedCurrencies,
     /// 合計（{0}）。
     Sum,
     /// 合計が桁あふれした。
@@ -59,7 +61,7 @@ pub enum NoticeTotalsWord {
 
 impl NoticeTotalsWord {
     /// 全部の語。
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Counting,
         Self::Stopped,
         Self::Failed,
@@ -71,6 +73,7 @@ impl NoticeTotalsWord {
         Self::VisibleRows,
         Self::Numbers,
         Self::NoNumbers,
+        Self::MixedCurrencies,
         Self::Sum,
         Self::Overflow,
         Self::Average,

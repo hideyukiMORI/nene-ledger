@@ -444,6 +444,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::VisibleRows => "{0} (filas visibles)",
         NoticeTotalsWord::Numbers => "Números: {0}",
         NoticeTotalsWord::NoNumbers => "Sin números",
+        NoticeTotalsWord::MixedCurrencies => "⚠ Hay yenes y dólares mezclados",
         NoticeTotalsWord::Sum => "Suma: {0}",
         NoticeTotalsWord::Overflow => "desbordamiento",
         NoticeTotalsWord::Median => "Mediana {0}",

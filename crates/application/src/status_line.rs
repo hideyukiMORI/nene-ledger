@@ -958,7 +958,12 @@ fn number_parts(language: Language, stats: SelectionStats) -> alloc::vec::Vec<St
     let sum = stats
         .sum()
         .map_or_else(|| total(NoticeTotalsWord::Overflow, &[]), decimal_status);
-    let mut parts = alloc::vec::Vec::from([total(NoticeTotalsWord::Sum, &[&sum])]);
+    let mut parts = alloc::vec::Vec::new();
+    // 単位の違う数を足していれば、合計より前に言う（GitHub Issue #1455）。
+    if stats.mixes_currencies() {
+        parts.push(total(NoticeTotalsWord::MixedCurrencies, &[]));
+    }
+    parts.push(total(NoticeTotalsWord::Sum, &[&sum]));
     parts.extend(
         stats
             .average()
@@ -1157,6 +1162,21 @@ mod tests {
             )
             .as_deref(),
             Some("件数 2 · 合計 8.5 · 平均 4.25 · 範囲 -3.5〜12 · 数でない 0")
+        );
+    }
+
+    /// 円とドルの印が両方ある範囲は、合計より前に知らせる（GitHub Issue #1455）。
+    #[test]
+    fn totals_say_that_yen_and_dollars_are_mixed_before_the_sum() {
+        assert_eq!(
+            totals_status(
+                Language::Japanese,
+                SelectionTotals::Counted(stats_of(&["¥100", "$100"]))
+            )
+            .as_deref(),
+            Some(
+                "件数 2 · ⚠ 円とドルが混ざっています · 合計 200 · 平均 100 · 表記を読み替えた 2 · 数でない 0"
+            )
         );
     }
 

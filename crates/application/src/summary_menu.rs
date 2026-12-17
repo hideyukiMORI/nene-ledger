@@ -267,6 +267,9 @@ fn numeric_details(
         message(language, MenuWord::Maximum),
         decimal_status(high)
     ));
+    if numbers.mixes_currencies() {
+        items.push(total(Totals::MixedCurrencies, &[]));
+    }
     items.push(total(Totals::Sum, &[&value(numbers.sum())]));
     items.push(total(Totals::Average, &[&value(numbers.average())]));
     if let Some([lower, middle, upper]) = stats.quartiles {

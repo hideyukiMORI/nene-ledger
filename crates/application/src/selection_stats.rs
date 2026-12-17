@@ -3,21 +3,23 @@
 use alloc::string::String;
 use core::ops::RangeInclusive;
 
+use nene_ledger_core::currency_mark::CurrencyMark;
 use nene_ledger_core::decimal::Decimal;
 use nene_ledger_core::decimal_sum::DecimalSum;
-use nene_ledger_core::number_reading::{is_plain_number, read_number};
+use nene_ledger_core::number_reading::{currency_mark, is_plain_number, read_number};
 
 /// 選んだ範囲の集計。件数（空でないセル）・数の個数・合計（桁あふれなら `None`）・数として読めないセルの数。
 /// 空のセルとセルが無いは数えない（RS-004）。数は 10 進で正確に、足す順に依らずに足す（GitHub Issue #42）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SelectionStats {
     details: Option<(Option<Decimal>, Option<usize>)>,
-    cells: u64,
     numbers: u64,
     sum: DecimalSum,
     not_numbers: u64,
     /// 数と読んだうち、書き方を読み替えたもの（`¥`・桁区切り・指数・全角など・GitHub Issue #319）。
     rewritten: u64,
+    /// 数と読んだ値に書かれていた通貨の印（円・ドル）。両方あれば、合計は単位の違う数を足している（GitHub Issue #1455）。
+    currencies: (bool, bool),
     /// 範囲に入った行のうち、列の数が見出しと違う行（ずれた値を足しているかもしれない・GitHub Issue #329）。
     ragged_rows: u64,
     /// 空のセル（セルはあるが値が空）の数。欠損に気づけるように（GitHub Issue #389）。セルが無いは数えない（RS-004）。
@@ -44,11 +46,11 @@ impl SelectionStats {
     pub fn empty() -> Self {
         Self {
             details: None,
-            cells: 0,
             numbers: 0,
             sum: DecimalSum::ZERO,
             not_numbers: 0,
             rewritten: 0,
+            currencies: (false, false),
             ragged_rows: 0,
             empties: 0,
             extremes: None,
@@ -84,19 +86,34 @@ impl SelectionStats {
             self.empties = self.empties.saturating_add(1);
             return None;
         }
-        self.cells = self.cells.saturating_add(1);
         if let Some(number) = read_number(value) {
             self.numbers = self.numbers.saturating_add(1);
             self.sum.add(number);
             self.widen(number);
             if !is_plain_number(value) {
                 self.rewritten = self.rewritten.saturating_add(1);
+                self.note_currency(value);
             }
             Some(number)
         } else {
             self.not_numbers = self.not_numbers.saturating_add(1);
             None
         }
+    }
+
+    /// 数と読んだ値 `value` の通貨の印を覚える。印なしは、円ともドルともみなさない。
+    fn note_currency(&mut self, value: &str) {
+        match currency_mark(value) {
+            CurrencyMark::Unmarked => {}
+            CurrencyMark::Yen => self.currencies.0 = true,
+            CurrencyMark::Dollar => self.currencies.1 = true,
+        }
+    }
+
+    /// 円の印の付いた数と、ドルの印の付いた数の両方を足したか。
+    #[must_use]
+    pub const fn mixes_currencies(self) -> bool {
+        self.currencies.0 && self.currencies.1
     }
 
     /// 合計の桁あふれとは独立に、並べ替えと同じ数の順序で両端を求める。
@@ -151,10 +168,10 @@ impl SelectionStats {
         self.ragged_rows
     }
 
-    /// 件数（空でないセル）。
+    /// 件数（空でないセル）。どのセルも、数か数でないかのどちらかに数える。
     #[must_use]
     pub fn cells(self) -> u64 {
-        self.cells
+        self.numbers.saturating_add(self.not_numbers)
     }
 
     /// 数として読めたセルの数。
@@ -199,6 +216,23 @@ mod tests {
         let rows = table(cells);
         let slices: Vec<&[String]> = rows.iter().map(Vec::as_slice).collect();
         SelectionStats::of(&slices, &columns)
+    }
+
+    /// 円とドルの印が両方あるときだけ、混ざっていると言う。印なしと、数と読めない値は数えない。
+    #[test]
+    fn currency_marks_are_mixed_only_when_both_are_summed() {
+        let mixed = |values: &[&str]| {
+            let mut stats = SelectionStats::empty();
+            for value in values {
+                stats.add(value);
+            }
+            stats.mixes_currencies()
+        };
+        assert!(mixed(&["¥100", "$100"]));
+        assert!(mixed(&["100円", "5", "-$2.5"]));
+        assert!(!mixed(&["¥100", "￥200", "300円", "400"]));
+        assert!(!mixed(&["$1", "2", "¥abc"]));
+        assert!(!mixed(&[]));
     }
 
     #[test]

@@ -402,6 +402,7 @@ const fn totals(word: NoticeTotalsWord) -> &'static str {
         NoticeTotalsWord::VisibleRows => "{0} (표시된 행)",
         NoticeTotalsWord::Numbers => "숫자 {0}개",
         NoticeTotalsWord::NoNumbers => "숫자 없음",
+        NoticeTotalsWord::MixedCurrencies => "⚠ 엔과 달러가 섞여 있습니다",
         NoticeTotalsWord::Sum => "합계 {0}",
         NoticeTotalsWord::Overflow => "자릿수 초과",
         NoticeTotalsWord::Median => "중앙값 {0}",
