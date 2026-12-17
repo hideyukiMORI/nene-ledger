@@ -2876,15 +2876,8 @@ impl Viewer {
             }
             (Some(_) | None, _) => {
                 let language = self.preferences.language();
-                let started = crate::group_task::GroupTask::start(table, (&input, language));
-                if started.is_ok() {
-                    self.last_output = nene_ledger_application::procedure_capture::group_output(
-                        &input,
-                        &self.document,
-                    )
-                    .map(|words| (words, None));
-                }
-                started.map(|task| self.group = Some(task))
+                crate::group_task::GroupTask::start(table, (&input, language))
+                    .map(|task| self.group = Some(task))
             }
         };
         let page = match result {
@@ -2937,6 +2930,20 @@ impl Viewer {
         true
     }
 
+    /// 数え終えた `:group` だけを手順の出力として覚える（Esc でやめたものは覚えない・#1482）。
+    fn remember_group_output(&mut self) {
+        let Some(input) = self
+            .group
+            .as_ref()
+            .and_then(crate::group_task::GroupTask::counted_input)
+        else {
+            return;
+        };
+        self.last_output =
+            nene_ledger_application::procedure_capture::group_output(input, &self.document)
+                .map(|words| (words, None));
+    }
+
     /// 裏の仕事の結果を出す。明細が届けば箱を閉じてその組の行だけを表に出す。
     fn refresh_group(&mut self) {
         let revision = self.document.content_revision();
@@ -2960,6 +2967,7 @@ impl Viewer {
             None => {
                 if let Some(page) = page {
                     self.group_page(page);
+                    self.remember_group_output();
                 }
             }
         }

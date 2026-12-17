@@ -136,6 +136,11 @@ impl GroupTask {
         self.tally.as_deref()
     }
 
+    /// 数え終えていれば、その命令（手順の出力として覚える・#1482）。数えている途中・やめた・失敗したときは `None`。
+    pub(crate) fn counted_input(&self) -> Option<&str> {
+        self.tally.as_ref().map(|_| self.input.as_str())
+    }
+
     /// 打った命令。
     pub(crate) fn input(&self) -> &str {
         &self.input

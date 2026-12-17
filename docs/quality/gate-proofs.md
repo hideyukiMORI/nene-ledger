@@ -4604,3 +4604,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験（app `a_template_step_after_no_rows_says_why_it_stopped`）：確かめの件数の行、止めた文、表の版・行の条件・列の並べ方・列の数が当てる前と同じこと。直しを外すと落ちることを確かめた。
 - 検査：lint・lint-windows・conformance、Linux の core 448・app 361 件。`tools/windows-tests.sh procedure` で Windows の app 13 件。
 - 比べて食い違いが無かった所：式の列（索引の途中・読み取り専用・上限は確かめが断る。上限は #1476）、照合（隣の表が無ければ確かめが断る）、行の条件（確かめと同じ `RowQuery::parse_with_cp932` で読む）。
+
+## 527. #1482 数え終える前にやめた `:group` を手順の出力にしない（ADR 0052 の追記 22）
+
+- 見つけた経緯：1.7.0 の範囲（手順・2 つのファイル・実行の記録・グループ集計）を、別のエージェントに独立に読ませたレビュー。数と書くファイルを変える不具合は見つからなかった。計算の規則の往復と、式の列を組の列にした集計と明細の数え直しを、一時の試験で確かめた。低い指摘 4 つは #1482 に書き、直さない 3 つは #1484 に分けた。
+- 直し：`:group` を「最後の出力」として覚えるのを、数え始めたときから数え終えたとき（`GroupTask::counted_input`）に移した。#1467 で入れた振る舞い。
+- 試験（app `only_a_finished_group_count_becomes_the_saved_output`）：数える途中の Esc の後は覚えず、数え終えた後は `group by "取引先", "日付" month, "税区分"; sum "金額"` を覚える。直しを外すと落ちることを確かめた。
+- 検査：lint・lint-windows・conformance、Linux の app 362 件。`tools/windows-tests.sh group_` で Windows の app 16 件。
+- 残した指摘（#1484）：`group.csv` の合計と平均が i128 の境の値でそろわない場合、単位の欄の字が重なる場合、手で書いた手順の `visible` の断りの文。どれも数や原本を変えない。
