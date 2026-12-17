@@ -24,6 +24,8 @@ pub enum SumRefusal {
     RepeatedUnit,
     /// 単位か測定不能の語が空・`;` か制御文字を含む・引用符が閉じていない。
     Name,
+    /// 規則の無い同じ集計（列と `by` の列）を 2 度書いた（打った 1 始まりの列の番号・#1491）。
+    SameSum(usize),
 }
 
 impl SumRefusal {
@@ -44,6 +46,7 @@ impl SumRefusal {
             Self::Rate => fill(PaletteSumWord::Rate, &[]),
             Self::RepeatedUnit => fill(PaletteSumWord::RepeatedUnit, &[]),
             Self::Name => fill(PaletteSumWord::Name, &[]),
+            Self::SameSum(number) => fill(PaletteSumWord::SameSum, &[&number.to_string()]),
         }
     }
 }

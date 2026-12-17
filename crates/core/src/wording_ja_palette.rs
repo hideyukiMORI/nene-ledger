@@ -717,6 +717,7 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::Name => {
             "名前に ; と制御文字は使えません。空白・カンマ・=・\" を含む名前は \"…\" で囲みます"
         }
+        PaletteSumWord::SameSum => "列 {0} の規則の無い集計を 2 度書いています。1 度だけ書きます",
     }
 }
 

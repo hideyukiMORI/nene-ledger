@@ -4636,3 +4636,10 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験（app `a_match_against_a_closed_other_table_is_not_saved`）：A と X で照合 → 保存に照合の段がある。X を閉じて Y を開く → 無い。X を開き直す → ある。直しを外すと落ちることを確かめた。
 - 検査：lint・lint-windows・conformance、Linux の app 364 件。`tools/windows-tests.sh match procedure` で Windows の app 32 件。
 - 2 回目のレビューが問題なしとしたもの：照合の段の左右（保存と読み込みで対称）、3 つのファイルの書き込み（順・既にあるファイルを置き換えない・失敗時の後片付け・原本の指紋）、確かめと書き込みの数の一致、修復した壊れた行の分け方、比べの判定。読んでいないもの：生の行の編集の画面、取り消し、名前を付けて保存をまたぐ `:check-split`、`MatchRule::load`、Windows だけの経路。
+
+## 531. #1491 規則の無い同じ集計を 2 度書くと、比べで読めない実行の記録を書いた（ADR 0055 の追記）
+
+- 見つけた経緯：1.7.0 の 2 回目の独立レビュー。`:check-split sum 2; sum 2; record` は通り、`a.run.csv` に `sum[2:金額::none:ok]` の組を 2 度書き、`:check-compare` は `RepeatedKey` で読まなかった（レビューの一時の試験で `RecordedEntries::parse` が `Err(RepeatedKey(..))` を返すことを確かめた）。書いた ok・review のファイルの中身は正しい。
+- 直し：`CheckSplitCommand` の節を読む所で、規則の無い節の（列・`by` の列）が重なれば `SumRefusal::SameSum`（6 言語の語 `SameSum`）で断る。グループ集計の断りの文も同じ語を使う。
+- 試験（application `the_same_plain_sum_twice_is_refused`）：`sum 2; sum 2`・`sum 4 by 3; sum 4 by 3` を断り、`sum 2; sum 2 by 3`・規則のある節の重なりは通す。
+- 検査：lint・lint-windows・conformance、Linux の core 448・application 1034・app 364 件。`tools/windows-tests.sh check_split` で Windows の app 13・application 19 件。

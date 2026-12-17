@@ -65,7 +65,15 @@ impl CheckSplitCommand {
             self.record = true;
             return Ok(());
         }
-        self.sums.push(SumColumn::clause(clause, width)?);
+        let sum = SumColumn::clause(clause, width)?;
+        // 規則の無い節は、実行の記録の項目が列と `by` の列で決まる。重なれば記録を比べで読めないので断る（#1491）。
+        let plain = |other: &SumColumn| {
+            other.rules().is_empty() && (other.column(), other.unit()) == (sum.column(), sum.unit())
+        };
+        if plain(&sum) && self.sums.iter().any(plain) {
+            return Err(SumRefusal::SameSum(sum.column().saturating_add(1)));
+        }
+        self.sums.push(sum);
         Ok(())
     }
 
@@ -161,5 +169,31 @@ mod tests {
         ] {
             assert_eq!(parsed(input), Some(Err(refusal)), "{input}");
         }
+    }
+
+    /// 規則の無い同じ集計（列と `by` の列）を 2 度書けば、実行の記録の項目が重なるので断る。`by` の違う節・規則のある節は
+    /// 項目が重ならないので通す（#1491）。
+    #[test]
+    fn the_same_plain_sum_twice_is_refused() {
+        assert_eq!(
+            parsed(":check-split sum 2; sum 2; record"),
+            Some(Err(SumRefusal::SameSum(2)))
+        );
+        assert_eq!(
+            parsed(":check-split sum 4 by 3; sum 4 by 3"),
+            Some(Err(SumRefusal::SameSum(4)))
+        );
+        assert_eq!(
+            parsed(":check-split sum 2; sum 2 by 3; record"),
+            Some(Ok((Vec::from([(1, None), (1, Some(2))]), true)))
+        );
+        assert!(matches!(
+            parsed(":check-split sum 2; sum 2 round 0 half each"),
+            Some(Ok(_))
+        ));
+        assert!(matches!(
+            parsed(":check-split sum 2 round 0 half each; sum 2 round 0 half each"),
+            Some(Ok(_))
+        ));
     }
 }

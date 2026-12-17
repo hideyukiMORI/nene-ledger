@@ -50,11 +50,13 @@ pub enum PaletteSumWord {
     RepeatedUnit,
     /// 名前（単位・測定不能の語）に `;` か制御文字がある、空、引用符が閉じていない。
     Name,
+    /// `列 {0} の規則の無い集計を 2 度書いています。1 度だけ書きます`（列の番号・実行の記録の項目が重なる・#1491）。
+    SameSum,
 }
 
 impl PaletteSumWord {
     /// 全部の語。
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Line,
         Self::LineBare,
         Self::UnitMarked,
@@ -78,5 +80,6 @@ impl PaletteSumWord {
         Self::Rate,
         Self::RepeatedUnit,
         Self::Name,
+        Self::SameSum,
     ];
 }

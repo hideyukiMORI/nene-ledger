@@ -749,6 +749,7 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::Name => {
             "Names cannot contain ; or control characters. Put names with spaces, commas, = or \" in \"…\""
         }
+        PaletteSumWord::SameSum => "Column {0} is summed twice without rules. Write it once",
     }
 }
 

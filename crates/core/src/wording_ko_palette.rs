@@ -711,6 +711,7 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::Name => {
             "이름에 ;와 제어 문자는 쓸 수 없습니다. 공백·쉼표·=·\"가 있는 이름은 \"…\"로 감쌉니다"
         }
+        PaletteSumWord::SameSum => "열 {0}을(를) 규칙 없이 두 번 집계하고 있습니다. 한 번만 쓰세요",
     }
 }
 

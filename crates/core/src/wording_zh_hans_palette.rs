@@ -667,6 +667,7 @@ const fn sum(word: PaletteSumWord) -> &'static str {
         PaletteSumWord::Name => {
             "名称中不能使用 ; 和控制字符。含空格、逗号、= 或 \" 的名称请用 \"…\" 括起来"
         }
+        PaletteSumWord::SameSum => "列 {0} 在没有规则的情况下合计了两次。只写一次",
     }
 }
 
