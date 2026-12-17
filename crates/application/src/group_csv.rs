@@ -156,10 +156,10 @@ fn sum_fields(totals: &ColumnTotals, unit: &UnitKey, tally: &SumTally) -> Vec<St
         || String::from("uncountable"),
         nene_ledger_core::decimal::Decimal::to_plain,
     );
-    let average = match (tally.average(), tally.total()) {
-        (Some(value), _) => value.to_plain(),
-        (None, None) => String::from("uncountable"),
-        (None, Some(_)) => String::new(),
+    let average = match tally.average_shown() {
+        crate::sum_average::SumAverage::Value(value) => value.to_plain(),
+        crate::sum_average::SumAverage::Uncountable => String::from("uncountable"),
+        crate::sum_average::SumAverage::NoRows => String::new(),
     };
     let mut fields = Vec::from([
         String::from(totals.label()),

@@ -250,6 +250,7 @@ pub mod structure_check;
 pub mod structure_counts;
 mod structure_state;
 pub mod structure_wording;
+pub mod sum_average;
 pub mod sum_column;
 mod sum_draft;
 pub mod sum_refusal;
