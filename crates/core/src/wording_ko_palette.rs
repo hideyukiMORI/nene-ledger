@@ -12,6 +12,7 @@ use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
 use crate::palette_formula_word::PaletteFormulaWord;
+use crate::palette_group_word::PaletteGroupWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -58,6 +59,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::RunItem(word) => run_item(word),
         PaletteWord::Procedure(word) => procedure(word),
         PaletteWord::ProcedureFault(word) => procedure_fault(word),
+        PaletteWord::Group(word) => group(word),
     }
 }
 
@@ -878,5 +880,48 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Unsupported => {
             "화면의 {0}은(는) 절차로 쓸 수 없습니다. 저장하지 않았습니다"
         }
+    }
+}
+
+/// 複数の列でまとめて集計する段の文（ADR 0055 の決定 2）。
+const fn group(word: PaletteGroupWord) -> &'static str {
+    match word {
+        PaletteGroupWord::Syntax => {
+            "쓰는 법: :group by 2, 3 month; sum 5 (그룹 열 1~8개, 열은 1…{0}, 날짜는 year|month|day)"
+        }
+        PaletteGroupWord::NoColumn => {
+            "{0}번째 열이 없습니다. 열은 1…{1} (:group by 2, 3 month; sum 5)"
+        }
+        PaletteGroupWord::Scope => "범위: {0} · 대상 {1}행 / 전체 {2}행 · {3}개 그룹",
+        PaletteGroupWord::ScopeAll => "전체 행",
+        PaletteGroupWord::ScopeShown => "표시 중인 행 (필터 중)",
+        PaletteGroupWord::Export => "{0}에 내보내기  ↵",
+        PaletteGroupWord::Confirm => {
+            "{0}을(를) 새로 만듭니다 ({1}개 그룹, {2}행). Enter를 한 번 더 누르면 씁니다"
+        }
+        PaletteGroupWord::Exists => "{0}이(가) 이미 있습니다. 바꾸지 않습니다",
+        PaletteGroupWord::Written => "{0}을(를) 썼습니다 ({1}행)",
+        PaletteGroupWord::Failed => "{0}을(를) 쓰지 못했습니다. 아무것도 만들지 않았습니다",
+        PaletteGroupWord::Entry => "{0}  —  {1}행  ↵",
+        PaletteGroupWord::Blank => "(빈 셀)",
+        PaletteGroupWord::Missing => "(셀 없음)",
+        PaletteGroupWord::Unreadable => "(날짜로 읽을 수 없음)",
+        PaletteGroupWord::Sum => {
+            "합계 {0} · 평균 {1} (사용 {2}건, 그중 0 {3} · 제외: 빈 셀 {4}, 측정 불가 {5}, 숫자로 읽을 수 없음 {6})"
+        }
+        PaletteGroupWord::SumZeroed => {
+            "합계 {0} · 평균 {1} (사용 {2}건, 그중 0 {3}, 빈 셀을 0으로 본 {4} · 제외: 측정 불가 {5}, 숫자로 읽을 수 없음 {6})"
+        }
+        PaletteGroupWord::NoAverage => "없음",
+        PaletteGroupWord::TooManyGroups => {
+            "그룹이 10,000개를 넘었습니다. 그룹 열을 줄이거나 먼저 필터하세요. 결과를 표시하지 않았습니다"
+        }
+        PaletteGroupWord::TooManyUnits => {
+            "{0}의 단위가 한 그룹에서 20종류를 넘었습니다. by 열을 확인하세요. 결과를 표시하지 않았습니다"
+        }
+        PaletteGroupWord::Stale => {
+            "센 뒤에 표가 바뀌었습니다. 이 건수는 지금 표의 것이 아닙니다. Enter로 다시 셉니다"
+        }
+        PaletteGroupWord::NoRows => "대상 행이 없습니다",
     }
 }

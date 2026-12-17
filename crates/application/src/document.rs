@@ -1419,6 +1419,13 @@ impl Document {
         self.projection.is_some()
     }
 
+    /// いまの行の表示条件（絞り込み・並べ替え・`None` は無い）。グループ集計の明細から戻すときのために取っておく
+    /// （ADR 0055 の決定 2 の 6）。戻すときは [`Self::project`] に渡す。
+    #[must_use]
+    pub fn row_view(&self) -> Option<crate::query_results::QueryResults> {
+        self.projection.clone()
+    }
+
     /// 表示を切り替える。読み直し前の行や選択を新しい位置に流用しない。
     pub fn project(
         &mut self,

@@ -45,6 +45,8 @@ pub enum RowsColumnsCommandWord {
     LoadRecipe,
     /// 「今の手順を保存する…」（ADR 0052）。
     SaveRecipe,
+    /// 「複数の列でまとめて集計する…」（ADR 0055 の決定 2）。
+    GroupRows,
     /// 「選んだ列を左へ移す」。
     MoveColumnsLeft,
     /// 「選んだ列を右へ移す」。
@@ -61,7 +63,7 @@ pub enum RowsColumnsCommandWord {
 
 impl RowsColumnsCommandWord {
     /// 全部の語。
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::InsertRowsAbove,
         Self::InsertRowsBelow,
         Self::AppendRow,
@@ -83,6 +85,7 @@ impl RowsColumnsCommandWord {
         Self::CompareRunRecord,
         Self::LoadRecipe,
         Self::SaveRecipe,
+        Self::GroupRows,
         Self::MoveColumnsLeft,
         Self::MoveColumnsRight,
         Self::ResetColumns,

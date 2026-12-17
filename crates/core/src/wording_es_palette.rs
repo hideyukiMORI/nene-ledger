@@ -12,6 +12,7 @@ use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
 use crate::palette_formula_word::PaletteFormulaWord;
+use crate::palette_group_word::PaletteGroupWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -58,6 +59,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::RunItem(word) => run_item(word),
         PaletteWord::Procedure(word) => procedure(word),
         PaletteWord::ProcedureFault(word) => procedure_fault(word),
+        PaletteWord::Group(word) => group(word),
     }
 }
 
@@ -973,5 +975,48 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Unsupported => {
             "{0} en pantalla no se puede escribir como procedimiento. No se guardó nada"
         }
+    }
+}
+
+/// 複数の列でまとめて集計する段の文（ADR 0055 の決定 2）。
+const fn group(word: PaletteGroupWord) -> &'static str {
+    match word {
+        PaletteGroupWord::Syntax => {
+            "Sintaxis: :group by 2, 3 month; sum 5 (1–8 columnas de grupo, columnas 1…{0}, las fechas admiten year|month|day)"
+        }
+        PaletteGroupWord::NoColumn => {
+            "No existe la columna {0}. Las columnas son 1…{1} (:group by 2, 3 month; sum 5)"
+        }
+        PaletteGroupWord::Scope => "Ámbito: {0} · {1} de {2} filas · {3} grupos",
+        PaletteGroupWord::ScopeAll => "todas las filas",
+        PaletteGroupWord::ScopeShown => "filas visibles (filtradas)",
+        PaletteGroupWord::Export => "Escribir en {0}  ↵",
+        PaletteGroupWord::Confirm => {
+            "Se creará {0} ({1} grupos, {2} filas). Pulse Enter otra vez para escribir"
+        }
+        PaletteGroupWord::Exists => "{0} ya existe. No se reemplaza",
+        PaletteGroupWord::Written => "Se escribió {0} ({1} filas)",
+        PaletteGroupWord::Failed => "No se pudo escribir {0}. No se creó nada",
+        PaletteGroupWord::Entry => "{0}  —  {1} filas  ↵",
+        PaletteGroupWord::Blank => "(vacía)",
+        PaletteGroupWord::Missing => "(sin celda)",
+        PaletteGroupWord::Unreadable => "(no es una fecha)",
+        PaletteGroupWord::Sum => {
+            "total {0} · media {1} (usadas {2}, de ellas cero {3} · excluidas: vacías {4}, no medidas {5}, no numéricas {6})"
+        }
+        PaletteGroupWord::SumZeroed => {
+            "total {0} · media {1} (usadas {2}, de ellas cero {3}, vacías contadas como 0 {4} · excluidas: no medidas {5}, no numéricas {6})"
+        }
+        PaletteGroupWord::NoAverage => "ninguna",
+        PaletteGroupWord::TooManyGroups => {
+            "Hay más de 10.000 grupos. Use menos columnas de grupo o filtre antes. No se muestra ningún resultado"
+        }
+        PaletteGroupWord::TooManyUnits => {
+            "{0} tiene más de 20 unidades en un grupo. Revise la columna by. No se muestra ningún resultado"
+        }
+        PaletteGroupWord::Stale => {
+            "La tabla cambió después de contar. Estos recuentos no son de la tabla actual. Pulse Enter para contar de nuevo"
+        }
+        PaletteGroupWord::NoRows => "No hay filas que contar",
     }
 }

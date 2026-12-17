@@ -86,6 +86,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::SplitCheckResult => "Write check results to two files…",
         RowsColumnsCommandWord::LoadRecipe => "Load and apply a procedure…",
         RowsColumnsCommandWord::SaveRecipe => "Save the current procedure…",
+        RowsColumnsCommandWord::GroupRows => "Group rows by columns and total…",
         RowsColumnsCommandWord::CompareRunRecord => "Compare with a previous run record…",
         RowsColumnsCommandWord::TrimExtraCells => {
             "Delete this row's extra cells (beyond the header)"

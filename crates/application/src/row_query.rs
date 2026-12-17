@@ -41,6 +41,8 @@ pub struct RowQuery {
     ordered_limit: Option<u64>,
     matches: Option<MatchingRows>,
     out_of_order: bool,
+    /// 渡された順のまま残す（組の明細。表示の並べ替えを保つ）。
+    as_given: bool,
     remaining: usize,
     unreadable: u64,
 }
@@ -357,6 +359,7 @@ impl RowQuery {
             ordered_limit: None,
             matches: None,
             out_of_order: false,
+            as_given: false,
             checks: Vec::new(),
             remaining: 128 * 1024 * 1024,
             unreadable: 0,
@@ -380,6 +383,17 @@ impl RowQuery {
 
     pub(crate) fn accepts(&self, value: &str) -> bool {
         self.filter.matches(&|_| Some(value))
+    }
+
+    /// グループ集計の明細の問い（ADR 0055 の決定 2 の 6）。組の絞り込み `filter`（[`crate::group_tally::GroupTally::detail_filter`]）
+    /// だけを持ち、並べ替えずに渡された順のまま残す。
+    #[must_use]
+    pub fn group(filter: Filter) -> Self {
+        Self {
+            filter,
+            as_given: true,
+            ..Self::empty("")
+        }
     }
 
     /// 変換の確認用。絞り込み・並べ替えには組み込まない。
@@ -713,7 +727,7 @@ impl RowQuery {
             return self.rows.into_iter().map(|entry| entry.position).collect();
         }
         // visit_rows は保存順。別の順で渡された場合も空の鍵の集合と同じ順・重複除去にする。
-        if self.out_of_order {
+        if self.out_of_order && !self.as_given {
             self.positions.sort_unstable();
             self.positions.dedup();
         }

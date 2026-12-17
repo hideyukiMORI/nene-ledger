@@ -90,6 +90,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         }
         RowsColumnsCommandWord::LoadRecipe => "Cargar y aplicar un procedimiento…",
         RowsColumnsCommandWord::SaveRecipe => "Guardar el procedimiento actual…",
+        RowsColumnsCommandWord::GroupRows => "Agrupar filas por columnas y totalizar…",
         RowsColumnsCommandWord::CompareRunRecord => {
             "Comparar con un registro de ejecución anterior…"
         }
