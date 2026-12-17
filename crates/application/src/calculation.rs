@@ -173,6 +173,9 @@ impl Calculation {
             "{scope} · {}",
             count(NoticeTotalsWord::NotNumbers, stats.not_numbers())
         ));
+        if stats.mixes_currencies() {
+            lines.push(label(language, NoticeTotalsWord::MixedCurrencies, &[]));
+        }
         if stats.ragged_rows() > 0 {
             lines.push(count(NoticeTotalsWord::RaggedRows, stats.ragged_rows()));
         }
