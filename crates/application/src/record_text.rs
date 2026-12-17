@@ -6,6 +6,9 @@ use alloc::vec::Vec;
 use nene_ledger_core::dialect::Dialect;
 use nene_ledger_core::language::Language;
 use nene_ledger_core::records::Records;
+use nene_ledger_core::row_shape::RowShape;
+use nene_ledger_core::scanning::trails_closing_quote;
+use nene_ledger_core::structure_problem::StructureProblem;
 use nene_ledger_core::table_record_word::TableRecordWord;
 use nene_ledger_core::table_word::TableWord;
 use nene_ledger_core::text_units::TextUnits;
@@ -29,6 +32,38 @@ fn swap_syntax(text: &str) -> String {
         .collect()
 }
 
+/// 切り直す字と方言。JIS の構文文字は交換した字で、方言は 1 バイト単位に替える。
+fn prepared(text: &str, dialect: Dialect) -> (Option<String>, Dialect) {
+    let jis = dialect.units() == TextUnits::JisShift;
+    (
+        jis.then(|| swap_syntax(text)),
+        dialect.with_units(TextUnits::SingleByte),
+    )
+}
+
+/// 直した字の引用符の誤り。問題の一覧（ADR 0038）と同じ規則で、閉じない引用符（文字として読んだものを含む）を
+/// 閉じた引用符の後ろの字より先に言う。誤りが無ければ `None`。
+#[must_use]
+pub(crate) fn quote_problem(text: &str, dialect: Dialect) -> Option<StructureProblem> {
+    let (swapped, dialect) = prepared(text, dialect);
+    let input = swapped.as_deref().unwrap_or(text).as_bytes();
+    let mut trailing = false;
+    for record in Records::new(input, dialect) {
+        match record.shape() {
+            RowShape::UnclosedQuote | RowShape::LiteralQuote => {
+                return Some(StructureProblem::UnclosedQuote);
+            }
+            RowShape::Complete => {}
+        }
+        trailing = trailing
+            || record
+                .fields()
+                .iter()
+                .any(|&field| trails_closing_quote(input, field, &dialect));
+    }
+    trailing.then_some(StructureProblem::TrailingQuote)
+}
+
 /// 復号済みの文字列を行とセルへ分ける。空の欄は空のセル1つで、行を黙って消さない。
 #[must_use]
 pub fn record_cells(text: &str, dialect: Dialect) -> Vec<Vec<String>> {
@@ -36,9 +71,8 @@ pub fn record_cells(text: &str, dialect: Dialect) -> Vec<Vec<String>> {
         return vec![vec![String::new()]];
     }
     let jis = dialect.units() == TextUnits::JisShift;
-    let swapped = jis.then(|| swap_syntax(text));
+    let (swapped, dialect) = prepared(text, dialect);
     let input = swapped.as_deref().unwrap_or(text).as_bytes();
-    let dialect = dialect.with_units(TextUnits::SingleByte);
     Records::new(input, dialect)
         .map(|record| {
             record

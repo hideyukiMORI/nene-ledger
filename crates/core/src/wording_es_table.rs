@@ -174,6 +174,10 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::PreviewSplit => "Dividida en filas: {0} · celdas: {1}",
         TableRecordWord::PreviewExpected => "{0} (encabezado: {1})",
         TableRecordWord::CellRange => "{0}–{1}",
+        TableRecordWord::ClosedOnSave => {
+            "Se cierran al final al guardar; la fila siguiente no cambia"
+        }
+        TableRecordWord::KeptAsText => "Se guardan como texto; la fila siguiente no cambia",
         TableRecordWord::CutWithTotal => "Truncada en 1 MiB (fila completa: {0})",
         TableRecordWord::CutUnknown => "Truncada en 1 MiB (la fila supera 1 MiB)",
         TableRecordWord::NoSource => {

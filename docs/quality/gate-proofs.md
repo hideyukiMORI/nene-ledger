@@ -4414,3 +4414,12 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験：`natural_words_find_commands`・`english_only_matches_rank_below_the_display_language`・`syntax_queries_are_not_split_into_words`・`every_shown_name_keeps_its_place_in_every_language`（6 言語の全操作で、今までの結果と順が先頭にそのまま残る）。`make test-windows` は終了コード 0（application 945 件、app 309 件）。
 - 画面：Windows の exe で F1 から「行 消す」と「比較」を打って撮って見た。
 - 残り：日本語の「表示言語を選ぶ (Language)…」は、名前をそのまま全部打つと今も当たらない（この変更の前から）。空の一覧の形は施主の判断を待つ。
+
+## 507. #1443 壊れた行の直し中に引用符の誤りと次の行への影響を示す（#1408 の1段目、OPEN-15・VALD-01、ADR 0038 の追記）
+
+- 前の動き：直した字の引用符が閉じていなくても、下見は普通の列数だけを出していた。直している間は行の番号も消えていた。
+- 形：見出しに、行の番号・引用符の誤り・切り直した形・保存したときの動きを並べる。誤りは問題の一覧と同じ規則（`RowShape`・`trails_closing_quote`）で判じ、別の切り方は作らない。幅が足りなければ保存したときの動き、切り直した形の順に落とす。引用符の誤りが無いときは、注意の理由になるセルの数を行の番号より優先して残す。
+- 実際の動き（試験で確かめてから文言にした）：普通の行を閉じない引用符のまま保存すると、直した字の終わりで閉じ、セル内改行のある次の行を含むほかのバイトは変わらない（`raw_record_preview_unclosed_edit_closes_at_its_end_and_keeps_the_next_row`。取り消し 1 回で戻り、やめれば履歴は増えない）。ファイルの終わりまで続いていた行は 1 セルのまま終わりで閉じる（`raw_record_preview_unclosed_source_to_the_end_stays_one_row`）。文字として読む方言では字のまま保存する（`raw_record_preview_literal_unclosed_quote_is_saved_as_a_character`）。
+- 試験：`raw_record_preview_` の 7 件。`make test-windows` は終了コード 0（application 952 件、app 309 件）。
+- 画面：Windows の exe（125%）で短い行を開き、`,"abc` を打って、幅 1100 と 640 で撮って見た。
+- 残り：幅 1100 では「保存時に末尾で閉じる（次の行は変わらない）」が入らず、省かれる。前後の行を本文の側に出す次の段で置き場所を決める。前後の行の原文、物理行の番号も #1408 に残る。中国語・韓国語・スペイン語の文言は母語の人に見てもらっていない。

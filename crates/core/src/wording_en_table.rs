@@ -160,6 +160,8 @@ const fn record(word: TableRecordWord) -> &'static str {
         TableRecordWord::PreviewSplit => "Split into rows: {0} · cells: {1}",
         TableRecordWord::PreviewExpected => "{0} (header: {1})",
         TableRecordWord::CellRange => "{0}–{1}",
+        TableRecordWord::ClosedOnSave => "Closed at the end on save; the next row stays the same",
+        TableRecordWord::KeptAsText => "Saved as a character; the next row stays the same",
         TableRecordWord::CutWithTotal => "Cut at 1 MiB (whole row: {0})",
         TableRecordWord::CutUnknown => "Cut at 1 MiB (the row is larger than 1 MiB)",
         TableRecordWord::NoSource => "An added row has no original text. Save first, then edit it",
