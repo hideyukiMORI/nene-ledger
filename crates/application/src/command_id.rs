@@ -176,6 +176,8 @@ pub enum CommandId {
     LoadRecipe,
     /// 今の手順を確かめてから新しいファイルに保存する（ADR 0052 の決定 9・AUTO-01）。
     SaveRecipe,
+    /// 複数の列でまとめて集計する。欄に `:group by ` を入れる（ADR 0055 の決定 2）。
+    GroupRows,
 }
 
 /// カーソルを `step` で動かす意図（選択は畳む）。
@@ -201,9 +203,11 @@ const EXPORT_KEYWORDS: &[&str] = &[
     "export", "convert", "utf8", "utf-8", "shiftjis", "sjis", "bom", "tsv", "crlf", "quote",
 ];
 
+use crate::palette_heading::PaletteHeading::{Edit, File, MoveSelect as Moves};
+use CommandId::{EditRecord, GroupRows, SplitCheckResult, TrimExtraCells};
 /// 操作と、その名前の語（開閉で語が変わる「詳細ペイン」は `CommandId::word` が別に扱う）。
 use nene_ledger_core::pane_command::PaneCommand;
-const WORDS: [(CommandId, CommandWord); 79] = [
+const WORDS: [(CommandId, CommandWord); 80] = [
     (
         CommandId::OpenFile,
         CommandWord::File(FileCommandWord::OpenFile),
@@ -349,6 +353,10 @@ const WORDS: [(CommandId, CommandWord); 79] = [
     (
         CommandId::SaveRecipe,
         CommandWord::RowsColumns(RowsColumnsCommandWord::SaveRecipe),
+    ),
+    (
+        CommandId::GroupRows,
+        CommandWord::RowsColumns(RowsColumnsCommandWord::GroupRows),
     ),
     (
         CommandId::MoveColumnsLeft,
@@ -507,10 +515,27 @@ const WORDS: [(CommandId, CommandWord); 79] = [
 /// 検索語の並び。
 type Words = &'static [&'static str];
 
+/// 行を足す 3 つの操作の日本語の別名。
+const INSERT_ROWS: Words = &["行の挿入", "追加"];
+
 impl CommandId {
     /// 飛ぶ操作（表の先頭と末尾・行へ飛ぶ・印を出して飛ぶ）の、読み・英語の検索語・日本語の別名・キー。
     fn jump(self) -> (&'static str, Words, Words, Option<&'static str>) {
-        if self == Self::JumpByLabels {
+        if self == Self::Top {
+            (
+                "ひょうのせんとうにうつる",
+                &["top", "first", "start", "home"],
+                &["移動", "ジャンプ"],
+                Some(self.edge_key()),
+            )
+        } else if self == Self::Bottom {
+            (
+                "ひょうのまつびにうつる",
+                &["bottom", "last", "end"],
+                &["移動", "ジャンプ"],
+                Some(self.edge_key()),
+            )
+        } else if self == Self::JumpByLabels {
             (
                 "しるしをだしてとぶ",
                 &["easymotion", "easy motion", "label", "hint", "jump"],
@@ -590,6 +615,13 @@ impl CommandId {
                 "このぎょうをもとのもじのままなおす",
                 &["raw", "record", "repair", "source row"],
                 &["元の行", "引用符を直す", "区切りを直す"],
+                None,
+            )
+        } else if self == Self::GroupRows {
+            (
+                "ふくすうのれつでまとめてしゅうけいする",
+                &["group by", "pivot", "subtotal", "aggregate", "summary"],
+                &["グループ集計", "小計", "ピボット", "クロス集計"],
                 None,
             )
         } else if self == Self::TrimExtraCells {
@@ -905,7 +937,7 @@ impl CommandId {
     }
 
     /// すべての操作（何も打たないときの順）。
-    pub const ALL: [Self; 80] = [
+    pub const ALL: [Self; 81] = [
         Self::Top,
         Self::Bottom,
         Self::GoTo,
@@ -982,6 +1014,7 @@ impl CommandId {
         Self::CompareRunRecord,
         Self::LoadRecipe,
         Self::SaveRecipe,
+        Self::GroupRows,
         Self::ToggleReadOnly,
         Self::VimHelp,
         Self::ShowKeys,
@@ -1004,7 +1037,6 @@ impl CommandId {
     pub const fn section(self) -> PaletteHeading {
         use CommandId::{Bottom, GoTo, JumpByLabels, SelectAll, SelectColumns, SelectRows, Top};
         use CommandId::{ExportAs, NewTable, OpenFile, Reload, Save, SaveAs};
-        use PaletteHeading::{Edit, File, MoveSelect as Moves};
         match self {
             OpenFile | Reload | Save | SaveAs | ExportAs | NewTable => File,
             Self::Find
@@ -1038,6 +1070,7 @@ impl CommandId {
             | Self::CompareRunRecord
             | Self::LoadRecipe
             | Self::SaveRecipe
+            | Self::GroupRows
             | Self::MoveColumnsLeft
             | Self::MoveColumnsRight
             | Self::ResetColumns
@@ -1096,9 +1129,7 @@ impl CommandId {
     #[must_use]
     pub fn reading(self) -> &'static str {
         match self {
-            Self::Top => "ひょうのせんとうにうつる",
-            Self::Bottom => "ひょうのまつびにうつる",
-            Self::GoTo | Self::JumpByLabels => self.jump().0,
+            Self::Top | Self::Bottom | Self::GoTo | Self::JumpByLabels => self.jump().0,
             Self::SelectAll => "すべてのせるをえらぶ",
             Self::SelectRows => "ぎょうぜんたいをえらぶ",
             Self::SelectColumns => "れつぜんたいをえらぶ",
@@ -1151,7 +1182,9 @@ impl CommandId {
             Self::InsertColumnsLeft => "ひだりにれつをたす",
             Self::InsertColumnsRight => "みぎにれつをたす",
             Self::RemoveColumns => "れつをけす",
-            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_words().0,
+            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult | Self::GroupRows => {
+                self.row_words().0
+            }
             Self::VimHelp | Self::ShowKeys | Self::ShowAbout => self.help_reading(),
             Self::Problems | Self::EncodingIssues => self.problem_reading(),
         }
@@ -1161,9 +1194,7 @@ impl CommandId {
     #[must_use]
     pub fn keywords(self) -> &'static [&'static str] {
         match self {
-            Self::Top => &["top", "first", "start", "home"],
-            Self::Bottom => &["bottom", "last", "end"],
-            Self::GoTo | Self::JumpByLabels => self.jump().1,
+            Self::Top | Self::Bottom | Self::GoTo | Self::JumpByLabels => self.jump().1,
             Self::SelectAll => &["select all", "all"],
             Self::SelectRows => &["select row", "whole row", "entire row"],
             Self::SelectColumns => &["select column", "whole column", "entire column"],
@@ -1215,7 +1246,9 @@ impl CommandId {
             Self::InsertColumnsLeft => &["insert column left", "add column", "new column"],
             Self::InsertColumnsRight => &["insert column right", "add column", "new column"],
             Self::RemoveColumns => &["delete column", "remove column"],
-            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_words().1,
+            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult | Self::GroupRows => {
+                self.row_words().1
+            }
             Self::VimHelp | Self::ShowKeys | Self::ShowAbout => self.help_keywords(),
             Self::Problems => &["problems", "structure", "errors", "check"],
             Self::EncodingIssues => &["encoding", "unrepresentable", "roundtrip"],
@@ -1271,9 +1304,7 @@ impl CommandId {
             Self::NewTable => &["新規", "作成"],
             Self::Undo => &["取り消し", "アンドゥ"],
             Self::Redo => &["リドゥ"],
-            Self::InsertRowsAbove | Self::InsertRowsBelow | Self::AppendRow => {
-                &["行の挿入", "追加"]
-            }
+            Self::InsertRowsAbove | Self::InsertRowsBelow | Self::AppendRow => INSERT_ROWS,
             Self::DuplicateRows => &["行の複製", "同じ行", "写す"],
             Self::DuplicateColumns => &["列の複製", "同じ列", "写す"],
             Self::RenameColumn => &["列名の変更", "見出しの名前", "項目名", "リネーム"],
@@ -1283,7 +1314,9 @@ impl CommandId {
             Self::RemoveRows => &["行の削除", "削除"],
             Self::InsertColumnsLeft | Self::InsertColumnsRight => &["列の挿入", "追加"],
             Self::RemoveColumns => &["列の削除", "削除"],
-            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_words().2,
+            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult | Self::GroupRows => {
+                self.row_words().2
+            }
             Self::VimHelp | Self::ShowKeys | Self::ShowAbout => self.help_aliases(),
             Self::Problems | Self::EncodingIssues => self.problem_aliases(),
         }
@@ -1338,7 +1371,7 @@ impl CommandId {
             | Self::LoadRecipe
             | Self::SaveRecipe
             | Self::GoToUnclosedQuote => None,
-            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_words().3,
+            EditRecord | TrimExtraCells | SplitCheckResult | GroupRows => self.row_words().3,
             // Ctrl++ と Ctrl+- は、列全体を選んでいれば列に、そうでなければ行に効く（ADR 0027 の決定 2）。
             Self::InsertRowsAbove | Self::InsertColumnsLeft => Some("Ctrl+Plus"),
             Self::RemoveRows | Self::RemoveColumns => Some("Ctrl+Minus"),
@@ -1451,7 +1484,7 @@ impl CommandId {
             Self::InsertColumnsLeft => Some(Intent::InsertColumns(ColumnPlace::Left)),
             Self::InsertColumnsRight => Some(Intent::InsertColumns(ColumnPlace::Right)),
             Self::RemoveColumns => Some(Intent::RemoveColumns),
-            Self::EditRecord | Self::TrimExtraCells | Self::SplitCheckResult => self.row_intent(),
+            EditRecord | TrimExtraCells | SplitCheckResult | GroupRows => self.row_intent(),
             Self::Pane(action) => Some(Intent::Root(RootCommand::Pane(action))),
         }
     }
@@ -1486,6 +1519,7 @@ mod tests {
                 || command == CommandId::CompareRunRecord
                 || command == CommandId::LoadRecipe
                 || command == CommandId::SaveRecipe
+                || command == CommandId::GroupRows
                 || command.column_task().is_some()
                 || command.reading_aspect().is_some();
             assert_eq!(command.intent().is_none(), opens_a_list);
@@ -1657,7 +1691,7 @@ mod tests {
     /// 文言の表へ移す前の日本語の名前と、1 字も変わっていない（GitHub Issue #786）。
     #[test]
     fn the_japanese_names_are_the_ones_before_the_table() {
-        assert_eq!(BEFORE.len() + 6, CommandId::ALL.len());
+        assert_eq!(BEFORE.len() + 7, CommandId::ALL.len());
         for (command, name) in BEFORE {
             assert_eq!(command.name(DetailPane::Open), name, "{command:?}");
         }

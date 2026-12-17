@@ -26,6 +26,8 @@ mod finding;
 mod finishing_job;
 mod focus_follow;
 mod formula_files;
+mod group_output;
+mod group_task;
 mod guessed;
 mod match_output;
 mod match_rule_file;

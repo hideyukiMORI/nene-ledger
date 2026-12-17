@@ -84,6 +84,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::SplitCheckResult => "検査の結果を2つのファイルに書き出す…",
         RowsColumnsCommandWord::LoadRecipe => "手順を読み込んで当てる…",
         RowsColumnsCommandWord::SaveRecipe => "今の手順を保存する…",
+        RowsColumnsCommandWord::GroupRows => "複数の列でまとめて集計する…",
         RowsColumnsCommandWord::CompareRunRecord => "前の実行の記録と比べる…",
         RowsColumnsCommandWord::TrimExtraCells => "この行の見出しより後ろのセルを消す",
         RowsColumnsCommandWord::MoveColumnsLeft => "選んだ列を左へ移す",

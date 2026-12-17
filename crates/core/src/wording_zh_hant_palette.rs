@@ -12,6 +12,7 @@ use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
 use crate::palette_formula_word::PaletteFormulaWord;
+use crate::palette_group_word::PaletteGroupWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -58,6 +59,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::RunItem(word) => run_item(word),
         PaletteWord::Procedure(word) => procedure(word),
         PaletteWord::ProcedureFault(word) => procedure_fault(word),
+        PaletteWord::Group(word) => group(word),
     }
 }
 
@@ -794,5 +796,40 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Exists => "{0} 已存在，未取代",
         PaletteProcedureFaultWord::Unwritable => "無法寫入 {0}",
         PaletteProcedureFaultWord::Unsupported => "畫面上的 {0} 無法寫成步驟。未儲存",
+    }
+}
+
+/// 複数の列でまとめて集計する段の文（ADR 0055 の決定 2）。
+const fn group(word: PaletteGroupWord) -> &'static str {
+    match word {
+        PaletteGroupWord::Syntax => {
+            "寫法：:group by 2, 3 month; sum 5（分組欄 1～8 個，欄為 1…{0}，日期可寫 year|month|day）"
+        }
+        PaletteGroupWord::NoColumn => "沒有第 {0} 欄。欄為 1…{1}（:group by 2, 3 month; sum 5）",
+        PaletteGroupWord::Scope => "範圍：{0} · 對象 {1} 列／全部 {2} 列 · {3} 組",
+        PaletteGroupWord::ScopeAll => "全部列",
+        PaletteGroupWord::ScopeShown => "顯示中的列（已篩選）",
+        PaletteGroupWord::Export => "寫出到 {0}  ↵",
+        PaletteGroupWord::Confirm => "將新建 {0}（{1} 組，{2} 列）。再按一次 Enter 寫出",
+        PaletteGroupWord::Exists => "{0} 已存在。不會取代",
+        PaletteGroupWord::Written => "已寫出 {0}（{1} 列）",
+        PaletteGroupWord::Failed => "無法寫出 {0}。未建立任何檔案",
+        PaletteGroupWord::Entry => "{0}  —  {1} 列  ↵",
+        PaletteGroupWord::Blank => "（空白）",
+        PaletteGroupWord::Missing => "（無儲存格）",
+        PaletteGroupWord::Unreadable => "（無法讀作日期）",
+        PaletteGroupWord::Sum => {
+            "合計 {0} · 平均 {1}（使用 {2} 件，其中為零 {3} · 排除：空白 {4}，無法測定 {5}，無法讀作數字 {6}）"
+        }
+        PaletteGroupWord::SumZeroed => {
+            "合計 {0} · 平均 {1}（使用 {2} 件，其中為零 {3}，空白視為 0 的 {4} · 排除：無法測定 {5}，無法讀作數字 {6}）"
+        }
+        PaletteGroupWord::NoAverage => "無",
+        PaletteGroupWord::TooManyGroups => "分組超過 10,000 個。請減少分組欄或先篩選。未顯示結果",
+        PaletteGroupWord::TooManyUnits => {
+            "{0} 在一個組中的單位超過 20 種。請檢查 by 欄。未顯示結果"
+        }
+        PaletteGroupWord::Stale => "計數後表格已變更。這些件數不是目前表格的。按 Enter 重新計數",
+        PaletteGroupWord::NoRows => "沒有要計數的列",
     }
 }

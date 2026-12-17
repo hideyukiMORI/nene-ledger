@@ -12,6 +12,7 @@ use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
 use crate::palette_formula_word::PaletteFormulaWord;
+use crate::palette_group_word::PaletteGroupWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -58,6 +59,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::RunItem(word) => run_item(word),
         PaletteWord::Procedure(word) => procedure(word),
         PaletteWord::ProcedureFault(word) => procedure_fault(word),
+        PaletteWord::Group(word) => group(word),
     }
 }
 
@@ -866,5 +868,48 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Exists => "{0} は既にあります。置き換えません",
         PaletteProcedureFaultWord::Unwritable => "{0} に書けませんでした",
         PaletteProcedureFaultWord::Unsupported => "画面の {0} は手順に書けません。保存していません",
+    }
+}
+
+/// 複数の列でまとめて集計する段の文（ADR 0055 の決定 2）。
+const fn group(word: PaletteGroupWord) -> &'static str {
+    match word {
+        PaletteGroupWord::Syntax => {
+            "書き方: :group by 2, 3 month; sum 5（組の列は 1〜8 個・列は 1…{0}・日付は year|month|day）"
+        }
+        PaletteGroupWord::NoColumn => {
+            "{0} 列目はありません。列は 1…{1}（:group by 2, 3 month; sum 5）"
+        }
+        PaletteGroupWord::Scope => "範囲: {0}・対象 {1} 行／全体 {2} 行・{3} 組",
+        PaletteGroupWord::ScopeAll => "全行",
+        PaletteGroupWord::ScopeShown => "表示中の行（絞り込み中）",
+        PaletteGroupWord::Export => "{0} に書き出す  ↵",
+        PaletteGroupWord::Confirm => {
+            "{0} を新しく作ります（{1} 組・{2} 行）。もう 1 度 Enter で書きます"
+        }
+        PaletteGroupWord::Exists => "{0} はもうあります。置き換えません",
+        PaletteGroupWord::Written => "{0} を書きました（{1} 行）",
+        PaletteGroupWord::Failed => "{0} を書けませんでした。何も作っていません",
+        PaletteGroupWord::Entry => "{0}  —  {1} 行  ↵",
+        PaletteGroupWord::Blank => "（空欄）",
+        PaletteGroupWord::Missing => "（セルなし）",
+        PaletteGroupWord::Unreadable => "（日付と読めない）",
+        PaletteGroupWord::Sum => {
+            "合計 {0}・平均 {1}（使った {2} 件・うちゼロ {3}・除外: 空欄 {4}・測定不能 {5}・数と読めない {6}）"
+        }
+        PaletteGroupWord::SumZeroed => {
+            "合計 {0}・平均 {1}（使った {2} 件・うちゼロ {3}・うち空欄を 0 とみなした {4}・除外: 測定不能 {5}・数と読めない {6}）"
+        }
+        PaletteGroupWord::NoAverage => "なし",
+        PaletteGroupWord::TooManyGroups => {
+            "組が 10,000 を超えました。組の列を減らすか、絞り込んでから数えてください。結果は出していません"
+        }
+        PaletteGroupWord::TooManyUnits => {
+            "{0} の単位が 1 つの組で 20 種類を超えました。by の列を確かめてください。結果は出していません"
+        }
+        PaletteGroupWord::Stale => {
+            "数えた後に表が変わりました。この件数は今の表のものではありません。Enter で数え直します"
+        }
+        PaletteGroupWord::NoRows => "対象の行がありません",
     }
 }

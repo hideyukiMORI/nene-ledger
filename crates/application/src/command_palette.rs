@@ -81,6 +81,9 @@ pub struct CommandPalette {
     scope: Option<String>,
     /// 列の分割の段で、候補の所に出す見本の行（見えている行の分け方・合成ルートが打つたびに渡す・ADR 0037 の決定 2）。
     preview: Vec<String>,
+    /// 見本の行を項目に分けるときの、項目の頭の行の番目（昇順・空なら全部の行が項目・グループ集計の箱・ADR 0055 の決定 2）。
+    /// 続きの行は選べないので、↑ ↓ は項目ごとに動く。
+    entries: Vec<usize>,
     preedit: Option<Preedit>,
     menu_column: Option<alloc::boxed::Box<crate::column_menu::ColumnMenu>>,
     /// 見せている最初の候補の番目（前に描いたときのもの）。選びが見せている所の中にある間は動かさない。配置
@@ -92,8 +95,16 @@ pub struct CommandPalette {
 }
 
 /// 候補 `items` の `index` 番目から、`forward` の向きに見て最初の選べる候補（見出しでない）の番目。無ければ `None`。
-fn selectable_from(items: &[PaletteItem], index: usize, forward: bool) -> Option<usize> {
-    let heading = |at: &usize| matches!(items.get(*at), Some(PaletteItem::Heading(_)));
+fn selectable_from(
+    items: &[PaletteItem],
+    index: usize,
+    (forward, entries): (bool, &[usize]),
+) -> Option<usize> {
+    let heading = |at: &usize| {
+        matches!(items.get(*at), Some(PaletteItem::Heading(_)))
+            || matches!(items.get(*at), Some(PaletteItem::Preview(line))
+                if !entries.is_empty() && entries.binary_search(line).is_err())
+    };
     if forward {
         (index..items.len()).find(|at| !heading(at))
     } else {
@@ -130,6 +141,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            entries: Vec::new(),
             preedit: None,
             menu_column: None,
             top: Cell::new(0),
@@ -162,6 +174,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            entries: Vec::new(),
             preedit: None,
             menu_column: None,
             top: Cell::new(0),
@@ -195,6 +208,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            entries: Vec::new(),
             preedit: None,
             menu_column: None,
             top: Cell::new(0),
@@ -390,6 +404,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            entries: Vec::new(),
             preedit: None,
             menu_column: None,
             top: Cell::new(0),
@@ -432,6 +447,7 @@ impl CommandPalette {
             language: Language::Japanese,
             scope: None,
             preview: Vec::new(),
+            entries: Vec::new(),
             preedit: None,
             menu_column: None,
             top: Cell::new(0),
@@ -587,6 +603,7 @@ impl CommandPalette {
     pub fn query_note(&mut self, note: String) {
         self.transform = None;
         self.preview = alloc::vec![note];
+        self.entries.clear();
         self.selected = 0;
     }
 
@@ -768,6 +785,7 @@ impl CommandPalette {
     fn reset_query(&mut self) {
         if let Some(menu) = self.menu_column.as_mut() {
             self.preview = menu.rows(self.language, &self.query);
+            self.entries.clear();
             return;
         }
 
@@ -782,6 +800,7 @@ impl CommandPalette {
             self.deletion = None;
         }
         self.preview.clear();
+        self.entries.clear();
         if let Some(prefix) = palette_search::query_prefix(&self.query) {
             self.preview.push(alloc::format!("{prefix}  ↵"));
         } else if self
@@ -1149,7 +1168,10 @@ impl CommandPalette {
         } else if self.query.starts_with(":checks") {
             self.preview
                 .push(String::from(":checks  ↵   ·   Ctrl+C  →  :check   ·   Esc"));
-        } else if self.query.starts_with(":check") || self.query.starts_with(":recheck") {
+        } else if self.query.starts_with(":check")
+            || self.query.starts_with(":recheck")
+            || crate::group_command::GroupCommand::is_command(&self.query)
+        {
             self.preview.push(String::from(check_hint(&self.query)));
         } else if self.query.starts_with(":hide") || self.query.starts_with(":show") {
             self.preview
@@ -1220,7 +1242,7 @@ impl CommandPalette {
         let items = self.items();
         let index = self.selected.min(items.len().saturating_sub(1));
         // 見出しは選べない。見出しを指していれば、その下の最初の候補（GitHub Issue #420）。
-        selectable_from(&items, index, true).unwrap_or(index)
+        selectable_from(&items, index, (true, &self.entries)).unwrap_or(index)
     }
 
     /// 意図を受ける。`current_theme` は今の配色の位置（配色を選ぶ段へ入るとき、元に戻す先として覚える）。
@@ -1551,6 +1573,7 @@ impl CommandPalette {
         self.mode = PaletteMode::Columns { task };
         self.query.clear();
         self.preview.clear();
+        self.entries.clear();
         self.selected = 0;
     }
 
@@ -1664,6 +1687,28 @@ impl CommandPalette {
     /// 列の分割の段の見本の行を替える（合成ルートが、打つたびに見えている行から作る・ADR 0037 の決定 2）。
     pub fn set_preview(&mut self, lines: Vec<String>) {
         self.preview = lines;
+        self.entries.clear();
+    }
+
+    /// 見本の行 `lines` を項目に分けて出す。`entries` は項目の頭の行の番目（昇順）で、続きの行は選べない。
+    /// 選びは `selected` 番目の項目の頭（無ければ最初の項目）に置く（グループ集計の箱・ADR 0055 の決定 2）。
+    pub fn set_entries(&mut self, lines: Vec<String>, (entries, selected): (Vec<usize>, usize)) {
+        self.preview = lines;
+        self.selected = entries
+            .get(selected)
+            .or_else(|| entries.first())
+            .copied()
+            .unwrap_or(0);
+        self.entries = entries;
+    }
+
+    /// 選んでいる項目の番目（[`Self::set_entries`] で出した箱のとき）。
+    #[must_use]
+    pub fn entry(&self) -> Option<usize> {
+        if self.entries.is_empty() || self.mode != PaletteMode::Commands {
+            return None;
+        }
+        self.entries.binary_search(&self.selected()).ok()
     }
 
     /// 列の分割の段の見本の行。
@@ -1934,8 +1979,8 @@ impl CommandPalette {
             CursorStep::Left | CursorStep::Right => current,
         };
         // ↑ で最初の候補から上へ、↓ で最後の候補から下へは、反対の端へ回る（GitHub Issue #432）。PageUp/Down・Home/End は回らない。
-        let first = selectable_from(&items, 0, true).unwrap_or(0);
-        let final_item = selectable_from(&items, last, false).unwrap_or(last);
+        let first = selectable_from(&items, 0, (true, &self.entries)).unwrap_or(0);
+        let final_item = selectable_from(&items, last, (false, &self.entries)).unwrap_or(last);
         match step {
             CursorStep::Up if current <= first => return self.retarget(final_item),
             CursorStep::Down if current >= final_item => return self.retarget(first),
@@ -1964,8 +2009,13 @@ impl CommandPalette {
         let items = self.items();
         let current = self.selected();
         // 端にいるときにもう 1 度回したら反対の端へ回る。勢いで回っても端でいったん止まる（施主・GitHub Issue #434）。
-        let first = selectable_from(&items, 0, true).unwrap_or(0);
-        let final_item = selectable_from(&items, items.len().saturating_sub(1), false).unwrap_or(0);
+        let first = selectable_from(&items, 0, (true, &self.entries)).unwrap_or(0);
+        let final_item = selectable_from(
+            &items,
+            items.len().saturating_sub(1),
+            (false, &self.entries),
+        )
+        .unwrap_or(0);
         if down && current >= final_item {
             return self.retarget(first);
         }
@@ -1987,8 +2037,8 @@ impl CommandPalette {
     /// 最初の候補（GitHub Issue #420）。
     fn landed(&mut self, items: &[PaletteItem], current: usize, wanted: usize) -> PaletteOutcome {
         let forward = wanted >= current;
-        let next = selectable_from(items, wanted, forward)
-            .or_else(|| selectable_from(items, wanted, !forward))
+        let next = selectable_from(items, wanted, (forward, &self.entries))
+            .or_else(|| selectable_from(items, wanted, (!forward, &self.entries)))
             .unwrap_or(current);
         self.retarget(next)
     }
@@ -2356,6 +2406,8 @@ impl CommandPalette {
             (crate::procedure::LOAD, PaletteOutcome::OpenRecipe(false))
         } else if command == CommandId::SaveRecipe {
             (crate::procedure::SAVE, PaletteOutcome::OpenRecipe(true))
+        } else if command == CommandId::GroupRows {
+            (crate::group_command::COMMAND_START, PaletteOutcome::Stay)
         } else {
             return None;
         };
@@ -2420,8 +2472,11 @@ impl CommandPalette {
 }
 
 /// 検査の命令の見本。2 つのファイルへの書き出しは集計と実行の記録の指定の形を見せる（GitHub Issue #1454・#1459）。
+/// グループ集計（ADR 0055 の決定 2）も同じ所に書き方を見せる。
 fn check_hint(query: &str) -> &'static str {
-    if query.starts_with(crate::check_split::COMMAND) {
+    if crate::group_command::GroupCommand::is_command(query) {
+        ":group by 2, 3 month; sum 5 round 0 half each  ↵   ·   year | month | day"
+    } else if query.starts_with(crate::check_split::COMMAND) {
         ":check-split  ↵   ·   :check-split sum 4; sum 6 by 5; record  ↵"
     } else {
         ":check 2 required digits=3 trim   ·   :recheck  ↵"

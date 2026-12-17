@@ -32,4 +32,6 @@ pub enum FilterTest {
     Unreadable,
     /// 探す問いに当たる（含む・セル全体の一致・正規表現）。比較の方法は見ない。
     Find(FindQuery),
+    /// グループ集計の組の値が等しい（明細の絞り込み・ADR 0055 の決定 2）。比較の方法は見ない。
+    Group(crate::group_part::GroupPart, crate::group_key::GroupKey),
 }

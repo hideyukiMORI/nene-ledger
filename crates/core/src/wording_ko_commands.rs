@@ -84,6 +84,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::SplitCheckResult => "검사 결과를 두 파일로 내보내기…",
         RowsColumnsCommandWord::LoadRecipe => "절차를 불러와 적용…",
         RowsColumnsCommandWord::SaveRecipe => "지금 절차를 저장…",
+        RowsColumnsCommandWord::GroupRows => "여러 열로 묶어 집계…",
         RowsColumnsCommandWord::CompareRunRecord => "이전 실행 기록과 비교…",
         RowsColumnsCommandWord::TrimExtraCells => "이 행에서 머리글 열을 벗어난 셀 삭제",
         RowsColumnsCommandWord::MoveColumnsLeft => "선택한 열을 왼쪽으로 이동",

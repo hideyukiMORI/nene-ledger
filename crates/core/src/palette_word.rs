@@ -17,6 +17,7 @@ use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
 use crate::palette_formula_word::PaletteFormulaWord;
+use crate::palette_group_word::PaletteGroupWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -89,6 +90,8 @@ pub enum PaletteWord {
     Procedure(PaletteProcedureWord),
     /// 版付きの手順を読まない・当てない理由（ADR 0052）。
     ProcedureFault(PaletteProcedureFaultWord),
+    /// 複数の列でまとめて集計する段の文（ADR 0055 の決定 2）。
+    Group(PaletteGroupWord),
 }
 
 impl PaletteWord {
@@ -122,6 +125,7 @@ impl PaletteWord {
         all.extend(PaletteRunItemWord::ALL.map(Self::RunItem));
         all.extend(PaletteProcedureWord::ALL.map(Self::Procedure));
         all.extend(PaletteProcedureFaultWord::ALL.map(Self::ProcedureFault));
+        all.extend(PaletteGroupWord::ALL.map(Self::Group));
         all
     }
 }

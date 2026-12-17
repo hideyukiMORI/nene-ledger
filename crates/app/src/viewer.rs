@@ -175,6 +175,8 @@ pub(crate) struct Viewer {
     last_output: Option<(String, Option<Vec<String>>)>,
     /// この窓で最後に結果を出した照合の命令（手順の保存に使う）。
     last_match: Option<String>,
+    /// 複数の列でまとめて集計する段（ADR 0055 の決定 2）。
+    group: Option<crate::group_task::GroupTask>,
     summary_job: Option<EncodingCheckJob<Vec<String>>>,
     summary_key: Option<(u64, String)>,
     row_job: Option<EncodingCheckJob<QueryResults>>,
@@ -250,6 +252,7 @@ impl Viewer {
             procedure_run: None,
             last_output: None,
             last_match: None,
+            group: None,
             pending_rule: None,
             summary_job: None,
             summary_key: None,
@@ -1095,6 +1098,10 @@ impl Viewer {
                 .check_compare
                 .as_ref()
                 .is_some_and(crate::check_compare_task::CheckCompareTask::running)
+            || self
+                .group
+                .as_ref()
+                .is_some_and(crate::group_task::GroupTask::running)
             || self.row_job.is_some()
             || self.stopping_query.is_some()
             || self
@@ -2831,6 +2838,114 @@ impl Viewer {
         true
     }
 
+    /// 欄が `:group` の命令なら、箱の項目を選んで決めるか、数え始める（ADR 0055 の決定 2）。
+    fn group_command(&mut self) -> bool {
+        let Some(open) = self.palette.as_ref() else {
+            return false;
+        };
+        let input = String::from(open.state().query());
+        if !nene_ledger_application::group_command::GroupCommand::is_command(&input) {
+            return false;
+        }
+        let entry = open.state().entry();
+        let revision = self.document.content_revision();
+        let table = (&self.document, &self.reader);
+        let result = match (self.group.as_mut(), entry) {
+            (Some(task), _) if task.running() => return true,
+            (Some(task), Some(entry)) if task.input() == input && task.current(revision) => {
+                task.choose(entry, table)
+            }
+            (Some(_) | None, _) => {
+                let language = self.preferences.language();
+                crate::group_task::GroupTask::start(table, (&input, language))
+                    .map(|task| self.group = Some(task))
+            }
+        };
+        let page = match result {
+            Ok(()) => self
+                .group
+                .as_ref()
+                .filter(|task| !task.running())
+                .map(|task| task.page(revision)),
+            Err(note) => Some((vec![note], Vec::new(), 0)),
+        };
+        self.group_page(page.unwrap_or_else(|| (vec![String::from("…   Esc")], Vec::new(), 0)));
+        self.sync_ticker();
+        true
+    }
+
+    /// 裏の仕事の間は Esc でやめさせ、ほかの入力を受けない。明細を出している間の Esc は元の表示と箱へ戻る。
+    fn group_intent(&mut self, intent: Intent, window: WindowView) -> bool {
+        let Some(task) = self.group.as_mut() else {
+            return false;
+        };
+        if task.running() {
+            if intent == Intent::Cancel {
+                task.cancel();
+            }
+            return true;
+        }
+        if intent != Intent::Cancel || self.palette.is_some() {
+            return false;
+        }
+        let Some((view, position)) = task.leave() else {
+            return false;
+        };
+        let effect = self.document.project(view);
+        self.effect(effect);
+        let body = self
+            .document
+            .restore_pane(position, self.active_view(window));
+        self.read_window(self.document.line_of(body));
+        self.refresh_totals();
+        let revision = self.document.content_revision();
+        let colors = self.preferences.theme().palette();
+        let mut palette = CommandPalette::open_with_recent(&self.recent_commands);
+        if let Some(left) = self.group.as_ref() {
+            let (lines, starts, selected) = left.page(revision);
+            palette.edit_checks(String::from(left.input()));
+            palette.set_entries(lines, (starts, selected));
+        }
+        self.palette = Some(self.opened(palette, colors));
+        true
+    }
+
+    /// 裏の仕事の結果を出す。明細が届けば箱を閉じてその組の行だけを表に出す。
+    fn refresh_group(&mut self) {
+        let revision = self.document.content_revision();
+        let Some(task) = self.group.as_mut() else {
+            return;
+        };
+        let detail = task.poll_detail();
+        let page = if detail.is_none() {
+            task.poll(revision)
+        } else {
+            None
+        };
+        match detail {
+            Some(Ok(results)) => {
+                self.close_palette();
+                let effect = self.document.project(Some(results));
+                self.effect(effect);
+                self.refresh_totals();
+            }
+            Some(Err(note)) => self.group_page((vec![note], Vec::new(), 0)),
+            None => {
+                if let Some(page) = page {
+                    self.group_page(page);
+                }
+            }
+        }
+        self.sync_ticker();
+    }
+
+    /// 開いている箱に、グループ集計の行を出す。
+    fn group_page(&mut self, (lines, starts, selected): crate::group_task::GroupView) {
+        if let Some(open) = self.palette.as_mut() {
+            open.state_mut().set_entries(lines, (starts, selected));
+        }
+    }
+
     /// 欄が「前の実行の記録と比べる」の命令なら、記録のファイルを選ばせて、記録の条件で今の表を数え直し始める
     /// （ADR 0054 の決定 7）。比べられなければ、その理由を出す。何も書かない。
     fn check_compare_command(&mut self) -> bool {
@@ -3125,6 +3240,7 @@ impl Viewer {
             if self.row_job.is_none()
                 && !self.procedure_command(view)
                 && !self.export_command(view)
+                && !self.group_command()
                 && !self.check_split_command()
                 && !self.check_compare_command()
                 && !self.template_command(view)
@@ -4573,6 +4689,7 @@ impl Session for Viewer {
         self.refresh_save_summary();
         self.refresh_check_split();
         self.refresh_check_compare();
+        self.refresh_group();
         self.refresh_row_query();
         self.refresh_procedure(view);
         if let Some(open) = self.palette.as_mut() {
@@ -4608,6 +4725,7 @@ impl Session for Viewer {
         if self.procedure_intent(intent)
             || self.check_split_intent(intent)
             || self.check_compare_intent(intent)
+            || self.group_intent(intent, view)
             || self.match_output_intent(intent)
             || self.review_intent(intent, view)
             || !self.target_pane(intent, view)
@@ -4890,6 +5008,9 @@ mod tests {
     use nene_ledger_store::rename_replacing::RenameReplacing as FileReplacing;
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
+
+    /// 複数の列でまとめて集計する段の試験（ADR 0055 の決定 2）。
+    mod group_tests;
 
     #[derive(Debug)]
     struct Quiet;

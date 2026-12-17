@@ -84,6 +84,7 @@ const fn rows_columns(word: RowsColumnsCommandWord) -> &'static str {
         RowsColumnsCommandWord::SplitCheckResult => "将检查结果写入两个文件…",
         RowsColumnsCommandWord::LoadRecipe => "读取并应用步骤…",
         RowsColumnsCommandWord::SaveRecipe => "保存当前步骤…",
+        RowsColumnsCommandWord::GroupRows => "按多列分组汇总…",
         RowsColumnsCommandWord::CompareRunRecord => "与之前的运行记录比较…",
         RowsColumnsCommandWord::TrimExtraCells => "删除此行超出表头的单元格",
         RowsColumnsCommandWord::MoveColumnsLeft => "将所选列左移",

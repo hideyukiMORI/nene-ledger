@@ -12,6 +12,7 @@ use crate::palette_export_word::PaletteExportWord;
 use crate::palette_field_word::PaletteFieldWord;
 use crate::palette_find_word::PaletteFindWord;
 use crate::palette_formula_word::PaletteFormulaWord;
+use crate::palette_group_word::PaletteGroupWord;
 use crate::palette_heading_word::PaletteHeadingWord;
 use crate::palette_hint_word::PaletteHintWord;
 use crate::palette_key_word::PaletteKeyWord;
@@ -58,6 +59,7 @@ pub(crate) const fn text(word: PaletteWord) -> &'static str {
         PaletteWord::RunItem(word) => run_item(word),
         PaletteWord::Procedure(word) => procedure(word),
         PaletteWord::ProcedureFault(word) => procedure_fault(word),
+        PaletteWord::Group(word) => group(word),
     }
 }
 
@@ -926,5 +928,48 @@ const fn procedure_fault(word: PaletteProcedureFaultWord) -> &'static str {
         PaletteProcedureFaultWord::Unsupported => {
             "{0} on screen cannot be written as a procedure. Nothing was saved"
         }
+    }
+}
+
+/// 複数の列でまとめて集計する段の文（ADR 0055 の決定 2）。
+const fn group(word: PaletteGroupWord) -> &'static str {
+    match word {
+        PaletteGroupWord::Syntax => {
+            "Syntax: :group by 2, 3 month; sum 5 (1–8 group columns, columns 1…{0}, dates take year|month|day)"
+        }
+        PaletteGroupWord::NoColumn => {
+            "There is no column {0}. Columns are 1…{1} (:group by 2, 3 month; sum 5)"
+        }
+        PaletteGroupWord::Scope => "Scope: {0} · {1} of {2} rows · {3} groups",
+        PaletteGroupWord::ScopeAll => "all rows",
+        PaletteGroupWord::ScopeShown => "shown rows (filtered)",
+        PaletteGroupWord::Export => "Write to {0}  ↵",
+        PaletteGroupWord::Confirm => {
+            "This creates {0} ({1} groups, {2} rows). Press Enter again to write"
+        }
+        PaletteGroupWord::Exists => "{0} already exists. It is not replaced",
+        PaletteGroupWord::Written => "Wrote {0} ({1} rows)",
+        PaletteGroupWord::Failed => "Could not write {0}. Nothing was created",
+        PaletteGroupWord::Entry => "{0}  —  {1} rows  ↵",
+        PaletteGroupWord::Blank => "(blank)",
+        PaletteGroupWord::Missing => "(no cell)",
+        PaletteGroupWord::Unreadable => "(not a date)",
+        PaletteGroupWord::Sum => {
+            "total {0} · average {1} (used {2}, of which zero {3} · excluded: blank {4}, unmeasured {5}, not a number {6})"
+        }
+        PaletteGroupWord::SumZeroed => {
+            "total {0} · average {1} (used {2}, of which zero {3}, blanks counted as 0 {4} · excluded: unmeasured {5}, not a number {6})"
+        }
+        PaletteGroupWord::NoAverage => "none",
+        PaletteGroupWord::TooManyGroups => {
+            "More than 10,000 groups. Use fewer group columns or filter first. No result is shown"
+        }
+        PaletteGroupWord::TooManyUnits => {
+            "{0} has more than 20 units in one group. Check the by column. No result is shown"
+        }
+        PaletteGroupWord::Stale => {
+            "The table changed after counting. These counts are not for the current table. Press Enter to count again"
+        }
+        PaletteGroupWord::NoRows => "There are no rows to count",
     }
 }

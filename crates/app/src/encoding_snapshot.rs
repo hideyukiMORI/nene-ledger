@@ -245,6 +245,13 @@ impl EncodingSnapshot {
         self.format.encoding()
     }
 
+    /// 走査が渡す `line` 番目の行の、保存順の位置。絞り込みや並べ替えの表示を走査しているときは、表示の順で渡されるので戻す。
+    fn saved_position(&self, line: u64) -> Option<u64> {
+        self.export_view
+            .as_ref()
+            .map_or(Some(line), |view| view.original(line))
+    }
+
     fn query_pass(
         &self,
         query: &mut nene_ledger_application::row_query::RowQuery,
@@ -266,10 +273,13 @@ impl EncodingSnapshot {
             self.changes(),
             (&mut lookup, self.format.dialect(), decode),
             columns,
-            |position, cells| {
+            |line, cells| {
                 if control.stopped() {
                     return false;
                 }
+                let Some(position) = self.saved_position(line) else {
+                    return false;
+                };
                 control.examined();
                 if header.is_some_and(|h| h.contains(position)) {
                     return true;
@@ -300,6 +310,52 @@ impl EncodingSnapshot {
             outcome.map_err(|failure| inspection_failure(&failure, self.language))?;
         }
         Ok(())
+    }
+
+    /// 列 `columns`（昇順）だけを読んで、見出しを除く行を表示の順に `visit` へ渡す（グループ集計・ADR 0055 の決定 2）。
+    /// `visit` が `false` を返せばそこでやめる（呼ぶ側が理由を持つ）。やめたとき・読めないときは失敗を返す。
+    pub(crate) fn visit(
+        &self,
+        (columns, header): (&[usize], Option<nene_ledger_core::header_rows::HeaderRows>),
+        control: &EncodingCheckControl,
+        mut visit: impl FnMut(&[Option<String>]) -> bool,
+    ) -> Result<(), EncodingCheckFailure> {
+        use nene_ledger_application::export_planning::visit_rows;
+        self.check_source()?;
+        let stopped = || control.stopped();
+        let mut lookup = self.lookup(&stopped);
+        let decode = |bytes: &[u8]| {
+            let mut text = String::new();
+            decode_into(self.format.encoding(), bytes, &mut text);
+            text
+        };
+        let mut refused = false;
+        let outcome = visit_rows(
+            self.changes(),
+            (&mut lookup, self.format.dialect(), decode),
+            columns,
+            |line, cells| {
+                if control.stopped() {
+                    return false;
+                }
+                let Some(position) = self.saved_position(line) else {
+                    return false;
+                };
+                control.examined();
+                if header.is_some_and(|h| h.contains(position)) {
+                    return true;
+                }
+                refused = !visit(cells);
+                !refused
+            },
+        );
+        if control.stopped() {
+            return Err(EncodingCheckFailure::Cancelled);
+        }
+        if !refused {
+            outcome.map_err(|failure| inspection_failure(&failure, self.language))?;
+        }
+        self.check_source()
     }
 
     pub(crate) fn inspect(

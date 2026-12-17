@@ -154,7 +154,7 @@ impl ColumnTotals {
     }
 
     /// 列の名前と単位 `key` を頭に付けた、区分の見え `shown` の行。
-    fn unit_line(&self, language: Language, key: &UnitKey, shown: &str) -> String {
+    pub(crate) fn unit_line(&self, language: Language, key: &UnitKey, shown: &str) -> String {
         match self.unit_text(language, key) {
             Some(unit) => fill(language, PaletteSumWord::Line, &[&self.label, &unit, shown]),
             None => fill(language, PaletteSumWord::LineBare, &[&self.label, shown]),

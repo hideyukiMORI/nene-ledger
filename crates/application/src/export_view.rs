@@ -131,7 +131,9 @@ impl ExportView {
             .saturating_add(self.fixed().map_or(0, HeaderRows::count))
     }
 
-    pub(crate) fn original(&self, line: u64) -> Option<u64> {
+    /// 渡す順の行 `line`（見出しを含む・0 から）の、保存順の位置。範囲の外なら `None`。
+    #[must_use]
+    pub fn original(&self, line: u64) -> Option<u64> {
         if line >= self.lines() {
             return None;
         }

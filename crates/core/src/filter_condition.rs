@@ -66,7 +66,8 @@ impl FilterCondition {
             | FilterTest::Empty
             | FilterTest::NotEmpty
             | FilterTest::Readable
-            | FilterTest::Unreadable => false,
+            | FilterTest::Unreadable
+            | FilterTest::Group(_, _) => false,
             FilterTest::Find(query) => query.is_broken(),
         }
     }
@@ -114,6 +115,7 @@ impl FilterCondition {
             FilterTest::Empty => cell.is_none_or(str::is_empty),
             FilterTest::NotEmpty => cell.is_some_and(|text| !text.is_empty()),
             FilterTest::Find(query) => cell.is_some_and(|text| query.matches(text)),
+            FilterTest::Group(part, key) => crate::group_key::GroupKey::of(cell, *part) == *key,
         }
     }
 }
