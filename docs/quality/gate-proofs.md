@@ -4584,7 +4584,7 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 ## 524. #1474 文言の表の外の日本語の文字列の洗い出し（LANG-01）
 
 - 方法：`python3 -I tools/cjk-literals.py .`。製品のコード（試験・行の注を除く全クレート）で、core の `wording*` の外にある、かな・漢字を含む文字列リテラルを一覧する。
-- 結果（main `3db5bf1`）：26 ファイル・421 個。内訳は `#[expect]` の理由（`RS-010: …`）、操作の一覧を読みがなと別名で探す語（`command_id` 271・`key_guide` 18・`palette_search` 19・`romaji` 33）、字形の探り（「国」・半角カナの表）、言語の自称（`language.rs`）、利用者が選ぶ日付の形（`date_style` の `年月日`）。どれも表示言語で替わる画面の文言ではない。
-- 見つけたもの：`core::split_kind::SplitKind::name()`（「文字どおり」「正規表現」「固定幅」）はどこからも呼ばれていなかった（名前を変えて `cargo check --workspace --all-targets` が通ることで確かめた）。画面は `Word::Split` で 6 言語に訳している。消した後は 26 ファイル・418 個。
+- 結果（main `3db5bf1`）：27 ファイル・424 個。内訳は `#[expect]` の理由（`RS-010: …`）、操作の一覧を読みがなと別名で探す語（`command_id` 271・`key_guide` 18・`palette_search` 19・`romaji` 33）、字形の探り（「国」・半角カナの表）、言語の自称（`language.rs`）、利用者が選ぶ日付の形（`date_style` の `年月日`）。どれも表示言語で替わる画面の文言ではない。
+- 見つけたもの：`core::split_kind::SplitKind::name()`（「文字どおり」「正規表現」「固定幅」）はどこからも呼ばれていなかった（名前を変えて `cargo check --workspace --all-targets` が通ることで確かめた）。画面は `Word::Split` で 6 言語に訳している。消した後は 26 ファイル・421 個。
 - 検査：lint・lint-windows・conformance、core 448 件。
 - 限界：ASCII だけの英語の固定の文（`format!` で組んだ文など）は、この方法では見つからない。画面を 6 言語で全部見た確認ではないので、LANG-01 の状態は変えない。
