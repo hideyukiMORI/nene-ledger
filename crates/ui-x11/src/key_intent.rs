@@ -7,7 +7,6 @@ use nene_ledger_application::edit_target::EditTarget;
 use nene_ledger_application::find_toggle::FindToggle;
 use nene_ledger_application::intent::Intent;
 use nene_ledger_application::root_command::RootCommand;
-use nene_ledger_application::row_place::RowPlace;
 use nene_ledger_application::scroll::Scroll;
 use nene_ledger_application::selection_mode::SelectionMode;
 use nene_ledger_application::theme_step::ThemeStep;
@@ -110,7 +109,7 @@ pub(crate) fn key_intent(keysym: u32, typed: Option<char>, state: KeyButMask) ->
     }
     let control_shift = control && state.contains(KeyButMask::SHIFT);
     if control_shift && keysym == XK_INSERT && !state.contains(KeyButMask::MOD1) {
-        return Some(Intent::InsertRows(RowPlace::Below));
+        return Some(Intent::InsertAfterHere);
     }
     if control_shift && keysym == XK_P {
         return Some(Intent::OpenPalette);
@@ -421,7 +420,7 @@ mod tests {
             KeyButMask::from(u16::from(KeyButMask::CONTROL) | u16::from(KeyButMask::SHIFT));
         assert_eq!(
             key_intent(XK_INSERT, None, control_shift),
-            Some(Intent::InsertRows(RowPlace::Below))
+            Some(Intent::InsertAfterHere)
         );
         assert_eq!(key_intent(XK_INSERT, None, KeyButMask::CONTROL), None);
         assert_eq!(key_intent(XK_INSERT, None, KeyButMask::SHIFT), None);

@@ -1256,12 +1256,17 @@ impl CommandPalette {
         self.common_intent(intent, current_theme)
     }
 
-    fn common_intent(&mut self, intent: Intent, current_theme: usize) -> PaletteOutcome {
+    /// 段ごとの扱い（手ほどきの Esc・段の固有の操作）。決まればその結果。
+    fn before_common(&mut self, intent: Intent) -> Option<PaletteOutcome> {
         if self.lesson.is_some() && intent == Intent::Cancel {
-            return self.back_to_guide();
+            return Some(self.back_to_guide());
         }
         self.keep_selection_for(intent);
-        if let Some(outcome) = self.mode_intent(intent) {
+        self.mode_intent(intent)
+    }
+
+    fn common_intent(&mut self, intent: Intent, current_theme: usize) -> PaletteOutcome {
+        if let Some(outcome) = self.before_common(intent) {
             return outcome;
         }
         match intent {
@@ -1315,6 +1320,7 @@ impl CommandPalette {
             | Intent::InsertColumns(_)
             | Intent::RemoveColumns
             | Intent::InsertHere
+            | Intent::InsertAfterHere
             | Intent::RemoveHere
             | Intent::TrimExtraCells => PaletteOutcome::Stay,
         }
@@ -1789,6 +1795,7 @@ impl CommandPalette {
             | Intent::InsertColumns(_)
             | Intent::RemoveColumns
             | Intent::InsertHere
+            | Intent::InsertAfterHere
             | Intent::RemoveHere
             | Intent::TrimExtraCells => return None,
         }

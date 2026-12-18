@@ -1329,7 +1329,7 @@ impl CommandId {
             Self::Top | Self::Bottom => Some(self.edge_key()),
             Self::GoTo | Self::JumpByLabels => self.jump().3,
             Self::SelectAll | Self::SelectRows | Self::SelectColumns => Some(self.select().0),
-            Self::InsertRowsBelow => Some("Ctrl+Shift+Insert"),
+            Self::InsertRowsBelow | Self::InsertColumnsRight => Some("Ctrl+Shift+Insert"),
             Self::ToggleFullscreen | Self::ToggleDetail => Some(self.toggle_key()),
             Self::ZoomReset => Some("Ctrl+0"),
             Self::MoveColumnsLeft | Self::MoveColumnsRight => Some(self.move_column_key()),
@@ -1366,7 +1366,6 @@ impl CommandId {
             | Self::FormulaColumn
             | Self::ExportFormulas
             | Self::ImportFormulas
-            | Self::InsertColumnsRight
             | Self::CompareRunRecord
             | Self::LoadRecipe
             | Self::SaveRecipe

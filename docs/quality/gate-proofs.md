@@ -4650,3 +4650,12 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 包みから取り出した exe と ZIP の中の exe の SHA-256 が同じ（`64ad59c0…be38`）ことを確かめた。
 - その exe を Windows で 2 行の CSV を指定して起こし、窓の題が `s.csv — NeNe Ledger` になり、閉じた後も CSV のバイト列が元のままであることを確かめた。止めたのは自分の起こした PID だけ。
 - 確かめていないこと：WACK（管理者権限が要る）、包みのインストール、Store 版からの更新、施主の実機での操作。
+
+## 533. #1497 列全体を選んでいるときの Ctrl+Shift+Insert は右に列を足す（ADR 0027・EDIT-03）
+
+- 施主の問い「Ctrl+Shift+Insert って行だけ？」から。今までは列を選んでいても下に行を足し、右に列を足すキーが無かった（F1 の `:right N` だけ）。施主の返事「出来ることをどんどん進めて」を受けて入れた。
+- 直し：新しい意図 `InsertAfterHere`（Ctrl++ の `InsertHere` と対）。X11 と Win32 のキーの対応を替え、`Document::insert_here` で列全体の選択なら右に列、そうでなければ下に行。パレットの「下に行を足す」は列を選んでいても行のまま。パレットの「右に列を足す」の横にもキー `Ctrl+Shift+Insert` を示す。
+- 試験：application `control_shift_insert_adds_a_column_to_the_right_only_when_whole_columns_are_chosen`（セルなら下に行・列全体なら見出しが `a, , b, c`・パレットの意図は行のまま）、ui-x11 `counted_insert_shortcut_requires_both_modifiers`、ui-win32 `insert_below_requires_control_shift`。
+- 検査：lint・lint-windows・conformance・doc-check、Linux の application 1035・ui-x11 77・app 364 件。`tools/windows-tests.sh insert control_ edit` で Windows の application 127・app 67・ui-win32 5 件。
+- 関数が 60 行を超えた 3 か所（`common_intent`・`early_effect`・`start_edit`）は、手前の扱いを小さい関数に分けて直した。閾値は変えていない。
+- 確かめていないこと：施主の実機でのキー（IME の変換中を含む）。

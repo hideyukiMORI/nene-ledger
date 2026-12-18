@@ -147,6 +147,8 @@ pub enum Intent {
     RemoveColumns,
     /// Ctrl++（ADR 0027 の決定 2）。列全体を選んでいれば左に列を、そうでなければ上に行を足す。
     InsertHere,
+    /// Ctrl+Shift+Insert（ADR 0027 の決定 2・#1067・#1497）。列全体を選んでいれば右に列を、そうでなければ下に行を足す。
+    InsertAfterHere,
     /// Ctrl+-。列全体を選んでいれば列を、そうでなければ選んだ範囲にかかる行を消す。
     RemoveHere,
     /// カーソルの行の、見出しより後ろの余計なセルを消す（列の数が多い壊れた行を直す・GitHub Issue #413）。
