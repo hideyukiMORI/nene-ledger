@@ -4667,3 +4667,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験（application `raw_record_widening_undo_restores_the_column_count`）：直すと 4 列、戻すと 2 列で保存はバイト列が元のまま、やり直すと 4 列で `a,b,x,y`。直しを外すと落ちることを確かめた。
 - 検査：lint・lint-windows・conformance、Linux の application 1036・app 364 件。`tools/windows-tests.sh raw_record record undo` で Windows の application 106・app 32 件。
 - もう 1 つの指摘（手順を当てている途中に外での変更を検知すると、戻した表から「外で変わった」状態が消える・誤ったデータは書かない）は別の Issue。`:check-split` の確かめと書き込みの間は、パレットが保存・取り消し・編集を受け流し、2 度目の Enter で確かめ直すので問題なし（コードを読んだ判断）。
+
+## 535. #1501 手順の途中で外での変更を検知したら、戻した表にも残す（ADR 0052 の追記 28）
+
+- 見つけた経緯：1.7.0 の 3 回目の独立レビューの 2 つ目（重さは低い）。`stop_procedure` が当てる前の表（当て始めたときの複製）に戻すと、検知した外での変更（`outside`）が消えた。
+- 直し：戻す前に外での変更があったなら、戻した後に `check_outside` で確かめ直す。
+- 試験（app `an_outside_change_while_applying_stays_on_the_restored_table`）：検査の段の手順を当て始め、原本に行を足して `check_outside` → `refresh_procedure`。当てるのが止まり、表の版は当てる前のまま、`outside()` が残る。直しを外すと落ちることを確かめた。
+- 検査：lint・lint-windows・conformance、Linux の app 365 件。`tools/windows-tests.sh procedure outside` で Windows の app 21 件。
+- 読んでいないもの（レビュー）：照合の段の途中の Esc で裏の仕事が本当にやめるか、保存中に開いたパレットからの `:check-split`、Windows の実機。
