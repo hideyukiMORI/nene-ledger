@@ -12,6 +12,8 @@ use nene_ledger_core::row_id::RowId;
 pub struct CellPatch {
     row: RowId,
     cells: Vec<(ColumnId, Option<CellValue>, CellValue)>,
+    /// この手で表の列の数が増えたときの、前と後の列の数（元の 1 行の直しで列の多い行にした・#1499）。
+    widened: Option<(usize, usize)>,
 }
 
 impl CellPatch {
@@ -24,6 +26,7 @@ impl CellPatch {
                 .iter()
                 .map(|&column| (column, edits.get(row, column).cloned(), CellValue::Absent))
                 .collect(),
+            widened: None,
         }
     }
 
@@ -45,7 +48,23 @@ impl CellPatch {
                 (column, edits.get(row, column).cloned(), after)
             })
             .collect();
-        Self { row, cells }
+        Self {
+            row,
+            cells,
+            widened: None,
+        }
+    }
+
+    /// この手で表の列の数が `from` から `to` に増えたと覚える（戻すとき足した列を外す・#1499）。
+    #[must_use]
+    pub(crate) const fn with_widened(mut self, from: usize, to: usize) -> Self {
+        self.widened = Some((from, to));
+        self
+    }
+
+    /// この手で増えた表の列の数（前と後）。
+    pub(crate) const fn widened(&self) -> Option<(usize, usize)> {
+        self.widened
     }
 
     /// 明示して書き直す原本のセルの幅（末尾の欠けたセルは含めない）。

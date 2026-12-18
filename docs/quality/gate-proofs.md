@@ -4659,3 +4659,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 検査：lint・lint-windows・conformance・doc-check、Linux の application 1035・ui-x11 77・app 364 件。`tools/windows-tests.sh insert control_ edit` で Windows の application 127・app 67・ui-win32 5 件。
 - 関数が 60 行を超えた 3 か所（`common_intent`・`early_effect`・`start_edit`）は、手前の扱いを小さい関数に分けて直した。閾値は変えていない。
 - 確かめていないこと：施主の実機でのキー（IME の変換中を含む）。
+
+## 534. #1499 元の 1 行の直しで増えた列が、Ctrl+Z で戻しても表に残った（ADR 0038 の追記）
+
+- 見つけた経緯：1.7.0 の 3 回目の独立レビュー（取り消し・Esc・確かめと書き込みの間の `:check-split`）。確かめた不具合 2 つのうちの 1 つ。`a,b` を元の 1 行で `a,b,x,y` に直して Ctrl+Z すると、値は戻るが表は 4 列のまま。続く `:check 4 required` と `:check-split` が、review のファイルに見出し `3,4` と理由 `4: Required field missing` を書いた。原本は変えない。
+- 直し：`CellPatch` に増えた列の数（前・後）を持たせ（`with_widened`）、`commit_record` が幅を広げたら最初の行の手に付ける。戻す・やり直すとき（`record_width_taken`）に、今の列の数が後・前と同じなら列を外す・足す。
+- 試験（application `raw_record_widening_undo_restores_the_column_count`）：直すと 4 列、戻すと 2 列で保存はバイト列が元のまま、やり直すと 4 列で `a,b,x,y`。直しを外すと落ちることを確かめた。
+- 検査：lint・lint-windows・conformance、Linux の application 1036・app 364 件。`tools/windows-tests.sh raw_record record undo` で Windows の application 106・app 32 件。
+- もう 1 つの指摘（手順を当てている途中に外での変更を検知すると、戻した表から「外で変わった」状態が消える・誤ったデータは書かない）は別の Issue。`:check-split` の確かめと書き込みの間は、パレットが保存・取り消し・編集を受け流し、2 度目の Enter で確かめ直すので問題なし（コードを読んだ判断）。
