@@ -2653,7 +2653,12 @@ impl Viewer {
     fn stop_procedure(&mut self, lines: Vec<String>) {
         if let Some(run) = self.procedure_run.take() {
             run.cancel();
+            let outside = self.document.outside().is_some();
             self.document = run.into_before();
+            // 戻す先は当て始めたときの表で、その後に検知した外での変更を覚えていない（#1501）。
+            if outside {
+                self.check_outside();
+            }
         }
         self.procedure_lines(lines);
         self.refresh_totals();
@@ -12779,6 +12784,35 @@ mod tests {
             assert_eq!(made_entries(&viewer), kept);
             drop(viewer);
             for path in [a, recipe, other] {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+
+        /// 当てている途中に原本が外で変わったら、当てる前の表に戻して止め、外での変更の知らせを残す（#1501）。
+        #[test]
+        fn an_outside_change_while_applying_stays_on_the_restored_table() {
+            let a = fixture("procedure-outside", MONTH_A);
+            let recipe = recipe_path(&a, "procedure-outside");
+            std::fs::write(
+                &recipe,
+                "NeNe Ledger procedure 1\nrole main\nstep checks main \"amount\" required\n",
+            )
+            .unwrap();
+            let mut viewer = headed_viewer(&a);
+            let before = viewer.document.content_revision();
+            recipe_command(&mut viewer, &load_command(&recipe));
+            viewer.intent(Intent::Confirm, window());
+            assert!(viewer.procedure_run.is_some());
+            let mut changed = MONTH_A.to_vec();
+            changed.extend_from_slice(b"Z9,1\n");
+            std::fs::write(&a, changed).unwrap();
+            viewer.check_outside();
+            viewer.refresh_procedure(window());
+            assert!(viewer.procedure_run.is_none());
+            assert_eq!(viewer.document.content_revision(), before);
+            assert!(viewer.document.outside().is_some());
+            drop(viewer);
+            for path in [a, recipe] {
                 std::fs::remove_file(path).unwrap();
             }
         }
