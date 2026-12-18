@@ -4675,3 +4675,10 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 試験（app `an_outside_change_while_applying_stays_on_the_restored_table`）：検査の段の手順を当て始め、原本に行を足して `check_outside` → `refresh_procedure`。当てるのが止まり、表の版は当てる前のまま、`outside()` が残る。直しを外すと落ちることを確かめた。
 - 検査：lint・lint-windows・conformance、Linux の app 365 件。`tools/windows-tests.sh procedure outside` で Windows の app 21 件。
 - 読んでいないもの（レビュー）：照合の段の途中の Esc で裏の仕事が本当にやめるか、保存中に開いたパレットからの `:check-split`、Windows の実機。
+
+## 536. #1503 作り直した 1.7.0 の候補を main `7e200d9` で作り直した（第 532 節の続き）
+
+- 第 532 節の候補（main `a22c959`）の後に、1.7.0 の範囲の直し #1499・#1501 と、キーの変更 #1497 が入った。施主はまだ使っていないので、同じフォルダ（`Downloads\NeNeLedger-1.7.0-candidate-2\`）に上書きした。
+- `make msix`・`make dist`。包みと ZIP の exe の SHA-256 は同じ（`1abd1696…fb`）。包み `49fbb9e0…fc67`、ZIP `62aa6ec2…bd61`。`SHA256SUMS.txt` も替えた。
+- その exe を Windows で 2 行の CSV を指定して起こし、窓の題が出ること、閉じた後も CSV のバイト列が元のままであることを確かめた。止めたのは自分の起こした PID だけ。
+- 確かめていないこと：WACK、包みのインストール、Store 版からの更新、施主の実機での操作。
