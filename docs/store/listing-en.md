@@ -36,7 +36,7 @@ License: NeNe Ledger License 1.0 (free to use, credit required for modified vers
 - Saving visible rows separately requires a completed index and 1 to 100,000 visible data rows. Some statistics are labeled as estimates for large tables.
 - Formulas support tables of up to 100,000 rows after indexing and expressions of up to 1,000 characters. Recalculate manually after editing the inputs.
 - Numeric comparisons and statistics count leading zeros toward the 38-digit limit on the significand. Longer values are treated as nonnumeric.
-- Grouped totals support up to 10,000 groups. Procedures cannot include grouped totals yet.
+- Grouped totals support up to 10,000 groups.
 - A row-by-row preview of replacements is unavailable.
 - Normal cell edits can be undone after saving. Saves that change row or column identities reset undo/redo history.
 - Replacement suggestions are not available for every encoding problem.
