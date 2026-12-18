@@ -4746,6 +4746,14 @@ impl Document {
             return;
         };
         let count = u64::try_from(rows.len().saturating_sub(1)).unwrap_or(u64::MAX);
+        let shown: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .map(|(index, values)| ViewRow::new(u64::try_from(index).unwrap_or(u64::MAX), values))
+            .collect();
+        let width_before = self.widths.columns().len();
+        widen_to(&mut self.widths, &shown.iter().collect::<Vec<_>>());
+        let width_after = self.widths.columns().len();
         let mut targets = vec![editor.row()];
         let mut steps = Vec::new();
         if count > 0 {
@@ -4759,19 +4767,16 @@ impl Document {
             } else {
                 values.len().saturating_add(1)
             };
-            let patch = CellPatch::replaced(row, values, width, &self.edits);
+            let mut patch = CellPatch::replaced(row, values, width, &self.edits);
+            if index == 0 && width_after > width_before {
+                patch = patch.with_widened(width_before, width_after);
+            }
             patch.redo(&mut self.edits);
             steps.push(EditStep::Patch(patch));
         }
         self.history
             .record_batch(steps, Vec::new(), &mut self.edits);
         self.record_reread = true;
-        let shown: Vec<_> = rows
-            .iter()
-            .enumerate()
-            .map(|(index, values)| ViewRow::new(u64::try_from(index).unwrap_or(u64::MAX), values))
-            .collect();
-        widen_to(&mut self.widths, &shown.iter().collect::<Vec<_>>());
         self.notice = Some(Notice::Record(RecordNotice::Applied(rows.len())));
     }
 
@@ -5001,6 +5006,7 @@ impl Document {
             | EditStep::Batch(_) => None,
         })?;
         self.record_reread = true;
+        self.record_width_taken(flat, redo);
         let effect = self.reveal_cell(patch.row(), ColumnId::Source(0), window);
         let cells = flat
             .iter()
@@ -5019,6 +5025,30 @@ impl Document {
             Notice::Undone(cells)
         });
         Some(effect)
+    }
+
+    /// 元の 1 行の直しで増えた列を、戻したら外し、やり直したら足す（#1499）。その後に別の読みで列が増えていれば外さない。
+    fn record_width_taken(&mut self, flat: &[&EditStep], redo: bool) {
+        let Some((from, to)) = flat.iter().find_map(|step| match step {
+            EditStep::Patch(patch) => patch.widened(),
+            EditStep::Transform(_)
+            | EditStep::Cells(_)
+            | EditStep::Rows(_)
+            | EditStep::Columns(_)
+            | EditStep::Batch(_) => None,
+        }) else {
+            return;
+        };
+        let count = to.saturating_sub(from);
+        match (redo, self.widths.columns().len()) {
+            (false, width) if width == to => {
+                let _widths = self.columns_removed(from, count);
+            }
+            (true, width) if width == from => {
+                self.columns_inserted(from, &vec![NEW_COLUMN_WIDTH; count]);
+            }
+            (false | true, _) => {}
+        }
     }
 
     /// 列の足し消しの手 `change` を戻した（`redo` ならやり直した）。戻すと足した列が消え、消した列が戻る。幅を合わせる。
@@ -22976,6 +23006,28 @@ mod tests {
         assert_eq!(raw_saved(&document, original), before);
         document.apply(Intent::Redo, normal());
         assert_eq!(document.logical_source_width(), 4);
+    }
+
+    /// 元の 1 行の直しで列が増えたら、Ctrl+Z で表の列の数も戻り、Ctrl+Y でまた増える（#1499）。戻した後に、ファイルに
+    /// 無い列へ打てない。
+    #[test]
+    fn raw_record_widening_undo_restores_the_column_count() {
+        let original = b"name,other\na,b\nc,d\n";
+        let mut document = opened_with(&table(&[&["name", "other"], &["a", "b"], &["c", "d"]]));
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        document.edit_record(1, "a,b");
+        replace_record_field(&mut document, "a,b,x,y");
+        document.apply(Intent::Confirm, normal());
+        assert_eq!(document.widths.columns().len(), 4);
+        document.apply(Intent::Undo, normal());
+        assert_eq!(document.widths.columns().len(), 2);
+        assert_eq!(raw_saved(&document, original), original);
+        document.apply(Intent::Redo, normal());
+        assert_eq!(document.widths.columns().len(), 4);
+        assert_eq!(
+            raw_saved(&document, original),
+            b"name,other\na,b,x,y\nc,d\n"
+        );
     }
 
     #[test]
