@@ -221,6 +221,7 @@ impl ClosePrompt {
             | Intent::InsertColumns(_)
             | Intent::RemoveColumns
             | Intent::InsertHere
+            | Intent::InsertAfterHere
             | Intent::RemoveHere
             | Intent::TrimExtraCells => None,
         };

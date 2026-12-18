@@ -2030,6 +2030,7 @@ impl Document {
                     | Intent::RemoveRows
                     | Intent::RemoveHere
                     | Intent::InsertHere
+                    | Intent::InsertAfterHere
                     | Intent::InsertColumns(_)
                     | Intent::RemoveColumns
             )
@@ -2307,6 +2308,7 @@ impl Document {
             | Intent::InsertColumns(_)
             | Intent::RemoveColumns
             | Intent::InsertHere
+            | Intent::InsertAfterHere
             | Intent::RemoveHere
             | Intent::TrimExtraCells => current,
             Intent::SelectAll
@@ -2430,6 +2432,16 @@ impl Document {
     }
 
     /// 表の意図のうち、先に受けるもの（ドラッグと裏の集計をやめる Esc・スクロールバーの上の指・行と列の足し消し）。
+    /// Ctrl++（`after` が偽）と Ctrl+Shift+Insert（真）。列全体を選んでいれば左か右に列、そうでなければ上か下に行（#1497）。
+    fn insert_here(&mut self, after: bool, window: WindowView) -> DocumentEffect {
+        match (self.columns_chosen(), after) {
+            (true, false) => self.insert_columns(ColumnPlace::Left, window),
+            (true, true) => self.insert_columns(ColumnPlace::Right, window),
+            (false, false) => self.insert_rows(RowPlace::Above, window),
+            (false, true) => self.insert_rows(RowPlace::Below, window),
+        }
+    }
+
     fn early_effect(&mut self, intent: Intent, window: WindowView) -> Option<DocumentEffect> {
         if intent == Intent::Cancel
             && let Some(effect) = self.cancel_effect(window)
@@ -2443,10 +2455,8 @@ impl Document {
             Intent::RemoveHere if self.columns_chosen() => Some(self.remove_columns(window)),
             Intent::RemoveRows | Intent::RemoveHere => Some(self.remove_rows(window)),
             Intent::TrimExtraCells => Some(self.trim_extra_cells(window)),
-            Intent::InsertHere if self.columns_chosen() => {
-                Some(self.insert_columns(ColumnPlace::Left, window))
-            }
-            Intent::InsertHere => Some(self.insert_rows(RowPlace::Above, window)),
+            Intent::InsertHere => Some(self.insert_here(false, window)),
+            Intent::InsertAfterHere => Some(self.insert_here(true, window)),
             Intent::Scroll(_)
             | Intent::Move { .. }
             | Intent::Point { .. }
@@ -2589,6 +2599,7 @@ impl Document {
             | Intent::InsertColumns(_)
             | Intent::RemoveColumns
             | Intent::InsertHere
+            | Intent::InsertAfterHere
             | Intent::RemoveHere
             | Intent::TrimExtraCells
             | Intent::Point { .. }
@@ -2693,21 +2704,27 @@ impl Document {
         }
     }
 
+    /// 直し始める操作（字を打つ・F2 などで直す・Delete で空にする）。ほかの操作では何もしない。
+    fn begin_from(&mut self, intent: Intent) {
+        if let Intent::Type(character) = intent {
+            self.type_into_new_edit(character);
+        } else if let Intent::Edit(target) = intent {
+            self.begin_at(target);
+        } else if intent == Intent::Delete {
+            self.empty_cursor_cell();
+        }
+    }
+
     fn start_edit(&mut self, intent: Intent) -> Option<Intent> {
         match intent {
-            Intent::Type(character) => {
-                self.type_into_new_edit(character);
+            Intent::Type(_)
+            | Intent::Edit(_)
+            | Intent::Delete
+            | Intent::BreakLine
+            | Intent::FillSelection => {
+                self.begin_from(intent);
                 None
             }
-            Intent::Edit(target) => {
-                self.begin_at(target);
-                None
-            }
-            Intent::Delete => {
-                self.empty_cursor_cell();
-                None
-            }
-            Intent::BreakLine | Intent::FillSelection => None,
             Intent::Confirm => Some(plain_move(CursorStep::Down)),
             Intent::Advance(step) => Some(plain_move(step)),
             Intent::Scroll(_)
@@ -2751,6 +2768,7 @@ impl Document {
             | Intent::InsertColumns(_)
             | Intent::RemoveColumns
             | Intent::InsertHere
+            | Intent::InsertAfterHere
             | Intent::RemoveHere
             | Intent::TrimExtraCells => Some(intent),
         }
@@ -6975,6 +6993,7 @@ impl Document {
             | Intent::InsertColumns(_)
             | Intent::RemoveColumns
             | Intent::InsertHere
+            | Intent::InsertAfterHere
             | Intent::RemoveHere
             | Intent::TrimExtraCells => {}
         }
@@ -7784,6 +7803,7 @@ impl Document {
             | Intent::InsertColumns(_)
             | Intent::RemoveColumns
             | Intent::InsertHere
+            | Intent::InsertAfterHere
             | Intent::RemoveHere
             | Intent::TrimExtraCells => None,
         }
@@ -11138,6 +11158,7 @@ fn changes_the_table(intent: Intent) -> bool {
             | Intent::InsertColumns(_)
             | Intent::RemoveColumns
             | Intent::InsertHere
+            | Intent::InsertAfterHere
             | Intent::RemoveHere
             | Intent::TrimExtraCells
     )
@@ -11164,6 +11185,7 @@ const fn changes_when_writable(intent: Intent) -> bool {
             | Intent::InsertColumns(_)
             | Intent::RemoveColumns
             | Intent::InsertHere
+            | Intent::InsertAfterHere
             | Intent::RemoveHere
             | Intent::TrimExtraCells
     )
@@ -11221,6 +11243,7 @@ const fn keeps_cut(intent: Intent) -> bool {
         | Intent::InsertColumns(_)
         | Intent::RemoveColumns
         | Intent::InsertHere
+        | Intent::InsertAfterHere
         | Intent::RemoveHere
         | Intent::TrimExtraCells => false,
     }
@@ -18522,6 +18545,28 @@ mod tests {
             &document.frame(normal(), palette()),
             "2 行を消しました（Ctrl+Z で戻す）",
         );
+    }
+
+    /// Ctrl+Shift+Insert（#1497）：セルだけを選んでいれば下に行、列全体を選んでいれば右に列。パレットの「下に行を足す」は
+    /// 列を選んでいても行。
+    #[test]
+    fn control_shift_insert_adds_a_column_to_the_right_only_when_whole_columns_are_chosen() {
+        let mut document = three();
+        document.report(JobReport::Finished(IndexSummary::new(3, None)));
+        document.apply(Intent::InsertAfterHere, normal());
+        assert!(!document.rows.is_whole());
+        assert_eq!(document.widths.columns().len(), 3);
+        document.apply(Intent::Undo, normal());
+        document.apply(Intent::SelectColumns, normal());
+        document.apply(Intent::InsertAfterHere, normal());
+        assert!(document.rows.is_whole());
+        assert_eq!(document.widths.columns().len(), 4);
+        assert_eq!(header_cells(&document), ["a", "", "b", "c"]);
+        document.apply(Intent::Undo, normal());
+        document.apply(Intent::SelectColumns, normal());
+        document.apply(Intent::InsertRows(RowPlace::Below), normal());
+        assert!(!document.rows.is_whole());
+        assert_eq!(document.widths.columns().len(), 3);
     }
 
     #[test]
