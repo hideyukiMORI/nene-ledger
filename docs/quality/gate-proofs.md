@@ -4643,3 +4643,10 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 直し：`CheckSplitCommand` の節を読む所で、規則の無い節の（列・`by` の列）が重なれば `SumRefusal::SameSum`（6 言語の語 `SameSum`）で断る。グループ集計の断りの文も同じ語を使う。
 - 試験（application `the_same_plain_sum_twice_is_refused`）：`sum 2; sum 2`・`sum 4 by 3; sum 4 by 3` を断り、`sum 2; sum 2 by 3`・規則のある節の重なりは通す。
 - 検査：lint・lint-windows・conformance、Linux の core 448・application 1034・app 364 件。`tools/windows-tests.sh check_split` で Windows の app 13・application 19 件。
+
+## 532. #1495 1.7.0 の候補を main `a22c959` から作り直した
+
+- `make msix` と `make dist`（Linux から mingw-w64 で release を組み、WSL の相互運用で Windows SDK の `makeappx.exe`）。包みの宣言の版は `1.7.99.0`。
+- 包みから取り出した exe と ZIP の中の exe の SHA-256 が同じ（`64ad59c0…be38`）ことを確かめた。
+- その exe を Windows で 2 行の CSV を指定して起こし、窓の題が `s.csv — NeNe Ledger` になり、閉じた後も CSV のバイト列が元のままであることを確かめた。止めたのは自分の起こした PID だけ。
+- 確かめていないこと：WACK（管理者権限が要る）、包みのインストール、Store 版からの更新、施主の実機での操作。
