@@ -1,6 +1,6 @@
 # Microsoft Store · zh-hant
 
-> Microsoft Store listing draft for NeNe Ledger 1.7.0 (not submitted).
+> Microsoft Store listing for NeNe Ledger 1.7.0 (submitted 2026-12-20, in certification).
 
 ## Product name
 
