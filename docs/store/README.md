@@ -1,8 +1,8 @@
 # Microsoft Store への提出（ADR 0035・GitHub Issue #342）
 
-> **[Microsoft Store で 1.4.0 を公開中](https://apps.microsoft.com/detail/9NWL80964HVB)**（2026-12-15、Store ID `9NWL80964HVB`）。掲載は6言語。[GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) の最新 ZIP は [1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)。
+> **[Microsoft Store で 1.6.0 を公開中](https://apps.microsoft.com/detail/9NWL80964HVB)**（2026-12-16、Store ID `9NWL80964HVB`）。1.7.0 は 2026-12-20 に提出し、認定待ち（末尾の節）。掲載は6言語。[GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) の最新 ZIP は [1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)。
 >
-> 1.0.0 の公開は 2026-12-09、1.1.0 と 1.2.0 は 2026-12-13、1.3.0 と 1.4.0 は 2026-12-15。以下の準備・検査記録は各作業時点の状態を示す。
+> 1.0.0 の公開は 2026-12-09、1.1.0 と 1.2.0 は 2026-12-13、1.3.0 と 1.4.0 は 2026-12-15、1.6.0 は 2026-12-16（1.5.0 は公開していない）。以下の準備・検査記録は各作業時点の状態を示す。
 
 Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と、済んだこと・施主にしてもらうことの一覧。決めごとの理由は [ADR 0035](../adr/0035-microsoft-store-msix.md)。
 
@@ -16,9 +16,9 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 | 包みを作る | `make msix`（`tools/msix.sh`）→ `out/msix/NeNeLedger_<版>_x64.msix` |
 | 版の写し方の確かめ | `make msix-check`（`make check` からも呼ぶ） |
 | 認定の検査（WACK） | `tools/wack.ps1`（管理者の PowerShell） |
-| 掲載の文 | [listing-ja.md](listing-ja.md)・[listing-en.md](listing-en.md) |
+| 掲載の文 | `listing-<言語>.md`（[日本語](listing-ja.md)・[英語](listing-en.md)・[簡体字](listing-zh-hans.md)・[繁体字](listing-zh-hant.md)・[韓国語](listing-ko.md)・[スペイン語](listing-es.md)） |
 | 個人情報の方針 | [privacy-policy.md](privacy-policy.md) |
-| スクリーンショット（1366×768・Windows で撮った） | `screenshots/01.png`〜`04.png` |
+| スクリーンショット（Windows で撮った） | 今の版は `screenshots/1.7.0/<言語>/`（1560×940・4 枚ずつ）。最初の版は `screenshots/01.png`〜`04.png`（1366×768） |
 
 ## 2. 済んだこと（2026-11-09・実行した結果）
 

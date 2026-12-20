@@ -19,7 +19,7 @@
 1.5.0 の2ペイン（[ADR 0050](adr/0050-two-panes.md)）では2つの位置を見比べられる。次は行順が違ってもキーから対応を求める。
 
 [旧一覧 #1081](https://github.com/hideyukiMORI/nene-ledger/issues/1081) の13件は完了。
-[次の作業一覧 #1413](https://github.com/hideyukiMORI/nene-ledger/issues/1413) で着手順と進捗を追う。
+1.6.0〜1.9.0 の範囲の [作業一覧 #1413](https://github.com/hideyukiMORI/nene-ledger/issues/1413) も完了した。
 版番号は計画上の区切り。下の M0〜M6 は機能全体の達成基準として残す。
 今回、M2〜M4 の未完了部分と M5b・M5c のうち、下表の範囲を先に組み合わせる。
 各版の完了だけで M 全体や関連する機能番号を確認済みにはしない。
@@ -31,11 +31,11 @@
 | [1.8.0 例外と実行記録](https://github.com/hideyukiMORI/nene-ledger/milestone/3) | 原文を確認して修復し、正常行と要確認行を別々に渡す | 入力件数が正常・要確認・対象外の合計と一致する。複数違反を二重計上せず、入力と除外理由を追える |
 | [1.9.0 計算規則と集計](https://github.com/hideyukiMORI/nene-ledger/milestone/4) | 指定列の扱いを決め、グループの合計から明細へ戻る | 明細の再集計と一致する。対象範囲、採用数、欠損数、単位を画面と出力で確認できる |
 
-2026-12-18 に、1.7.0〜1.9.0 の範囲をまとめて 1 つの版 [1.7.0](release/1.7.0.md) で配ると決めた（[#1471](https://github.com/hideyukiMORI/nene-ledger/issues/1471)）。上の表の 1.8.0 と 1.9.0 は計画の区切りの名前で、その番号の版は配っていない。手順にグループ集計を含めるのは [#1467](https://github.com/hideyukiMORI/nene-ledger/issues/1467)。
+2026-12-18 に、1.7.0〜1.9.0 の範囲をまとめて 1 つの版 [1.7.0](release/1.7.0.md) で配ると決めた（[#1471](https://github.com/hideyukiMORI/nene-ledger/issues/1471)）。上の表の 1.8.0 と 1.9.0 は計画の区切りの名前で、その番号の版は配っていない。1.7.0 は 2026-12-20 に Microsoft Store へ提出し、認定待ち（[記録](store/README.md)）。次の版の範囲は [#1505](https://github.com/hideyukiMORI/nene-ledger/issues/1505) で決める。手順にグループ集計を含めるのは [#1467](https://github.com/hideyukiMORI/nene-ledger/issues/1467)。
 
 ### 1.6.0 の作業順
 
-[1.6.0 の変更点と制限](release/1.6.0.md)・[実務例と計測記録（第498節）](quality/gate-proofs.md)。ストア申請と公開は別に判断する。
+[1.6.0 の変更点と制限](release/1.6.0.md)・[実務例と計測記録（第498節）](quality/gate-proofs.md)。2026-12-16 に Microsoft Store で公開した。
 
 1. **保存の保護を確認する**（[#1401](https://github.com/hideyukiMORI/nene-ledger/issues/1401) → [#1400](https://github.com/hideyukiMORI/nene-ledger/issues/1400)、SAVE-01・04・11、DIFF-04 の一部）。外部更新検知と別名退避の既存経路を検証する。保存前に変更・追加・削除、非表示行への影響、列構成、行順、文字コードを件数と代表例で確認できるようにする。表示の並べ替えと実際に保存する順序を区別する。
 2. **キーで突き合わせる**（[#1402](https://github.com/hideyukiMORI/nene-ledger/issues/1402)、DIFF-01・JOIN-03）。単一・複合キーの文字列完全一致。異名列を指定でき、比較列なしならマスターの存在確認に使える。先頭ゼロを保つ。片側のみ・変更・重複・欠損を区別し、分割入金のような複数候補は人が判断する。自動消込、あいまい照合、マージ（DIFF-03）は対象外。

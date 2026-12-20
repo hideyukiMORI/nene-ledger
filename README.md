@@ -2,9 +2,9 @@
 
 A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files, and it never changes your data on its own.
 
-> **Windows downloads (2026-12-16)** — [Microsoft Store **1.6.0**](https://apps.microsoft.com/detail/9NWL80964HVB) (free) · [GitHub ZIP **1.4.0**](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)
+> **Windows downloads (2026-12-20)** — [Microsoft Store **1.6.0**](https://apps.microsoft.com/detail/9NWL80964HVB) (free) · [GitHub ZIP **1.4.0**](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)
 >
-> The interface supports six languages. Version 1.4.0 adds row hiding, totals for visible rows, column checks and full screen. See [feature status](docs/FEATURES.md) for remaining work on statistics, transforms and validation, and [quality gates](docs/QUALITY_GATES.md) for the checks in effect.
+> Version 1.7.0 was submitted to the Store on 2026-12-20 and is in certification. Until it is published, the Store installs 1.6.0. See [feature status](docs/FEATURES.md) for what is confirmed and what remains, and [quality gates](docs/QUALITY_GATES.md) for the checks in effect.
 
 ## Download (Windows)
 
@@ -12,9 +12,20 @@ A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files,
 2. Start it and choose a file (`Ctrl+O` opens another one), or use **Open with** on a `.csv`, `.tsv` or `.tab` file.
 3. The **≡** button in the title bar (or `Ctrl+Shift+P` / `F1`) opens the command palette, with the key list and **About** (version and license). Commands can be searched by their names in the language shown; type `language` to change the display language.
 
-For a portable installation, download the [Windows x64 ZIP and SHA-256 checksum](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0). Extract the ZIP and run `nene-ledger.exe`. The ZIP build is unsigned, so Windows may show a SmartScreen warning.
+For a portable installation, download the [Windows x64 ZIP and SHA-256 checksum](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0). Extract the ZIP and run `nene-ledger.exe`. The ZIP build is unsigned, so Windows may show a SmartScreen warning. The ZIP is older than the Store version: it does not have the split view, file matching or the save summary.
 
-Release notes (Japanese): [1.4.0](docs/release/1.4.0.md) (visible rows, totals and column checks), [1.3.0](docs/release/1.3.0.md) (calculated columns and reusable formulas), [1.2.0](docs/release/1.2.0.md) (jump labels and the optional cursor animation), [1.1.0](docs/release/1.1.0.md) (sorting and filtering from the column headings, optional Vim keys), [1.0.0](docs/release/1.0.0.md). 1.0.0 reached the Store on 2026-12-09; 1.1.0 and 1.2.0 on 2026-12-13. Versions 1.3.0 and 1.4.0 followed on 2026-12-15, and [1.6.0](docs/release/1.6.0.md) on 2026-12-16 (Store only; 1.5.0 was not released separately).
+Release notes (in Japanese):
+
+| Version | Published | Main changes |
+| --- | --- | --- |
+| [1.7.0](docs/release/1.7.0.md) | In Store certification | Grouped totals, checked rows split into two files with a run record, saved procedures |
+| [1.6.0](docs/release/1.6.0.md) | 2026-12-16, Store only | Matching two files by key, a summary of changes before saving |
+| [1.5.0](docs/release/1.5.0.md) | Not released separately, included in 1.6.0 | Split view, two files side by side |
+| [1.4.0](docs/release/1.4.0.md) | 2026-12-15 | Hidden rows, totals for visible rows, column checks, full screen |
+| [1.3.0](docs/release/1.3.0.md) | 2026-12-15 | Calculated columns and reusable formulas |
+| [1.2.0](docs/release/1.2.0.md) | 2026-12-13 | Jump labels, optional cursor animation |
+| [1.1.0](docs/release/1.1.0.md) | 2026-12-13 | Sorting and filtering from the column headings, optional Vim keys |
+| [1.0.0](docs/release/1.0.0.md) | 2026-12-09 | First Store release |
 
 ## Core features
 
@@ -24,22 +35,30 @@ Release notes (Japanese): [1.4.0](docs/release/1.4.0.md) (visible rows, totals a
 - **Encodings, checked before saving.** A list of characters that cannot be represented, or that change when read back (Shift_JIS, EUC-JP), with jumps to each place; a save with read-back changes waits for your confirmation. Export to another encoding or delimiter as a separate file.
 - **Paste, cut and copy.** Paste a multi-cell range from Excel (rows and columns are added past the edge; one `Ctrl+Z` undoes it). Cut (`Ctrl+X`) empties the source when you paste. Copy goes out as TSV and as HTML marked as text, so leading zeros are less likely to be dropped by the receiving app.
 - **Find and replace.** `Ctrl+F` finds in the shown values and marks the matches (full-/half-width and case folded by default; 1 GB to the last row in about 1.6 s, in parallel). `Ctrl+H` replaces one by one, or all at once after showing the count and the terms — cells where only a part of the value changes are flagged — as one undo step. Select a column or a range of cells first to find and replace only there. `Alt+R` switches to regular expressions; `$1` keeps the original characters.
-- **Broken rows are visible.** Rows whose number of cells differs from the header are marked and counted in the status line; structural problems (wrong cell count, unclosed quotes and others) are listed and can be walked by kind, and `F8` / `Shift+F8` jumps to the next / previous one. Missing cells are drawn apart from empty cells.
+- **Broken rows are visible.** Rows whose number of cells differs from the header are marked and counted in the status line; structural problems (wrong cell count, unclosed quotes and others) are listed and can be walked by kind, and `F8` / `Shift+F8` jumps to the next / previous one. You can correct a broken row in its original text. Missing cells are drawn apart from empty cells.
 - **Sort and filter.** From the arrow in a column heading, or with a query in the palette (below). The file itself keeps its row order.
+- **Compare and check.** Two positions in one table or two files side by side, matching by key with a list of exceptions, and column checks for required values, length, dates, duplicates and more.
 - **Move fast.** Jump labels on the row numbers and column headings take you to any visible cell in two or three keys; optional Vim keys (below); an optional animation shows where the cursor went.
 - **Look.** Six interface languages (Japanese, English, Simplified Chinese, Traditional Chinese, Korean, Spanish), frozen columns, column reordering, a resizable detail pane, sum and count of the selection, 125 colour themes, zoom, high contrast.
 
-Version 1.4.0 supports column summaries and checks for individual columns. Isolating broken rows and a row-by-row preview for replace-all remain open. Interface text other than Japanese has not been checked by native speakers.
+A row-by-row preview for replace-all remains open. Interface text other than Japanese has not been checked by native speakers.
 
 Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issues).
 
-## 1.7.0 release candidate
+## New in 1.7.0 (in Store certification)
 
-The [release notes in Japanese](docs/release/1.7.0.md) cover grouped totals, splitting checked rows into two files with a run record, and procedures you can save and apply to next month's table. The [1.6.0 notes](docs/release/1.6.0.md) cover CSV matching and pre-save summaries. Version 1.6.0 is on the Microsoft Store only; the GitHub ZIP is still 1.4.0.
+Open the command palette with **F1** and type the command or its name. Column numbers start at 1 in file order.
 
-## New in 1.4.0
+- **Grouped totals.** `:group by 3; sum 6` lists the row count, sum and average of column 6 for each value in column 3. Combine up to eight columns, and group dates with `:group by 2, 3 month; sum 5`. Press Enter to see the rows of a group and Esc to go back. The result can be written to a new `*.group.csv`. Rounding, unit conversion and the treatment of blanks are explicit options; without them, values are not rounded or converted.
+- **Split checked rows into two files.** After a column check, write the rows that pass to `*.ok.csv` and the rows that need review, with reasons, to `*.review.csv`. `:check-split sum 4 by 3; record` also writes `*.run.csv` with hashes, conditions, counts and totals, which a later run can be compared with. Existing files are never replaced.
+- **Saved procedures.** Save the formulas, checks, filters, sorting, column order, matching and export settings of the current table as a text file (`.nlrecipe`) and apply them to next month's table. Columns are found by header name. If a header is missing or repeated, nothing is changed. You review the steps and counts before applying.
+- **Smaller changes.** Drag the line between two panes to resize them. With whole columns selected, `Ctrl+Shift+Insert` adds columns to the right.
 
-Both Windows downloads include the same editor features. See the [Japanese release notes](docs/release/1.4.0.md) for examples.
+Grouped totals stop at 10,000 groups. See the [release notes](docs/release/1.7.0.md) (Japanese) for examples and limits.
+
+## Feature guide
+
+Everything here works in the Store version 1.6.0 unless marked 1.7.0. The GitHub ZIP is 1.4.0, so items marked 1.5.0 or later are not in it.
 
 - **Choose a Shift_JIS mapping.** The default Japanese Shift_JIS option is CP932. For the historical JIS X 0201/0208 mapping, press F1, choose **Reopen with a different encoding**, type `jis0208`, review the preview and press Enter. For export choose **Shift_JIS（JIS X 0201/0208）**. This excludes CP932 extensions. Some fonts show similar glyphs for the yen sign (5C) and backslash (81 5F). Overline is 7E. See [the nine differences](docs/adr/0015-encodings-with-encoding-rs.md). Remembering a JIS choice updates the reading settings to version 2, which older builds cannot load.
 - **Filter by value and count.** Open a column heading’s arrow and choose **Select values**. Counts include all data rows, even hidden and filtered rows, and reflect unsaved edits. Blank fields count separately from missing cells, which do not appear in the list. Use ↑ and ↓ to move and Enter to toggle a choice. Choose **Apply** to keep any checked value together with filters on other columns. **Select all** applies to the current search results. Press Esc to cancel. If the list exceeds 10,000 values, 4,096 UTF-8 bytes per value or 1 MiB of distinct text, use a typed condition instead.
@@ -52,11 +71,11 @@ Both Windows downloads include the same editor features. See the [Japanese relea
 - **Export visible rows.** After sorting, filtering or hiding rows, choose Export in F1 and change the row scope to Visible. The new file includes headers and edits in display order, including matching rows off screen. The default export and Ctrl+S keep all rows in source order.
 - **Export a selection.** After indexing finishes, select a single rectangle and open Export in F1. Move left on Rows to choose Selection. The dimensions show output rows × columns. A rectangle contains just the selected cells in display order. Missing fields become empty. Select whole columns with Ctrl+Space to include the headers and all visible rows. Separate selections cannot be exported together.
 - **Check product codes.** In the column menu, choose the column check and a rule to narrow the current results. The status bar shows the original row, column and first problem. Corrected records stay in the list until you recheck. Manually hidden matches count toward the total. Use `:show all` to reveal them. Esc stops a running check.
-- **Compare two views.** Press F1 and choose **Split side by side** or **Split top and bottom**. Click a pane or choose **Switch panes**. The two views share edits, undo, sorting and filters, with separate selections. Choose **Toggle synchronized scrolling** to scroll together (↕). **Close this pane** keeps the other view open.
-- **Compare two files.** Choose **Open another file in the other pane…**. On X11, drop the file onto the split window. Each file has its own undo history. Copy from one pane and paste into the other. Save affects the active file (▶). A dot (●) marks unsaved changes.
+- **Compare two views** (1.5.0). Press F1 and choose **Split side by side** or **Split top and bottom**. Click a pane or choose **Switch panes**. The two views share edits, undo, sorting and filters, with separate selections. Choose **Toggle synchronized scrolling** to scroll together (↕). **Close this pane** keeps the other view open.
+- **Compare two files** (1.5.0). Choose **Open another file in the other pane…**. On X11, drop the file onto the split window. Each file has its own undo history. Copy from one pane and paste into the other. Save affects the active file (▶). A dot (●) marks unsaved changes.
 - **Full screen.** Press F11 or choose **Toggle full screen** in the command palette. Repeat to restore the previous window, including its maximized state. On X11 this requires a window manager that supports EWMH full screen.
 - **X11 window controls.** Alt+F9 minimizes, Alt+F10 toggles maximization and Alt+F4 closes the window. Desktop shortcuts take priority. Minimizing and maximizing require a supporting window manager. Alt+Space or a right-click on the title bar requests the window menu on desktops supporting `_GTK_SHOW_WINDOW_MENU`.
-- **Insert blank rows below.** Press `Ctrl+Shift+Insert` to add one row under the current cell or as many rows as you selected. To set a count, use the F1 commands below. Undo reverses each insertion in one step. Clear sorting, filters and hidden rows before inserting.
+- **Insert blank rows below.** Press `Ctrl+Shift+Insert` to add one row under the current cell or as many rows as you selected. From 1.7.0, with whole columns selected it adds columns to the right instead. To set a count, use the F1 commands below. Undo reverses each insertion in one step. Clear sorting, filters and hidden rows before inserting.
 - **Enter records across rows.** In Basic mode, use Tab to move from B2 through C2 to D2. Press Enter to commit D2 and move to B3. Shift+Tab can retrace the row. Arrow keys, a click or Esc end the sequence. On the last row, Enter commits without adding a row.
 - **Check a column total.** Click a column heading or press `Ctrl+Space` in a cell. The status bar names the column and shows the row scope, numeric count and sum. After filtering or sorting, press `Ctrl+Space` again with one whole column selected to switch between visible rows and all rows. This changes only the total. If you stop the calculation with Esc, press Ctrl+Space to retry the same scope. Copy still uses the visible rows. The all-rows switch requires a finished index and unchanged row and column structure. Unsaved edits count and header rows do not. A column without numbers is marked separately from a sum of zero.
 
@@ -75,13 +94,13 @@ Open the command palette with **F1**, type a command and press Enter.
 | `:calc sum 2`, `:calc average -1` | Round the sum or the exact average to −38 through 10 places. Negative places round to tens, hundreds, etc. ROUND rounds ties away from zero, ROUNDDOWN toward zero and ROUNDUP away from zero. Select a result and press Ctrl+C. |
 | `:as 2 num` | Set the comparison for column 2 while the table stays open. Choose `text` (default), `num` or `date` (year first). Enter `:as 2` to check it. Short forms such as `:sort 2 desc`, `:filter 2 >= 10` and `:any 2 = 2` use that choice. An explicit method overrides it for that query. The current results and cell text stay unchanged. |
 | `:template code,id` | Paste one CSV header line to select columns in that order and open export settings. The initial scope includes the headers and visible rows of the selected columns. Each requested name must match exactly one column. Use ` / ` between nonempty levels of a multi-row header. Other columns stay on the right. Esc cancels export and keeps the selection. Use **Reset column order** to restore the view. The original file order stays unchanged. |
-| `:match 1=2` | Compare two separate panes by exact key, using column 1 on the left and column 2 on the right. Column numbers start at 1 in file order. The first pane is the left or top pane, regardless of focus. |
-| `:match 1=2,3=4 5=6` | Match two key columns, then compare left column 5 with right column 6. All data rows and unsaved edits are included. Whitespace and leading zeros are significant. A blank or absent key component marks that row as missing. A duplicate on either side flags every candidate. |
-| `:match-save 1=2 3=4 &#124; month.nlmatch` | Save a new versioned, all-rows rule. Use a single, complete header row with unique names for the required columns. The first Enter previews the mapping. The second creates the file. Esc cancels. |
-| `:match-load month.nlmatch` | Map the stored left and right names to the current columns. Review the old and new column numbers, then press Enter again. Missing or ambiguous names and unknown versions stop the comparison. Use a full path to choose the directory. |
-| After `:match` | Down and Up step through exceptions. Tab cycles fields. Left and Right jump to the corresponding input row. Jumping to a hidden row clears the destination pane’s filter and hidden rows. Ctrl+Shift+S previews the new `*.exceptions.csv` path beside the left file. Enter creates it, Esc cancels. Existing files are never replaced. |
-| `:save-summary` | Preview file-order output before saving. Counts added and removed rows, edited source rows (including hidden rows) and changed source cells. Examples use one-based source row and column numbers. Esc closes the preview without writing. |
-| `:save-summary visible` | Preview the scope of `:save-visible` in display order, including fixed headers. Rows outside the view do not count as deletions. |
+| `:match 1=2` (1.6.0) | Compare two separate panes by exact key, using column 1 on the left and column 2 on the right. Column numbers start at 1 in file order. The first pane is the left or top pane, regardless of focus. |
+| `:match 1=2,3=4 5=6` (1.6.0) | Match two key columns, then compare left column 5 with right column 6. All data rows and unsaved edits are included. Whitespace and leading zeros are significant. A blank or absent key component marks that row as missing. A duplicate on either side flags every candidate. |
+| `:match-save 1=2 3=4 &#124; month.nlmatch` (1.6.0) | Save a new versioned, all-rows rule. Use a single, complete header row with unique names for the required columns. The first Enter previews the mapping. The second creates the file. Esc cancels. |
+| `:match-load month.nlmatch` (1.6.0) | Map the stored left and right names to the current columns. Review the old and new column numbers, then press Enter again. Missing or ambiguous names and unknown versions stop the comparison. Use a full path to choose the directory. |
+| After `:match` (1.6.0) | Down and Up step through exceptions. Tab cycles fields. Left and Right jump to the corresponding input row. Jumping to a hidden row clears the destination pane’s filter and hidden rows. Ctrl+Shift+S previews the new `*.exceptions.csv` path beside the left file. Enter creates it, Esc cancels. Existing files are never replaced. |
+| `:save-summary` (1.6.0) | Preview file-order output before saving. Counts added and removed rows, edited source rows (including hidden rows) and changed source cells. Examples use one-based source row and column numbers. Esc closes the preview without writing. |
+| `:save-summary visible` (1.6.0) | Preview the scope of `:save-visible` in display order, including fixed headers. Rows outside the view do not count as deletions. |
 | `:save-visible` | Save a separate copy with fixed headers and all visible rows in display order, including unsaved edits. Uses the original format and the usual save rules for untouched bytes. Requires a completed index and 1–100,000 visible data rows after filtering, sorting or hiding rows. The source stays open with its edits and history. To change the format, use Export instead. |
 | `:duplicates first 2 3` | Keep the first row for each combination of columns 2 and 3 and show the other copies. Use `last` to keep the last in file order. Specify 1–32 key columns. Compares exact text across all data rows, including manually hidden rows. Missing fields differ from empty ones. Review the candidates before running `:delete-filtered`. After any edit, run the duplicate query again. |
 | `:delete-filtered` | Press Enter to see how many visible rows would be deleted. Type that number and press Enter again, or press Esc to cancel. Ordinary filters retain their last result across cell edits. Duplicate queries require a fresh result. Requires a nonempty subset and up to 100,000 data rows. Fixed headers and manually hidden rows survive. Clears the view and keeps the remaining rows in file order. Ctrl+Z undoes the deletion. Ctrl+S saves. |
@@ -98,9 +117,9 @@ Open the command palette with **F1**, type a command and press Enter.
 | `:check 1 jis0201` | Show rows containing characters outside the 158 entries in the [Unicode JIS X 0201 mapping](https://www.unicode.org/Public/MAPPINGS/OBSOLETE/EASTASIA/JIS/JIS0201.TXT). This check accepts space, Roman characters (yen sign and overline in place of backslash and tilde), and half-width punctuation and kana. It rejects tabs, line breaks and full-width kana. The first offending code point is shown. Add `required` to reject missing or empty cells. |
 | `:check 1 max-chars=3 max-width=4 no-half-kana` | Check Unicode scalar count, Japanese width and half-width katakana. Each rule is optional. Press `F6` to see the same width after the character and byte counts in the detail pane. In a narrow pane, ch means characters, B means bytes and W means width. Widen the window for the full labels. Width counts ASCII, U+0080 and U+FF61–FF9F as 1 and other characters as 2. This does not check encodability. The kana rule covers U+FF66–FF9F, including voicing marks. |
 | `:checks` | Recall active rules. Edit and press Enter to keep the current filters and sort, or press Esc to cancel. Ctrl+C copies just the `:check` command for reuse in F1. |
-| `:save-checks` | Save the active rules to a new UTF-8 file (up to 1 MiB, 32 fields). Filters and sort order stay in the table. When the table has a header, each rule also records its column header (`name=`) so it can follow the column if the order changes. Choose a location on Windows. On X11, `items.csv` uses `items.checks.txt` in the same folder. Existing files are protected. The destination must support hard links. |
+| `:save-checks` | Save the active rules to a new UTF-8 file (up to 1 MiB, 32 fields). Filters and sort order stay in the table. From 1.7.0, when the table has a header, each rule also records its column header (`name=`) so it can follow the column if the order changes. Choose a location on Windows. On X11, `items.csv` uses `items.checks.txt` in the same folder. Existing files are protected. The destination must support hard links. |
 | `:preset` | Press Enter to list files in `checks` beside the executable. Use ↑/↓ and Enter to review one, then Enter to apply or Esc to cancel. See `checks/README.md` for column order, headers and limitations. |
-| `:open-checks` | Load rules into the editor. On X11, use the same name as above. Rules with `name=` are moved to the column with that exact header, and each move is listed as "Column 2 → column 4"; if the header is missing or appears more than once, nothing is loaded. Rules without `name=` keep their column numbers. Check the column numbers, then press Enter to apply within the current filters and sort. Esc cancels. Version 2 presets also display their stated review date and source URL. Saving your own rules creates a new version 1 file without these fields. |
+| `:open-checks` | Load rules into the editor. On X11, use the same name as above. From 1.7.0, rules with `name=` are moved to the column with that exact header, and each move is listed as "Column 2 → column 4"; if the header is missing or appears more than once, nothing is loaded. Rules without `name=` keep their column numbers. Check the column numbers, then press Enter to apply within the current filters and sort. Esc cancels. Version 2 presets also display their stated review date and source URL. Saving your own rules creates a new version 1 file without these fields. |
 | `:faults` | In a check result, list the first problem for each failing column of the current row. Use the arrow keys and Enter to jump to a cell. A field still awaiting data is labeled separately. |
 | `:recheck` | Run the active check again, including unsaved changes |
 | `:above 3`, `:below 100` | Add blank rows above or below the selection (1–100,000) |
@@ -125,7 +144,7 @@ For multiple sort keys and additional comparisons, open the command palette with
 | `:filter 2 num >= 100; sort 3 date desc; sort 1 natural` | At least 100 in column 2, newest date first, then a2 before a10 |
 | `:filter 1 text filled; filter 2 num <= 20` | Both conditions must hold |
 
-In 1.4.0, combine alternatives with `any` and negate an individual test with `not`.
+Combine alternatives with `any` and negate an individual test with `not`.
 
 | Query | Result |
 | --- | --- |
@@ -168,14 +187,16 @@ Open the palette (**F1**), choose **New column from formula…** and type a form
 
 Available after indexing for tables of up to 100,000 rows. Recalculate manually after changing inputs. The decisions are in [ADR 0046](docs/adr/0046-formula-column.md) (Japanese).
 
-## Where it is going
+## Design principles
 
-- Open a multi-gigabyte CSV and see the first screen at once; the row index is built in the background with visible progress.
-- `00123` stays `00123`, `1-2` stays `1-2`. Cells are text; nothing is inferred. Rows you did not touch are written back byte for byte.
-- Saving writes a temporary file and replaces the original, so a crash never leaves a half-written file.
-- Sorting, filtering, statistics, pivots, lookups and column transforms run in the background and can be cancelled; the window never freezes.
-- UTF-8, UTF-16 and Shift_JIS; commas, tabs, semicolons and pipes; Japanese input through the IME.
+- The first screen appears at once; the row index is built in the background with visible progress.
+- Cells are text. `00123` stays `00123`, `1-2` stays `1-2`, and nothing is inferred. Rows you did not touch are written back byte for byte.
+- Saving writes a temporary file and replaces the original, so the original is never overwritten in place.
 - Every widget is drawn by the app itself: Win32 + Direct2D on Windows, `x11rb` + cairo on Linux. No Electron, no GTK, no Qt, no JVM.
+
+## What is next
+
+Pivot tables, lookups from another file, xlsx export and printing are planned but not available yet. The order is in the [roadmap](docs/ROADMAP.md), and the scope of the next version is being decided in [#1505](https://github.com/hideyukiMORI/nene-ledger/issues/1505) (both in Japanese).
 
 The requirements are in [SPECIFICATION.md](SPECIFICATION.md) (Japanese).
 
