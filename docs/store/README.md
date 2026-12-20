@@ -461,3 +461,13 @@ WACK は管理者権限が要るので未実施。提出前に MSIX のハッシ
 | 両方の `nene-ledger.exe` | `1abd169663f51f0d3ec6c577428852b693ff777917d8086e2bfa13ea82edf7fb` |
 
 施主の手元の置き場は `Downloads\NeNeLedger-1.7.0-candidate-2\`（包み・ZIP・`wack.ps1`・掲載文 6 言語・画像・`SHA256SUMS.txt`）。前の候補のフォルダは残した。
+
+## 1.7.0 の WACK と提出（2026-12-20、GitHub Issue #1506）
+
+21:17:22 JST に Submission 7 を Partner Center で認定に提出した。開き直した画面の表示は「Update in certification」。公開中の版は Submission 6（1.6.0）のまま。
+
+- 包みは作り直した候補の `NeNeLedger_1.7.99.0_x64.msix`（SHA-256 `49fbb9e0b119eb3a39aaf68fe8af0c9fece657eb5b34fcf2786d7657f861fc67`）。Partner Center で Validated。1.6.99.0 は保存のときに外れた。
+- WACK は総合 **WARNING**。必須 13 件は PASS 12・WARNING 1、任意 11 件は PASS 10・FAIL 1。指摘は 1.6.0 と同じ 2 項目（DPIAwarenessValidation と「ブロック済みの実行可能ファイル」）。DnX の指摘は出なかった。
+- 6 言語の掲載文と画像 24 枚を、掲載 CSV のフォルダ取り込みで差し替えた。保存後に書き出し直した CSV は、文の全項目が原稿と一致（改行の形と前後の空白を除く）。画像は取得し直して 24 枚ともバイト列が一致した。
+- 価格と配信地域・製品のプロパティ・年齢区分・提出オプションは変えていない。**公開は手動**（認定の後に Publish now を押すまで公開されない）。runFullTrust の承認が要るという注意は前の版と同じ。
+- 確かめていないこと：認定の結果、公開、Store 版からの更新。[検証記録 第537節](../quality/gate-proofs.md)。
