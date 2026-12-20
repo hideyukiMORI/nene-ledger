@@ -7,7 +7,7 @@
 Rust では層を**クレート**で表し、各クレートの `[dependencies]` が import 可能なものの全リストになる（ARC-002）。
 承認された向きの表は `xtask` の CNF-013 が持ち、マニフェストと照合する。
 
-🔴 クレートは具体的な責務とソースがある時だけ作る。**空の将来用モジュールは作らない。** Issue #20 の時点で在るのは `crates/core`・`crates/application`・`crates/scan`・`crates/ui-x11`・`crates/app` と `xtask` だけ。
+🔴 クレートは具体的な責務とソースがある時だけ作る。**空の将来用モジュールは作らない。** 2026-12-20 の時点で、下の 9 クレートと `xtask` が全部在る。
 
 ---
 
@@ -33,7 +33,7 @@ crates/store（nene-ledger-store）
     書き出し。保存（一時ファイル → 置き換え）・方言を変えた書き出し・文字コードの符号化・設定ファイルの形と版
 
 crates/scan（nene-ledger-scan）
-    読み取り。原本の写像（mmap）か読み出し・SIMD による区切りと改行の探索・並列の行の索引・並べ替えと集計の実行（作業のスレッド）。
+    読み取り。原本の読み出し（写像（mmap）はまだ製品の経路に入れていない・ADR 0017）・SIMD による区切りと改行の探索・並列の行の索引・並べ替えと集計の実行（作業のスレッド）。
     unsafe を書ける 3 クレートの 1 つ（ADR 0006）。規則の正本は core にあり、ここはそれを速く実行するだけ
 
     アダプタ 2 つと scan と store だけが、現在時刻・環境・ファイル・スレッドを読める製品モジュール（ARC-007 / CNF-012）
@@ -56,7 +56,7 @@ xtask
 
 ```text
 core
-    -> なし（alloc のみ）
+    -> なし（alloc のみ。外部: regex-automata, regex-syntax（ADR 0031））
 
 application
     -> core
@@ -68,16 +68,16 @@ store
     -> application, core（外部: encoding_rs（ADR 0025・GitHub Issue #58）。scan には依存しない）
 
 adapters-x11
-    -> application, core（外部: 予定。x11rb）
+    -> application, core（外部: なし）
 
 adapters-windows
-    -> application, core（外部: 予定。windows。Windows でだけ）
+    -> application, core（外部: windows（ADR 0016）。Windows でだけ）
 
 ui-x11
-    -> application, core（外部: 予定。x11rb, cairo-rs）
+    -> application, core（外部: x11rb, cairo-rs（ADR 0016））
 
 ui-win32
-    -> application, core（外部: 予定。windows。Windows でだけ）
+    -> application, core（外部: windows, windows-numerics（ADR 0016）。Windows でだけ）
 
 app
     -> すべて（明示的な合成のためだけに）。X11 のクレートは Windows 以外、Windows のクレートは Windows でだけ（target の節）
@@ -85,7 +85,7 @@ app
 
 ここに無い依存はすべて禁止である。とくに:
 
-- core -> 外部 crate: **禁止**（CNF-013 が拒む）
+- core -> 上の一覧に無い外部 crate: **禁止**（CNF-013 が拒む。許すのは `regex-automata` と `regex-syntax` だけ・ADR 0031）
 - core -> application: 禁止
 - application -> scan / store / アダプタ / UI: 禁止（ファイルの読み方も形も application が知らないこと）
 - scan -> store、store -> scan: 禁止（読みと書きを混ぜない。保存が原本を読むときは application のポート越し）

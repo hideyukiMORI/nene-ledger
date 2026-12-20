@@ -146,9 +146,10 @@ Issue / 規則 ID:
 8 クレート（core / scan / application / ui-x11 / adapters-x11 / ui-win32 / adapters-windows / app）、X11 と Windows の窓（自前のタイトルバー・125 配色・6 言語の土台・倍率）、
 方言と文字コードの判別（Pollock 2,290 ファイルで重み付き 9.66）、まばらな索引と裏の処理、選択・コピー・集計・パレット・読み方の選び直し。Windows の実機で M1 の `実装済み` を確かめた。
 2026-11-04 に公開リポジトリへ移った（[ADR 0021](docs/adr/0021-public-repository-on-github.md)）。過程の記録（Issue のファイル）は持ち込まず、
-残した記録（gate-proofs・benchmarks・FEATURES）の `Issue #N` は公開前の番号である。**残りの M1**（IME・ドラッグ＆ドロップ・判別の候補の提示・改行の混在・壊れた行の隔離・左の列の固定など）は current.md の表。
+残した記録（gate-proofs・benchmarks・FEATURES）の `Issue #N` は公開前の番号である。その後 store を足して 9 クレートになった。
 
-2026-12-09 に 1.0.0 が Microsoft Store で公開された（<https://apps.microsoft.com/detail/9NWL80964HVB>・ADR 0035・手順と記録は `docs/store/README.md`）。2026-12-13 に 1.1.0、同じ日に 1.2.0 へ更新され、GitHub Releases にも v1.1.0 と v1.2.0 を置いた。2026-12-15 に 1.3.0 を GitHub Releases と Microsoft Store で公開し、同日 Microsoft Store を 1.4.0 に更新した。GitHub Releases の最新 ZIP は [1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)。フェーズ 1 の全項目が `確認済み` になる前に出た版で、M4 の終わりの条件は変わっていない。
+2026-12-09 に 1.0.0 が Microsoft Store で公開された（<https://apps.microsoft.com/detail/9NWL80964HVB>・ADR 0035・手順と記録は `docs/store/README.md`）。2026-12-20 の時点で公開中の版は、Microsoft Store が 1.6.0（2026-12-16）、GitHub Releases の ZIP が [1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)（2026-12-15）。1.5.0 は単独では配っていない。1.7.0 は 2026-12-20 に Store へ提出し、認定待ち（公開は手動）。
+どの版も、フェーズ 1 の全項目が `確認済み` になる前に出した版で、M4 の終わりの条件は変わっていない。2026-12-20 のフェーズ 1 は 124 項目のうち `確認済み` 96・`実装済み` 16・`未着手` 12。残りの分類と次の版の案は GitHub Issue #1505。
 
 ### 機能の状態を正直に書く
 

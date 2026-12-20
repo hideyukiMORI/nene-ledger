@@ -135,7 +135,7 @@ Windows の exe は `make build-windows` で組み立て、施主の実機で確
 ## 2. 規約検査の規則（CNF-0xx）— `xtask`
 
 lint が見ないもの、つまり**このリポジトリ固有の規約**を検査する。依存ゼロで書き、`make conformance` から常に呼ぶ。
-各規則には正例・反例の単体テストを付け、`make test` に結線する（QLT-007）。Issue #2 で NeNeDocket の `xtask` を写し、クレート名・CNF-012 の除外・CNF-013 の許可表・CNF-014 の対象だけを変える予定。
+各規則には正例・反例の単体テストを付け、`make test` に結線する（QLT-007）。Issue #2 で NeNeDocket の `xtask` を写し、クレート名・CNF-012 の除外・CNF-013 の許可表・CNF-014 の対象だけを変えた。
 
 🔴 **`.rs` は、桁 0 の `#[cfg(test)]` の次の行が `mod` で始まる所より後を見ない**（テストは意図的な違反を書く場所）。
 🔴 **検出語は `concat!` で分割して書く**（検査器が自分自身を違反として報告しないため）。
@@ -258,7 +258,7 @@ lint が見ないもの、つまり**このリポジトリ固有の規約**を�
 ## 3. 強制マトリクス
 
 規範の各規則が、いまどの層で守られているか。**この表が実装と食い違ったら統合を止める。**
-CNF-009（予定）が「本文に定義があるのにここに行が無い」「状態が本文と違う」「active に証明行が無い」を拒否する。
+CNF-009 が「本文に定義があるのにここに行が無い」「状態が本文と違う」「active に証明行が無い」を拒否する。
 
 | 規則 | 状態 | 機械強制の実体 |
 | --- | --- | --- |
@@ -267,11 +267,11 @@ CNF-009（予定）が「本文に定義があるのにここに行が無い」�
 | ARC-003 | active | CNF-007（`#![no_std]`）＋ CNF-013（外部クレートの禁止）＋ E0433。実ファイルでの発火は [gate-proofs](quality/gate-proofs.md) 第 8 節 |
 | ARC-004 | planned | レビュー事項 |
 | ARC-005 | planned | レビュー事項（CNF-015 が scan の一部を守る予定） |
-| ARC-006 | planned | 予定: CNF-002 と RS-014 が一部を守る |
+| ARC-006 | planned | CNF-002 と RS-014 が一部を守る。残りはレビュー事項 |
 | ARC-007 | active | CNF-012（[gate-proofs](quality/gate-proofs.md)） |
 | ARC-008 | planned | レビュー事項 |
 | ARC-009 | planned | |
-| ARC-010 | planned | 予定: RS-005 が panic を塞ぐ |
+| ARC-010 | planned | RS-005 が panic を塞ぐ。失敗の意味分類はレビュー事項 |
 | ARC-011 | planned | |
 | ARC-012 | 不能 | QLT-010 の手続き |
 | ARC-013 | active | `wildcard_dependencies`・`--locked`・cargo-deny・CNF-013（[gate-proofs](quality/gate-proofs.md)） |
