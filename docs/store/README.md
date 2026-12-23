@@ -1,8 +1,8 @@
 # Microsoft Store への提出（ADR 0035・GitHub Issue #342）
 
-> **[Microsoft Store で 1.6.0 を公開中](https://apps.microsoft.com/detail/9NWL80964HVB)**（2026-12-16、Store ID `9NWL80964HVB`）。1.7.0 は 2026-12-20 に提出し、認定待ち（末尾の節）。掲載は6言語。[GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) の最新 ZIP は [1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)。
+> **[Microsoft Store で 1.7.0 を公開中](https://apps.microsoft.com/detail/9NWL80964HVB)**（2026-12-23、Store ID `9NWL80964HVB`）。掲載は6言語。[GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) の最新 ZIP は [1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)。
 >
-> 1.0.0 の公開は 2026-12-09、1.1.0 と 1.2.0 は 2026-12-13、1.3.0 と 1.4.0 は 2026-12-15、1.6.0 は 2026-12-16（1.5.0 は公開していない）。以下の準備・検査記録は各作業時点の状態を示す。
+> 1.0.0 の公開は 2026-12-09、1.1.0 と 1.2.0 は 2026-12-13、1.3.0 と 1.4.0 は 2026-12-15、1.6.0 は 2026-12-16（1.5.0 は公開していない）、1.7.0 は 2026-12-23。以下の準備・検査記録は各作業時点の状態を示す。
 
 Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と、済んだこと・施主にしてもらうことの一覧。決めごとの理由は [ADR 0035](../adr/0035-microsoft-store-msix.md)。
 
@@ -471,3 +471,9 @@ WACK は管理者権限が要るので未実施。提出前に MSIX のハッシ
 - 6 言語の掲載文と画像 24 枚を、掲載 CSV のフォルダ取り込みで差し替えた。保存後に書き出し直した CSV は、文の全項目が原稿と一致（改行の形と前後の空白を除く）。画像は取得し直して 24 枚ともバイト列が一致した。
 - 価格と配信地域・製品のプロパティ・年齢区分・提出オプションは変えていない。**公開は手動**（認定の後に Publish now を押すまで公開されない）。runFullTrust の承認が要るという注意は前の版と同じ。
 - 確かめていないこと：認定の結果、公開、Store 版からの更新。[検証記録 第537節](../quality/gate-proofs.md)。
+
+## 1.7.0 の公開確認（2026-12-23、GitHub Issue #1511）
+
+施主から、1.7.0 が Microsoft Store で公開されたと報告があった。2026-12-23 23:38 JST に [Microsoft Store](https://apps.microsoft.com/detail/9NWL80964HVB) の公開カタログを読み、日本・米国・中国・台湾・韓国・スペインの 6 地域に Windows x64 用パッケージ `1.7.99.0` が掲載されていることを確認した。各地域で該当言語の掲載と画像 4 枚が返り、カタログの最終更新は 2026-12-23 23:28 JST（14:28 UTC）だった。
+
+確かめていないこと：掲載文と画像の中身が原稿と同じか、Store からのインストール、Store 版 1.6.0 からの更新、個々の端末への更新時期。[検証記録 第538節](../quality/gate-proofs.md)。

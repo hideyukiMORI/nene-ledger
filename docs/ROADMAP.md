@@ -31,7 +31,7 @@
 | [1.8.0 例外と実行記録](https://github.com/hideyukiMORI/nene-ledger/milestone/3) | 原文を確認して修復し、正常行と要確認行を別々に渡す | 入力件数が正常・要確認・対象外の合計と一致する。複数違反を二重計上せず、入力と除外理由を追える |
 | [1.9.0 計算規則と集計](https://github.com/hideyukiMORI/nene-ledger/milestone/4) | 指定列の扱いを決め、グループの合計から明細へ戻る | 明細の再集計と一致する。対象範囲、採用数、欠損数、単位を画面と出力で確認できる |
 
-2026-12-18 に、1.7.0〜1.9.0 の範囲をまとめて 1 つの版 [1.7.0](release/1.7.0.md) で配ると決めた（[#1471](https://github.com/hideyukiMORI/nene-ledger/issues/1471)）。上の表の 1.8.0 と 1.9.0 は計画の区切りの名前で、その番号の版は配っていない。1.7.0 は 2026-12-20 に Microsoft Store へ提出し、認定待ち（[記録](store/README.md)）。次の版の範囲は [#1505](https://github.com/hideyukiMORI/nene-ledger/issues/1505) で決める。手順にグループ集計を含めるのは [#1467](https://github.com/hideyukiMORI/nene-ledger/issues/1467)。
+2026-12-18 に、1.7.0〜1.9.0 の範囲をまとめて 1 つの版 [1.7.0](release/1.7.0.md) で配ると決めた（[#1471](https://github.com/hideyukiMORI/nene-ledger/issues/1471)）。上の表の 1.8.0 と 1.9.0 は計画の区切りの名前で、その番号の版は配っていない。1.7.0 は 2026-12-20 に Microsoft Store へ提出し、2026-12-23 に公開された（[記録](store/README.md)）。次の版の範囲は [#1505](https://github.com/hideyukiMORI/nene-ledger/issues/1505) で決める。手順にグループ集計を含めるのは [#1467](https://github.com/hideyukiMORI/nene-ledger/issues/1467)。
 
 ### 1.6.0 の作業順
 

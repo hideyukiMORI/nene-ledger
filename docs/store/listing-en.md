@@ -1,6 +1,6 @@
 # Store listing (English) (ADR 0035 / GitHub Issue #342)
 
-> Microsoft Store listing for NeNe Ledger 1.7.0 (submitted 2026-12-20, in certification).
+> Microsoft Store listing for NeNe Ledger 1.7.0 (submitted 2026-12-20, published 2026-12-23).
 
 ## Product name
 

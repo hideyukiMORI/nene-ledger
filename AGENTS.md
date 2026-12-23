@@ -15,7 +15,7 @@ the normative documents live in [docs/](docs/).
 
 ## Status
 
-As of 2026-12-20 the Microsoft Store has 1.6.0 and GitHub Releases has 1.4.0. 1.7.0 was submitted to the Store on 2026-12-20 and is in certification ([docs/store/README.md](docs/store/README.md)). The product is nine crates (the eight below plus store). Phase 1 is not finished: of its 124 features, 96 are `確認済み`, 16 `実装済み` and 12 `未着手`. The source of truth is `docs/FEATURES.md`; current work is in GitHub issues.
+As of 2026-12-23 the Microsoft Store has 1.7.0 (published 2026-12-23) and GitHub Releases has 1.4.0 ([docs/store/README.md](docs/store/README.md)). The product is nine crates (the eight below plus store). Phase 1 is not finished: of its 124 features, 96 are `確認済み`, 16 `実装済み` and 12 `未着手`. The source of truth is `docs/FEATURES.md`; current work is in GitHub issues.
 
 From 2026-10-22 to 2026-11-02 the project advanced through 68 local issues (no remote): the specification, the normative documents, the machinery (`[workspace.lints]`, `clippy.toml`, `deny.toml`, `xtask`, `Makefile`, hooks), `docs/FEATURES.md` and `docs/ROADMAP.md`, and most of M1 in eight crates (core / scan / application / ui-x11 / adapters-x11 / ui-win32 / adapters-windows / app). On 2026-11-04 the code and the normative documents moved to this public repository without that history (ADR 0021). `Issue #N` in the retained records (gate-proofs, benchmarks, FEATURES) refers to the pre-publication numbering, not to GitHub. The license is a custom one (ADR 0009): free use, credit kept in modified versions, free redistribution only, no sale.
 

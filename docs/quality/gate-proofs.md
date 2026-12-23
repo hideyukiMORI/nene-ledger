@@ -4690,3 +4690,10 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 提出：21:17:22 JST、Submission 7。施主が Partner Center にサインインし、施主の「申請代行お願い」の下で開発の席が Chromium を CDP で動かした。開き直した後の表示は「Update in certification」。
 - 照合：保存後に書き出し直した掲載 CSV と取り込んだ CSV の差が 0 件、画像 24 枚の SHA-256 が原本と一致、公開の方法は「Publish now を選ぶまで公開しない」。
 - 確かめていないこと：認定の結果、公開、包みのインストール、Store 版からの更新、作り直した候補の施主の実機での操作。
+
+## 538. #1511 1.7.0 の Microsoft Store での公開の確認（ADR 0035）
+
+- 対象：第 537 節で提出した Submission 7（`NeNeLedger_1.7.99.0_x64.msix`）。公開は施主が手で行い、施主の報告で知った。
+- 測り方：2026-12-23 23:38 JST、`https://displaycatalog.mp.microsoft.com/v7.0/products/9NWL80964HVB?market=<地域>&languages=<言語>` を JP/ja-JP・US/en-US・CN/zh-CN・TW/zh-TW・KR/ko-KR・ES/es-ES の 6 組で読んだ。
+- 結果：6 組とも `PackageFullName` は `HideyukiMori.NeNeLedger_1.7.99.0_x64__3sft4ch5kzywy` の 1 つだけ。返った言語は要求と同じ、Screenshot の画像は各 4 枚、`LastModifiedDate` は `2026-12-23T14:28:14Z`。
+- 確かめていないこと：掲載文と画像のバイト列が原稿と同じか、Store からのインストール、Store 版 1.6.0 からの更新、個々の端末への更新時期。
