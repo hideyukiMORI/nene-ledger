@@ -148,7 +148,7 @@ Issue / 規則 ID:
 2026-11-04 に公開リポジトリへ移った（[ADR 0021](docs/adr/0021-public-repository-on-github.md)）。過程の記録（Issue のファイル）は持ち込まず、
 残した記録（gate-proofs・benchmarks・FEATURES）の `Issue #N` は公開前の番号である。その後 store を足して 9 クレートになった。
 
-2026-12-09 に 1.0.0 が Microsoft Store で公開された（<https://apps.microsoft.com/detail/9NWL80964HVB>・ADR 0035・手順と記録は `docs/store/README.md`）。2026-12-23 の時点で公開中の版は、Microsoft Store が 1.7.0（2026-12-23）、GitHub Releases の ZIP が [1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)（2026-12-15）。1.5.0 は単独では配っていない。
+2026-12-09 に 1.0.0 が Microsoft Store で公開された（<https://apps.microsoft.com/detail/9NWL80964HVB>・ADR 0035・手順と記録は `docs/store/README.md`）。2026-12-23 の時点で公開中の版は、Microsoft Store が 1.7.0（2026-12-23）、GitHub Releases の ZIP が [1.7.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.7.0)（2026-12-23）。1.5.0 は単独では配っておらず、1.5.0 と 1.6.0 の ZIP は無い。
 どの版も、フェーズ 1 の全項目が `確認済み` になる前に出した版で、M4 の終わりの条件は変わっていない。2026-12-20 のフェーズ 1 は 124 項目のうち `確認済み` 96・`実装済み` 16・`未着手` 12。残りの分類と次の版の案は GitHub Issue #1505。
 
 ### 機能の状態を正直に書く

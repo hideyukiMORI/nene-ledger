@@ -1,6 +1,6 @@
 # Microsoft Store への提出（ADR 0035・GitHub Issue #342）
 
-> **[Microsoft Store で 1.7.0 を公開中](https://apps.microsoft.com/detail/9NWL80964HVB)**（2026-12-23、Store ID `9NWL80964HVB`）。掲載は6言語。[GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) の最新 ZIP は [1.4.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)。
+> **[Microsoft Store で 1.7.0 を公開中](https://apps.microsoft.com/detail/9NWL80964HVB)**（2026-12-23、Store ID `9NWL80964HVB`）。掲載は6言語。[GitHub Releases](https://github.com/hideyukiMORI/nene-ledger/releases/latest) の最新 ZIP は [1.7.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.7.0)（2026-12-23）。
 >
 > 1.0.0 の公開は 2026-12-09、1.1.0 と 1.2.0 は 2026-12-13、1.3.0 と 1.4.0 は 2026-12-15、1.6.0 は 2026-12-16（1.5.0 は公開していない）、1.7.0 は 2026-12-23。以下の準備・検査記録は各作業時点の状態を示す。
 
@@ -477,3 +477,9 @@ WACK は管理者権限が要るので未実施。提出前に MSIX のハッシ
 施主から、1.7.0 が Microsoft Store で公開されたと報告があった。2026-12-23 23:38 JST に [Microsoft Store](https://apps.microsoft.com/detail/9NWL80964HVB) の公開カタログを読み、日本・米国・中国・台湾・韓国・スペインの 6 地域に Windows x64 用パッケージ `1.7.99.0` が掲載されていることを確認した。各地域で該当言語の掲載と画像 4 枚が返り、カタログの最終更新は 2026-12-23 23:28 JST（14:28 UTC）だった。
 
 確かめていないこと：掲載文と画像の中身が原稿と同じか、Store からのインストール、Store 版 1.6.0 からの更新、個々の端末への更新時期。[検証記録 第538節](../quality/gate-proofs.md)。
+
+## GitHub Releases 1.7.0（2026-12-23、GitHub Issue #1513）
+
+[正式版 v1.7.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.7.0) は、施主の指示で main `55f85c0` に打ったタグから [Release ワークフロー](https://github.com/hideyukiMORI/nene-ledger/actions/runs/51360990979) が構築した。Store に出した包みの元の `7e200d9` からこのタグまでの差は文書だけ。公開 ZIP の SHA-256 は `09c7001a517a15ac512eeee1c5ff76eb2acbddb25bcd87bcc6daa266ce0144e1`。上の候補のハッシュは手元の ZIP 用。
+
+公開 ZIP を取得し、配布した SHA-256 との一致と ZIP の整合性を確認した。候補と同じ 11 ファイルを収録し、実行ファイル以外の 10 ファイルはバイト単位で一致した。実行ファイルは候補とバイト列が異なり、公開版の PE ヘッダーで x64 を確認した。公開 ZIP の実行ファイルの起動は確かめていない。[検証記録 第539節](../quality/gate-proofs.md)。

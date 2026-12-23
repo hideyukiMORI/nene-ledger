@@ -4697,3 +4697,11 @@ benchmarks §86 に実行方法、入力生成、正解のハッシュ、初回�
 - 測り方：2026-12-23 23:38 JST、`https://displaycatalog.mp.microsoft.com/v7.0/products/9NWL80964HVB?market=<地域>&languages=<言語>` を JP/ja-JP・US/en-US・CN/zh-CN・TW/zh-TW・KR/ko-KR・ES/es-ES の 6 組で読んだ。
 - 結果：6 組とも `PackageFullName` は `HideyukiMori.NeNeLedger_1.7.99.0_x64__3sft4ch5kzywy` の 1 つだけ。返った言語は要求と同じ、Screenshot の画像は各 4 枚、`LastModifiedDate` は `2026-12-23T14:28:14Z`。
 - 確かめていないこと：掲載文と画像のバイト列が原稿と同じか、Store からのインストール、Store 版 1.6.0 からの更新、個々の端末への更新時期。
+
+## 539. #1513 GitHub Releases 1.7.0 の公開 ZIP の確認（ADR 0032）
+
+- 対象：タグ `v1.7.0`（main `55f85c0`）。`git diff --stat 7e200d9 55f85c0 -- crates Cargo.toml Cargo.lock tools assets` は空で、Store の包みの元からの差は文書だけ。
+- 公開：Release ワークフローの run 51360990979 が成功し、2026-12-23 23:53 JST（14:53 UTC）に Latest として公開された。資産は `nene-ledger-1.7.0-windows-x86_64.zip`（3,425,201 バイト）と `.sha256`。
+- 測り方：`gh release download v1.7.0` で取得し、`sha256sum -c`、`unzip -tq`、展開して手元の候補（第 536 節）と `diff -rq`、`file nene-ledger.exe`。
+- 結果：SHA-256 は `09c7001a517a15ac512eeee1c5ff76eb2acbddb25bcd87bcc6daa266ce0144e1` で一致、ZIP に誤りなし、11 ファイル。候補との違いは `nene-ledger.exe` だけ（公開版 `5149c1d0…d0ba`、候補 `1abd1696…f7fb`）。公開版は PE32+ x86-64 の GUI。
+- 確かめていないこと：公開 ZIP の実行ファイルの起動と操作、SmartScreen の表示。
