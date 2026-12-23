@@ -2,9 +2,9 @@
 
 A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files, and it never changes your data on its own.
 
-> **Windows downloads (2026-12-20)** — [Microsoft Store **1.6.0**](https://apps.microsoft.com/detail/9NWL80964HVB) (free) · [GitHub ZIP **1.4.0**](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)
+> **Windows downloads (2026-12-23)** — [Microsoft Store **1.7.0**](https://apps.microsoft.com/detail/9NWL80964HVB) (free) · [GitHub ZIP **1.4.0**](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.4.0)
 >
-> Version 1.7.0 was submitted to the Store on 2026-12-20 and is in certification. Until it is published, the Store installs 1.6.0. See [feature status](docs/FEATURES.md) for what is confirmed and what remains, and [quality gates](docs/QUALITY_GATES.md) for the checks in effect.
+> Version 1.7.0 was published in the Store on 2026-12-23. See [feature status](docs/FEATURES.md) for what is confirmed and what remains, and [quality gates](docs/QUALITY_GATES.md) for the checks in effect.
 
 ## Download (Windows)
 
@@ -18,7 +18,7 @@ Release notes (in Japanese):
 
 | Version | Published | Main changes |
 | --- | --- | --- |
-| [1.7.0](docs/release/1.7.0.md) | In Store certification | Grouped totals, checked rows split into two files with a run record, saved procedures |
+| [1.7.0](docs/release/1.7.0.md) | 2026-12-23, Store only | Grouped totals, checked rows split into two files with a run record, saved procedures |
 | [1.6.0](docs/release/1.6.0.md) | 2026-12-16, Store only | Matching two files by key, a summary of changes before saving |
 | [1.5.0](docs/release/1.5.0.md) | Not released separately, included in 1.6.0 | Split view, two files side by side |
 | [1.4.0](docs/release/1.4.0.md) | 2026-12-15 | Hidden rows, totals for visible rows, column checks, full screen |
@@ -45,7 +45,7 @@ A row-by-row preview for replace-all remains open. Interface text other than Jap
 
 Bugs and ideas: [GitHub Issues](https://github.com/hideyukiMORI/nene-ledger/issues).
 
-## New in 1.7.0 (in Store certification)
+## New in 1.7.0
 
 Open the command palette with **F1** and type the command or its name. Column numbers start at 1 in file order.
 
@@ -58,7 +58,7 @@ Grouped totals stop at 10,000 groups. See the [release notes](docs/release/1.7.0
 
 ## Feature guide
 
-Everything here works in the Store version 1.6.0 unless marked 1.7.0. The GitHub ZIP is 1.4.0, so items marked 1.5.0 or later are not in it.
+Everything here works in the Store version 1.7.0. The GitHub ZIP is 1.4.0, so items marked 1.5.0 or later are not in it.
 
 - **Choose a Shift_JIS mapping.** The default Japanese Shift_JIS option is CP932. For the historical JIS X 0201/0208 mapping, press F1, choose **Reopen with a different encoding**, type `jis0208`, review the preview and press Enter. For export choose **Shift_JIS（JIS X 0201/0208）**. This excludes CP932 extensions. Some fonts show similar glyphs for the yen sign (5C) and backslash (81 5F). Overline is 7E. See [the nine differences](docs/adr/0015-encodings-with-encoding-rs.md). Remembering a JIS choice updates the reading settings to version 2, which older builds cannot load.
 - **Filter by value and count.** Open a column heading’s arrow and choose **Select values**. Counts include all data rows, even hidden and filtered rows, and reflect unsaved edits. Blank fields count separately from missing cells, which do not appear in the list. Use ↑ and ↓ to move and Enter to toggle a choice. Choose **Apply** to keep any checked value together with filters on other columns. **Select all** applies to the current search results. Press Esc to cancel. If the list exceeds 10,000 values, 4,096 UTF-8 bytes per value or 1 MiB of distinct text, use a typed condition instead.
