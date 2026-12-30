@@ -75,7 +75,7 @@
 | 正規表現の実装 | 依存（`regex`）か自前かは未定 | 導入の Issue で ADR（フェーズ 2） |
 | Undo の範囲 | 開いている間 | 再起動をまたぐ必要が出たら |
 | 字の大きさ・行の高さ | 本文 13 論理画素・表 12 論理画素・行 24 論理画素 | 読めなければ大きくする |
-| 見え | `system`（OS の明暗 → ライトは `neutral-light`、ダークは `ubuntu-aubergine`） | 施主の好み（ADR 0012） |
+| 見え | `system`（OS の明暗 → ライトは `neutral-light`、ダークは `alloy-core`） | 施主の好み（ADR 0012・ADR 0056） |
 | 表示言語の集合 | ja / en / zh-hans / zh-hant / ko / es | 足すときは `Language` と `wording` に 1 列（ADR 0011） |
 
 ## 3. 非要件（やらないこと）
