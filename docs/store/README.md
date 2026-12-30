@@ -18,7 +18,7 @@ Win32 の exe を MSIX に包み、Microsoft Store に出すための手順と�
 | 認定の検査（WACK） | `tools/wack.ps1`（管理者の PowerShell） |
 | 掲載の文 | `listing-<言語>.md`（[日本語](listing-ja.md)・[英語](listing-en.md)・[簡体字](listing-zh-hans.md)・[繁体字](listing-zh-hant.md)・[韓国語](listing-ko.md)・[スペイン語](listing-es.md)） |
 | 個人情報の方針 | [privacy-policy.md](privacy-policy.md) |
-| スクリーンショット（Windows で撮った） | 今の版は `screenshots/1.7.0/<言語>/`（1560×940・4 枚ずつ）。最初の版は `screenshots/01.png`〜`04.png`（1366×768） |
+| スクリーンショット（Windows で撮った） | 今の版は `screenshots/1.7.0/<言語>/`（1560×940・4 枚ずつ）。1 枚目に足した画像は `screenshots/lead/<言語>/`（Submission 8 で提出・#1551）。最初の版は `screenshots/01.png`〜`04.png`（1366×768） |
 
 ## 2. 済んだこと（2026-11-09・実行した結果）
 
@@ -483,3 +483,42 @@ WACK は管理者権限が要るので未実施。提出前に MSIX のハッシ
 [正式版 v1.7.0](https://github.com/hideyukiMORI/nene-ledger/releases/tag/v1.7.0) は、施主の指示で main `55f85c0` に打ったタグから [Release ワークフロー](https://github.com/hideyukiMORI/nene-ledger/actions/runs/51360990979) が構築した。Store に出した包みの元の `7e200d9` からこのタグまでの差は文書だけ。公開 ZIP の SHA-256 は `09c7001a517a15ac512eeee1c5ff76eb2acbddb25bcd87bcc6daa266ce0144e1`。上の候補のハッシュは手元の ZIP 用。
 
 公開 ZIP を取得し、配布した SHA-256 との一致と ZIP の整合性を確認した。候補と同じ 11 ファイルを収録し、実行ファイル以外の 10 ファイルはバイト単位で一致した。実行ファイルは候補とバイト列が異なり、公開版の PE ヘッダーで x64 を確認した。公開 ZIP の実行ファイルの起動は確かめていない。[検証記録 第539節](../quality/gate-proofs.md)。
+
+## 1 枚目の差し替えの候補（2026-12-30、GitHub Issue #1551）
+
+Partner Center の過去 1 か月（2026-12-30 に読んだ）で、Store ページのビュー 102 に対しインストールは 4（3.92%）だった。今の 1 枚目は窓の左上に小さな表があり、右 3 分の 2 が空白になっている。施主の決定で、先頭の 0・13 桁の番号・`1-2` が大きく見える実画面を 1 枚目に置く。2026-12-30 18:28 JST に Submission 8 として認定に提出した（下の「提出」）。
+
+| 言語 | 画像 | 見本 |
+| --- | --- | --- |
+| ja-JP | [lead/ja/01.png](screenshots/lead/ja/01.png) | [items.csv](screenshots/lead/ja/items.csv) |
+| en-US | [lead/en/01.png](screenshots/lead/en/01.png) | [items.csv](screenshots/lead/en/items.csv) |
+| zh-CN | [lead/zh-hans/01.png](screenshots/lead/zh-hans/01.png) | [items.csv](screenshots/lead/zh-hans/items.csv) |
+| zh-TW | [lead/zh-hant/01.png](screenshots/lead/zh-hant/01.png) | [items.csv](screenshots/lead/zh-hant/items.csv) |
+| ko-KR | [lead/ko/01.png](screenshots/lead/ko/01.png) | [items.csv](screenshots/lead/ko/items.csv) |
+| es-ES | [lead/es/01.png](screenshots/lead/es/01.png) | [items.csv](screenshots/lead/es/items.csv) |
+
+- 撮影：公開中の 1.7.0 の ZIP の `nene-ledger.exe`（SHA-256 `1abd169663f51f0d3ec6c577428852b693ff777917d8086e2bfa13ea82edf7fb`）を、施主の機械の Windows で、設定を一時のフォルダに替えて起こした。窓は 1560×940、配色は `neutral-light`、拡大 200%、詳細ペインは閉じる、表示言語は掲載の言語。見本（架空の商品 11 行・6 列）を開いた直後を `tools/winui.ps1` の `shot:` で撮った。列の幅は変えていない。画像は加工していない。撮影に使った見本は BOM 付きの UTF-8・CRLF で、リポジトリの写しは git の設定で改行が LF になる。
+- Microsoft の[画像の要件](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images)は、画面写真にロゴ・アイコン・宣伝の文言を足さないことを求めている。伝えたいことは説明の欄（200 字以内）に書く。表計算ソフトで開いた姿との見比べの絵は、画面写真には入れない。
+- 並び：この 1 枚を先頭に置き、今の 4 枚（[1.7.0](screenshots/1.7.0/)）を 2〜5 枚目に残す。
+
+1 枚目の説明の案（各 200 字以内）：
+
+| 言語 | 説明 |
+| --- | --- |
+| ja | 先頭の 0 も、13 桁の番号も、1-2 のような値も、書いてあるとおりに開きます。数や日付に変えません。 |
+| en | Leading zeros, 13-digit codes and values like 1-2 open exactly as written. Nothing is turned into a number or a date. |
+| zh-hans | 开头的 0、13 位的编号、1-2 这样的值，都按原样打开，不会变成数字或日期。 |
+| zh-hant | 開頭的 0、13 位的編號、1-2 這樣的值，都照原樣開啟，不會變成數字或日期。 |
+| ko | 앞자리 0, 13자리 번호, 1-2 같은 값을 적힌 그대로 엽니다. 숫자나 날짜로 바꾸지 않습니다. |
+| es | Los ceros iniciales, los códigos de 13 cifras y valores como 1-2 se abren tal como están escritos. Nada se convierte en número ni en fecha. |
+
+確かめていないこと：説明の中国語・韓国語・スペイン語は母語の人の校正を受けていない。150% や 125% の画面での見え。Windows 版 1.7.0 は拡大 110%・150% では 13 桁の列が省略（`…`）されて開き、200% では全部見えた（原因は調べていない）。
+
+提出（2026-12-30、施主の「GO」の下で統合の席が Partner Center を操作した）：
+
+- 18:28:58 JST に Submission 8 を認定に提出した。提出の後の表示は「製品の更新プログラム: 認定中」。公開中は Submission 7（1.7.0）のまま。
+- 変えたのは Store 登録情報だけ。パッケージ（`NeNeLedger_1.7.99.0_x64.msix`・Validated）・価格と提供の状況・プロパティ・年齢区分・申請オプションは「変更なし」。
+- 掲載は、下書きから書き出した CSV の画面写真と説明を 1 つずつ後ろへずらし、先頭に新しい画像と説明を入れて、フォルダの取り込みで入れた。画像は CSV に `<フォルダ名>/<ファイル名>` の形で書く（ファイル名だけでは「この .csv ファイルを処理できませんでした」で断られた）。
+- 照合：保存後に書き出し直した CSV と取り込んだ CSV の差は、6 言語の `DesktopScreenshot1`（手元の道筋が Partner Center の URL に替わった）の 6 か所だけ。`DesktopScreenshot2`〜`5` は前の `1`〜`4` の URL と同じ、説明は 5 つとも原稿と同じ。
+- 公開の方法は「[今すぐ公開] を選択するまで、この提出物を公開しない」が選ばれているのを、提出の前に申請オプションのページで読んだ。
+- 確かめていないこと：Partner Center に入った 6 枚の画像のバイト列が原本と同じか（取得し直せなかった）、認定の結果、公開。
