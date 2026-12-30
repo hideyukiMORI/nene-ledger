@@ -1770,11 +1770,20 @@ pub fn named(name: &str) -> Option<&'static ThemeSeed> {
     })
 }
 
-/// `system` の既定。ダークは `ubuntu-aubergine`、ライトは `neutral-light`（nene-nib と同じ）。
+/// `system` の既定の、ダークの配色の名前（ADR 0056）。
+const DARK_DEFAULT: &str = "alloy-core";
+
+/// `system` の既定の、ライトの配色の名前（ADR 0012）。
+const LIGHT_DEFAULT: &str = "neutral-light";
+
+/// `system` の既定。ダークは `alloy-core`（ADR 0056）、ライトは `neutral-light`。表の順には依らない。
 #[must_use]
 pub fn default_for(appearance: Appearance) -> &'static ThemeSeed {
-    let wanted = SEEDS.iter().find(|seed| seed.appearance() == appearance);
-    wanted.unwrap_or(&SEEDS[0])
+    let name = match appearance {
+        Appearance::Dark => DARK_DEFAULT,
+        Appearance::Light => LIGHT_DEFAULT,
+    };
+    named(name).unwrap_or(&SEEDS[0])
 }
 
 /// OS の高コントラストに合わせる配色（A11Y-02）。ダークは `vscode-high-contrast`、ライトは `vscode-high-contrast-light`。
@@ -1835,7 +1844,7 @@ mod tests {
             );
         }
         assert_eq!(named("no-such-theme"), None);
-        assert_eq!(default_for(Appearance::Dark).name(), "ubuntu-aubergine");
+        assert_eq!(default_for(Appearance::Dark).name(), "alloy-core");
         assert_eq!(default_for(Appearance::Light).name(), "neutral-light");
         assert_eq!(at(COUNT).name(), SEEDS[0].name());
     }

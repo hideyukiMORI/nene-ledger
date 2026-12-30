@@ -79,7 +79,7 @@ mod tests {
             ThemeChoice::System
                 .resolve(Some(Appearance::Dark), None)
                 .name(),
-            "ubuntu-aubergine"
+            "alloy-core"
         );
         assert_eq!(
             solarized.resolve(Some(Appearance::Light), None).name(),
