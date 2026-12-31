@@ -9,6 +9,7 @@ A CSV / TSV editor for Windows and X11. Rust, no UI toolkit. Fast on huge files,
 ## Download (Windows)
 
 1. Install **[NeNe Ledger from the Microsoft Store](https://apps.microsoft.com/detail/9NWL80964HVB)**. The Store signs the package, so SmartScreen does not warn, and updates and uninstalling are handled by the Store.
+   From a terminal, the same Store package installs with `winget install 9NWL80964HVB -s msstore`.
 2. Start it and choose a file (`Ctrl+O` opens another one), or use **Open with** on a `.csv`, `.tsv` or `.tab` file.
 3. The **≡** button in the title bar (or `Ctrl+Shift+P` / `F1`) opens the command palette, with the key list and **About** (version and license). Commands can be searched by their names in the language shown; type `language` to change the display language.
 
